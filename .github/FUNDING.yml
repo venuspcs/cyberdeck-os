@@ -1,0 +1,6 @@
+# Custom donation links only.
+# GitHub Sponsors is intentionally omitted until the Cyberdeck OS maintainers enrolls.
+# Do not add a github: key before that.
+custom:
+  - "[payment link removed]"
+  - "[payment link removed]"
