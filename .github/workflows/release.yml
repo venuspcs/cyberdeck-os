@@ -187,7 +187,5 @@ jobs:
             gh release create "${TAG}" "${assets[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
           fi
           rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
-          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" --input - <<EOF
-{"draft":false,"prerelease":true}
-EOF
+          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=true
           gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'
