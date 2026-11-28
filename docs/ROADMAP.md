@@ -37,7 +37,7 @@ The first image. A `full` hybrid ISO has been built. `build/amd64/README.md` rec
 - [ ] Erase disk, install alongside, and manual partitioning
 - [ ] Optional full-disk encryption
 - [ ] GPT on the install target, including disks larger than 2 TB, with one Btrfs root after the EFI System Partition
-- [ ] Installer hard stop at 4 GB RAM and 64 GB disk; 128 GB SSD minimum and 256 GB NVMe recommended
+- [ ] Installer hard stop under a machine sold as 4 GB RAM and 64 GB disk; everyday minimum 8 GB RAM and a 128 GB SSD; recommended 16 GB RAM and a 256 GB NVMe SSD
 - [ ] Snapshot before every update, and rollback from the boot menu (Snapper and grub-btrfs style)
 - [ ] Welcome app: theme, `/library` drive, Wi-Fi (skippable), ROCm or CUDA when hardware is present (skippable), account password, then Project Nomad and its containers
 - [ ] `/library` on the boot drive or on another drive, UUID mount, Docker ordered after that mount
