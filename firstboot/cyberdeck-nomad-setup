@@ -337,7 +337,8 @@ if ask_yes "Pull and start Nomad, Open WebUI, and Ollama now? This needs a netwo
 	else
 		echo "DONE: every Supply Depot app started."
 	fi
-	echo "Vaultwarden is not installed."
+	echo "Vaultwarden is left out on purpose. This installer does not set it up."
+	echo "MeshCore Web is not in this image. The registry would not serve it. Beta 2 will try again."
 	if curl -fsS --max-time 20 http://127.0.0.1:6333/healthz >/dev/null; then
 		echo "Qdrant is answering on 127.0.0.1:6333."
 	else
