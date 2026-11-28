@@ -56,7 +56,9 @@ for raw in sys.argv[1:]:
         changed = True
 sys.exit(2 if changed else 0)
 PY
-	if docker info >/dev/null 2>&1; then
+	# Do not start containers here. Setup calls this before the user
+	# agrees to download images. Reload only after a container exists.
+	if docker info >/dev/null 2>&1 && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -Eq '^(nomad_admin|nomad_open_webui)$'; then
 		if docker compose version >/dev/null 2>&1; then
 			docker compose -f "$COMPOSE" up -d --no-deps admin open-webui || \
 				docker compose -f "$COMPOSE" up -d --no-deps admin || true

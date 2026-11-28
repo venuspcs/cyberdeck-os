@@ -5,6 +5,15 @@
 # Safe to run again after Docker restarts.
 set -u
 
+reset_ufw() {
+	command -v ufw >/dev/null 2>&1 || return 0
+	while true; do
+		num=$(ufw status numbered 2>/dev/null | grep cyberdeck-lan | head -1 | sed -n 's/^\[\([0-9][0-9]*\)\].*/\1/p')
+		[ -n "$num" ] || break
+		ufw --force delete "$num" >/dev/null 2>&1 || break
+	done
+}
+
 allow_ufw() {
 	command -v ufw >/dev/null 2>&1 || return 0
 	for net in 192.168.0.0/16 10.0.0.0/8; do
@@ -56,6 +65,7 @@ lock_webui() {
 		ip6tables -I OUTPUT -d ::1/128 -p tcp --dport 3000 -j CYBERDECK-WEBUI6
 }
 
+reset_ufw
 allow_ufw
 lock_webui
 apply_family iptables CYBERDECK-LAN \
@@ -71,7 +81,7 @@ for line in text.splitlines():
             continue
         net = ipaddress.ip_interface(part).network
         if net.prefixlen > 64:
-            net = ipaddress.ip_network(f"{net.network_address}/64", strict=False)
+            continue
         if net not in seen:
             seen.add(net)
             print(net)
