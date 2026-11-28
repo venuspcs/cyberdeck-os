@@ -69,11 +69,11 @@ The installer is specified for the AMD64 ISO and the generic ARM64 UEFI image. P
 ## 7. Storage
 
 - These storage and memory figures are estimates. RC1 testing will confirm them.
-- Bare minimum to boot and install: 4 GB RAM and 64 GB storage. Basic use only. Ask Cyberdeck AI, Android, and modern games stay off. The installer stops below that.
+- Bare minimum to boot and install: a machine sold as 4 GB of RAM and 64 GB of disk. Basic use only. Ask Cyberdeck AI, Android, and modern games stay off. The installer counts gibibytes and stops a little under those labels, so that machine still passes. A 32 GB disk or 2 GB of RAM does not.
 - Minimum, where every feature works a bit slower: a 64-bit 4-core Intel or AMD CPU from about 2015 or newer, 8 GB RAM, a 128 GB SSD not counting the offline library, a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer), and UEFI firmware.
-- Recommended, for Ask Cyberdeck AI, gaming, and Android: a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer, 16 GB RAM (the offline AI wants about 4–6 GB free), a 256 GB NVMe SSD, recent AMD or Intel graphics or an NVIDIA RTX, and TPM 2.0 with Secure Boot for the strongest disk encryption.
+- Recommended, for Ask Cyberdeck AI, gaming, and Android: a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer, 16 GB RAM (the offline AI wants about 4–6 GB free), a 256 GB NVMe SSD, recent AMD or Intel graphics or an NVIDIA RTX, and TPM 2.0 with Secure Boot. That hardware is for the disk encryption planned in Beta 2. This image's encryption is a passphrase.
 - The offline library (Project Nomad) wants a separate drive of 1 TB or larger. 4 TB is a comfortable size.
-- ARM64 and Raspberry Pi 4 / Pi 5 support is planned for RC1. Other ARM boards through Armbian are planned for version 1.0. x86 single-board computers such as the LattePanda use the AMD64 ISO.
+- ARM64 and Raspberry Pi 4 / Pi 5 support is on hold, planned for RC1. Other ARM boards through Armbian are planned for version 1.0. x86 single-board computers such as the LattePanda use the AMD64 ISO.
 - Install targets use GPT, including disks larger than 2 TB, so an MBR layout does not cap the disk.
 - Erase disk creates that GPT layout as one Btrfs root covering the rest of the disk after the small EFI System Partition required to boot (see the implementer notes). A legacy-boot machine also gets the small BIOS boot partition that GRUB needs on GPT.
 - Install alongside keeps the partitions that already hold another operating system and adds a Btrfs root in the free space on a GPT disk. It does not collapse the disk to a single root. A non-GPT disk is not eligible for install alongside. Recreating that disk as GPT requires the user to choose erase disk.
