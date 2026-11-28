@@ -1,6 +1,6 @@
 # Cyberdeck OS Beta 1 "Plow"
 
-**Status: released** as public pre-release [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Download the split ISO and `SHA256SUMS` from that page. The list below is what that image contains.
+**Status: hardware test.** Build 3 is not a public release yet. The list below is what that image contains, including the signed Secure Boot chain and one live installer icon.
 
 This note is licensed under [CC BY 4.0](../../LICENSE-docs). Copyright (c) 2026 Richard Colbert.
 

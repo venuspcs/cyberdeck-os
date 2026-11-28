@@ -4,11 +4,11 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. Richard C
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 1 (Plow) is released** as a public pre-release, tag [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
+**Status: Beta 1 (Plow) build 3 is for hardware testing.** The public pre-release is held until that test is signed off. There is no download on the Releases page yet.
 
 ## Cyberdeck OS Beta 1 "Plow"
 
-Download the public pre-release: [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). The ISO is split into three parts plus `SHA256SUMS`. Join and check them with the steps under Install. The notes below are what that image contains.
+Build 3 is the image under test. It boots with Secure Boot on and the factory Microsoft keys, through Debian's signed shim. The live desktop has one Install Cyberdeck OS icon. The notes below are what that image contains. The install steps are ready for the day the release is public.
 
 ### New features
 
@@ -51,7 +51,7 @@ Those later items are the plan. They are not in Beta 1.
 
 ## Install
 
-Download every file from [Beta 1 "Plow"](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1): `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. Put them in one folder.
+When the release is public, download `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. Put them in one folder. That download is not up yet.
 
 Linux:
 
@@ -108,7 +108,7 @@ Apple Silicon is outside this project. A supported install needs at least 256 GB
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow) build 3, not public yet |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
