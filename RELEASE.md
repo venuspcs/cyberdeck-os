@@ -1,6 +1,6 @@
 Cyberdeck OS Beta 1 "Plow" build 3 is an AMD64 pre-release prepared for hardware testing. The public GitHub Release stays held until that test is signed off.
 
-Secure Boot stays on, with the factory Microsoft keys. The stick and the installed system boot through Debian's Microsoft-signed shim (`BOOTX64.EFI`), Debian's signed GRUB, and the signed 7.3 kernel (the Debian 13 6.12 kernel on the menu is signed too). The image before this one put unsigned GRUB in `BOOTX64.EFI`, so factory Secure Boot refused to start it until the keys were cleared.
+Secure Boot stays on, with the factory Microsoft keys. The USB already starts from Debian's Microsoft-signed shim and Debian's signed GRUB. On the earlier image the graphical menu did not show its entries in that mode, so the stick looked dead until the keys were cleared. Build 3 keeps a text menu on the USB. The installed system's boot path is unchanged.
 
 The live desktop has the manual and one Install Cyberdeck OS icon. The installed desktop does not have an installer icon.
 
