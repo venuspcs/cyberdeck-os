@@ -14,3 +14,40 @@ if [ -f boot/grub/config.cfg ] && ! grep -q '^set timeout=' boot/grub/config.cfg
 fi
 # Keep the menu in the lower part of a 1024x768 screen, under the title.
 find . -name stdmenu.cfg -print0 | xargs -0 -r sed -i 's/^menu vshift .*/menu vshift 16/'
+
+# Signed GRUB on the USB will not load the theme image when Secure Boot
+# is on, and the menu entries then do not show. EFI gets a text menu.
+# The installed system writes its own GRUB config and is left alone.
+if [ -f boot/grub/config.cfg ]; then
+	cat > boot/grub/config.cfg <<'EOF'
+set default=0
+if [ "${grub_platform}" = "efi" ]; then
+	set color_normal=white/black
+	set color_highlight=black/white
+	terminal_output console
+else
+	if [ x$feature_default_font_path = xy ] ; then
+		font=unicode
+	else
+		font=$prefix/unicode.pf2
+	fi
+	if loadfont $font ; then
+		set gfxmode=1024x768,auto
+		set gfxpayload=1024x768
+		insmod efi_gop
+		insmod efi_uga
+		insmod video_bochs
+		insmod video_cirrus
+	else
+		set gfxmode=auto
+		insmod all_video
+	fi
+	insmod gfxterm
+	insmod png
+	source /boot/grub/theme.cfg
+	terminal_output gfxterm
+fi
+set timeout=15
+set timeout_style=menu
+EOF
+fi

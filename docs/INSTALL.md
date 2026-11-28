@@ -275,9 +275,7 @@ If the USB is missing, open firmware setup and enable CSM or Legacy support. Man
 
 ### Secure Boot
 
-Secure Boot can stay on, with the factory Microsoft keys. The USB starts from Debian's Microsoft-signed shim (`BOOTX64.EFI`), which loads Debian's signed GRUB, which loads the signed kernel. The installed system uses that same chain. Do not clear the Secure Boot keys.
-
-An earlier image put unsigned GRUB in `BOOTX64.EFI`. Factory Secure Boot rejected that stick until the keys were cleared. That is fixed in this image.
+Secure Boot can stay on, with the factory Microsoft keys. The USB starts from Debian's Microsoft-signed shim (`BOOTX64.EFI`), which loads Debian's signed GRUB, which loads the signed kernel. On that path the live menu is text, so the entries stay readable. The installed system uses the same signed chain and keeps its own GRUB theme. Do not clear the Secure Boot keys.
 
 On the ASUS Vivobook S16, the one-time boot menu is F8 or Esc. If the USB is missing from that menu, temporarily turn off the other boot entries. On that test machine those entries came back after install. If you also boot Windows, check that Windows Boot Manager is still listed.
 
