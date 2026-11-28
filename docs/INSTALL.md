@@ -2,9 +2,9 @@
 
 Cyberdeck OS is a Debian 13 live system for 64-bit PCs (AMD64). The image file is one hybrid ISO, `cyberdeck-os-amd64-amd64.hybrid.iso`. It boots on UEFI and on legacy BIOS, and it can install to a disk with Calamares. The desktop icon is **Install Cyberdeck OS**.
 
-Alpha 3 is tag `v0.3.0-alpha3`, titled **Cyberdeck OS Alpha 3 (Hatchet)**. The ISO filename is still `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub Release files are limited to 2 GB, so the release splits the ISO into parts named `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, and so on. `SHA256SUMS` covers the joined ISO and each part.
+Beta 1 (Plow) is tag [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Alpha 3 (Hatchet) remains at `v0.3.0-alpha3`. The ISO filename is still `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub Release files are limited to 2 GB, so the release splits the ISO into parts named `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, and `part-ac`. `SHA256SUMS` covers the joined ISO and each part.
 
-This ISO is about 4 GB. Use a USB drive of **8 GB or larger**. Writing the USB erases that drive.
+This ISO is about 4.5 GB. Use a USB drive of **8 GB or larger**. Writing the USB erases that drive.
 
 Tested it? [Tell us how it went](https://github.com/venuspcs/cyberdeck-os/issues/new?template=hardware_report.yml).
 
@@ -273,20 +273,13 @@ Prefer UEFI when the menu lists both a UEFI USB entry and a legacy USB entry. Th
 
 The same ISO also has a legacy BIOS bootloader (syslinux). Use it when the computer has no UEFI, or when the UEFI entry will not start.
 
-If the USB is missing, open firmware setup and enable CSM or Legacy support. Many PCs hide the legacy entry until CSM is on. Turn Secure Boot off before you enable CSM. Some firmware will not enable both.
+If the USB is missing, open firmware setup and enable CSM or Legacy support. Many PCs hide the legacy entry until CSM is on. Some firmware will not enable CSM and Secure Boot at the same time. Use the UEFI entry when Secure Boot is on.
 
 ### Secure Boot
 
-Secure Boot is **not** supported. The image installs `grub-efi-amd64-bin` and `grub-pc-bin`. It does not install `shim-signed` or a signed GRUB EFI binary, so firmware that requires a signed bootloader will refuse the USB.
+Secure Boot can stay on, with the factory Microsoft keys. The USB starts from Debian's Microsoft-signed shim (`BOOTX64.EFI`), which loads Debian's signed GRUB, which loads the signed kernel. On that path the live menu is text, so the entries stay readable. The installed system uses the same signed chain and keeps its own GRUB theme. Do not clear the Secure Boot keys.
 
-Turn Secure Boot off:
-
-1. Open firmware setup.
-2. Find **Secure Boot** under Boot or Security.
-3. Set it to **Disabled**. Save and exit.
-4. If the switch is greyed out, the PC may want a supervisor password first, or an OS type set to **Other OS** instead of **Windows UEFI**. Write that password down. Set it only if the firmware will not disable Secure Boot without it.
-
-Then open the boot menu again and choose the USB.
+On the ASUS Vivobook S16, the one-time boot menu is F8 or Esc. If the USB is missing from that menu, temporarily turn off the other boot entries. On that test machine those entries came back after install. If you also boot Windows, check that Windows Boot Manager is still listed.
 
 ### Fast Boot and Windows Fast Startup
 
@@ -335,7 +328,7 @@ Booting the USB does not install anything. It starts a live desktop. Your intern
 
 **Back up first.** Copy personal files off the computer before you confirm the install. Erase disk deletes every partition on the drive you select. Install alongside keeps the other system and resizes its partition, and that resize can still leave the other system unable to boot. If Windows is encrypted, save the BitLocker recovery key before you start.
 
-1. At the menu titled **Cyberdeck OS Alpha 3 (Hatchet)**, choose a **Live system** line. The current image lists two kernels on that menu: `Live system, kernel 7.3.4+deb13-amd64` and `Live system, kernel 6.12.118+deb13-amd64`. Either line is a valid start. The 6.12 line is the fallback when the newer kernel misbehaves (including some Wi-Fi chips). A later image may print different version numbers. Use the lines that menu shows.
+1. At the menu titled **Cyberdeck OS Beta 1 (Plow)**, choose a **Live system** line. The current image lists two kernels on that menu: `Live system, kernel 7.3.4+deb13-amd64` and `Live system, kernel 6.12.118+deb13-amd64`. Either line is a valid start. The 6.12 line is the fallback when the newer kernel misbehaves (including some Wi-Fi chips). A later image may print different version numbers. Use the lines that menu shows.
 2. Wait for the desktop. The live session logs in by itself as the user `cyberdeck`, password `cyberdeck`, on KDE Plasma (Wayland). That account can use `sudo`. This password is only for the live session.
 3. Open **Install Cyberdeck OS** on the desktop or in the application menu. That starts Calamares.
 4. Walk through Welcome, location, keyboard, partitions, and the user account for the **installed** system. Read the summary. The disk is written when you confirm.
@@ -360,7 +353,7 @@ Install alongside needs a GPT disk. A disk that is not GPT is not eligible. Rewr
 
 **Manual partitioning** is the advanced choice. Use it when you want to pick the partitions yourself. Leave the other system's partitions in place, and put the Cyberdeck OS Btrfs root in free space on a GPT disk.
 
-A supported install disk is at least **256 GB**. Calamares will still allow a smaller disk, down to about 8 GB, so a test install can finish. A disk under 256 GB is not a supported everyday install.
+The installer stops below a machine sold as **4 GB of RAM** and **64 GB of disk**. It counts gibibytes, and the stop sits a little under those labels, so a 64 GB drive (about 60 GiB) and a 4 GB memory module still pass. A 32 GB disk or 2 GB of RAM does not. That floor is basic use only: turn off Ask Cyberdeck AI, Android, and modern games. A comfortable install is an 8 GB machine with a 128 GB SSD. 16 GB of RAM and a 256 GB NVMe SSD are the recommendation when Ask Cyberdeck AI, gaming, or Android will be used. The offline library belongs on a separate 1 TB or larger drive. These figures are estimates to be confirmed in RC1 testing. The full list is in [docs/HARDWARE.md](HARDWARE.md).
 
 Encryption is optional. `cryptsetup` is in the image, and it stays off unless you turn it on in the partition step. If you turn it on, store the passphrase somewhere you can read without this disk. There is no recovery if you lose it.
 
@@ -368,13 +361,37 @@ When Calamares finishes, reboot and remove the USB when the computer asks you to
 
 The installed system opens **Project Nomad Setup** once, in a terminal, at first login. The live desktop does not open that setup by itself. You can start it later from the menu under the same name. It asks where the `/library` drive lives. You can skip the network parts and come back to them.
 
+### Multi-WAN
+
+If more than one internet connection is up (wired Ethernet plus Wi-Fi, or a USB phone tether), Cyberdeck OS spreads new outbound connections across the ones that can actually reach the internet. A link that is connected but has no internet is left out. If a link drops, new connections use the ones that remain. With only one healthy link, routing stays ordinary.
+
+This is not single-stream bonding. The kernel hashes each connection, including its ports, so two downloads can use two links. One download, or one video, is not split across links.
+
+A VPN that takes the default route is left in charge. Split-tunnel VPNs keep their own routes.
+
+It is on by default. `cyberdeck-multiwan status` prints the links and the route. To turn it off, set `ENABLED=no` in `/etc/cyberdeck/multiwan.conf`. `sudo cyberdeck-multiwan off` does the same and removes the extra route. `sudo cyberdeck-multiwan on` turns it back on.
+
+### Project Nomad from another computer
+
+On this computer, open http://127.0.0.1:8080. That address does not ask for a password.
+
+From another computer on the same network, open https:// and this computer's address, port 8443. Accept the self-signed certificate once. The login is a Cyberdeck account that can use sudo, or an account in the `cyberdeck-admin` group. It is the same password as signing in to the desktop. The password is not sent in cleartext. The public internet cannot reach this port.
+
+`cyberdeck-nomad-gate status` prints that choice. `sudo cyberdeck-nomad-gate off` closes remote Nomad and also stops Open WebUI on port 3443. The local Nomad page at http://127.0.0.1:8080 keeps working.
+
+Open WebUI is https://127.0.0.1:3443 on this computer, and https://&lt;this-computer&gt;:3443 from the LAN. It uses that same Cyberdeck login. The first administrator to open it becomes the WebUI admin. Later accounts wait until that admin approves them. The desktop icon opens this address. Ordinary programs on this computer cannot open the WebUI backend on port 3000. The nginx gate and root can. The account created at install is not in the `docker` group. Docker commands ask for the administrator password.
+
+### Meshtastic
+
+`meshtasticd` serves Meshtastic Web at https://localhost:9443. The certificate is self-signed and created the first time the service starts. Open that address and accept the certificate once. The TCP API is port 4403. The firewall allows 4403 and 9443 from this computer and from the local network, and drops them from the public internet.
+
 ## 6. Troubleshooting
 
 ### The USB is not in the boot menu
 
 - Reboot and tap the boot-menu key earlier. Use a USB port on the computer itself, not a hub. On a desktop, try a USB 2.0 port on the back.
 - Turn firmware **Fast Boot** off, and turn off Windows Fast Startup, then shut Windows down fully (hold Shift).
-- Turn **Secure Boot** off. This image is not signed.
+- Leave Secure Boot on and try the UEFI USB entry. The Vivobook test booted with Secure Boot Active. If the USB still will not start, temporarily disable the other boot entries, or open the F8/Esc boot menu. Those entries come back after install.
 - In firmware setup, enable USB boot. On Acer and some Toshiba models, enable the F12 boot menu.
 - Rufus must be in **DD Image mode**, or the stick was written with Etcher or `dd`. A file copy of the ISO does not boot. Ventoy is the exception: the ISO is a file, and the Ventoy installer prepared the stick.
 - Recreate the stick. Then try the other firmware mode (UEFI if you used legacy, or legacy/CSM if you used UEFI).

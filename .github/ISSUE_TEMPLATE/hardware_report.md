@@ -19,7 +19,7 @@ Use this while the project is still planning, and later when an image boots (or 
 - GPU:
 - NPU (AMD XDNA, Intel, or none):
 - Wi-Fi / Bluetooth chip:
-- Storage size and type (install targets are specified at 256 GB or more):
+- Storage size and type (a 64 GB drive is the bare minimum that still installs; 128 GB SSD everyday minimum; 256 GB NVMe recommended):
 - Radio or SDR hardware, if you use the ham tools or Meshtastic:
 
 ## What you need from the OS

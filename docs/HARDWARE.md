@@ -1,5 +1,19 @@
 # Tested on (hardware)
 
+## System requirements
+
+These figures are estimates. RC1 testing will confirm them.
+
+**Bare minimum to boot and install:** a machine sold as 4 GB of RAM and 64 GB of disk. That is basic use only. Turn off Ask Cyberdeck AI, Android, and modern games. The installer counts gibibytes and stops a little under those labels, so that machine still passes. A 32 GB disk or 2 GB of RAM does not. The check is the disk you install to, and the RAM the computer reports.
+
+**Minimum (all features work, a bit slower):** a 64-bit 4-core Intel or AMD CPU from about 2015 or newer; 8 GB RAM; a 128 GB SSD, not counting the offline library; a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer); UEFI firmware.
+
+**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4–6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot, which Beta 2 will use for disk encryption. This image's encryption is a passphrase.
+
+**Offline library (Project Nomad):** a separate drive of 1 TB or larger. 4 TB is a comfortable size.
+
+ARM64 and Raspberry Pi (Pi 4 and Pi 5) support is on hold, planned for RC1. Other ARM boards (Orange Pi, Rock Pi, and the like) through Armbian are planned for version 1.0. x86 single-board computers such as the LattePanda use the AMD64 ISO.
+
 AMD64 is the image under test. ARM64 and phone images are on hold.
 
 Add a result by opening a [Hardware test report](https://github.com/venuspcs/cyberdeck-os/issues/new?template=hardware_test_report.md). Wi-Fi and audio stay "unknown" until someone on that machine has checked them.
