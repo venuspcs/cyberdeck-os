@@ -4,21 +4,21 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. Richard C
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 1 (Plow) is released** as a public pre-release, tag `v0.4.0-beta1`.
+**Status: Beta 1 (Plow) build 3 is for hardware testing.** The public pre-release is held until Richard signs off.
 
 ## Beta 1 (Plow)
 
-Download: [Cyberdeck OS Beta 1 "Plow"](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
+Build 3 boots with Secure Boot left on and the factory Microsoft keys. The USB and the installed system start from Debian's Microsoft-signed shim, then Debian's signed GRUB, then the signed kernel. An earlier image used unsigned GRUB as `BOOTX64.EFI`, and factory Secure Boot rejected that stick.
 
-This image adds automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual and Install Cyberdeck OS. The installed desktop has the manual, Install Extras, Project Nomad Setup, and Open WebUI.
+This image also adds automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual and one Install Cyberdeck OS icon. The installed desktop has the manual, Install Extras, Project Nomad Setup, and Open WebUI, and no installer icon.
 
-Nomad on this computer stays open at http://127.0.0.1:8080. From another computer on the local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is https://127.0.0.1:3443 here and on port 3443 from the LAN. Both remote pages use your Cyberdeck login. The install account is not in the `docker` group. Secure Boot can stay on. The NVIDIA 550 driver is not in this image.
+Nomad on this computer stays open at http://127.0.0.1:8080. From another computer on the local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is https://127.0.0.1:3443 here and on port 3443 from the LAN. Both remote pages use your Cyberdeck login. The install account is not in the `docker` group. The NVIDIA 550 driver is not in this image.
 
 ARM64 and Raspberry Pi support is on hold, planned for RC1. Ask Cyberdeck AI, a Security Center, TPM disk encryption, touch features, gaming, Windows apps, and Android are later images. Version 1.0 is aimed at before Christmas 2026.
 
 ## Install
 
-The AMD64 image is a hybrid ISO named `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub stores each file under 2 GB, so the release is split into `part-aa`, `part-ab`, and `part-ac`, plus `SHA256SUMS`. Download every part from [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
+The AMD64 image is a hybrid ISO named `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub stores each file under 2 GB, so the release is split into `part-aa`, `part-ab`, and `part-ac`, plus `SHA256SUMS`. The public download is held. When it is published, the files are `part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`.
 
 Linux, in the folder that contains the parts:
 
@@ -92,7 +92,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow) build 3, not public yet |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
