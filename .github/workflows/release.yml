@@ -148,7 +148,8 @@ jobs:
           set -eu
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin --tags
+          # An annotated tag that already exists refuses a non-forced fetch.
+          git fetch origin --force tag "${TAG}" || true
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             have="$(git rev-parse "refs/tags/${TAG}^{}")"
             if [ "${have}" != "${GITHUB_SHA}" ]; then
