@@ -1,6 +1,8 @@
-Cyberdeck OS Beta 1 "Plow" build 3 is an AMD64 pre-release prepared for hardware testing. The public GitHub Release stays held until that test is signed off.
+Cyberdeck OS Beta 1 (Plow) is a public AMD64 pre-release. This is build 3, commit `f0bf725`. The joined ISO SHA256 is `d808c4cad1807eccc247b537668aca5582d076b6ef330fbd62f1ced83fb825c8`.
 
-Secure Boot stays on, with the factory Microsoft keys. The USB already starts from Debian's Microsoft-signed shim and Debian's signed GRUB. On the earlier image the graphical menu did not show its entries in that mode, so the stick looked dead until the keys were cleared. Build 3 keeps a text menu on the USB. The installed system's boot path is unchanged.
+Richard Colbert tested it on an Asus Vivobook S16 (M5606WA), Ryzen AI 9 HX 370, with Secure Boot on and the factory Microsoft keys. The live USB booted, the install finished, the installed system booted, and the Nomad first-boot install completed clean.
+
+The USB starts from Debian's Microsoft-signed shim and Debian's signed GRUB. Build 3 shows a text menu on the USB so the entries stay readable with Secure Boot on. The installed system's boot path is unchanged.
 
 The live desktop has the manual and one Install Cyberdeck OS icon. The installed desktop does not have an installer icon.
 
@@ -18,12 +20,12 @@ Put them in one empty folder.
 ### Linux
 
 ```sh
-sha256sum -c SHA256SUMS
+grep -F '.part-' SHA256SUMS | sha256sum -c -
 cat cyberdeck-os-amd64-amd64.hybrid.iso.part-* > cyberdeck-os-amd64-amd64.hybrid.iso
 sha256sum -c SHA256SUMS
 ```
 
-The first check covers the parts. The line for the joined ISO fails until the second command has created it. The second check should then print `OK` for the parts and for the ISO. Do not write the USB if a line says `FAILED`.
+The first check covers the parts only. The second check covers the parts and the joined ISO. Every line should say `OK`. Do not write the USB if a line says `FAILED`.
 
 ### Windows
 
@@ -60,7 +62,7 @@ Open **Install Cyberdeck OS**. The live desktop shows that icon and the manual. 
 
 ## First boot
 
-After you reboot into the installed system, **Project Nomad Setup** can download the offline library. It asks first. Nothing is pulled until you agree. If a registry refuses one image, the others still try. MeshCore Web is kept. If an old MySQL folder has a different password, the setup reuses the saved password or prints a one-line command to move that folder aside.
+Remove the USB when the installer says to reboot. After you boot the internal disk, **Project Nomad Setup** can download the offline library. It asks first. Nothing is pulled until you agree. If a registry refuses one image, the others still try. MeshCore Web and Vaultwarden are left out on purpose. If an old MySQL folder has a different password, the setup reuses the saved password or prints a one-line command to move that folder aside.
 
 On this computer:
 
@@ -91,7 +93,7 @@ These figures are estimates. RC1 testing will confirm them.
 ### New
 
 - **Multi-WAN load balancing.** Ethernet, Wi-Fi, and a USB tether can be up together. New connections spread across the healthy links. It is on by default. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Turn it off with `sudo cyberdeck-multiwan off` or `ENABLED=no` in `/etc/cyberdeck/multiwan.conf`. A VPN that owns the default route is left alone.
-- **Meshtastic web** on https://localhost:9443, with a certificate created on first start. The TCP API stays on port 4403. Both are local-network only. The optional Supply Depot Meshtastic page is on port 9445. MeshCore Web, when its image can be pulled, is on 9444.
+- **Meshtastic web** on https://localhost:9443, with a certificate created on first start. The browser warns once because the certificate is self-signed. The TCP API stays on port 4403. Both are local-network only. The optional Supply Depot Meshtastic page is on port 9445. MeshCore Web is not installed.
 - **Power profiles.** Plugged in is Performance. On battery is Balanced. Low battery is Power Saver, and the panel dims.
 - **Ocean sound theme** for the live session and for a new account that has not picked another theme.
 - **Boot screens.** The live splash says Cyberdeck OS Beta 1 (Plow). GRUB uses the Cyberdeck theme at 1024x768, waits 15 seconds, and the countdown is readable.
@@ -115,8 +117,15 @@ These figures are estimates. RC1 testing will confirm them.
 - Only root and the web server can reach Open WebUI's private port on this computer.
 - Container images are not downloaded until you agree.
 
+## Tested hardware
+
+- Asus Vivobook S16 (M5606WA), AMD Ryzen AI 9 HX 370, Radeon 890M. Secure Boot on, factory Microsoft keys. Live USB, install, installed boot, and the Nomad first-boot install all completed.
+
 ## Known issues
 
+- Meshtastic Web is https://localhost:9443. The browser warns about the self-signed certificate. Accept it once.
+- MeshCore Web and Vaultwarden are left out on purpose. MeshCore's registry would not serve the image. Vaultwarden is not part of this installer.
+- Remove the USB before the computer reboots at the end of the install. If it boots the stick again, choose the internal disk from the firmware boot menu.
 - Kismet, SpeedCrunch, FoxtrotGPS, Briar, and VeraCrypt are not in Debian 13. This image does not add an unsigned repository for them.
 - A WPA2/WPA3 mixed router, including some Starlink setups, can still drop after it associates. Set that connection to WPA2 (wpa-psk).
 - The Knowledge Base upload and a full `llama3.2:3b` chat were not run on hardware in this build.
@@ -128,3 +137,11 @@ These figures are estimates. RC1 testing will confirm them.
 The system identifies itself as Cyberdeck OS Beta 1 (Plow). Daybreak runs from 06:30 to 18:30 local time. Nightwatch is the other hours. The manual opens in Okular. Project Nomad setup can start Dozzle on 127.0.0.1:9999, Qdrant on 127.0.0.1:6333, and the Supply Depot apps except Vaultwarden. The model it pulls is `llama3.2:3b`. The firewall drops incoming traffic and allows outgoing traffic. Snapper keeps four numbered snapshots.
 
 GIMP, Krita, Kdenlive, Audacity, OBS, Calibre, KiCad, Arduino, PlatformIO, the KDE games, RetroArch, PeaZip, GitHub Desktop, Brave, Signal, VS Code, VirtualBox, and Grok Bot download on first boot when the network is up and you agree. They are not inside the ISO.
+
+## Support the creator
+
+Cyberdeck OS is free. Donations are welcome and never required.
+
+- Cash App: <https://cash.app/$richardcolbert72>
+- Venmo: <https://venmo.com/u/Richard-Colbert-17>
+- X Money: visit [@VeteranPrepper](https://x.com/VeteranPrepper) on X and tap the $ icon
