@@ -4,11 +4,11 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. Richard C
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 1 (Plow) is coming soon.** It is not tagged and it is not a GitHub Release yet.
+**Status: Beta 1 (Plow) is released** as a public pre-release, tag [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
 
-## Coming Soon: Cyberdeck OS Beta 1 (Plow)
+## Cyberdeck OS Beta 1 "Plow"
 
-The next AMD64 image is Beta 1, codename Plow. The notes below match the Beta 1 branch. They are not a promise that a release file is up for download. The longer copy is [docs/releases/beta1-coming-soon.md](docs/releases/beta1-coming-soon.md).
+Download the public pre-release: [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). The ISO is split into three parts plus `SHA256SUMS`. Join and check them with the steps under Install. The notes below are what that image contains.
 
 ### New features
 
@@ -49,19 +49,32 @@ Also in this image: the Daybreak and Nightwatch photographs as the wallpapers, t
 
 Those later items are the plan. They are not in Beta 1.
 
-There is no numbered release yet. The AMD64 live and installer image builds from this repository with Debian live-build. See [Build the AMD64 image](#build-the-amd64-image). Other architectures are still reserved directories.
-
-
 ## Install
 
-The steps in this section describe the tree on this branch. Beta 1, in the section above, is the next image: Secure Boot can stay on, and the NVIDIA 550 driver is not part of that image.
+Download every file from [Beta 1 "Plow"](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1): `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. Put them in one folder.
 
-The AMD64 image is a hybrid ISO named `cyberdeck-os-amd64-amd64.hybrid.iso`. Download it from [GitHub Releases](https://github.com/venuspcs/cyberdeck-os/releases) when a release is published. Until then, the `cyberdeck-os-amd64-full` artifact on a successful [Build AMD64 ISO](https://github.com/venuspcs/cyberdeck-os/actions/workflows/build-amd64.yml) run is the same kind of file, zipped with `SHA256SUMS`, and it expires after 7 days.
+Linux:
 
-1. Unzip the download if GitHub wrapped it. Check the SHA256 against `SHA256SUMS`.
-2. Write the ISO to an 8 GB or larger USB. This erases the USB. Use Rufus in DD Image mode, balenaEtcher, or `dd`. With Ventoy, install Ventoy first, then copy the ISO onto the USB.
-3. Boot the USB in UEFI or legacy BIOS. Secure Boot is not supported; turn it off.
-4. On the live desktop, open **Install Cyberdeck OS**. Back up your files first.
+```sh
+sha256sum -c SHA256SUMS
+cat cyberdeck-os-amd64-amd64.hybrid.iso.part-* > cyberdeck-os-amd64-amd64.hybrid.iso
+sha256sum -c SHA256SUMS
+```
+
+The ISO line fails until you join the parts. The second check should print `OK`.
+
+Windows PowerShell, in that folder. Repeat the hash command for `part-ab` and `part-ac`. PowerShell prints uppercase. `SHA256SUMS` is lowercase. They are the same value.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso.part-aa
+cmd /c copy /b cyberdeck-os-amd64-amd64.hybrid.iso.part-aa+cyberdeck-os-amd64-amd64.hybrid.iso.part-ab+cyberdeck-os-amd64-amd64.hybrid.iso.part-ac cyberdeck-os-amd64-amd64.hybrid.iso
+Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso
+```
+
+1. Write the joined ISO to an 8 GB or larger USB. This erases the USB. Use balenaEtcher, Rufus in DD Image mode, or `dd`. If the stick is already a Ventoy disk, copy the ISO onto it.
+2. Boot the USB in UEFI or legacy BIOS. Secure Boot can stay on. On the ASUS Vivobook S16, if the USB will not start, temporarily turn off the other boot entries or use the F8/Esc menu. On that test machine those entries come back after install.
+3. The live desktop signs in by itself as `cyberdeck`. Open **Install Cyberdeck OS**. Back up your files first.
+4. After the first login, Project Nomad Setup asks before it downloads anything. On this computer Nomad is http://127.0.0.1:8080 with no password. From another computer on the LAN, Nomad is https://&lt;this-computer&gt;:8443 and Open WebUI is port 3443. Sign in with the account you created.
 
 Checksum commands, firmware notes, and fixes are in [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -95,7 +108,7 @@ Apple Silicon is outside this project. A supported install needs at least 256 GB
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Alpha 3 (Hatchet) |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |

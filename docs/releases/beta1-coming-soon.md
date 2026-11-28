@@ -1,6 +1,6 @@
-# Coming Soon: Cyberdeck OS Beta 1 (Plow)
+# Cyberdeck OS Beta 1 "Plow"
 
-**Status: not released.** Beta 1 is the next AMD64 image. It is not tagged, and it is not a GitHub Release. This page lists what is already on the Beta 1 branch. It does not mean a download is up yet.
+**Status: released** as public pre-release [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Download the split ISO and `SHA256SUMS` from that page. The list below is what that image contains.
 
 This note is licensed under [CC BY 4.0](../../LICENSE-docs). Copyright (c) 2026 Richard Colbert.
 
