@@ -353,7 +353,7 @@ Install alongside needs a GPT disk. A disk that is not GPT is not eligible. Rewr
 
 **Manual partitioning** is the advanced choice. Use it when you want to pick the partitions yourself. Leave the other system's partitions in place, and put the Cyberdeck OS Btrfs root in free space on a GPT disk.
 
-A supported install disk is at least **256 GB**. Calamares will still allow a smaller disk, down to about 8 GB, so a test install can finish. A disk under 256 GB is not a supported everyday install.
+The installer stops if the computer has under **4 GB of RAM** or under **64 GB of disk**. That is the bare minimum, and it is basic use only: turn off Ask Cyberdeck AI, Android, and modern games. A comfortable install is an 8 GB machine with a 128 GB SSD. 16 GB of RAM and a 256 GB NVMe SSD are the recommendation when Ask Cyberdeck AI, gaming, or Android will be used. The offline library belongs on a separate 1 TB or larger drive. These figures are estimates to be confirmed in RC1 testing. The full list is in [docs/HARDWARE.md](HARDWARE.md).
 
 Encryption is optional. `cryptsetup` is in the image, and it stays off unless you turn it on in the partition step. If you turn it on, store the passphrase somewhere you can read without this disk. There is no recovery if you lose it.
 
