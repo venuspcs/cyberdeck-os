@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Cyberdeck Welcome
+Comment=Optional software choices, once, after install
+Exec=/usr/bin/cyberdeck-welcome --autostart
+Terminal=false
+X-KDE-autostart-after=panel
+OnlyShowIn=KDE;
