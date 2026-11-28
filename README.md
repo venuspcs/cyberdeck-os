@@ -4,19 +4,46 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. Richard C
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: planning / pre-alpha**
+**Status: Beta 1 (Plow) is released** as a public pre-release, tag `v0.4.0-beta1`.
 
-There is no numbered release yet. The AMD64 live and installer image builds from this repository with Debian live-build. See [Build the AMD64 image](#build-the-amd64-image). Other architectures are still reserved directories.
+## Beta 1 (Plow)
 
+Download: [Cyberdeck OS Beta 1 "Plow"](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
+
+This image adds automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual and Install Cyberdeck OS. The installed desktop has the manual, Install Extras, Project Nomad Setup, and Open WebUI.
+
+Nomad on this computer stays open at http://127.0.0.1:8080. From another computer on the local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is https://127.0.0.1:3443 here and on port 3443 from the LAN. Both remote pages use your Cyberdeck login. The install account is not in the `docker` group. Secure Boot can stay on. The NVIDIA 550 driver is not in this image.
+
+ARM64 and Raspberry Pi support is on hold, planned for RC1. Ask Cyberdeck AI, a Security Center, TPM disk encryption, touch features, gaming, Windows apps, and Android are later images. Version 1.0 is aimed at before Christmas 2026.
 
 ## Install
 
-The AMD64 image is a hybrid ISO named `cyberdeck-os-amd64-amd64.hybrid.iso`. Download it from [GitHub Releases](https://github.com/venuspcs/cyberdeck-os/releases) when a release is published. Until then, the `cyberdeck-os-amd64-full` artifact on a successful [Build AMD64 ISO](https://github.com/venuspcs/cyberdeck-os/actions/workflows/build-amd64.yml) run is the same kind of file, zipped with `SHA256SUMS`, and it expires after 7 days.
+The AMD64 image is a hybrid ISO named `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub stores each file under 2 GB, so the release is split into `part-aa`, `part-ab`, and `part-ac`, plus `SHA256SUMS`. Download every part from [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
 
-1. Unzip the download if GitHub wrapped it. Check the SHA256 against `SHA256SUMS`.
-2. Write the ISO to an 8 GB or larger USB. This erases the USB. Use Rufus in DD Image mode, balenaEtcher, or `dd`. With Ventoy, install Ventoy first, then copy the ISO onto the USB.
-3. Boot the USB in UEFI or legacy BIOS. Secure Boot can stay on. The Vivobook test booted the live USB and the installed system with Secure Boot Active and the factory keys.
-4. On the live desktop, open **Install Cyberdeck OS**. Back up your files first.
+Linux, in the folder that contains the parts:
+
+```sh
+sha256sum -c SHA256SUMS
+cat cyberdeck-os-amd64-amd64.hybrid.iso.part-* > cyberdeck-os-amd64-amd64.hybrid.iso
+sha256sum -c SHA256SUMS
+```
+
+The first check covers the parts. The ISO line fails until you join them. The second check covers the joined file.
+
+Windows PowerShell, in that same folder:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso.part-aa
+cmd /c copy /b cyberdeck-os-amd64-amd64.hybrid.iso.part-aa+cyberdeck-os-amd64-amd64.hybrid.iso.part-ab+cyberdeck-os-amd64-amd64.hybrid.iso.part-ac cyberdeck-os-amd64-amd64.hybrid.iso
+Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso
+```
+
+PowerShell prints the hash in uppercase. `SHA256SUMS` uses lowercase. They are the same value. Repeat `Get-FileHash` for `part-ab` and `part-ac`.
+
+1. Write the joined ISO to an 8 GB or larger USB. This erases the USB. Use balenaEtcher, Rufus in DD Image mode, or `dd`. If the stick is already a Ventoy disk, copy the ISO onto it.
+2. Boot the USB in UEFI or legacy BIOS. Secure Boot can stay on. On the ASUS Vivobook S16, if the USB will not start, temporarily turn off the other boot entries or use the F8/Esc menu. On that test machine those entries come back after install.
+3. The live desktop signs in by itself as `cyberdeck`. Open **Install Cyberdeck OS**. Back up your files first.
+4. After the first login, Project Nomad Setup asks before it downloads anything. Nomad on this computer is http://127.0.0.1:8080 with no password. From another computer on the LAN, use https://&lt;this-computer&gt;:8443 for Nomad and port 3443 for Open WebUI, and sign in with the account you created.
 
 Checksum commands, firmware notes, and fixes are in [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -35,7 +62,7 @@ The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist
 - Firefox ESR, Google Chrome (from Google's apt repository, installed when online), full media codecs, VLC, a Jellyfin client, LibreOffice, Flatpak with Flathub, firmware, Mesa/Vulkan, Meshtastic tools, and a ham/SDR set (GQRX, WSJT-X, Fldigi, CHIRP).
 - A host firewall enabled by default.
 - Automatic multi-WAN load balancing. When Ethernet, Wi-Fi, and a USB tether are up together, new connections are spread across the healthy links and a dead link is dropped. This is per-flow routing, not single-stream bonding. The kernel hashes each connection, including its ports. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Set `ENABLED=no` in `/etc/cyberdeck/multiwan.conf` to turn it off.
-- In-kernel AMD and Intel NPU support. The NVIDIA proprietary driver is included and turned on when a matching GPU is detected. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
+- In-kernel AMD and Intel NPU support. The NVIDIA 550 driver is not installed. It does not build on kernel 7.3. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
 - An offline package cache on `/library`, a Cyberdeck Control Panel, and a low-power/solar mode toggle.
 - Two themes, with working names Daybreak (light) and Nightwatch (dark). Each has its own rural homestead / off-grid wallpaper. Boot splash and login follow the selected theme. The theme can switch automatically at sunrise and sunset, by location or by set times.
 - A red night-vision mode (red-only screen filter) and a high-contrast sunlight mode for outdoor screens.
@@ -65,7 +92,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), not released yet |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
