@@ -43,7 +43,12 @@ if [ -n "${home}" ]; then
 	rm -f "${home}/Desktop/Install-Extras.desktop" \
 		"${home}/Desktop/Project-Nomad-Setup.desktop" \
 		"${home}/Desktop/Install-System.desktop" \
-		"${home}/Desktop/Open-WebUI.desktop"
+		"${home}/Desktop/Open-WebUI.desktop" \
+		"${home}/Desktop/calamares-install-debian.desktop" \
+		"${home}/Desktop/Install-Cyberdeck-OS.desktop"
+	# Debian's autostart copies a second installer icon. The live
+	# session keeps one, and the installed system keeps none.
+	rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
 	if [ -f /etc/skel/Desktop/Cyberdeck-OS-Manual.desktop ]; then
 		cp /etc/skel/Desktop/Cyberdeck-OS-Manual.desktop "${home}/Desktop/Cyberdeck-OS-Manual.desktop"
 		chmod 755 "${home}/Desktop/Cyberdeck-OS-Manual.desktop"
