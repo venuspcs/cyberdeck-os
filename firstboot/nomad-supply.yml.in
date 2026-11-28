@@ -114,9 +114,6 @@ services:
     ports:
       - "9445:8080"
 
-  meshcore:
-    image: ghcr.io/meshcore-dev/meshcore-web:latest
-    container_name: nomad_meshcore_web
-    restart: unless-stopped
-    ports:
-      - "9444:8080"
+# MeshCore Web (ghcr.io/meshcore-dev/meshcore-web) is not in this
+# installer. The registry refused the pull on the Beta 1 hardware test.
+# Beta 2 will look up a public image and add it back.
