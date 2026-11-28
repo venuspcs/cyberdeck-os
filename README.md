@@ -76,6 +76,8 @@ Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso
 3. The live desktop signs in by itself as `cyberdeck`. Open **Install Cyberdeck OS**. Back up your files first.
 4. After the first login, Project Nomad Setup asks before it downloads anything. On this computer Nomad is http://127.0.0.1:8080 with no password. From another computer on the LAN, Nomad is https://&lt;this-computer&gt;:8443 and Open WebUI is port 3443. Sign in with the account you created.
 
+Tested it? [Tell us how it went](https://github.com/venuspcs/cyberdeck-os/issues/new?template=hardware_report.yml).
+
 Checksum commands, firmware notes, and fixes are in [docs/INSTALL.md](docs/INSTALL.md).
 
 The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist is in [docs/ROADMAP.md](docs/ROADMAP.md).
