@@ -275,11 +275,11 @@ If the USB is missing, open firmware setup and enable CSM or Legacy support. Man
 
 ### Secure Boot
 
-Secure Boot can stay on. On the ASUS Vivobook S16 test, firmware reported Secure Boot Active in User mode with the factory keys, and both the live USB and the installed system booted.
+Secure Boot can stay on, with the factory Microsoft keys. The USB starts from Debian's Microsoft-signed shim (`BOOTX64.EFI`), which loads Debian's signed GRUB, which loads the signed kernel. The installed system uses that same chain. Do not clear the Secure Boot keys.
 
-Leave Secure Boot enabled and choose the USB from the boot menu. If a machine's firmware refuses the USB, that is a firmware quirk on that machine, not a requirement to turn Secure Boot off for Cyberdeck OS.
+An earlier image put unsigned GRUB in `BOOTX64.EFI`. Factory Secure Boot rejected that stick until the keys were cleared. That is fixed in this image.
 
-On the ASUS Vivobook S16, Secure Boot stayed Active with the factory keys, but the USB would not start until the other boot drives were turned off in the firmware boot order. The one-time boot menu (F8 or Esc on that machine) is the other way in. After Cyberdeck OS is installed, the firmware turns those other boot entries back on by itself. If the USB will not boot with Secure Boot on, temporarily disable the other boot entries, or use the F8/Esc boot menu. They come back after install.
+On the ASUS Vivobook S16, the one-time boot menu is F8 or Esc. If the USB is missing from that menu, temporarily turn off the other boot entries. On that test machine those entries came back after install. If you also boot Windows, check that Windows Boot Manager is still listed.
 
 ### Fast Boot and Windows Fast Startup
 

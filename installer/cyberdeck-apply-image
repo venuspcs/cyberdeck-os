@@ -117,6 +117,12 @@ if [ -f "$B/Cyberdeck-OS-Manual.pdf" ]; then
 	install -m 0755 "$B/desktop/Open-WebUI.desktop" /etc/skel/Desktop/Open-WebUI.desktop
 	install -m 0755 "$B/desktop/Install-System.desktop" /usr/share/applications/cyberdeck-install-system.desktop
 fi
+# One installer icon on the live desktop, added by the live session.
+# The installed desktop does not get one.
+rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop \
+	/etc/skel/Desktop/calamares-install-debian.desktop \
+	/etc/skel/Desktop/Install-Cyberdeck-OS.desktop \
+	/etc/skel/Desktop/Install-System.desktop
 install -m 0644 "$B/kcminputrc" /etc/skel/.config/kcminputrc
 install -m 0644 "$B/kcminputrc" /etc/xdg/kcminputrc
 install -m 0644 "$B/kwalletrc" /etc/skel/.config/kwalletrc
