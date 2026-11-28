@@ -49,10 +49,21 @@ jobs:
             title="${{ github.event.inputs.title }}"
           else
             tag="${GITHUB_REF_NAME}"
-            title="Cyberdeck OS Alpha 3 (Hatchet)"
+            case "${tag}" in
+              v0.4.0-beta1)
+                title='Cyberdeck OS Beta 1 "Plow"'
+                ;;
+              *)
+                title="${tag}"
+                ;;
+            esac
           fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "title=${title}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=${tag}"
+            echo "title<<EOF"
+            echo "${title}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download the ISO built for this commit
         id: download
@@ -62,6 +73,18 @@ jobs:
         run: |
           set -eu
           run_id="$(gh run list --workflow build-amd64.yml --commit "${GITHUB_SHA}" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -z "${run_id}" ] || [ "${run_id}" = "null" ]; then
+            # A docs-only commit has no image of its own. Reuse the newest
+            # successful build on this line whose commit is an ancestor.
+            while read -r id sha; do
+              [ -n "${id}" ] || continue
+              if git merge-base --is-ancestor "${sha}" "${GITHUB_SHA}"; then
+                run_id="${id}"
+                echo "Reusing ISO from ${sha} (run ${run_id})."
+                break
+              fi
+            done < <(gh run list --workflow build-amd64.yml --status success --limit 20 --json databaseId,headSha,headBranch --jq '.[] | select(.headBranch=="cursor/beta1-plow-e4c6") | "\(.databaseId) \(.headSha)"')
+          fi
           if [ -z "${run_id}" ] || [ "${run_id}" = "null" ]; then
             echo "found=false" >> "$GITHUB_OUTPUT"
             echo "No successful Build AMD64 ISO run for ${GITHUB_SHA}. Building here."
