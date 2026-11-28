@@ -51,7 +51,10 @@ jobs:
             tag="${GITHUB_REF_NAME}"
             case "${tag}" in
               v0.4.0-beta1)
-                title='Cyberdeck OS Beta 1 "Plow"'
+                title='Cyberdeck OS Beta 1 (Plow)'
+                ;;
+              v0.3.0-alpha3)
+                title='Cyberdeck OS Alpha 3 (Hatchet)'
                 ;;
               *)
                 title="${tag}"
@@ -78,12 +81,15 @@ jobs:
             # successful build on this line whose commit is an ancestor.
             while read -r id sha; do
               [ -n "${id}" ] || continue
-              if git merge-base --is-ancestor "${sha}" "${GITHUB_SHA}"; then
-                run_id="${id}"
-                echo "Reusing ISO from ${sha} (run ${run_id})."
-                break
+              git merge-base --is-ancestor "${sha}" "${GITHUB_SHA}" || continue
+              if git diff --name-only "${sha}" "${GITHUB_SHA}" | grep -Eq '^(build/amd64/|packages/|installer/|firstboot/|scripts/|branding/|dashboard/|\.github/workflows/build-amd64\.yml)'; then
+                echo "Not reusing ${sha}: the image inputs changed."
+                continue
               fi
-            done < <(gh run list --workflow build-amd64.yml --status success --limit 20 --json databaseId,headSha,headBranch --jq '.[] | select(.headBranch=="cursor/beta1-plow-e4c6") | "\(.databaseId) \(.headSha)"')
+              run_id="${id}"
+              echo "Reusing ISO from ${sha} (run ${run_id})."
+              break
+            done < <(gh run list --workflow build-amd64.yml --status success --limit 20 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')
           fi
           if [ -z "${run_id}" ] || [ "${run_id}" = "null" ]; then
             echo "found=false" >> "$GITHUB_OUTPUT"
@@ -180,4 +186,8 @@ jobs:
           else
             gh release create "${TAG}" "${assets[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
           fi
-          gh release view "${TAG}" --json url,isPrerelease,tagName --jq '{url:.url,prerelease:.isPrerelease,tag:.tagName}'
+          rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
+          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" --input - <<EOF
+{"draft":false,"prerelease":true}
+EOF
+          gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'

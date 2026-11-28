@@ -4,7 +4,7 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. the Cyber
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 1 (Plow) build 3 is for hardware testing.** The public pre-release is held until the maintainer signs off.
+**Status: Beta 1 (Plow) is a public pre-release,** [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
 
 ## Beta 1 (Plow)
 
@@ -18,12 +18,12 @@ ARM64 and Raspberry Pi support is on hold, planned for RC1. Ask Cyberdeck AI, a 
 
 ## Install
 
-The AMD64 image is a hybrid ISO named `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub stores each file under 2 GB, so the release is split into `part-aa`, `part-ab`, and `part-ac`, plus `SHA256SUMS`. The public download is held. When it is published, the files are `part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`.
+Download every file from [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1): `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. The joined ISO is about 4.5 GB.
 
 Linux, in the folder that contains the parts:
 
 ```sh
-sha256sum -c SHA256SUMS
+grep -F '.part-' SHA256SUMS | sha256sum -c -
 cat cyberdeck-os-amd64-amd64.hybrid.iso.part-* > cyberdeck-os-amd64-amd64.hybrid.iso
 sha256sum -c SHA256SUMS
 ```
@@ -92,7 +92,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow) build 3, not public yet |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
