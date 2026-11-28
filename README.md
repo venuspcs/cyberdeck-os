@@ -4,66 +4,33 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. the Cyber
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 1 (Plow) build 3 is for hardware testing.** The public pre-release is held until that test is signed off. There is no download on the Releases page yet.
+**Status: Beta 1 (Plow) is a public pre-release,** [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
 
-## Cyberdeck OS Beta 1 "Plow"
+## Beta 1 (Plow)
 
-Build 3 is the image under test. It boots with Secure Boot on and the factory Microsoft keys, through Debian's signed shim. The live desktop has one Install Cyberdeck OS icon. The notes below are what that image contains. The install steps are ready for the day the release is public.
+Build 3 boots with Secure Boot left on and the factory Microsoft keys. The USB and the installed system start from Debian's Microsoft-signed shim, then Debian's signed GRUB, then the signed kernel. An earlier image used unsigned GRUB as `BOOTX64.EFI`, and factory Secure Boot rejected that stick.
 
-### New features
+This image also adds automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual and one Install Cyberdeck OS icon. The installed desktop has the manual, Install Extras, Project Nomad Setup, and Open WebUI, and no installer icon.
 
-- **Multi-WAN load balancing (headline).** Wired Ethernet, Wi-Fi, and a USB tether can be up together. New connections are spread across the healthy links. It is on by default. This is per-flow routing, not single-stream bonding: one download stays on one link, and two downloads can use two links. `cyberdeck-multiwan status` shows the choice. Turn it off with `sudo cyberdeck-multiwan off`, or set `ENABLED=no` in `/etc/cyberdeck/multiwan.conf`. A VPN that owns the default route is left alone.
-- **Meshtastic web on port 9443.** `meshtasticd` serves https://localhost:9443 with a certificate it creates the first time it starts. Accept that certificate once. The TCP API stays on port 4403. Both are reachable from this computer and the local network, and the firewall drops them from the public internet. The optional Supply Depot Meshtastic page is on port 9445 so it does not take 9443. MeshCore Web, when its image can be pulled, is on 9444.
-- **Power profiles.** Plugged in is Performance. On battery is Balanced. Low battery is Power Saver, and the panel dims.
-- **Ocean sound theme.** Ocean is the sound theme for the live session and for a new account, including login and logout, when that account has not picked a different theme.
-- **Boot screens.** The live splash says Cyberdeck OS Beta 1 (Plow) and sits above the menu. GRUB uses the Cyberdeck theme at 1024x768, waits 15 seconds, and the countdown is readable. The installed system uses that theme too.
-- **Desktop icons.** The live desktop has the manual and Install Cyberdeck OS. The installed desktop has the manual, Install Extras, Project Nomad Setup, and Open WebUI.
+Nomad on this computer stays open at http://127.0.0.1:8080. From another computer on the local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is https://127.0.0.1:3443 here and on port 3443 from the LAN. Both remote pages use your Cyberdeck login. The install account is not in the `docker` group. The NVIDIA 550 driver is not in this image.
 
-Also in this image: the Daybreak and Nightwatch photographs as the wallpapers, the live account and the host name `cyberdeck`, Num Lock on, Visual Studio Code filed under Development, LibreOffice as the default for office documents, a Conky on/off switch, and a Blowfish KWallet.
-
-### Fixes
-
-- Supply Depot pulls each image on its own and retries it, so one registry refusal does not cancel the rest. It keeps meshcore-web. It waits for Nomad admin on port 8080. If an old MySQL folder was created with a different password, setup reuses the saved password or prints a one-line command to move that folder aside. The password file is read as data. It is not executed.
-- Install Extras and Project Nomad Setup open a terminal and run the real `/usr/sbin` programs with pkexec, so the desktop can find them.
-- Secure Boot is no longer described as experimental. It can stay on. On the ASUS Vivobook S16 test machine, if the USB will not start with Secure Boot on, temporarily turn off the other boot entries or use the F8/Esc boot menu. On that machine those entries come back after install.
-- The installers print each step, and they wait if another installer holds the package lock.
-- The NVIDIA 550 driver is removed and is not installed. It does not build on the 7.3 kernel. A working NVIDIA driver is not part of Beta 1.
-
-### Security
-
-- Nomad admin on this computer stays http://127.0.0.1:8080 with no password. From another computer on the local network it is https://&lt;this-computer&gt;:8443. Sign in with a Cyberdeck account that can use sudo, or one in the `cyberdeck-admin` group. That is the same password as the desktop login.
-- Open WebUI uses that same login at https://127.0.0.1:3443, including on this computer, because that is how it learns who you are. The desktop icon opens that address. The proxy fills in your account and throws away a copy of that header sent by the browser. The first administrator to open it becomes the WebUI admin. Later accounts wait for approval.
-- The account created at install is not in the `docker` group. Docker asks for the administrator password. Nomad Setup, Install Extras, and the other administrator tools still run that way.
-- Meshtastic, Nomad, and the other published service ports are limited to the local network on IPv4 and IPv6. The public internet is blocked. The host firewall allows 192.168.0.0/16 and 10.0.0.0/8, not the whole 172.16.0.0/12 range. The rules are put back after Docker starts, and an old address is removed when the network prefix changes. One IPv6 address is not widened into a `/64`.
-- fail2ban watches repeated password failures on the gate.
-- Only root and the web server user can reach Open WebUI's private port on this computer, so another local program cannot forge the login header.
-- Container images are not downloaded until you agree. After you have agreed, the localhost-only binds are applied again when the computer boots.
-
-### Next up
-
-**Beta 2:** Ask Cyberdeck AI, a Security Center, a Welcome wizard, disk encryption with TPM2, an NVIDIA driver that builds on this kernel, touch features, and balenaEtcher.
-
-**RC1:** gaming, Windows apps, Android, and ARM64, including Raspberry Pi.
-
-**Version 1.0** is aimed at before Christmas 2026.
-
-Those later items are the plan. They are not in Beta 1.
+ARM64 and Raspberry Pi support is on hold, planned for RC1. Ask Cyberdeck AI, a Security Center, TPM disk encryption, touch features, gaming, Windows apps, and Android are later images. Version 1.0 is aimed at before Christmas 2026.
 
 ## Install
 
-When the release is public, download `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. Put them in one folder. That download is not up yet.
+Download every file from [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1): `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. The joined ISO is about 4.5 GB.
 
-Linux:
+Linux, in the folder that contains the parts:
 
 ```sh
-sha256sum -c SHA256SUMS
+grep -F '.part-' SHA256SUMS | sha256sum -c -
 cat cyberdeck-os-amd64-amd64.hybrid.iso.part-* > cyberdeck-os-amd64-amd64.hybrid.iso
 sha256sum -c SHA256SUMS
 ```
 
-The ISO line fails until you join the parts. The second check should print `OK`.
+The first check covers the parts. The ISO line fails until you join them. The second check covers the joined file.
 
-Windows PowerShell, in that folder. Repeat the hash command for `part-ab` and `part-ac`. PowerShell prints uppercase. `SHA256SUMS` is lowercase. They are the same value.
+Windows PowerShell, in that same folder:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso.part-aa
@@ -71,12 +38,12 @@ cmd /c copy /b cyberdeck-os-amd64-amd64.hybrid.iso.part-aa+cyberdeck-os-amd64-am
 Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso
 ```
 
+PowerShell prints the hash in uppercase. `SHA256SUMS` uses lowercase. They are the same value. Repeat `Get-FileHash` for `part-ab` and `part-ac`.
+
 1. Write the joined ISO to an 8 GB or larger USB. This erases the USB. Use balenaEtcher, Rufus in DD Image mode, or `dd`. If the stick is already a Ventoy disk, copy the ISO onto it.
 2. Boot the USB in UEFI or legacy BIOS. Secure Boot can stay on. On the ASUS Vivobook S16, if the USB will not start, temporarily turn off the other boot entries or use the F8/Esc menu. On that test machine those entries come back after install.
 3. The live desktop signs in by itself as `cyberdeck`. Open **Install Cyberdeck OS**. Back up your files first.
-4. After the first login, Project Nomad Setup asks before it downloads anything. On this computer Nomad is http://127.0.0.1:8080 with no password. From another computer on the LAN, Nomad is https://&lt;this-computer&gt;:8443 and Open WebUI is port 3443. Sign in with the account you created.
-
-Tested it? [Tell us how it went](https://github.com/venuspcs/cyberdeck-os/issues/new?template=hardware_report.yml).
+4. After the first login, Project Nomad Setup asks before it downloads anything. Nomad on this computer is http://127.0.0.1:8080 with no password. From another computer on the LAN, use https://&lt;this-computer&gt;:8443 for Nomad and port 3443 for Open WebUI, and sign in with the account you created.
 
 Checksum commands, firmware notes, and fixes are in [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -91,10 +58,11 @@ The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist
 - An **Install Cyberdeck OS** desktop icon that launches Calamares, with erase-disk, install-alongside, and manual partitioning. Full-disk encryption is optional.
 - Erase-disk installs use GPT, including drives larger than 2 TB, with one Btrfs root after the EFI system partition. Install alongside keeps the other operating system and adds a Btrfs root in the free space. Snapshots run before every update, with rollback from the boot menu (Snapper and grub-btrfs style).
 - A first-boot Welcome app: choose Daybreak or Nightwatch, pick the `/library` drive, join Wi-Fi, install ROCm or CUDA when the hardware needs it, set a password, then install Project Nomad and its containers.
-- Nomad admin stays on port 8080, Open WebUI on port 3000, and Ollama on localhost port 11434.
+- Nomad admin stays on port 8080 on this computer, with no password. From another computer on the LAN it is https://&lt;this-computer&gt;:8443, and the login is a Cyberdeck administrator account. Open WebUI is https://&lt;this-computer&gt;:3443 with that same login, here and on the LAN. Ollama stays on localhost port 11434.
 - Firefox ESR, Google Chrome (from Google's apt repository, installed when online), full media codecs, VLC, a Jellyfin client, LibreOffice, Flatpak with Flathub, firmware, Mesa/Vulkan, Meshtastic tools, and a ham/SDR set (GQRX, WSJT-X, Fldigi, CHIRP).
 - A host firewall enabled by default.
-- In-kernel AMD and Intel NPU support. The NVIDIA proprietary driver is included and turned on when a matching GPU is detected. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
+- Automatic multi-WAN load balancing. When Ethernet, Wi-Fi, and a USB tether are up together, new connections are spread across the healthy links and a dead link is dropped. This is per-flow routing, not single-stream bonding. The kernel hashes each connection, including its ports. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Set `ENABLED=no` in `/etc/cyberdeck/multiwan.conf` to turn it off.
+- In-kernel AMD and Intel NPU support. The NVIDIA 550 driver is not installed. It does not build on kernel 7.3. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
 - An offline package cache on `/library`, a Cyberdeck Control Panel, and a low-power/solar mode toggle.
 - Two themes, with working names Daybreak (light) and Nightwatch (dark). Each has its own rural homestead / off-grid wallpaper. Boot splash and login follow the selected theme. The theme can switch automatically at sunrise and sunset, by location or by set times.
 - A red night-vision mode (red-only screen filter) and a high-contrast sunlight mode for outdoor screens.
@@ -104,13 +72,27 @@ The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist
 - Release codenames taken from homestead tools. Version 1.0 is Axe.
 - A How-To guide, shipped offline as PDF, Kiwix ZIM, and ODT. The guide is outlined and not written yet.
 
+## System requirements
+
+These figures are estimates. RC1 testing will confirm them.
+
+**Bare minimum to boot and install:** a machine sold as 4 GB of RAM and 64 GB of disk. That is basic use only. Turn off Ask Cyberdeck AI, Android, and modern games. The installer counts gibibytes and stops a little under those labels, so that machine still passes. A 32 GB disk or 2 GB of RAM does not.
+
+**Minimum (all features work, a bit slower):** a 64-bit 4-core Intel or AMD CPU from about 2015 or newer; 8 GB RAM; a 128 GB SSD, not counting the offline library; a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer); UEFI firmware.
+
+**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4–6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot, which Beta 2 will use for disk encryption. This image's encryption is a passphrase.
+
+**Offline library (Project Nomad):** a separate drive of 1 TB or larger. 4 TB is a comfortable size.
+
+ARM64 and Raspberry Pi (Pi 4 and Pi 5) support is on hold, planned for RC1. Other ARM boards (Orange Pi, Rock Pi, and the like) through Armbian are planned for version 1.0. x86 single-board computers such as the LattePanda use this AMD64 ISO.
+
 ## Supported hardware
 
-Apple Silicon is outside this project. A supported install needs at least 256 GB of storage.
+Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow) build 3, not public yet |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
@@ -174,6 +156,7 @@ Issue templates:
 
 - [Bug report](.github/ISSUE_TEMPLATE/bug_report.md)
 - [Hardware report](.github/ISSUE_TEMPLATE/hardware_report.md)
+- [Hardware test report form](.github/ISSUE_TEMPLATE/hardware_report.yml)
 - [Feature request](.github/ISSUE_TEMPLATE/feature_request.md)
 
 ## License

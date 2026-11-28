@@ -49,10 +49,24 @@ jobs:
             title="${{ github.event.inputs.title }}"
           else
             tag="${GITHUB_REF_NAME}"
-            title="Cyberdeck OS Alpha 3 (Hatchet)"
+            case "${tag}" in
+              v0.4.0-beta1)
+                title='Cyberdeck OS Beta 1 (Plow)'
+                ;;
+              v0.3.0-alpha3)
+                title='Cyberdeck OS Alpha 3 (Hatchet)'
+                ;;
+              *)
+                title="${tag}"
+                ;;
+            esac
           fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "title=${title}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=${tag}"
+            echo "title<<EOF"
+            echo "${title}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download the ISO built for this commit
         id: download
@@ -62,6 +76,21 @@ jobs:
         run: |
           set -eu
           run_id="$(gh run list --workflow build-amd64.yml --commit "${GITHUB_SHA}" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -z "${run_id}" ] || [ "${run_id}" = "null" ]; then
+            # A docs-only commit has no image of its own. Reuse the newest
+            # successful build on this line whose commit is an ancestor.
+            while read -r id sha; do
+              [ -n "${id}" ] || continue
+              git merge-base --is-ancestor "${sha}" "${GITHUB_SHA}" || continue
+              if git diff --name-only "${sha}" "${GITHUB_SHA}" | grep -Eq '^(build/amd64/|packages/|installer/|firstboot/|scripts/|branding/|dashboard/|\.github/workflows/build-amd64\.yml)'; then
+                echo "Not reusing ${sha}: the image inputs changed."
+                continue
+              fi
+              run_id="${id}"
+              echo "Reusing ISO from ${sha} (run ${run_id})."
+              break
+            done < <(gh run list --workflow build-amd64.yml --status success --limit 20 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')
+          fi
           if [ -z "${run_id}" ] || [ "${run_id}" = "null" ]; then
             echo "found=false" >> "$GITHUB_OUTPUT"
             echo "No successful Build AMD64 ISO run for ${GITHUB_SHA}. Building here."
@@ -125,7 +154,8 @@ jobs:
           set -eu
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin --tags
+          # An annotated tag that already exists refuses a non-forced fetch.
+          git fetch origin --force tag "${TAG}" || true
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             have="$(git rev-parse "refs/tags/${TAG}^{}")"
             if [ "${have}" != "${GITHUB_SHA}" ]; then
@@ -156,4 +186,8 @@ jobs:
           else
             gh release create "${TAG}" "${assets[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
           fi
-          gh release view "${TAG}" --json url,isPrerelease,tagName --jq '{url:.url,prerelease:.isPrerelease,tag:.tagName}'
+          rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
+          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" --input - <<EOF
+{"draft":false,"prerelease":true}
+EOF
+          gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'
