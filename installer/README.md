@@ -6,6 +6,6 @@ The live desktop icon **Install Cyberdeck OS** is the Debian Calamares launcher 
 
 `cyberdeck-autoinstall` performs the same GPT, ESP, BIOS-boot, and Btrfs layout without the GUI so a virtual machine can install the live squashfs and reboot it. It is the test path. The desktop path is Calamares.
 
-Supported install targets are at least 256 GB. Calamares' hard stop is 8 GiB so a smaller disk can still be used for a test.
+Calamares stops the install below 4 GiB of RAM or 64 GiB of disk. That is the bare minimum. 8 GB of RAM and a 128 GB SSD are the everyday minimum, and 16 GB with a 256 GB NVMe SSD is the recommendation. See [docs/HARDWARE.md](../docs/HARDWARE.md).
 
 Requirements: [docs/SPEC.md](../docs/SPEC.md), sections 6 and 7.
