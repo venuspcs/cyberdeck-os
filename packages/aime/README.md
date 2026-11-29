@@ -1,0 +1,77 @@
+# AIME - offline AI coding agent for Cyberdeck OS
+
+Daemon (`src/server.mjs`, port 8765) + GUI (`/`) + OpenAI-compatible API (`/v1`, used by Open WebUI) + DeepSeek Harness agent + Ollama + LAN peers.
+
+## Model router (`aime-agent/auto`, the default)
+Discovers installed models (local Ollama, LAN peers, extra providers), tags capabilities, routes by task type (chat -> small fast model, coding -> best coder that fits, hard/failed -> escalate), and gates every pick on free RAM/VRAM (unloads the previous model first). Per-project `model` in `.aime/project.json` always wins. Capability table: `~/.config/aime/models.json`. `router.maxParamsB` caps model size per machine (e.g. 8 on a small machine; the shipped default is no cap).
+
+## Before every agent job: the model plan
+Streamed first as progress lines:
+1. **Suggested downloads** (newer/better models for this task, *not installed*), each marked `would download ~N GB` and fits / doesn't fit for this machine and each LAN peer. Models that fit nowhere are only counted, not listed.
+2. **Installed models I will use**: primary + escalation candidates, host/peer and the reason.
+3. A pause (`plan.delaySec`, default 10 s) before starting. If a suggestion fits this machine, AIME waits for your reply instead.
+
+Replies (send as the next chat message, or use the GUI buttons / `POST /api/jobs/:id/stop|decide`):
+- `STOP` / `abort` / `cancel [id]` - cancel a pending or running job (kills the agent, unloads the model). Pressing the chat UI's stop button during the pre-start pause also cancels.
+- `go` - run with installed models now. `download` / `download ok` / `download 2` / `download <model>` - pull that suggestion (progress streamed), then re-plan and start. **Nothing is ever downloaded without this reply** (`pullModel` refuses without it).
+- `exclude llama3.2:3b` / `without qwen2.5-coder` - re-plan the pending job without those models (no pending job: applies to the next job). Persistent: `router.exclude` in `~/.config/aime/config.json` or `exclude` in a project's `.aime/project.json`.
+- `status [id]` - reattach to a job (live progress, then the final answer).
+
+## Catalog (`src/catalog.mjs`)
+Bundled curated list `src/catalog.default.json` (task tags, sizes) < your `~/.config/aime/catalog.json` (same format; edit/add freely) < Ollama library, refreshed when online (cached 24 h in `~/.local/share/aime/catalog-online.json`, 2-3 s timeout). Offline: the plan says `offline: using installed models` and skips the check. Config: `catalog.{enabled,ttlHours,maxSuggestions,betterFactor,newDays}`.
+
+## Long jobs
+Jobs run in the daemon, not in the HTTP request: a dropped client never stops a job. Results are saved in `~/.local/share/aime/jobs/` (survive restarts; interrupted jobs are marked). Chat UIs cut a reply after ~5 min (Open WebUI `AIOHTTP_CLIENT_TIMEOUT`, default 300), so the stream detaches cleanly at `streamWindowSec` (270) with the job ID; send `status <id>` to reattach. Every stream ends with `[DONE]`, even on error. LLM calls use a timeout-free HTTP client (Node's `fetch` aborts after 300 s without headers, which is what crashed the daemon on the first long audit); the process also survives stray rejections.
+
+## Safety
+- Small models (< 14B) get no subagent tools (`subagentMinParamsB`).
+- System/security tasks run in dsh's `read-only` permission preset, with `sudo/su/pkexec/doas` shimmed to fail and no display/askpass env, so no password prompts ever appear.
+
+## Desktop app (native, no browser)
+`desktop/aime_gui.py` (PyQt6 from Debian's `python3-pyqt6`, ~200 MB RSS, offline). Install for your user, no sudo: `bash desktop/install.sh` (copies to `~/.local/opt/aime`, installs the icons, `io.github.venuspcs.AIME.desktop` (app menu: AIME) and the hardened user service). It starts `aime.service` if it is down.
+Tabs: Chat (live streamed progress, model plan bar with Go / Download / Exclude / STOP / Status, project + model pickers incl. auto), Projects (open/create, per-project model, run-on, excludes), Jobs (status, reattach, cancel, details), Peers, Settings (plan pause, catalog check, size cap, free-RAM margin, excludes, stream window, service start/restart/log, dependency check).
+**Focus policy:** the window never raises itself, is never always-on-top, and polling never opens a dialog. Only an explicit user action (tray click, app-menu launch while it is already running, "Review") shows it; a second launch just reveals the existing window (single instance). `--minimized` starts it minimized. Root approvals arrive as a desktop notification plus a banner in the window. The chat transcript is saved to `~/.local/share/aime/gui-state.json`; reopening during a job reattaches to it instead of showing a blank chat.
+Icon: `assets/aime-icon-source.jpg` -> `assets/make-icons.py` -> `assets/icons/hicolor/*/apps/io.github.venuspcs.AIME.png` (16-32 px use a brain-only tile).
+
+## Security policy: no root, ever
+AIME in any form (daemon, GUI, agents, Flatpak, installer) never holds or silently gains root.
+- `aime.service` is a **user** service with `NoNewPrivileges=yes`, `RestrictSUIDSGID=yes`: sudo/pkexec/setuid cannot work from the daemon or any agent it spawns (verified: `sudo` and `pkexec` refuse to run under those flags). No sudoers, polkit or setuid files for AIME exist or are installed. `sudo -k` runs before each job so no cached credential is ever used; `SUDO_ASKPASS`, `DISPLAY`, `DBUS_SESSION_BUS_ADDRESS` are removed from the agent environment.
+- Agents' `sudo/pkexec/su/doas/sudoedit` are shims that only **file a request** (`/api/root-requests`) and exit 126. The daemon never executes it.
+- The desktop app shows the exact command; only after you click Approve does the **app** run that single command through an interactive `pkexec` prompt (polkit `auth_admin`, password asked every time, nothing kept). One call site in the code; `su/doas/sudoedit` and requests with extra options can only be denied.
+- The dependency installer API only accepts steps from `/api/deps`, and refuses any step that needs root (`needsRoot`); the app offers those through the same approval dialog.
+- System/security tasks run in dsh's `read-only` preset. Small models get no subagent tools.
+- `npm test` enforces all of this (`test/privileges.test.mjs`, smoke checks).
+
+## JARVIS Mode (optional, off by default)
+
+Settings → **Enable JARVIS Mode**. One master switch; every feature below also has its own toggle. Switch it on or off at runtime, the choice is saved in `config.json` (`jarvis.*`).
+**Off means off:** the `desktop/jarvis` package is not even imported, there are no timers, extra windows, microphone or screen processes, and the normal tabbed window is shown.
+
+**Phase 1 - Look** (`desktop/jarvis/`)
+- HUD theme: near-black surfaces, cyan accents, pixel headings (VT323, SIL OFL, bundled in `assets/fonts`), clean sans body text. High-contrast variant, visible focus ring, full keyboard use (Ctrl+1..7 pages, F6 mini window, Esc hides it).
+- Glowing dot-matrix 3D orb (`orb.py`, plain QPainter, no GL) with idle / thinking / speaking / listening states, a `rings` style, adjustable size, reduced-motion mode (static). It only animates while visible and not minimised.
+- Mini window (`mini.py`): small frameless floating window with orb, live transcript and mic / speaker / settings / quit icons. Never shown by itself, never takes focus, **not** always-on-top unless you opt in.
+- Two-pane main window: Home (chat), Projects, Jobs, Models, Peers, Memory (local notes file), Settings.
+- Captions (`captions.py`): subtitles of everything AIME says (status lines and code are skipped), click-through and never focused; size, position and contrast are adjustable; they switch on automatically while AIME's voice is muted.
+- The browser GUI at `http://<host>:8765/` and `openwebui/custom.css` use the same palette. `openwebui/apply-theme.sh` applies the Open WebUI theme with a backup (needs docker access; AIME never runs it for you because AIME never uses root/docker-group power).
+
+**Phase 2 - Voice** (`desktop/jarvis/voice/`, off until you turn it on)
+- Settings -> Voice -> **Voice**. The first time, a dialog lists exactly what will be downloaded (about 450 MB: a private Python environment, whisper tiny/base models, one Piper voice) and installs it for your user only under `~/.local/share/aime` after you click **Download and install**. Nothing needs root and nothing is sent anywhere: speech-to-text (whisper.cpp) and text-to-speech (Piper) run on this computer.
+- Voice off = no worker process and the microphone is never opened. The microphone is open only while you are talking to AIME (push-to-talk), while the optional wake word is on, or while AIME speaks with barge-in on. A red **MIC LIVE** marker shows whenever it is open (main window and mini window).
+- Push-to-talk: global hotkey (default Meta+Space, one hand; any single key such as F9 or a combo can be set in Settings). On KDE Wayland a tiny KWin script owns the key and calls AIME over the session D-Bus; KWin reports key presses only, so the key starts listening and listening stops on its own after you pause. Other desktops: the hotkey works while an AIME window is focused, and the mic buttons always work. A second hotkey (default Ctrl+Alt+T) opens a small text box to type to AIME.
+- Optional offline wake word (off by default), default **"AIME"** said as "Amy" ("Amy, what is the weather?" in one breath works). It is spotted locally by whisper-tiny on voice-activity segments, with openWakeWord/Silero VAD as the gate. There is no custom trained "Amy" openWakeWord model, so a keyword-spotting fallback is used.
+- Barge-in: start talking while AIME speaks and it stops and listens. AIME knows exactly what it is playing, learns how loud and how late that comes back through your microphone, and only reacts to speech clearly louder than its own echo. A headset works best.
+- Speech output skips code blocks, status lines and markdown, and says "Amy" for AIME. Voice, speed, volume, microphone and the speech model are in Settings. Muted voice turns captions on automatically.
+- Test with real audio and no sound: `python3 test/voice_loopback_test.py` uses a PipeWire null sink as both speaker and microphone (skips without PipeWire).
+
+**Phase 3 - Eyes and hands** (`desktop/jarvis/eyes/`, both off until you turn them on)
+- **Screen vision on request.** Settings -> Eyes and hands -> *Screen vision*, then say or type "look at my screen", "what is on my screen?", "describe this window" or press the eye button. AIME takes one screenshot with the desktop's own tool (spectacle, grim, gnome-screenshot or ImageMagick), a small local vision model answers through Ollama, and the picture is deleted right away (it lives in a private folder, files 0600; "keep screenshots" is an opt-in). Nothing leaves this computer. A red **LOOKING AT SCREEN** marker shows while it happens and the orb shows *thinking*.
+- **Region select.** Choose *Whole screen*, *Active window*, *Ask me each time* (a full-screen picture appears; drag a rectangle, Esc cancels) or a *Saved region* (set with "Choose region now").
+- **Model plan with consent.** If no vision-capable model is installed, AIME posts a plan in the chat (like the job plan): small models only (moondream ~1.7 GB, qwen2.5vl:3b ~3.2 GB, gemma3:4b ~3.3 GB). Tested: moondream works but is weak at screens (it can invent names and repeat itself); qwen2.5vl:3b is the better pick for reading on-screen text, whether they fit in free RAM, and waits. **Nothing is downloaded until you reply `download`** (or `download <name>`; `skip` declines). The model is loaded for one question and unloaded right after (`keep_alive: 0`); if memory is short it politely refuses instead of loading. Ollama address: `jarvis.vision.ollama`, `AIME_OLLAMA_URL` or `OLLAMA_HOST` (default `http://127.0.0.1:11434`).
+- **Mouse and keyboard control (off by default).** Turning it on shows a confirmation. Then, in the chat: `do: click 400,300`, `do: double click 400,300`, `do: right click 400,300`, `do: move 400,300`, `do: type hello`, `do: press ctrl+s`, `do: scroll down 3`. **Every action** opens an approval window naming exactly what will happen; *Deny* is the default (Esc, closing, or 60 s of silence also deny), *Approve once* is disabled for a moment so a stray Enter cannot approve, and there is no "always allow". Actions run as you (never root; AIME refuses if started as root, and never uses a shell) and are logged to `~/.local/share/aime/control.log` (typed text by length only). A **CONTROL ENABLED** marker shows while it is on.
+- Input tool: `ydotool` if its per-user daemon is running (works in every window, native Wayland included), else `xdotool` (X11 and XWayland apps only). With neither, control reports that it cannot act. AIME never installs anything or uses root itself. To enable Wayland control, run `scripts/setup-wayland-control.sh` yourself: one `pkexec` password prompt installs the `ydotool` package and a udev rule that gives `/dev/uinput` to the logged-in desktop user (uaccess, no group changes); a second step, without a password, starts a per-user `ydotoold` whose socket only you can use. Both steps have an undo (`--remove-root`, `--remove`). Note that this lets programs running as you create virtual input devices; AIME still asks before every action.
+
+Spoken name: AIME is pronounced "Amy" (/ˈeɪmi/); speech output rewrites AIME to Amy (`jarvis/text.py`).
+
+## Tests
+`npm test` (unit tests + a two-node smoke test with mock Ollamas, incl. plan, consent, STOP and exclude over streaming `/v1`).

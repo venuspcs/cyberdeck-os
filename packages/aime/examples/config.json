@@ -1,0 +1,7 @@
+{
+  "nodeName": "laptop",
+  "listen": { "host": "0.0.0.0", "port": 8765 },
+  "apiKey": "",
+  "defaultModel": { "provider": "ollama", "model": "gpt-oss:20b" },
+  "peers": { "discovery": true, "static": [] }
+}

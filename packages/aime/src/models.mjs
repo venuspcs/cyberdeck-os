@@ -1,0 +1,147 @@
+// Auto model router ("aime-agent/auto"): discovers every installed model (local Ollama, LAN peers, extra
+// OpenAI-compatible providers), tags capabilities, picks per task type, gates on free memory, unloads the
+// previous model, and offers a stronger model to escalate to when a step fails.
+import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'
+import { CONFIG_DIR } from './config.mjs'
+
+// ---------- capability table (editable: ~/.config/aime/models.json) ----------
+// family quality factor q; strength = q * paramsB^0.6 (so 7B coder ~3.2, 20B gpt-oss ~7.5, 30B qwen3-coder ~10.4).
+// Flags: code (coding-tuned), reason (long-form reasoning/thinking), chat (good general chat).
+export const FAMILIES = [
+  [/qwen3[-.]?coder/i, { q: 1.35, code: true, reason: false }],
+  [/devstral/i, { q: 1.3, code: true }],
+  [/qwen2\.5[-.]?coder/i, { q: 1.0, code: true }],
+  [/deepseek[-.]?coder|codestral|starcoder|codellama|codegemma|granite[-.]?code/i, { q: 0.9, code: true }],
+  [/gpt[-.]?oss/i, { q: 1.25, reason: true }],
+  [/deepseek[-.]?r1|qwq|magistral|phi4?[-.]?reason|\br1\b|think/i, { q: 1.1, reason: true }],
+  [/qwen3\.?[5-9]|qwen3(?![-.]?coder)|glm[-.]?[45]|nemotron|kimi|minimax|muse|flint/i, { q: 1.2, reason: true }],
+  [/gemma[-.]?[34]/i, { q: 1.0 }],
+  [/llama3\.[123]|llama-?3/i, { q: 0.75 }],
+  [/phi[-.]?[34]/i, { q: 0.9 }],
+  [/mistral|mixtral|ministral/i, { q: 0.9 }],
+  [/twil|tinyllama|smollm/i, { q: 0.5 }]
+]
+const EMBED = /embed|bge|minilm|rerank|nomic|mxbai|snowflake-arctic-embed/i
+const AIME_VARIANT = /-aime:|^qwen-aime/i      // derived large-context copies AIME makes; never candidates themselves
+
+let tableCache
+export function userTable() {
+  if (tableCache) return tableCache
+  try { tableCache = JSON.parse(fs.readFileSync(path.join(CONFIG_DIR, 'models.json'), 'utf8')) } catch { tableCache = {} }
+  return tableCache
+}
+export function writeDefaultTable(models) {
+  const f = path.join(CONFIG_DIR, 'models.json'); if (fs.existsSync(f)) return f
+  const overrides = {}; for (const m of models) overrides[m.model] = { strength: m.strength, code: m.caps.code, reason: m.caps.reason, chat: m.caps.chat, note: 'edit freely; AIME re-reads this file on restart' }
+  fs.mkdirSync(CONFIG_DIR, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ exclude: [], overrides }, null, 2)); return f
+}
+
+export function paramsB(m) {
+  const fromDetail = parseFloat(String(m.params || '').replace(/[^\d.]/g, ''))
+  if (fromDetail) return fromDetail
+  const n = m.model.match(/(\d+(?:\.\d+)?)\s*b\b/i); if (n) return parseFloat(n[1])
+  return m.size ? Math.max(0.5, m.size / 0.6e9) : 7     // ~0.6 GB per billion params at Q4
+}
+
+export function profile(m) {
+  const fam = FAMILIES.find(([re]) => re.test(m.model))?.[1] || { q: 0.8 }
+  const p = paramsB(m)
+  const caps = { code: !!fam.code, reason: !!fam.reason, chat: !fam.code || p >= 7, tools: m.tools !== false && (m.capabilities ? m.capabilities.includes('tools') : true) }
+  let strength = +(fam.q * Math.pow(p, 0.6)).toFixed(2)
+  const o = userTable().overrides?.[m.model]
+  if (o) { if (o.strength != null) strength = o.strength; for (const k of ['code', 'reason', 'chat', 'tools']) if (o[k] != null) caps[k] = o[k] }
+  return { caps, strength, paramsB: p }
+}
+
+// ---------- hardware facts ----------
+export function memInfo() {
+  let avail = 0, total = 0
+  try { const t = fs.readFileSync('/proc/meminfo', 'utf8'); avail = +t.match(/MemAvailable:\s+(\d+)/)[1] / 1048576; total = +t.match(/MemTotal:\s+(\d+)/)[1] / 1048576 } catch { /* non-linux */ }
+  let vramFree = 0
+  try { vramFree = Math.max(...execFileSync('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { timeout: 3000 }).toString().trim().split('\n').map(Number)) / 1024 } catch { /* no nvidia gpu */ }
+  return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1) }
+}
+export async function loadedModels(ollamaBase) {
+  try { const r = await (await fetch(ollamaBase + '/api/ps', { signal: AbortSignal.timeout(2000) })).json(); return (r.models || []).map(m => ({ name: m.name, sizeGB: m.size / 1e9 })) } catch { return [] }
+}
+export async function unloadOthers(ollamaBase, keep) {
+  const out = []
+  for (const m of await loadedModels(ollamaBase)) if (m.name !== keep) {
+    try { await fetch(ollamaBase + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }), signal: AbortSignal.timeout(5000) }); out.push(m.name) } catch { /* ignore */ }
+  }
+  return out
+}
+// Large-context copy of an Ollama model (dsh needs >4K context). Same weights, no extra disk.
+export async function ensureCtxVariant(ollamaBase, model, ctx = 16384) {
+  const [name, tag = 'latest'] = model.split(':'); const variant = `${name.replace(/\//g, '-')}-aime:${tag}`
+  const have = (await (await fetch(ollamaBase + '/api/tags')).json()).models.some(m => m.name === variant)
+  if (!have) await (await fetch(ollamaBase + '/api/create', { method: 'POST', body: JSON.stringify({ model: variant, from: model, parameters: { num_ctx: ctx }, stream: false }) })).text()
+  return variant
+}
+
+// ---------- discovery ----------
+export async function candidates(cfg, router, peers) {
+  const rc = cfg.router || {}; const out = []; const excl = new Set(userTable().exclude || [])
+  const local = (await router.localModels()).filter(m => !m.provider.startsWith('peer:'))
+  const mem = memInfo(); const loaded = await loadedModels(cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, ''))
+  const reclaimGB = loaded.reduce((a, m) => a + m.sizeGB, 0)         // loaded models get unloaded before a switch
+  const add = (m, node, nodeMem, viaPeer) => {
+    if (EMBED.test(m.model) || AIME_VARIANT.test(m.model) || excl.has(m.model)) return
+    if (m.capabilities && !m.capabilities.includes('completion')) return
+    const pr = profile(m); if (rc.maxParamsB && pr.paramsB > rc.maxParamsB && !viaPeer) return
+    out.push({ provider: m.provider, model: m.model, node, sizeGB: m.size ? m.size / 1e9 : 0, ...pr, nodeMem, remote: !!viaPeer })
+  }
+  for (const m of local) add(m, cfg.nodeName, { ...mem, reclaimGB }, false)
+  for (const p of peers.list()) for (const m of p.models || []) add({ ...m, provider: `peer:${p.name}` }, p.name, { ramAvailGB: p.ramAvailGB ?? 0, vramFreeGB: p.vramFreeGB ?? 0, reclaimGB: p.reclaimGB ?? 0 }, true)
+  return out
+}
+
+// need = weights (+10%) + KV cache for a 16K context; margin stays free for the OS and desktop apps.
+export function fits(c, rc = {}) {
+  if (!c.sizeGB) return { ok: true, why: 'remote/unknown size' }
+  const margin = rc.marginGB ?? 3, kv = rc.kvGB ?? 1.5, need = +(c.sizeGB * 1.1 + kv).toFixed(1)
+  const m = c.nodeMem
+  if (m.vramFreeGB && need <= m.vramFreeGB - 0.5) return { ok: true, need, why: `fits in ${m.vramFreeGB} GB VRAM` }
+  const avail = +(m.ramAvailGB + (m.reclaimGB || 0)).toFixed(1)
+  return need + margin <= avail ? { ok: true, need, why: `needs ${need} GB, ${avail} GB free (+${margin} GB safety margin)` }
+    : { ok: false, need, why: `needs ${need} GB + ${margin} GB margin, only ${avail} GB free` }
+}
+
+// ---------- task classification + selection ----------
+const HARD = /\b(refactor|architecture|multi-?file|entire|whole (app|site|project|repo)|clone|replicate|recreate|reverse|from scratch|complex|algorithm|concurren|race condition|security|optimi[sz]e|migrate|rewrite|framework)\b/i
+export function classify(task, conversational) {
+  if (conversational) return { type: 'chat', hard: false }
+  return { type: 'code', hard: HARD.test(task) || task.length > 500 }
+}
+
+export function choose(cands, cls, rc = {}, { preferNot = [], minStrength = 0 } = {}) {
+  const local = rc.localBonus ?? 1.0
+  const ok = cands.map(c => ({ ...c, fit: fits(c, rc) })).filter(c => c.fit.ok && !preferNot.includes(`${c.provider}/${c.model}`))
+  const skipped = cands.map(c => ({ c, fit: fits(c, rc) })).filter(x => !x.fit.ok)
+  if (!ok.length) return { pick: null, skipped, reason: 'no installed model fits in free memory' }
+  const eff = c => c.strength + (c.remote ? 0 : local)
+  let pick, why
+  if (cls.type === 'chat') {                                   // fast and small: smallest decent chat model
+    const pool = ok.filter(c => c.caps.chat && c.strength >= 1.2 && c.strength >= minStrength)
+    pick = (pool.length ? pool : ok).sort((a, b) => a.paramsB - b.paramsB || b.strength - a.strength)[0]
+    why = 'conversation → fast small chat model'
+  } else {
+    const pool = ok.filter(c => c.caps.tools && c.strength >= minStrength); const base = pool.length ? pool : ok
+    const score = c => eff(c) * (c.caps.code ? 1.2 : 1) * (cls.hard && c.caps.reason ? 1.1 : 1)
+    const ranked = base.sort((a, b) => score(b) - score(a)); const best = ranked[0]
+    if (cls.hard) { pick = best; why = 'hard coding task → strongest model that fits' }
+    else {                                                     // normal edit: smallest/fastest model that is good enough (strength >= 3 ~ a 7B coder)
+      const good = ranked.filter(c => c.strength >= (rc.normalMinStrength ?? 3))
+      pick = good.length ? good.sort((a, b) => (a.sizeGB || 99) - (b.sizeGB || 99) || b.strength - a.strength)[0] : best
+      why = pick === best ? 'coding task → best coder that fits' : 'coding task → fastest model that is good enough'
+    }
+  }
+  const stronger = ok.filter(c => c.strength > pick.strength * 1.15 && c.caps.tools).sort((a, b) => a.strength - b.strength)
+  return { pick, why, stronger, skipped, ranked: ok }
+}
+
+export function describe(d, cls) {
+  if (!d.pick) return `🧭 Router: ${d.reason}${d.skipped?.length ? ' (' + d.skipped.map(s => `${s.c.model}: ${s.fit.why}`).join('; ') + ')' : ''}`
+  const p = d.pick, sk = d.skipped?.length ? `; skipped ${d.skipped.map(s => `${s.c.model} (${s.fit.why})`).join(', ')}` : ''
+  return `🧭 Router picked **${p.provider === 'ollama' ? '' : p.provider + '/'}${p.model}** on ${p.node} — ${d.why} [${cls.type}${cls.hard ? ', hard' : ''}; strength ${p.strength}; ${p.fit.why}${sk}]`
+}

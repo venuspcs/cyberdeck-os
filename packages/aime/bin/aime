@@ -1,0 +1,9 @@
+#!/bin/sh
+# aime            start the daemon (GUI + API)
+# aime open       start (if needed) and open the GUI
+DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PORT="${AIME_PORT:-8765}"
+case "$1" in
+  open) curl -sf "http://127.0.0.1:$PORT/api/peer/info" >/dev/null || (node "$DIR/src/server.mjs" &) ; sleep 1; xdg-open "http://127.0.0.1:$PORT/" ;;
+  *) exec node "$DIR/src/server.mjs" ;;
+esac
