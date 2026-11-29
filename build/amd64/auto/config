@@ -81,7 +81,7 @@ install -m 0755 "${ROOT}/installer/cyberdeck-installed-fix" config/includes.chro
 install -m 0755 "${ROOT}/installer/cyberdeck-nvidia-xorg" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-xorg
 install -m 0755 "${ROOT}/installer/cyberdeck-sddm-x11-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-sddm-x11-fallback
 install -m 0755 "${ROOT}/installer/initramfs-hook-cyberdeck-nouveau" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nouveau
-install -m 0755 "${ROOT}/installer/initramfs-hook-cyberdeck-nvidia" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nvidia
+rm -f config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nvidia
 cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/sbin/cyberdeck-gpu
 install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-plasma-session
 install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session

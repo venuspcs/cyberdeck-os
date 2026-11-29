@@ -39,9 +39,7 @@ install -d -m 0755 /etc/X11/xorg.conf.d /usr/share/xsessions /usr/share/wayland-
 install -m 0644 "$B/xsessions/cyberdeck.desktop" /usr/share/xsessions/cyberdeck.desktop
 install -m 0644 "$B/xsessions/cyberdeck-safe.desktop" /usr/share/xsessions/cyberdeck-safe.desktop
 install -m 0644 "$B/wayland-sessions/cyberdeck-wayland.desktop" /usr/share/wayland-sessions/cyberdeck-wayland.desktop
-printf '%s\n' '%sudo ALL=(root) NOPASSWD: /usr/sbin/cyberdeck-session-fallback' \
-	>/etc/sudoers.d/cyberdeck-session
-chmod 440 /etc/sudoers.d/cyberdeck-session
+rm -f /etc/sudoers.d/cyberdeck-session /etc/sudoers.d/10-installer
 install -d -m 0755 /etc/xdg /etc/skel/.config /etc/cyberdeck
 install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
@@ -193,19 +191,10 @@ if [ "${1:-}" = "--packages" ]; then
 	# MT7922 firmware from trixie, not the backports snapshot.
 	# 1001 allows this to replace a newer backports package already installed.
 	apt-get install -y --allow-downgrades firmware-mediatek
-	# Debian 13 stock kernel beside the backports kernel. The NVIDIA 550
-	# DKMS module builds on 6.12 and does not build on 7.3. Install 6.12
-	# headers only, then build the module. Do not install 7.3 headers.
-	stock_pkg=$(apt-cache show linux-image-amd64 | awk '
-		$1 == "Version:" { ver = $2; next }
-		$1 == "Depends:" && ver ~ /^6\.12\./ { print $2; exit }
-	')
-	if [ -z "${stock_pkg}" ]; then
-		echo "linux-image-amd64 has no 6.12 package to fall back to." >&2
-		exit 1
-	fi
-	stock_hdr=$(printf '%s' "${stock_pkg}" | sed 's/^linux-image-/linux-headers-/')
-	apt-get install -y "${stock_pkg}" "${stock_hdr}"
+	# 6.12 from trixie and trixie-security. Backports kernels are pinned
+	# to -1 so 7.3 is not installed. 550 does not build on 7.3.
+	apt-get remove -y 'linux-image-7.*' 'linux-headers-7.*' 'linux-kbuild-7.*' || true
+	apt-get install -y linux-image-amd64 linux-headers-amd64
 	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 libgl1-nvidia-glvnd-glx xserver-xorg-video-nvidia firmware-misc-nonfree; then
 		:
 	else
@@ -234,6 +223,25 @@ if [ "${1:-}" = "--packages" ]; then
 		exit 1
 	fi
 	echo "6.12 initrd does not contain the NVIDIA module."
+	for kv in /lib/modules/*; do
+		[ -d "${kv}" ] || continue
+		if ! find "${kv}" -name 'nvidia-current.ko*' | grep -q .; then
+			echo "Kernel ${kv} has no nvidia-current module." >&2
+			exit 1
+		fi
+	done
+	update-alternatives --auto glx || true
+	update-alternatives --auto nvidia || true
+	glx_status=$(update-alternatives --query glx 2>/dev/null | awk '/^Status:/ {print $2; exit}')
+	glx_value=$(update-alternatives --query glx 2>/dev/null | awk '/^Value:/ {print $2; exit}')
+	if [ "${glx_status}" != auto ] || [ "${glx_value}" != /usr/lib/nvidia ]; then
+		echo "glx alternative is ${glx_status:-missing} -> ${glx_value:-missing}, want auto -> /usr/lib/nvidia" >&2
+		exit 1
+	fi
+	echo "glx alternative is auto -> /usr/lib/nvidia"
+	rm -f /etc/cyberdeck/uname.txt /etc/cyberdeck/kernel.txt \
+		/usr/share/initramfs-tools/hooks/cyberdeck-nvidia \
+		/etc/sudoers.d/cyberdeck-session
 	if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
 		echo "7.x headers are installed. DKMS would fail on 7.3." >&2
 		exit 1

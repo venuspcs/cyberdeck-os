@@ -73,34 +73,19 @@ if [ "${nvidia}" = 1 ]; then
 	if [ -f "${grub}" ]; then
 		sed -i '/^GRUB_CMDLINE_LINUX_DEFAULT=/s/ splash//g' "${grub}"
 	fi
-fi
-if [ "${nvidia}" = 1 ] && [ -f /boot/grub/grub.cfg ]; then
-	entry_line=$(grep '^menuentry ' /boot/grub/grub.cfg | grep '6\.12\.' | grep -v recovery | grep -v 'Safe graphics' | head -1)
-	entry_id=$(printf '%s\n' "${entry_line}" | sed -n "s/.*menuentry_id_option ['\"]\\([^'\"]*\\)['\"].*/\\1/p")
-	entry_title=$(awk -F"'" '
-		/^menuentry / && /6\.12\./ && $0 !~ /recovery/ && $0 !~ /Safe graphics/ {
-			print $2
-			exit
-		}
-	' /boot/grub/grub.cfg)
-	chosen="${entry_id:-${entry_title}}"
-	if [ -n "${chosen}" ]; then
-		mkdir -p /etc/default/grub.d
-		printf '%s\n' \
-			'# NVIDIA module exists for 6.12 only. Do not boot 7.3 by default.' \
-			"GRUB_DEFAULT='${chosen}'" \
-			'GRUB_SAVEDEFAULT=false' \
-			> /etc/default/grub.d/zz-cyberdeck-default.cfg
-		echo "cyberdeck-installed-fix: NVIDIA GPU, GRUB_DEFAULT=${chosen}"
-		if command -v update-grub >/dev/null 2>&1; then
-			update-grub
-		fi
-		if [ -f /boot/grub/grubenv ] && command -v grub-editenv >/dev/null 2>&1; then
-			grub-editenv /boot/grub/grubenv unset saved_entry || true
-			grub-editenv /boot/grub/grubenv unset next_entry || true
-		fi
-	else
-		echo "cyberdeck-installed-fix: NVIDIA GPU but no 6.12 menu entry was found." >&2
+	rm -f /etc/default/grub.d/zz-cyberdeck-default.cfg
+	acct=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)
+	if [ -n "${acct}" ]; then
+		mkdir -p /var/lib/sddm
+		cat > /var/lib/sddm/state.conf <<EOF
+[Last]
+User=${acct}
+Session=/usr/share/xsessions/plasmax11.desktop
+EOF
+		echo "cyberdeck-installed-fix: greeter preselects ${acct} on Plasma X11"
+	fi
+	if command -v update-grub >/dev/null 2>&1; then
+		update-grub
 	fi
 fi
 exit 0

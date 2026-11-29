@@ -26,16 +26,15 @@ check "$ROOT/branding/image/xorg-nvidia.conf" "PrimaryGPU"
 check "$ROOT/branding/image/xorg-nvidia.conf" "Driver \"nvidia\""
 check "$ROOT/firstboot/cyberdeck-gpu" "10-nvidia.conf"
 check "$ROOT/firstboot/cyberdeck-gpu" "BusID"
-check "$ROOT/installer/initramfs-hook-cyberdeck-nvidia" "Do not add the proprietary NVIDIA modules"
-check "$ROOT/branding/image/grub-cyberdeck.cfg" "nvidia-drm.modeset=1"
-check "$ROOT/installer/cyberdeck-installed-fix" "splash"
-check "$ROOT/installer/cyberdeck-nvidia-xorg" "/usr/lib/nvidia/current/nvidia_drv.so"
-check "$ROOT/firstboot/cyberdeck-gpu" "User="
-check "$ROOT/installer/cyberdeck-nvidia-xorg" "xserver-xorg-video-nvidia"
-if grep -q 'manual_add_modules' "$ROOT/installer/initramfs-hook-cyberdeck-nvidia"; then
-	echo "NVIDIA modules would be added to the initramfs again" >&2
+if [ -e "$ROOT/installer/initramfs-hook-cyberdeck-nvidia" ]; then
+	echo "cyberdeck-nvidia initramfs hook should be deleted" >&2
 	fail=1
 fi
+check "$ROOT/branding/image/grub-cyberdeck.cfg" "nvidia-drm.modeset=1"
+check "$ROOT/installer/cyberdeck-installed-fix" "splash"
+check "$ROOT/installer/cyberdeck-installed-fix" "/usr/share/xsessions/plasmax11.desktop"
+check "$ROOT/installer/cyberdeck-nvidia-xorg" "update-alternatives --auto glx"
+check "$ROOT/installer/cyberdeck-nvidia-xorg" "xserver-xorg-video-nvidia"
 check "$ROOT/firstboot/cyberdeck-gpu" "DisplayServer"
 check "$ROOT/installer/cyberdeck-installed-fix" "GRUB_CMDLINE_LINUX_DEFAULT"
 check "$ROOT/installer/cyberdeck-installed-fix" "6\\.12"

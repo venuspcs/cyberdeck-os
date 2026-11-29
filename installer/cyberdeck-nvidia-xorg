@@ -39,27 +39,26 @@ if [ -n "${upstream}" ]; then
 	done
 fi
 
-# The live image's glx alternative points at /usr/lib/nvidia. The
-# installed 'nvidia' alternative was left in manual mode with no slave
-# for nvidia_drv.so, so this symlink was absent and X had no screens.
-if update-alternatives --query glx >/dev/null 2>&1; then
-	update-alternatives --set glx /usr/lib/nvidia || true
-fi
-
-drv=/usr/lib/xorg/modules/drivers/nvidia_drv.so
-src=/usr/lib/nvidia/current/nvidia_drv.so
-mkdir -p /usr/lib/xorg/modules/drivers
-if [ -e "${src}" ]; then
-	ln -sfn "${src}" "${drv}"
-else
-	real=$(find /usr/lib/nvidia /usr/lib/x86_64-linux-gnu/nvidia -name nvidia_drv.so 2>/dev/null | head -1)
-	if [ -n "${real}" ]; then
-		ln -sfn "${real}" "${drv}"
-	fi
-fi
-if [ ! -e "${drv}" ]; then
-	echo "cyberdeck-nvidia-xorg: ${drv} does not exist. Xorg cannot load the nvidia module." >&2
+# Manual mode on glx drops every NVIDIA X slave, including nvidia_drv.so
+# and libglxserver_nvidia.so. Auto mode is what the live image uses.
+update-alternatives --auto glx || true
+update-alternatives --auto nvidia || true
+status=$(update-alternatives --query glx 2>/dev/null | awk '/^Status:/ {print $2; exit}')
+value=$(update-alternatives --query glx 2>/dev/null | awk '/^Value:/ {print $2; exit}')
+if [ "${status}" != auto ] || [ "${value}" != /usr/lib/nvidia ]; then
+	echo "cyberdeck-nvidia-xorg: glx is ${status:-missing} -> ${value:-missing}, want auto -> /usr/lib/nvidia" >&2
 	exit 1
 fi
-echo "cyberdeck-nvidia-xorg: ${drv} -> $(readlink -f "${drv}" 2>/dev/null || readlink "${drv}")"
+drv=/usr/lib/xorg/modules/drivers/nvidia_drv.so
+if [ ! -e "${drv}" ]; then
+	echo "cyberdeck-nvidia-xorg: ${drv} is missing after update-alternatives --auto glx." >&2
+	exit 1
+fi
+if command -v glxinfo >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+	if ! glxinfo -B 2>/dev/null | grep -q 'Accelerated: yes'; then
+		echo "cyberdeck-nvidia-xorg: glxinfo does not report Accelerated: yes" >&2
+		exit 1
+	fi
+fi
+echo "cyberdeck-nvidia-xorg: ${drv} is present, glx is auto -> /usr/lib/nvidia"
 exit 0

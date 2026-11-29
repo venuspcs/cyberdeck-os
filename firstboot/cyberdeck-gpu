@@ -58,58 +58,7 @@ printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
 	echo "MaximumUid=65000"
 	echo "HideUsers=user"
 	echo "RememberLastUser=true"
-	echo
-	echo "[Autologin]"
-	echo "Session=${session}"
 } >/etc/sddm.conf.d/zzz-cyberdeck-gpu.conf
-
-# The greeter reads the last session and each account's .dmrc.
-# Set that once on an installed system so a later manual choice sticks.
-# The live USB has no saved choice, so set it on every live boot.
-# Autologin on the live USB is written separately and includes the user.
-if [ -d /run/live ] || [ ! -f /var/lib/cyberdeck/session-default-done ]; then
-	# The greeter only applies Last Session when Last User is the
-	# account that is highlighted. Autologin Session= alone does not.
-	last_user=""
-	for acct_home in /home/*; do
-		acct=$(basename "${acct_home}")
-		uid=$(id -u "${acct}" 2>/dev/null || echo 0)
-		if [ "${uid}" -ge 1000 ] 2>/dev/null; then
-			last_user="${acct}"
-			break
-		fi
-	done
-	{
-		echo "[Last]"
-		if [ -n "${last_user}" ]; then
-			echo "User=${last_user}"
-		fi
-		echo "Session=${session}.desktop"
-	} > /var/lib/sddm/state.conf
-	write_session() {
-		acct_home="$1"
-		acct="$2"
-		if [ -z "${acct_home}" ] || [ ! -d "${acct_home}" ]; then
-			return 0
-		fi
-		printf '%s\n' '[Desktop]' "Session=${session}" > "${acct_home}/.dmrc"
-		chown "${acct}:${acct}" "${acct_home}/.dmrc" 2>/dev/null || true
-		mkdir -p /var/lib/AccountsService/users
-		printf '%s\n' '[User]' "Session=${session}" "XSession=${session}" "SystemAccount=false" \
-			> "/var/lib/AccountsService/users/${acct}"
-	}
-	for acct_home in /home/*; do
-		acct=$(basename "${acct_home}")
-		write_session "${acct_home}" "${acct}"
-	done
-	if [ -d /etc/skel ]; then
-		printf '%s\n' '[Desktop]' "Session=${session}" > /etc/skel/.dmrc
-	fi
-	if [ ! -d /run/live ]; then
-		mkdir -p /var/lib/cyberdeck
-		touch /var/lib/cyberdeck/session-default-done
-	fi
-fi
 
 # modeset=1 fbdev=1 matches the working live USB. Do not also put the
 # NVIDIA modules in the initramfs; that early load is what froze the Rig.
