@@ -22,7 +22,9 @@ StartupNotify=true
 DESK
 ln -sf "$OPT/desktop/aime_gui.py" "$HOME/.local/bin/aime-gui"; chmod +x "$OPT/desktop/aime_gui.py"
 cp "$OPT/systemd/aime.service" "$HOME/.config/systemd/user/aime.service"
-systemctl --user daemon-reload && systemctl --user enable aime >/dev/null 2>&1 && systemctl --user restart aime
+systemctl --user daemon-reload
+systemctl --user enable aime
+systemctl --user restart aime
 command -v update-desktop-database >/dev/null && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true

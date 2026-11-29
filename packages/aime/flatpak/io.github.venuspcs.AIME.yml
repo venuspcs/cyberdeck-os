@@ -10,7 +10,7 @@ sdk-extensions:
   - org.freedesktop.Sdk.Extension.node24
 command: aime-launch
 finish-args:
-  - --share=network                       # Ollama on localhost, LAN peers, Open WebUI bridge
+  - --share=network                       # the one peer port (TCP 8766). The GUI API stays on 127.0.0.1.
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
@@ -18,7 +18,7 @@ finish-args:
   - --device=dri
   - --filesystem=~/AIME-Projects:create   # agent workspace
   - --filesystem=xdg-config/aime:create   # same settings as a host install
-  - --talk-name=org.freedesktop.Flatpak   # flatpak-spawn --host: host Ollama/git/compilers, KWin, and the per-use pkexec password prompt
+  - --talk-name=org.freedesktop.Flatpak   # host desktop tools only. Privilege commands are refused; root goes through the approval screen.
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.kde.KWin               # optional: mini window keep-above and global hotkeys on KDE
@@ -60,7 +60,9 @@ modules:
       - cd /app/lib/aime && PATH=/app/node/bin:$PATH npm install --omit=dev --no-audit --no-fund --ignore-scripts || true   # optional agent engines; AIME still runs chat without them
       - install -Dm755 flatpak/aime-launch.sh /app/bin/aime-launch
       - install -Dm755 flatpak/host-tool.sh /app/libexec/aime/host-tool
-      - for t in pkexec qdbus6 busctl parecord paplay pactl spectacle ydotool notify-send ollama; do ln -sf /app/libexec/aime/host-tool /app/bin/$t; done
+      - install -Dm755 flatpak/approved-root.sh /app/libexec/aime/approved-root
+      - install -Dm755 flatpak/flatpak-spawn-guard.sh /app/bin/flatpak-spawn
+      - for t in qdbus6 busctl parecord paplay pactl spectacle ydotool notify-send ollama; do ln -sf /app/libexec/aime/host-tool /app/bin/$t; done
       - install -Dm644 flatpak/io.github.venuspcs.AIME.desktop -t /app/share/applications
       - install -Dm644 flatpak/io.github.venuspcs.AIME.metainfo.xml -t /app/share/metainfo
       - install -Dm644 flatpak/io.github.venuspcs.AIME.svg -t /app/share/icons/hicolor/scalable/apps

@@ -1,0 +1,141 @@
+// Pure checks for the local API and the one LAN peer port. No sockets here.
+import os from 'node:os'
+import path from 'node:path'
+
+export const LOCAL_HOST = '127.0.0.1'
+export const PEER_PORT = 8766
+const PRIVATE = [[0x0a000000, 8], [0xac100000, 12], [0xc0a80000, 16], [0xa9fe0000, 16]]
+
+export function ipv4(ip) {
+  if (!ip) return ''
+  return ip.startsWith('::ffff:') ? ip.slice(7) : ip
+}
+export function ipv4Int(ip) {
+  const p = ipv4(ip).split('.')
+  if (p.length !== 4) return null
+  const n = p.map(Number)
+  if (n.some(x => !Number.isInteger(x) || x < 0 || x > 255)) return null
+  return ((n[0] << 24) | (n[1] << 16) | (n[2] << 8) | n[3]) >>> 0
+}
+function maskOf(bits) { return bits <= 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0 }
+export function inCidr(ip, base, bits) {
+  const x = ipv4Int(ip), b = typeof base === 'number' ? base : ipv4Int(base)
+  if (x == null || b == null || bits < 0 || bits > 32) return false
+  const m = maskOf(bits)
+  return (x & m) === (b & m)
+}
+export function isLoopback(ip) { const a = ipv4(ip); return a === '127.0.0.1' || ip === '::1' }
+export function isPrivate(ip) {
+  const x = ipv4Int(ip)
+  if (x == null) return false
+  return PRIVATE.some(([base, bits]) => (x & maskOf(bits)) === (base >>> 0 & maskOf(bits)))
+}
+export function localCidrs(ifaces = os.networkInterfaces()) {
+  const out = []
+  for (const list of Object.values(ifaces || {})) for (const n of list || []) {
+    if ((n.family !== 'IPv4' && n.family !== 4) || !n.cidr) continue
+    const [addr, bits] = n.cidr.split('/')
+    out.push({ addr, bits: Number(bits), internal: !!n.internal })
+  }
+  return out
+}
+// Loopback, or a private address that sits on one of this machine's own subnets.
+export function sourceAllowed(ip, ifaces) {
+  if (isLoopback(ip)) return true
+  if (!isPrivate(ip)) return false
+  return localCidrs(ifaces).some(c => !c.internal && inCidr(ip, c.addr, c.bits))
+}
+export function loopbackBase(url) {
+  try {
+    const u = new URL(String(url).includes('://') ? url : 'http://' + url)
+    const h = (u.hostname || '').replace(/^\[|\]$/g, '').toLowerCase()
+    return h === '127.0.0.1' || h === 'localhost' || h === '::1'
+  } catch { return false }
+}
+
+export function normalizePeer(url) {
+  const u = new URL(url)
+  if (u.protocol !== 'https:') throw new Error('peer URL must be https')
+  const port = u.port || String(PEER_PORT)
+  return `https://${u.hostname}:${port}`
+}
+export function peerAllowlist(cfg) {
+  const list = [...(cfg.peers?.allow || []), ...(cfg.peers?.static || [])]
+  const out = []
+  for (const item of list) { try { out.push(normalizePeer(item)) } catch { /* skip a bad entry */ } }
+  return [...new Set(out)]
+}
+export function peerAllowed(cfg, url) {
+  try { return peerAllowlist(cfg).includes(normalizePeer(url)) } catch { return false }
+}
+export function peerHostAllowed(cfg, ip) {
+  if (!sourceAllowed(ip)) return false
+  const hosts = peerAllowlist(cfg).map(u => { try { return new URL(u).hostname } catch { return '' } })
+  if (isLoopback(ip)) return hosts.some(h => h === '127.0.0.1' || h === 'localhost' || h === '::1')
+  return hosts.includes(ipv4(ip))
+}
+export function peerPortEnabled(cfg) {
+  return !!(cfg.apiKey && (cfg.peer?.enabled === true || peerAllowlist(cfg).length > 0))
+}
+export function peerPathAllowed(p) {
+  return p === '/api/peer/info' || p === '/api/peer/hello' || p === '/api/unload' || p === '/api/ctx-variant' || p === '/v1/models' || p === '/v1/chat/completions' || p.startsWith('/api/jobs')
+}
+
+export function resolveProjectDir(root, name) {
+  const base = path.resolve(root)
+  if (typeof name !== 'string' || !name || name.includes('\0')) throw new Error('bad project')
+  const d = path.resolve(base, name)
+  const rel = path.relative(base, d)
+  if (rel === '' || rel.startsWith('..') || rel.split(/[/\\]/).includes('..')) throw new Error('bad project')
+  return d
+}
+
+function headerHost(host) {
+  if (!host) return ''
+  if (host.startsWith('[')) { const m = host.match(/^\[([^\]]+)\](?::\d+)?$/); return m ? m[1] : host }
+  return host.replace(/:\d+$/, '')
+}
+export function hostAllowed(hostHeader) {
+  const h = headerHost(hostHeader || '').toLowerCase()
+  return h === '127.0.0.1' || h === 'localhost' || h === '::1'
+}
+export function originAllowed(origin, hostHeader) {
+  if (!origin) return true
+  let u
+  try { u = new URL(origin) } catch { return false }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+  if (!hostHeader) return false
+  return u.host === hostHeader
+}
+// Browser pages on another origin cannot drive the loopback API. Non-browser clients send no Origin.
+export function requestAllowed(req) {
+  const remote = req.remoteAddress || ''
+  if (!isLoopback(remote)) return { ok: false, status: 403, error: 'forbidden' }
+  if (!hostAllowed(req.host)) return { ok: false, status: 403, error: 'forbidden host' }
+  if (!originAllowed(req.origin, req.host)) return { ok: false, status: 403, error: 'forbidden origin' }
+  if (req.secFetchSite === 'cross-site') return { ok: false, status: 403, error: 'forbidden origin' }
+  return { ok: true }
+}
+
+export function readJsonBody(req, { maxBytes = 2_000_000, timeoutMs = 15_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    let done = false
+    const fail = (status, message) => { if (done) return; done = true; clearTimeout(timer); req.pause?.(); const e = new Error(message); e.status = status; reject(e) }
+    const timer = setTimeout(() => fail(408, 'request timeout'), timeoutMs)
+    req.on('data', d => {
+      size += d.length
+      if (size > maxBytes) return fail(413, 'body too large')
+      chunks.push(d)
+    })
+    req.on('end', () => {
+      if (done) return
+      done = true; clearTimeout(timer)
+      const text = Buffer.concat(chunks).toString('utf8')
+      if (!text) return resolve({})
+      try { resolve(JSON.parse(text)) } catch { resolve({}) }
+    })
+    req.on('error', e => { if (!done) { done = true; clearTimeout(timer); reject(e) } })
+  })
+}

@@ -1,6 +1,7 @@
 // Model router: resolves {provider, model} to an OpenAI-compatible endpoint (local Ollama, any custom
 // endpoint, or a LAN peer's AIME), lists models, and proxies chat completions (streaming passthrough).
 import { post } from './http.mjs'
+import { peerFetch } from './peerlink.mjs'
 export class Router {
   constructor(global, peers) { this.global = global; this.peers = peers }
 
@@ -31,7 +32,7 @@ export class Router {
   endpoint(provider, providers = this.global.providers) {
     if (provider.startsWith('peer:')) {
       const p = this.peers.get(provider.slice(5)); if (!p) throw new Error(`peer ${provider} not online`)
-      return { baseURL: p.url + '/v1', headers: p.apiKey ? { authorization: `Bearer ${p.apiKey}` } : {}, viaPeer: true }
+      return { baseURL: p.url + '/v1', headers: {}, viaPeer: true }
     }
     const p = providers[provider]; if (!p) throw new Error(`unknown provider ${provider}`)
     return { baseURL: p.baseURL.replace(/\/$/, ''), headers: auth(p) }
@@ -46,9 +47,10 @@ export class Router {
   async proxyChat(body, res, opts = {}) {
     const { provider, model } = this.parse(body.model)
     const ep = this.endpoint(provider)
-    // a peer exposes its local models as "<provider>/<model>"; ask it for its own default provider
+    // a peer exposes its local models as "<provider>/<model>"; ask it for its own default provider. Ollama stays on that machine.
     const upstreamModel = ep.viaPeer ? `${this.peers.get(provider.slice(5)).defaultProvider || 'ollama'}/${model}` : model
-    const r = await post(ep.baseURL + '/chat/completions', ep.headers, { ...body, model: upstreamModel })
+    const payload = { ...body, model: upstreamModel }
+    const r = ep.viaPeer ? await peerFetch(this.global, ep.baseURL + '/chat/completions', { method: 'POST', body: payload }) : await post(ep.baseURL + '/chat/completions', ep.headers, payload)
     const type = r.headers['content-type'] || 'application/json'
     if (opts.prefix && r.ok && body.stream) {          // announce the router's choice as the first streamed chunk
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' }); res.flushHeaders?.()

@@ -1,6 +1,6 @@
 """Small local vision model through Ollama. Nothing leaves this computer. The model is loaded for one question and unloaded right after (keep_alive 0).
 A model is only ever downloaded after the user replies "download" to the vision plan (see runtime.Runtime.intercept)."""
-import base64, json, os, re, urllib.request
+import base64, json, os, re, urllib.parse, urllib.request
 
 # Small models only (all well under 7B). sizeGB = download size at the default quant.
 CATALOG = [
@@ -13,9 +13,17 @@ SYSTEM = ('You describe screenshots for the person who owns this computer. Be ac
 DEFAULT_Q = 'What is on my screen? Mention the main window or app, any visible text or errors, and what I seem to be doing.'
 
 
+def _loopback(u):
+    host = (urllib.parse.urlparse(u).hostname or '').lower()
+    return host in ('127.0.0.1', 'localhost', '::1')
+
+
 def base_url(c=None):
-    u = (c or {}).get('ollama') or os.environ.get('AIME_OLLAMA_URL') or os.environ.get('OLLAMA_HOST') or 'http://127.0.0.1:11434'
-    return u if '://' in u else 'http://' + u
+    c = c or {}
+    u = c.get('ollama') or os.environ.get('AIME_OLLAMA_URL') or os.environ.get('OLLAMA_HOST') or 'http://127.0.0.1:11434'
+    if '://' not in u: u = 'http://' + u
+    if _loopback(u) or c.get('allowRemote') is True: return u
+    raise RuntimeError('Screen vision only talks to Ollama on this computer.')
 
 
 def call(base, path, body=None, timeout=20, stream=False):

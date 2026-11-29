@@ -45,7 +45,7 @@ class ApprovalDialog(QDialog):
         super().__init__(parent); self.setWindowTitle('AIME wants to control your computer'); self.setModal(True); self.approved = False; self.left = timeout
         v = QVBoxLayout(self); v.setSpacing(10)
         t = QLabel('<b>AIME wants to:</b>'); v.addWidget(t)
-        a = QLabel(text); a.setWordWrap(True); a.setObjectName('ctl-action'); a.setStyleSheet('font-size: 18px; padding: 8px; border: 1px solid #ffb000; color: #ffb000;'); v.addWidget(a)
+        a = QLabel(text); a.setWordWrap(True); a.setObjectName('ctl-action'); a.setTextFormat(Qt.TextFormat.PlainText); a.setStyleSheet('font-size: 18px; padding: 8px; border: 1px solid #ffb000; color: #ffb000;'); v.addWidget(a)
         v.addWidget(wrap_label(f'Runs as you, never as root, through {backend}. {note}. This one action only: it is logged.', 'dim'))
         row = QHBoxLayout(); self.no = QPushButton('Deny'); self.yes = QPushButton('Approve once'); self.yes.setEnabled(False); row.addStretch(1); row.addWidget(self.no); row.addWidget(self.yes); v.addLayout(row)
         self.no.setDefault(True); self.no.setAutoDefault(True); self.yes.setAutoDefault(False)

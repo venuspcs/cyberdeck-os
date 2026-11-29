@@ -38,7 +38,8 @@ export function writePatch(project, endpoint, modelId, opts = {}) {
 // Runs one agent task; calls onEvent for each NDJSON event; resolves with {code, final}
 // dsh appends <system-reminder> messages (cwd, skill list) AFTER the user's task. Small local models answer
 // the last message and ignore the task, so restate it as the authoritative instruction.
-export const isAdminTask = t => /\b(security|audit|vulnerab\w*|harden\w*|penetration|pentest|firewall|open ports?|malware|rootkit|system (health|check|info|status)|inspect (the )?(computer|system|machine)|check (the )?(computer|system|machine)|(the|my|this) (computer|machine|server|pc)\b)/i.test(t || '')
+// System inspection only. Ordinary requests such as "fix the server" or "add a security check" stay writable.
+export const isAdminTask = t => /\b(security audit|audit (?:of )?(?:the |this |my )?(?:computer|system|machine|pc)|vulnerabilit(?:y|ies) (?:scan|audit)|harden (?:the |this |my )?(?:system|computer|machine)|penetration test|\bpentest\b|malware scan|rootkit scan|system health|inspect (?:the |this |my )?(?:computer|system|machine)|check (?:the |this |my )?(?:firewall|open ports))\b/i.test(t || '')
 const NO_ROOT = 'Safety rules for this task: it is READ-ONLY system inspection. Never run sudo, su, pkexec, doas or anything that asks for a password; never modify, delete or install anything. Use only read-only commands (ls, cat, ss, ps, systemctl status, ufw status via files you can read, id, uname, df, etc.). If something needs root to inspect, list it as a recommendation instead. Do not spawn subagents; do the work yourself.'
 export function wrapTask(task, project, admin = false) {
   const rea = project.skills?.includes('rea')
@@ -57,6 +58,7 @@ export function isolatedEnv(project) {
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin, { recursive: true })      // sudo/pkexec/su shims: agents never escalate
   const shim = fileURLToPath(new URL('./rootshim.mjs', import.meta.url))
   for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nexec "${process.execPath}" "${shim}" ${n} "$@"\n`, { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'flatpak-spawn'), '#!/bin/sh\nfor a in "$@"; do b=${a##*/}; case "$b" in sudo|pkexec|su|doas|sudoedit) echo "AIME blocked a host privilege command." >&2; exit 126;; esac; done\nif [ -x /usr/bin/flatpak-spawn ]; then exec /usr/bin/flatpak-spawn "$@"; fi\necho "flatpak-spawn is not available" >&2\nexit 127\n', { mode: 0o755 })
   const real = os.homedir(), env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
   if (project.skills?.includes('rea')) {
     const link = path.join(home, '.agents'); try { fs.rmSync(link, { force: true }); fs.symlinkSync(path.join(real, '.agents'), link) } catch {}
@@ -72,6 +74,8 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     const env = { ...process.env, AIME_LLM_KEY: process.env.AIME_LLM_KEY || 'ollama', ...isolatedEnv(project), ...extraEnv }
     env.AIME_API = `http://127.0.0.1:${cfg.listen.port}`; if (opts.jobId) env.AIME_JOB_ID = opts.jobId
     for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SUDO_ASKPASS', 'SSH_ASKPASS']) delete env[k]   // no GUI password prompts from agent commands
+    for (const k of Object.keys(env)) if (k !== 'AIME_LLM_KEY' && /(_KEY|_TOKEN|_SECRET|_PASSWORD|PASSWD)$/i.test(k)) delete env[k]
+    if (process.env.AIME_FLATPAK === '1') env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/dev/null'   // agent cannot reach flatpak-spawn --host
     const p = spawn(cmd, argv, { cwd: project.dir, env }); opts.onChild?.(p)
     let buf = '', final = '', lastText = '', reasonKind, sid = sessionId, toolCalls = 0
     p.stdout.on('data', d => {

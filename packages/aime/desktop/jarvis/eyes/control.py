@@ -36,6 +36,12 @@ def parse(text):
     return ('error', 'I did not understand that control command. Try: do: click 400,300 · do: type hello · do: press ctrl+s · do: scroll down 3')
 
 
+def log_action(a):
+    """Log line. Typed text is length only, including when the action is denied."""
+    if a.get('do') == 'type': return f'type {len(a.get("text") or "")} chars'
+    return describe(a)
+
+
 def describe(a):
     d = a['do']
     if d in ('click', 'double', 'right'): return f'{ {"click": "Click", "double": "Double-click", "right": "Right-click"}[d] } at ({a["x"]}, {a["y"]})'
@@ -115,10 +121,10 @@ class Gate:
     def __init__(self, enabled, ask): self.enabled = enabled; self.ask = ask
 
     def request(self, a):
-        if not self.enabled(): log({'action': describe(a), 'decision': 'refused: control is off'}); return False, 'Mouse and keyboard control is off. Turn it on in Settings → Eyes and hands.'
-        if os.geteuid() == 0: log({'action': describe(a), 'decision': 'refused: root'}); return False, 'AIME never controls the computer as root.'
+        if not self.enabled(): log({'action': log_action(a), 'decision': 'refused: control is off'}); return False, 'Mouse and keyboard control is off. Turn it on in Settings → Eyes and hands.'
+        if os.geteuid() == 0: log({'action': log_action(a), 'decision': 'refused: root'}); return False, 'AIME never controls the computer as root.'
         b, note = backend()
-        if not b: log({'action': describe(a), 'decision': 'refused: no backend'}); return False, note
-        if not self.ask(a, describe(a), b, note): log({'action': describe(a), 'decision': 'denied'}); return False, 'You denied that action, so nothing was done.'
-        ok, msg = perform(a); log({'action': describe(a) if a['do'] != 'type' else f'type {len(a["text"])} chars', 'decision': 'approved', 'ok': ok, 'result': msg, 'backend': b})
+        if not b: log({'action': log_action(a), 'decision': 'refused: no backend'}); return False, note
+        if not self.ask(a, describe(a), b, note): log({'action': log_action(a), 'decision': 'denied'}); return False, 'You denied that action, so nothing was done.'
+        ok, msg = perform(a); log({'action': log_action(a), 'decision': 'approved', 'ok': ok, 'result': msg, 'backend': b})
         return ok, ('Done: ' + describe(a)) if ok else f'That did not work: {msg}'

@@ -8,4 +8,5 @@ assert.match(p({ type: 'tool_result', callId: '2', status: 'completed', result: 
 assert.match(p({ type: 'tool_result', callId: '2', status: 'error', result: 'Error: bad args' }, ctx), /failed: bad args/)
 assert.match(p({ type: 'info', text: 'agent stopped without TASK COMPLETE - continuing (1/3)' }, ctx), /🔄/)
 assert.equal(p({ type: 'thinking', text: 'x' }, ctx), null)
+assert.match(p({ type: 'tool_result', callId: '2', status: 'completed', result: 'Error: disk full\n[exit code: 0]' }, ctx), /exit 0/)
 console.log('progress tests passed')

@@ -47,17 +47,31 @@ x.fillStyle='rgba(0,255,204,'+(.15+.85*d*d)+')';x.beginPath();x.arc(48+X*36,48-Y
 <script>
 const $=id=>document.getElementById(id);let cur=null,curJob=null,allModels=[]
 const api=(p,o)=>fetch(p,o&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)}).then(r=>r.json())
+const clear=n=>{while(n.firstChild)n.removeChild(n.firstChild)}
+const txt=(tag,text,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
 async function refresh(){
   const s=await api('/api/status');$('node').textContent=`${s.self.name} · load ${s.self.load} · ${s.self.busy} running`
-  $('peers').innerHTML=s.peers.length?s.peers.map(p=>`<div class="item"><b>${p.name}</b><br>${p.models.length} models · load ${p.load} · ${p.busy?'busy':'idle'}</div>`).join(''):'none yet'
+  const peers=$('peers');clear(peers)
+  if(!s.peers.length)peers.textContent='none yet'
+  else s.peers.forEach(p=>{const d=txt('div','','item');d.append(txt('b',p.name),document.createElement('br'),document.createTextNode(`${p.models.length} models · load ${p.load} · ${p.busy?'busy':'idle'}`));peers.append(d)})
   allModels=await api('/api/models')
-  $('models').innerHTML=allModels.map(m=>`<div>${m.provider}/<b>${m.model}</b> ${m.params||''}</div>`).join('')||'<span class="warn">no models — pull one with Ollama</span>'
-  const d=s.deps;$('deps').innerHTML=[['Ollama',d.ollama.api],['DeepSeek Harness',d.dsh],['REA',d.rea],['Docker',d.docker]].map(([n,v])=>`<div>${v?'<span class=ok>●</span>':'<span class=err>●</span>'} ${n} <span class=small>${v||'missing'}</span></div>`).join('')+`<div class="row"><button class="ghost" onclick="installDeps()">Install missing…</button></div>`
-  const ps=await api('/api/projects');$('projects').innerHTML=ps.map(p=>`<div class="item ${cur&&cur.name==p.name?'sel':''}" onclick='pick(${JSON.stringify(p)})'>${p.name}<div class=small>${p.model.provider}/${p.model.model}</div></div>`).join('')
-  $('runOn').innerHTML='<option value="auto">auto</option><option value="local">this machine</option>'+s.peers.map(p=>`<option>${p.name}</option>`).join('');if(cur)$('runOn').value=cur.runOn
-  const js=await api('/api/jobs');$('jobs').innerHTML=js.slice(0,15).map(j=>`<div class="item" onclick="watch('${j.id}')"><span class="${j.status=='done'?'ok':j.status=='error'||j.status=='cancelled'?'err':'warn'}">●</span> ${j.project} <span class=small>@${j.node}</span></div>`).join('')
+  const models=$('models');clear(models)
+  if(!allModels.length)models.append(txt('span','no models — pull one with Ollama','warn'))
+  else allModels.forEach(m=>{const d=txt('div');d.append(document.createTextNode(m.provider+'/'),txt('b',m.model),document.createTextNode(' '+(m.params||'')));models.append(d)})
+  const deps=$('deps');clear(deps);const d=s.deps||{ollama:{},dsh:null,rea:null,docker:null}
+  ;[['Ollama',d.ollama&&d.ollama.api],['DeepSeek Harness',d.dsh],['REA',d.rea],['Docker',d.docker]].forEach(([n,v])=>{const row=txt('div');row.append(txt('span','●',v?'ok':'err'),document.createTextNode(' '+n+' '),txt('span',v||'missing','small'));deps.append(row)})
+  const row=txt('div','','row');const b=txt('button','Install missing…','ghost');b.onclick=installDeps;row.append(b);deps.append(row)
+  const ps=await api('/api/projects');const box=$('projects');clear(box)
+  ps.forEach(p=>{const item=txt('div','','item'+(cur&&cur.name===p.name?' sel':''));item.append(document.createTextNode(p.name),txt('div',`${p.model.provider}/${p.model.model}`,'small'));item.onclick=()=>pick(p);box.append(item)})
+  const run=$('runOn');const keep=run.value;clear(run)
+  ;[['auto','auto'],['local','this machine']].concat(s.peers.map(p=>[p.name,p.name])).forEach(([v,l])=>{const o=txt('option',l);o.value=v;run.append(o)})
+  if(cur)run.value=cur.runOn;else if(keep)run.value=keep
+  const jobs=$('jobs');clear(jobs)
+  ;(await api('/api/jobs')).slice(0,15).forEach(j=>{const item=txt('div','','item');const dot=txt('span','●',j.status=='done'?'ok':j.status=='error'||j.status=='cancelled'?'err':'warn');item.append(dot,document.createTextNode(' '+j.project+' '),txt('span','@'+j.node,'small'));item.onclick=()=>watch(j.id);jobs.append(item)})
 }
-function pick(p){cur=p;$('ptitle').textContent=p.name;$('model').innerHTML=`<option value='' ${p.model.provider=='auto'?'selected':''}>🧭 auto (router picks per task)</option>`+allModels.map(m=>`<option ${m.provider==p.model.provider&&m.model==p.model.model?'selected':''} value='${JSON.stringify({provider:m.provider,model:m.model})}'>${m.provider}/${m.model}</option>`).join('');$('runOn').value=p.runOn;refresh()}
+function fillModels(p){const sel=$('model');clear(sel);const auto=txt('option','🧭 auto (router picks per task)');auto.value='';if(p.model.provider=='auto')auto.selected=true;sel.append(auto)
+  allModels.forEach(m=>{const o=txt('option',m.provider+'/'+m.model);o.value=JSON.stringify({provider:m.provider,model:m.model});if(m.provider==p.model.provider&&m.model==p.model.model)o.selected=true;sel.append(o)})}
+function pick(p){cur=p;$('ptitle').textContent=p.name;fillModels(p);$('runOn').value=p.runOn;refresh()}
 async function newProject(){const n=$('newName').value.trim();if(!n)return;await api('/api/projects',{name:n});$('newName').value='';refresh()}
 async function saveProject(){if(!cur)return;cur=await api('/api/projects',{name:cur.name,model:$('model').value?JSON.parse($('model').value):{provider:'auto',model:'auto'},runOn:$('runOn').value});refresh()}
 async function runTask(){if(!cur)return alert('pick a project');const j=await api('/api/jobs',{project:cur.name,task:$('task').value,model:$('model').value?JSON.parse($('model').value):undefined,runOn:$('runOn').value});watch(j.id)}

@@ -6,7 +6,11 @@ export const IN_FLATPAK = fs.existsSync('/.flatpak-info')
 export const IS_WINDOWS = process.platform === 'win32'
 const BUNDLED = process.env.AIME_BUNDLED_NODE_MODULES || '/app/lib/aime/node_modules'
 
-export function hostCmd(cmd, args) {
+const PRIV = /^(sudo|pkexec|su|doas|sudoedit)$/
+const baseName = s => String(s).split('/').pop()
+export function hostCmd(cmd, args = []) {
+  // The agent never gets a host sudo/pkexec, including via flatpak-spawn --host.
+  if (PRIV.test(baseName(cmd)) || args.some(a => PRIV.test(baseName(a)))) throw new Error('host privilege tools are not available to the agent')
   // Prefer the copies of dsh/rea bundled in the Flatpak; only fall back to the host's.
   if (IN_FLATPAK) {
     const bundled = { dsh: path.join(BUNDLED, '.bin', 'dsh'), rea: path.join(BUNDLED, '.bin', 'rea') }[cmd]

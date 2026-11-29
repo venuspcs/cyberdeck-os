@@ -23,9 +23,10 @@ export function progressLine(ev, ctx) {
     if (call.tool === 'bash' || call.tool === 'pwsh') {
       const code = res.match(/\[exit code:\s*(-?\d+)\]/i)
       const ran = res.match(/Ran (\d+) tests?/i)
+      if (code && !ran) return code[1] === '0' ? `✅ Command finished (exit 0)` : `❌ Command failed (exit ${code[1]})`
       if (ran) { const ok = /\bOK\b/.test(res) && !/FAILED|ERROR/.test(res); return ok ? `✅ Tests passed (${ran[1]} run)` : `❌ Tests failed (${ran[1]} run)` }
-      if (/Traceback|FAILED|Error:|SyntaxError|ImportError/.test(res) || (code && code[1] !== '0')) return `❌ Command failed${code ? ` (exit ${code[1]})` : ''}: ${short(res.split('\n').filter(l => l.trim() && !/^\[(stderr|stdout)\]/.test(l)).slice(-1)[0], 90)}`
-      return `✅ Command finished${code ? ` (exit ${code[1]})` : ''}`
+      if (/Traceback|FAILED|Error:|SyntaxError|ImportError/.test(res)) return `❌ Command failed: ${short(res.split('\n').filter(l => l.trim() && !/^\[(stderr|stdout)\]/.test(l)).slice(-1)[0], 90)}`
+      return `✅ Command finished`
     }
     if (call.tool === 'write') return `✅ Saved \`${base(call.input?.file_path || call.input?.path)}\``
     if (/^(edit|multiedit|apply_patch|patch)$/.test(call.tool)) return `✅ Edited \`${base(call.input?.file_path || call.input?.path)}\``
