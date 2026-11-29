@@ -1,7 +1,7 @@
 #!/bin/sh
-# Load the proprietary NVIDIA modules in the initramfs so nvidia-drm
-# owns the display before SDDM starts. Debian names the files
-# nvidia-current*.ko; modprobe aliases them to nvidia*.
+# Put the proprietary NVIDIA modules in this kernel's initramfs.
+# Debian installs them as nvidia-current*.ko. modprobe -n without
+# --set-version looks at the build host's kernel and misses them.
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in
@@ -10,14 +10,29 @@ esac
 
 . /usr/share/initramfs-tools/hook-functions
 
-if ! modprobe -n nvidia-current >/dev/null 2>&1 && ! modprobe -n nvidia >/dev/null 2>&1; then
+kver="${version:-}"
+if [ -z "${kver}" ]; then
+	exit 0
+fi
+found=""
+for f in \
+	"/lib/modules/${kver}/updates/dkms/nvidia-current.ko" \
+	"/lib/modules/${kver}/updates/dkms/nvidia-current.ko.xz" \
+	"/lib/modules/${kver}/updates/dkms/nvidia-current.ko.zst"
+do
+	if [ -e "${f}" ]; then
+		found="${f}"
+	fi
+done
+if [ -z "${found}" ]; then
 	exit 0
 fi
 
-for mod in \
-	nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm \
-	nvidia nvidia-modeset nvidia-drm nvidia-uvm
-do
-	manual_add_modules "${mod}" || true
+echo "cyberdeck: adding NVIDIA modules to initrd for ${kver}" >&2
+for mod in nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm; do
+	if ! manual_add_modules "${mod}"; then
+		echo "cyberdeck: failed to add ${mod} for ${kver}" >&2
+		exit 1
+	fi
 done
 exit 0

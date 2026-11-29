@@ -222,6 +222,16 @@ if [ "${1:-}" = "--packages" ]; then
 	# Every shipped initramfs needs the nouveau blacklist. 6.12 also
 	# needs the proprietary module that was just built.
 	update-initramfs -u -k all
+	kver612=$(printf '%s\n' "${ko}" | sed -n 's|.*/lib/modules/\([^/]*\)/.*|\1|p')
+	if [ -z "${kver612}" ] || [ ! -f "/boot/initrd.img-${kver612}" ]; then
+		echo "6.12 initrd is missing after update-initramfs." >&2
+		exit 1
+	fi
+	if ! lsinitramfs "/boot/initrd.img-${kver612}" | grep -q 'nvidia-current.ko'; then
+		echo "6.12 initrd does not contain nvidia-current.ko." >&2
+		exit 1
+	fi
+	echo "6.12 initrd contains the NVIDIA module."
 	if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
 		echo "7.x headers are installed. DKMS would fail on 7.3." >&2
 		exit 1
