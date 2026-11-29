@@ -68,7 +68,7 @@ console.log('PASS gui focus policy (no always-on-top, no raise outside user_show
   }
   assert(/self\.above = bool\(jcfg\['mini'\]\.get\('alwaysOnTop'\)\)/.test(src['mini.py']) && /'alwaysOnTop': False/.test(src['cfg.py']), 'mini window is only always-on-top when the user opts in')
   assert(/WindowTransparentForInput/.test(src['captions.py']) && /WindowDoesNotAcceptFocus/.test(src['captions.py']), 'captions overlay is click-through and never takes focus')
-  assert(/'enabled': False/.test(src['cfg.py']) && /'control': False/.test(src['cfg.py']) && /'wake': False/.test(src['cfg.py']), 'JARVIS, wake word and control default OFF')
+  assert(/'enabled': False/.test(src['cfg.py']) && /'control': False/.test(src['cfg.py']) && /'wake': True/.test(src['cfg.py']), 'JARVIS and control default OFF; the wake word defaults ON')
   const ec = src[path.join('eyes', 'control.py')], eu = src[path.join('eyes', 'ui.py')]
   assert(/geteuid\(\) == 0/.test(ec) && /refused: root/.test(ec), 'control refuses to run as root')
   assert(/self\.no\.setDefault\(True\)/.test(eu) && /self\.yes\.setEnabled\(False\)/.test(eu) && !/approve.?all|always allow|auto.?approve/i.test(eu + ec), 'control approval: Deny is the default, no "always allow"')

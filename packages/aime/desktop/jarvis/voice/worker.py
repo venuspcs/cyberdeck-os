@@ -69,6 +69,42 @@ def wake_match(text, spelling=None):
 def pron(t): return re.sub(r'\bAIME\b', 'Amy', t, flags=re.I)
 
 
+def mic_gain_for(floor, setting='auto'):
+    """Multiplier for one mic frame. 'auto' turns a slammed input down until the room sits near a normal level.
+    A floor around 24000 (int16 RMS) can never clear a 'twice the floor' speech test, and Silero misses it too."""
+    if setting in (None, '', 'auto'):
+        if floor >= 4000: return max(0.05, min(1.0, 800.0 / float(floor)))
+        return 1.0
+    try: g = float(setting)
+    except (TypeError, ValueError): return 1.0
+    return max(0.05, min(8.0, g))
+
+
+def _is_shim(path):
+    try: real = os.path.realpath(path)
+    except OSError: return False
+    base = os.path.basename(real)
+    return base in ('host-tool', 'host-tool.sh') or real.endswith('/libexec/aime/host-tool')
+
+
+def recorder_bin():
+    """Prefer a recorder that runs inside the sandbox and therefore uses the Flatpak pulseaudio socket.
+    /app/bin/parecord is a host shim; skip it while a real binary exists."""
+    names = ('parecord', 'pw-record')
+    found = []
+    for name in names:
+        for cand in (f'/usr/bin/{name}', f'/app/bin/{name}'):
+            if os.path.isfile(cand) and os.access(cand, os.X_OK): found.append(cand)
+        w = shutil.which(name)
+        if w: found.append(w)
+    if os.environ.get('AIME_FLATPAK') == '1':
+        for cand in found:
+            if not _is_shim(cand): return cand
+    for cand in found:
+        if not _is_shim(cand): return cand
+    return found[0] if found else None
+
+
 class Mic:
     """Mic as 16 kHz mono int16 frames. Real device through parecord; tests can inject audio instead."""
     def __init__(self): self.p = None; self.q = queue.Queue(); self.th = None; self.on = False; self.inject = queue.Queue(); self.rt_test = os.environ.get('AIME_VOICE_TEST') == '1'
@@ -78,8 +114,14 @@ class Mic:
         self.on = True; self.q = queue.Queue()
         if self.rt_test: self.th = threading.Thread(target=self._fake, daemon=True)
         else:
-            cmd = ['parecord', '--raw', '--format=s16le', f'--rate={SR}', '--channels=1', '--latency-msec=30'] if shutil.which('parecord') else ['pw-record', '--rate', str(SR), '--channels', '1', '--format', 's16', '-']
-            if device and device != 'default' and cmd[0] == 'parecord': cmd.append(f'--device={device}')
+            bin = recorder_bin()
+            if not bin: emit(ev='error', msg='no microphone recorder (parecord or pw-record) on PATH'); self.on = False; return
+            if os.path.basename(bin) == 'parecord' or bin.endswith('/parecord'):
+                cmd = [bin, '--raw', '--format=s16le', f'--rate={SR}', '--channels=1', '--latency-msec=30']
+                if device and device != 'default': cmd.append(f'--device={device}')
+            else:
+                cmd = [bin, '--rate', str(SR), '--channels', '1', '--format', 's16', '-']
+            self.via = bin
             self.p = child(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); self.th = threading.Thread(target=self._read, daemon=True)
         self.th.start()
 
@@ -87,7 +129,9 @@ class Mic:
         n = FRAME * 2; out = self.p.stdout
         while self.on:
             b = out.read(n)
-            if not b or len(b) < n: break
+            if not b or len(b) < n:
+                if self.on: emit(ev='error', msg=f'microphone recorder exited ({getattr(self, "via", "")})')
+                break
             self.q.put(np.frombuffer(b, np.int16).copy())
 
     def _fake(self):                                    # test mode: silence, plus anything injected, in real time
@@ -193,7 +237,7 @@ class Worker:
     def __init__(self):
         self.cfg = {}; self.mic = Mic(); self.speaker = Speaker(self); self.vad = None; self.stt = {}; self.oww = None
         self.mode = 'idle'; self.cmds = queue.Queue(); self.want_listen = False; self.stop_listen = False
-        self.pre = []; self.seg = []; self.speech = False; self.silence = 0; self.t_listen = 0; self.wake_cool = 0; self.heard = 0; self.floor = 0.0
+        self.pre = []; self.seg = []; self.speech = False; self.silence = 0; self.t_listen = 0; self.wake_cool = 0; self.heard = 0; self.floor = 0.0; self.raw_floor = 0.0; self.applied_gain = 1.0
         self.echo_c = None; self.echo_lag = 0.0; self.calib = []; self.barge = 0; self.bt0 = 0.0; self.bk = 0
 
     # ---------------------------------------------------------------- models
@@ -255,7 +299,7 @@ class Worker:
             if self.want_listen and self.mode != 'listening': self.begin_listen('ptt'); self.want_listen = False
             if self.need_mic():
                 if not self.mic.on:
-                    self.mic.start(self.cfg.get('micDevice', 'default')); emit(ev='mic', on=True); self.floor = 0.0
+                    self.mic.start(self.cfg.get('micDevice', 'default')); emit(ev='mic', on=True, via=getattr(self.mic, 'via', '')); self.floor = 0.0; self.raw_floor = 0.0; self.applied_gain = 1.0
             elif self.mic.on:
                 self.mic.stop(); emit(ev='mic', on=False); self.pre = []; self.seg = []
             if not self.mic.on: time.sleep(0.05); continue
@@ -265,6 +309,11 @@ class Worker:
             except Exception as e: emit(ev='error', msg=f'audio loop: {e}'); time.sleep(0.2)
 
     def on_frame(self, fr):
+        raw = float(np.sqrt(np.mean(fr.astype(np.float32) ** 2)))
+        self.raw_floor = raw if self.raw_floor <= 0 else (0.97 * self.raw_floor + 0.03 * raw if raw < self.raw_floor * 1.3 else self.raw_floor * 1.002)
+        g = mic_gain_for(self.raw_floor, self.cfg.get('micGain', 'auto'))
+        if abs(g - self.applied_gain) > 0.02: self.applied_gain = g; self.floor = 0.0
+        if abs(g - 1.0) >= 0.02: fr = np.clip(fr.astype(np.float32) * g, -32767, 32767).astype(np.int16)
         rms = float(np.sqrt(np.mean(fr.astype(np.float32) ** 2)))
         if self.speaker.busy(): return self.barge_check(fr, rms)
         self.calib = []; self.barge = 0; self.echo_c = None; self._sp_prev = False; self.bt0 = 0.0; self.bk = 0
@@ -281,7 +330,8 @@ class Worker:
         if f <= 0: self.floor = f = max(rms, 50.0)
         elif rms < f * 1.3: self.floor = f = 0.97 * f + 0.03 * rms        # follow the room down quickly
         else: self.floor = f = f * 1.002                                  # and up slowly (speech must not become the floor)
-        loud = rms > max(f * 2.0, 400.0)
+        ratio = 1.2 if f > 8000 else 2.0          # a slammed floor can never double; a smaller step still counts as speech
+        loud = rms > max(f * ratio, 400.0 if f < 8000 else f * 1.1)
         return p > vad_thr or loud, p
 
     # ---------------------------------------------------------------- listening (one utterance)
@@ -309,7 +359,7 @@ class Worker:
         else: reason = 'too-short'
         raw = text
         if HALLU.match(text or ''): text = ''; reason = reason or ('no-speech' if not raw.strip() else 'filtered')
-        emit(ev='transcript', text=text, source=self.source, final=True, reason=reason, raw=raw[:80], secs=round(dur, 1), detected=bool(spoke), floor=round(self.floor))
+        emit(ev='transcript', text=text, source=self.source, final=True, reason=reason, raw=raw[:80], secs=round(dur, 1), detected=bool(spoke), floor=round(self.floor), gain=round(self.applied_gain, 3))
         emit(ev='state', v='idle')
 
     # ---------------------------------------------------------------- wake word
