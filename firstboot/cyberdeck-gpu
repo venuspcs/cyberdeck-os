@@ -30,18 +30,16 @@ done
 
 display_server=""
 if [ "${force_x11}" = 1 ] || [ "${nvidia}" = 1 ]; then
-	# cyberdeck.desktop runs startplasma-x11 and, if that exits,
-	# a terminal. plasmax11 is the stock file if our wrapper is absent.
-	if [ -f /usr/share/xsessions/cyberdeck.desktop ]; then
-		session=cyberdeck
-	elif [ -n "${x11_session}" ]; then
+	# The stock "Plasma (X11)" session is the one that reached the
+	# desktop on the 3060 Ti. The wrapper is only a fallback name.
+	if [ -n "${x11_session}" ]; then
 		session="${x11_session}"
+	elif [ -f /usr/share/xsessions/cyberdeck.desktop ]; then
+		session=cyberdeck
 	else
 		echo "cyberdeck-gpu: X11 session package is missing; leaving ${session}." >&2
 	fi
 	display_server=x11
-elif [ -f /usr/share/wayland-sessions/cyberdeck-wayland.desktop ]; then
-	session=cyberdeck-wayland
 fi
 
 mkdir -p /etc/sddm.conf.d /var/lib/sddm /etc/modprobe.d /run/cyberdeck
@@ -65,13 +63,38 @@ printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
 	echo "Session=${session}"
 } >/etc/sddm.conf.d/zzz-cyberdeck-gpu.conf
 
-# Installed greeter has no autologin user. Remember X11 so the
-# session button opens on it. Wayland stays in the list.
-if [ ! -d /run/live ]; then
+# The greeter reads the last session and each account's .dmrc.
+# Set that once on an installed system so a later manual choice sticks.
+# The live USB has no saved choice, so set it on every live boot.
+# Autologin on the live USB is written separately and includes the user.
+if [ -d /run/live ] || [ ! -f /var/lib/cyberdeck/session-default-done ]; then
 	cat > /var/lib/sddm/state.conf <<EOF
 [Last]
 Session=${session}.desktop
 EOF
+	write_session() {
+		acct_home="$1"
+		acct="$2"
+		if [ -z "${acct_home}" ] || [ ! -d "${acct_home}" ]; then
+			return 0
+		fi
+		printf '%s\n' '[Desktop]' "Session=${session}" > "${acct_home}/.dmrc"
+		chown "${acct}:${acct}" "${acct_home}/.dmrc" 2>/dev/null || true
+		mkdir -p /var/lib/AccountsService/users
+		printf '%s\n' '[User]' "Session=${session}" "XSession=${session}" "SystemAccount=false" \
+			> "/var/lib/AccountsService/users/${acct}"
+	}
+	for acct_home in /home/*; do
+		acct=$(basename "${acct_home}")
+		write_session "${acct_home}" "${acct}"
+	done
+	if [ -d /etc/skel ]; then
+		printf '%s\n' '[Desktop]' "Session=${session}" > /etc/skel/.dmrc
+	fi
+	if [ ! -d /run/live ]; then
+		mkdir -p /var/lib/cyberdeck
+		touch /var/lib/cyberdeck/session-default-done
+	fi
 fi
 
 cat > /etc/modprobe.d/cyberdeck-nvidia.conf <<'EOF'
