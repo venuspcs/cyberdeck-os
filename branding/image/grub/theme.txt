@@ -19,7 +19,7 @@ terminal-font: "Unifont Regular 16"
 }
 
 + label {
-    text = "Beta 1 (Plow)"
+    text = "Beta 2 (Harrow)"
     left = 0
     top = 6%+28
     width = 100%

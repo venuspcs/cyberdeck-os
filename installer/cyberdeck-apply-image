@@ -67,6 +67,10 @@ install -m 0644 "$B/kcm-about-distrorc" /etc/xdg/kcm-about-distrorc
 install -m 0644 "$B/grub-cyberdeck.cfg" /etc/default/grub.d/cyberdeck.cfg
 install -m 0644 "$B/52unattended-upgrades-cyberdeck" /etc/apt/apt.conf.d/52unattended-upgrades-cyberdeck
 install -m 0644 "$B/sddm-cyberdeck.conf" /etc/sddm.conf.d/cyberdeck.conf
+install -m 0644 "$B/cyberdeck-gpu.service" /etc/systemd/system/cyberdeck-gpu.service
+if [ -f "$B/40_cyberdeck_safe" ]; then
+	install -m 0755 "$B/40_cyberdeck_safe" /etc/grub.d/40_cyberdeck_safe
+fi
 install -m 0644 "$B/kscreenlockerrc" /etc/xdg/kscreenlockerrc
 install -m 0644 "$B/theme.conf" /etc/cyberdeck/theme.conf
 
@@ -164,9 +168,6 @@ install -m 0644 "$B/cyberdeck-extras.timer" /etc/systemd/system/cyberdeck-extras
 if [ "${1:-}" = "--packages" ]; then
 	apt-get update
 	apt-get remove -y docker.io docker-cli docker-compose docker-buildx podman-docker 2>/dev/null || true
-	# The 550 NVIDIA driver does not build on kernel 7.3 and must not
-	# land on AMD or Intel machines. Install it later only if a GPU is present.
-	apt-get remove -y nvidia-driver nvidia-kernel-dkms nvidia-kernel-support 2>/dev/null || true
 	apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 	# containerd.io replaces Debian containerd. Put Podman back if that removal took it.
 	apt-get install -y podman distrobox crun
@@ -175,20 +176,70 @@ if [ "${1:-}" = "--packages" ]; then
 	# MT7922 firmware from trixie, not the backports snapshot.
 	# 1001 allows this to replace a newer backports package already installed.
 	apt-get install -y --allow-downgrades firmware-mediatek
-	# Debian 13 stock kernel as a GRUB fallback beside the backports kernel.
+	# Debian 13 stock kernel beside the backports kernel. The NVIDIA 550
+	# DKMS module builds on 6.12 and does not build on 7.3. Install 6.12
+	# headers only, then build the module. Do not install 7.3 headers.
 	stock_pkg=$(apt-cache show linux-image-amd64 | awk '
 		$1 == "Version:" { ver = $2; next }
 		$1 == "Depends:" && ver ~ /^6\.12\./ { print $2; exit }
 	')
-	if [ -n "${stock_pkg}" ]; then
-		apt-get install -y "${stock_pkg}"
+	if [ -z "${stock_pkg}" ]; then
+		echo "linux-image-amd64 has no 6.12 package to fall back to." >&2
+		exit 1
 	fi
+	stock_hdr=$(printf '%s' "${stock_pkg}" | sed 's/^linux-image-/linux-headers-/')
+	apt-get install -y "${stock_pkg}" "${stock_hdr}"
+	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 firmware-misc-nonfree; then
+		:
+	else
+		apt-get -f install -y || true
+		dpkg --configure -a || true
+		echo "NVIDIA DKMS did not build. Refusing an image with a broken dpkg." >&2
+		exit 1
+	fi
+	ko=$(find /lib/modules -path '*6.12*' -name 'nvidia.ko*' | head -n 1)
+	if [ -z "${ko}" ]; then
+		echo "nvidia.ko is missing for the 6.12 kernel." >&2
+		exit 1
+	fi
+	echo "NVIDIA DKMS module: ${ko}"
+	if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
+		echo "7.x headers are installed. DKMS would fail on 7.3." >&2
+		exit 1
+	fi
+	# Brave is the offline browser. Chrome is fetched on first boot.
+	if ! dpkg -s brave-browser >/dev/null 2>&1; then
+		curl -fsSL -o /usr/share/keyrings/brave-browser-archive-keyring.gpg \
+			https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+		cat > /etc/apt/sources.list.d/brave-browser.sources <<'EOF'
+Types: deb
+URIs: https://brave-browser-apt-release.s3.brave.com/
+Suites: stable
+Components: main
+Signed-By: /usr/share/keyrings/brave-browser-archive-keyring.gpg
+EOF
+		apt-get update
+		apt-get install -y brave-browser
+	fi
+	if [ -x /usr/bin/brave-browser ]; then
+		update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/brave-browser 200 || true
+		update-alternatives --set x-www-browser /usr/bin/brave-browser || true
+	fi
+	# The finish page is a compiled string. Replace it when the QML is on disk.
+	find /usr -name 'FinishedPage.qml' -o -name 'finished.qml' 2>/dev/null | while read -r qml; do
+		sed -i \
+			-e 's/All done\./Remove the USB drive, then restart./g' \
+			-e 's/The installation is complete\./Remove the USB drive, then restart./g' \
+			"${qml}" || true
+	done
 	systemctl enable docker.service || true
 	if command -v flatpak >/dev/null 2>&1; then
 		flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	fi
 	systemctl enable cyberdeck-flatpak-update.timer || true
+	# Chrome is fetched the first time the machine is online. Extras stay manual.
 	systemctl enable cyberdeck-chrome.timer || true
+	systemctl enable cyberdeck-gpu.service || true
 	systemctl enable cyberdeck-extras.timer || true
 	systemctl enable unattended-upgrades.service || true
 	systemctl enable systemd-timesyncd.service || true

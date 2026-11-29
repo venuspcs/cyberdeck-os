@@ -93,6 +93,15 @@ These are part of the spec. They land with the earliest milestone that can carry
 - [ ] Final Daybreak and Nightwatch artwork, plus the shared logo, in `branding/`
 - [ ] Release 1.0 named Axe. Later numbered releases take the next homestead-tool codename
 
+## ARM64 graphics (notes only)
+
+Beta 2 does not build an ARM image. When that work starts, the GPU stacks to plan for are:
+
+- Raspberry Pi: the Pi V3D driver.
+- Panfrost, Lima, and Freedreno in Mesa, for Mali and Adreno.
+- Qualcomm Snapdragon X Elite firmware.
+- NVIDIA Jetson and Orin, and the GB10 DGX Spark open kernel modules, plus CUDA for arm64.
+
 ## Explicitly later
 
 - [ ] GitHub Sponsors, only after the Cyberdeck OS maintainers enrolls. Until then, funding stays on the custom links in `.github/FUNDING.yml`.

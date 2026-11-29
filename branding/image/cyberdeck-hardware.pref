@@ -5,9 +5,15 @@
 # combo failed 802.11 authenticate on a Starlink Mini. Everything else stays
 # on trixie unless the user asks.
 
-Package: linux-image-* linux-headers-* linux-base linux-libc-dev
+Package: linux-image-* linux-base linux-libc-dev
 Pin: release n=trixie-backports
 Pin-Priority: 500
+
+# NVIDIA 550 DKMS builds on the Debian 13 6.12 headers and fails on 7.3.
+# Keep headers on trixie so a kernel install cannot break dpkg.
+Package: linux-headers-*
+Pin: release n=trixie
+Pin-Priority: 1001
 
 Package: firmware-*
 Pin: release n=trixie-backports

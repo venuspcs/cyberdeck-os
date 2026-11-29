@@ -328,8 +328,8 @@ Booting the USB does not install anything. It starts a live desktop. Your intern
 
 **Back up first.** Copy personal files off the computer before you confirm the install. Erase disk deletes every partition on the drive you select. Install alongside keeps the other system and resizes its partition, and that resize can still leave the other system unable to boot. If Windows is encrypted, save the BitLocker recovery key before you start.
 
-1. At the menu titled **Cyberdeck OS Beta 1 (Plow)**, choose a **Live system** line. The current image lists two kernels on that menu: `Live system, kernel 7.3.4+deb13-amd64` and `Live system, kernel 6.12.118+deb13-amd64`. Either line is a valid start. The 6.12 line is the fallback when the newer kernel misbehaves (including some Wi-Fi chips). A later image may print different version numbers. Use the lines that menu shows.
-2. Wait for the desktop. The live session logs in by itself as the user `cyberdeck`, password `cyberdeck`, on KDE Plasma (Wayland). That account can use `sudo`. This password is only for the live session.
+1. At the menu titled **Cyberdeck OS Beta 2 (Harrow)**, choose a **Live system** line. The menu prints the live account: user `cyberdeck`, password `cyberdeck`. It lists the 7.3 kernel, the 6.12 kernel, and **Safe graphics**. On an NVIDIA card, use the 6.12 line. Safe graphics is the line that still reaches a desktop when the normal driver does not.
+2. Wait for the desktop. The live session logs in by itself as `cyberdeck`. The greeter name is Cyberdeck. On NVIDIA the session is Plasma on X11. On AMD and Intel it is Plasma on Wayland. That account can use `sudo`. This password is only for the live session.
 3. Open **Install Cyberdeck OS** on the desktop or in the application menu. That starts Calamares.
 4. Walk through Welcome, location, keyboard, partitions, and the user account for the **installed** system. Read the summary. The disk is written when you confirm.
 
@@ -339,7 +339,7 @@ The installed system has no separate root password. The account you create in Ca
 
 The partition screen offers **Erase disk**, **Install alongside**, and **Manual partitioning**.
 
-**Erase disk** deletes the selected drive and installs Cyberdeck OS. The layout is GPT: a 1 MB BIOS boot partition, a 512 MB EFI system partition, and one Btrfs root. Pick this when this computer will only run Cyberdeck OS, or when you have already copied your files off.
+**Erase disk** deletes the selected drive and installs Cyberdeck OS. The layout is GPT: a 1 MB BIOS boot partition that stays unencrypted, a 512 MB EFI system partition, an unencrypted `/boot`, and one Btrfs root. With encryption on, only the root is LUKS2. Pick this when this computer will only run Cyberdeck OS, or when you have already copied your files off. The finish screen says: remove the USB drive, then restart.
 
 **Install alongside** is the dual-boot choice. It keeps the other operating system and adds Cyberdeck OS on the same disk. A slider shows the two systems side by side. Drag it to choose how much space each one gets, then continue. Leave the other system enough room for its own files. The installer shrinks that system's partition to make the space.
 

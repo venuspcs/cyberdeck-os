@@ -4,7 +4,7 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. the Cyber
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 1 (Plow) is a public pre-release,** [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
+**Status: Beta 1 (Plow) is a public pre-release,** [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Beta 2 (Harrow) is a private test image on this branch. It is not tagged and not published.
 
 ## Beta 1 (Plow)
 
@@ -62,7 +62,7 @@ The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist
 - Firefox ESR, Google Chrome (from Google's apt repository, installed when online), full media codecs, VLC, a Jellyfin client, LibreOffice, Flatpak with Flathub, firmware, Mesa/Vulkan, Meshtastic tools, and a ham/SDR set (GQRX, WSJT-X, Fldigi, CHIRP).
 - A host firewall enabled by default.
 - Automatic multi-WAN load balancing. When Ethernet, Wi-Fi, and a USB tether are up together, new connections are spread across the healthy links and a dead link is dropped. This is per-flow routing, not single-stream bonding. The kernel hashes each connection, including its ports. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Set `ENABLED=no` in `/etc/cyberdeck/multiwan.conf` to turn it off.
-- In-kernel AMD and Intel NPU support. The NVIDIA 550 driver is not installed. It does not build on kernel 7.3. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
+- In-kernel AMD and Intel NPU support. Beta 2 (Harrow) installs the NVIDIA 550 driver and builds it for the Debian 13 6.12 kernel. An NVIDIA GPU uses that kernel and Plasma on X11. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
 - An offline package cache on `/library`, a Cyberdeck Control Panel, and a low-power/solar mode toggle.
 - Two themes, with working names Daybreak (light) and Nightwatch (dark). Each has its own rural homestead / off-grid wallpaper. Boot splash and login follow the selected theme. The theme can switch automatically at sunrise and sunset, by location or by set times.
 - A red night-vision mode (red-only screen filter) and a high-contrast sunlight mode for outdoor screens.
@@ -92,7 +92,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland, X11 on NVIDIA) | Live and installer ISO | Beta 1 (Plow) is public. Beta 2 (Harrow) is a private test |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |

@@ -12,5 +12,16 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y google-chrome-stable
+update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/google-chrome-stable 300 || true
 update-alternatives --set x-www-browser /usr/bin/google-chrome-stable || true
+# Brave stays installed for offline use. Chrome becomes the default once it is here.
+for apps in /etc/xdg/mimeapps.list /etc/skel/.config/mimeapps.list; do
+	if [ -f "${apps}" ]; then
+		sed -i \
+			-e 's#^text/html=.*#text/html=google-chrome.desktop#' \
+			-e 's#^x-scheme-handler/http=.*#x-scheme-handler/http=google-chrome.desktop#' \
+			-e 's#^x-scheme-handler/https=.*#x-scheme-handler/https=google-chrome.desktop#' \
+			"${apps}"
+	fi
+done
 exit 0

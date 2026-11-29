@@ -1,0 +1,35 @@
+#!/bin/sh
+# Installed GRUB entry. nomodeset uses simpledrm. cyberdeck.session=x11
+# makes SDDM start the Plasma X11 session.
+set -eu
+
+img=$(ls /boot/vmlinuz-* 2>/dev/null | sort -V | head -n 1 || true)
+if [ -z "${img}" ] || [ ! -f "${img}" ]; then
+	exit 0
+fi
+ver=${img#/boot/vmlinuz-}
+if [ ! -f "/boot/initrd.img-${ver}" ]; then
+	exit 0
+fi
+root=$(awk '$2=="/" && $1 !~ /^#/ { print $1; exit }' /etc/fstab)
+if [ -z "${root}" ]; then
+	exit 0
+fi
+if awk '$2=="/boot" && $1 !~ /^#/ { found=1 } END { exit !found }' /etc/fstab; then
+	kpath="/vmlinuz-${ver}"
+	ipath="/initrd.img-${ver}"
+else
+	kpath="/boot/vmlinuz-${ver}"
+	ipath="/boot/initrd.img-${ver}"
+fi
+
+cat <<EOF
+menuentry 'Safe graphics (nomodeset, X11)' --class gnu-linux --class gnu --class os {
+	load_video
+	insmod gzio
+	insmod part_gpt
+	insmod ext2
+	linux ${kpath} root=${root} ro nomodeset cyberdeck.session=x11 quiet
+	initrd ${ipath}
+}
+EOF

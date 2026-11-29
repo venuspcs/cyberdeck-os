@@ -14,10 +14,12 @@ for arg in $(cat /proc/cmdline); do
 done
 
 if ! id "${USER_NAME}" >/dev/null 2>&1; then
-	exit 0
+	useradd -m -s /bin/bash -c "Cyberdeck" \
+		-G sudo,netdev,plugdev,video,audio,cdrom "${USER_NAME}" || exit 0
 fi
 
 echo "${USER_NAME}:${USER_NAME}" | chpasswd || true
+usermod -c "Cyberdeck" "${USER_NAME}" || true
 usermod -aG sudo,netdev,plugdev,video,audio,cdrom "${USER_NAME}" || true
 
 printf '%s\n' "${USER_NAME} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/cyberdeck-live
@@ -31,8 +33,12 @@ Session=plasma
 Relogin=false
 
 [General]
-DisplayServer=wayland
 Numlock=on
+
+[Users]
+MaximumUid=65000
+HideUsers=user
+RememberLastUser=true
 EOF
 
 home=$(getent passwd "${USER_NAME}" | cut -d: -f6)
@@ -75,4 +81,10 @@ EOF
 		cp /etc/skel/.config/powerdevilrc "${home}/.config/powerdevilrc" 2>/dev/null || true
 	fi
 	chown -R "${USER_NAME}:${USER_NAME}" "${home}/Desktop" "${home}/.config"
+fi
+
+# Session=plasma above is the Wayland default. On NVIDIA, or when the
+# menu used Safe graphics, this switches the autologin session to X11.
+if [ -x /usr/sbin/cyberdeck-gpu ]; then
+	/usr/sbin/cyberdeck-gpu || true
 fi

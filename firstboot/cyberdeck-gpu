@@ -1,0 +1,125 @@
+#!/bin/sh
+# Pick a session and a kernel this GPU can actually start.
+# Live-config calls this on the ISO. cyberdeck-gpu.service calls it
+# on the installed system, before SDDM.
+set -u
+
+session=plasma
+force_x11=0
+nvidia=0
+
+for arg in $(cat /proc/cmdline 2>/dev/null); do
+	case "${arg}" in
+		nomodeset|cyberdeck.session=x11) force_x11=1 ;;
+	esac
+done
+
+if command -v lspci >/dev/null 2>&1; then
+	if lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -qi nvidia; then
+		nvidia=1
+	fi
+fi
+
+x11_session=""
+for cand in plasmax11 plasma-x11; do
+	if [ -f "/usr/share/xsessions/${cand}.desktop" ]; then
+		x11_session="${cand}"
+		break
+	fi
+done
+
+if [ "${force_x11}" = 1 ] || [ "${nvidia}" = 1 ]; then
+	if [ -n "${x11_session}" ]; then
+		session="${x11_session}"
+	else
+		echo "cyberdeck-gpu: X11 session package is missing; leaving ${session}." >&2
+	fi
+fi
+
+mkdir -p /etc/sddm.conf.d /var/lib/sddm /etc/modprobe.d
+
+# Later file name wins when SDDM merges drop-ins.
+cat > /etc/sddm.conf.d/zzz-cyberdeck-gpu.conf <<EOF
+[General]
+Numlock=on
+
+[Users]
+MaximumUid=65000
+HideUsers=user
+RememberLastUser=true
+
+[Autologin]
+Session=${session}
+EOF
+
+# Installed greeter has no autologin user. Remember X11 so the
+# session button opens on it. Wayland stays in the list.
+if [ ! -d /run/live ]; then
+	cat > /var/lib/sddm/state.conf <<EOF
+[Last]
+Session=${session}.desktop
+EOF
+fi
+
+cat > /etc/modprobe.d/cyberdeck-nvidia.conf <<'EOF'
+# Used when the proprietary module is loaded. Ignored otherwise.
+options nvidia-drm modeset=1 fbdev=1
+EOF
+
+# The NVIDIA packages blacklist nouveau for every kernel. A kernel
+# without nvidia.ko then has no DRM driver and SDDM freezes. Put
+# nouveau back on those kernels only.
+kver=$(uname -r)
+found=0
+for f in \
+	"/lib/modules/${kver}/updates/dkms/nvidia.ko" \
+	"/lib/modules/${kver}/updates/dkms/nvidia.ko.xz" \
+	"/lib/modules/${kver}/updates/dkms/nvidia.ko.zst" \
+	"/lib/modules/${kver}/kernel/nvidia/nvidia.ko" \
+	"/lib/modules/${kver}/kernel/nvidia/nvidia.ko.xz"
+do
+	if [ -e "${f}" ]; then
+		found=1
+	fi
+done
+if [ "${nvidia}" = 1 ] && [ "${found}" = 0 ]; then
+	rm -f /etc/modprobe.d/nvidia-blacklists-nouveau.conf \
+		/etc/modprobe.d/nvidia-installer-disable-nouveau.conf \
+		/etc/modprobe.d/blacklist-nouveau.conf \
+		/usr/lib/modprobe.d/nvidia-blacklists-nouveau.conf \
+		/usr/lib/modprobe.d/nvidia.conf
+fi
+
+# Installed NVIDIA machines should boot the kernel the module was
+# built for. Do this once. A failed DKMS build must not loop reboot.
+if [ "${nvidia}" = 1 ] && [ ! -d /run/live ] && [ ! -f /var/lib/cyberdeck/gpu-grub-done ]; then
+	mkdir -p /var/lib/cyberdeck /etc/default/grub.d
+	entry=""
+	if [ -f /boot/grub/grub.cfg ]; then
+		entry=$(awk -F"'" '/^menuentry / && /6\.12\./ && !/recovery/ && !/Safe graphics/ { print $2; exit }' /boot/grub/grub.cfg)
+	fi
+	{
+		echo '# Written when an NVIDIA GPU is present. The 550 driver builds on 6.12.'
+		if [ -n "${entry}" ]; then
+			printf 'GRUB_DEFAULT="%s"\n' "${entry}"
+		fi
+		echo 'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX nvidia-drm.modeset=1 nvidia-drm.fbdev=1"'
+	} > /etc/default/grub.d/99-cyberdeck-nvidia.cfg
+	if command -v update-grub >/dev/null 2>&1; then
+		update-grub || true
+	fi
+	if [ -n "${entry}" ] && command -v grub-set-default >/dev/null 2>&1; then
+		grub-set-default "${entry}" || true
+	fi
+	touch /var/lib/cyberdeck/gpu-grub-done
+	# 7.3 has no nvidia.ko. One reboot onto 6.12, then stop.
+	if ! uname -r | grep -q '^6\.12\.' && ls /boot/vmlinuz-6.12.* >/dev/null 2>&1; then
+		if [ ! -f /var/lib/cyberdeck/gpu-rebooted ]; then
+			touch /var/lib/cyberdeck/gpu-rebooted
+			systemctl reboot || reboot || true
+		fi
+	fi
+fi
+
+echo "cyberdeck-gpu: nvidia=${nvidia} safe=${force_x11} session=${session} kernel=$(uname -r)"
+exit 0

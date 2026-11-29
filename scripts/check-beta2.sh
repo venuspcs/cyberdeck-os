@@ -1,0 +1,52 @@
+#!/bin/sh
+# Static checks for the Beta 2 image tree. Does not build an ISO.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+fail=0
+check() {
+	if ! grep -q "$2" "$1"; then
+		echo "missing in $1: $2" >&2
+		fail=1
+	fi
+}
+check "$ROOT/branding/image/os-release" "Cyberdeck OS Beta 2 (Harrow)"
+check "$ROOT/installer/calamares/modules/partition.conf" "noEncrypt: true"
+check "$ROOT/installer/calamares/modules/finished.conf" "Remove the USB drive, then restart"
+check "$ROOT/branding/image/mimeapps.list" "text/plain=org.kde.kate.desktop"
+check "$ROOT/branding/image/mimeapps.list" "application/pdf=okularApplication_pdf.desktop"
+check "$ROOT/branding/image/mimeapps.list" "application/vnd.oasis.opendocument.text=libreoffice-writer.desktop"
+check "$ROOT/branding/image/mimeapps.list" "image/jpeg=org.kde.gwenview.desktop"
+check "$ROOT/branding/image/mimeapps.list" "audio/mpeg=vlc.desktop"
+check "$ROOT/branding/image/mimeapps.list" "video/mp4=vlc.desktop"
+check "$ROOT/branding/image/mimeapps.list" "application/zip=org.kde.ark.desktop"
+check "$ROOT/branding/image/mimeapps.list" "x-scheme-handler/https=brave-browser.desktop"
+check "$ROOT/packages/amd64/ci.list.chroot" "kwin-x11"
+check "$ROOT/packages/amd64/ci.list.chroot" "firmware-amd-graphics"
+check "$ROOT/packages/amd64/ci.list.chroot" "intel-media-va-driver"
+check "$ROOT/branding/image/cyberdeck-hardware.pref" "linux-headers-"
+check "$ROOT/firstboot/cyberdeck-gpu" "plasmax11"
+check "$ROOT/build/amd64/config/hooks/normal/0800-cyberdeck-bootmenu.hook.binary" "Safe graphics"
+check "$ROOT/build/amd64/config/hooks/normal/0800-cyberdeck-bootmenu.hook.binary" "efi_gop"
+check "$ROOT/docs/ROADMAP.md" "Pi V3D"
+check "$ROOT/docs/ROADMAP.md" "Panfrost"
+if grep -q 'meshcore-web:latest' "$ROOT/firstboot/nomad-supply.yml.in"; then
+	echo "meshcore image is back in the supply file" >&2
+	fail=1
+fi
+if grep -q '^deb ' "$ROOT/branding/image/debian.sources"; then
+	echo "debian.sources still has a one-line deb entry" >&2
+	fail=1
+fi
+# The 1 MiB BIOS gap must be the entry that carries noEncrypt, not only /boot.
+python3 - << PY
+from pathlib import Path
+text = Path("$ROOT/installer/calamares/modules/partition.conf").read_text()
+bios = text.split('name: "biosboot"', 1)[1].split('name: "boot"', 1)[0]
+if "noEncrypt: true" not in bios:
+    raise SystemExit("biosboot entry is not noEncrypt")
+print("biosboot noEncrypt ok")
+PY
+if [ "$fail" -ne 0 ]; then
+	exit 1
+fi
+echo "Beta 2 tree checks passed."

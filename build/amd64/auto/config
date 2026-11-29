@@ -75,6 +75,8 @@ cp "${ROOT}/installer/cyberdeck-autoinstall" config/includes.chroot_after_packag
 cp "${ROOT}/installer/cyberdeck-snapper-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-snapper-setup
 cp "${ROOT}/installer/cyberdeck-snap-pre" config/includes.chroot_after_packages/usr/sbin/cyberdeck-snap-pre
 cp "${ROOT}/installer/cyberdeck-nvidia-enable" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-enable
+cp "${ROOT}/installer/cyberdeck-apt-finalize" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apt-finalize
+cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/sbin/cyberdeck-gpu
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
 cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel

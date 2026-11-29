@@ -4,8 +4,8 @@
 set -eu
 find . -type f \( -name '*.cfg' -o -name '*.svg' -o -name 'theme.txt' \) -print0 |
 	xargs -0 -r sed -i \
-		-e 's/Debian GNU\/Linux/Cyberdeck OS Beta 1 (Plow)/g' \
-		-e 's/title-text: "Live Boot Menu with GRUB"/title-text: "Cyberdeck OS Beta 1 (Plow)"/' \
+		-e 's/Debian GNU\/Linux/Cyberdeck OS Beta 2 (Harrow)/g' \
+		-e 's/title-text: "Live Boot Menu with GRUB"/title-text: "Cyberdeck OS Beta 2 (Harrow)"/' \
 		-e 's/set gfxmode=800x600/set gfxmode=1024x768,auto/' \
 		-e 's/set gfxpayload=keep/set gfxpayload=1024x768/' \
 		-e 's/^timeout 0/timeout 150/'
@@ -50,4 +50,39 @@ fi
 set timeout=15
 set timeout_style=menu
 EOF
+fi
+
+# Proprietary NVIDIA needs modeset on the live command line. The options
+# are ignored when that module is not loaded, so AMD and Intel keep their
+# own drivers. Safe graphics is a separate entry: simpledrm plus X11.
+find . -type f -name '*.cfg' -print0 | xargs -0 -r sed -i \
+	-e '/^[[:space:]]*linux / s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
+	-e '/^[[:space:]]*append / s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
+	-e 's/Cyberdeck OS Beta 2 (Harrow)/Cyberdeck OS Beta 2 (Harrow) — live user cyberdeck, password cyberdeck/g'
+
+if [ -f boot/grub/grub.cfg ]; then
+	linux_line=$(grep -m1 '^[[:space:]]*linux ' boot/grub/grub.cfg || true)
+	initrd_line=$(grep -m1 '^[[:space:]]*initrd ' boot/grub/grub.cfg || true)
+	if [ -n "${linux_line}" ] && [ -n "${initrd_line}" ]; then
+		safe_linux=$(printf '%s' "${linux_line}" | sed 's/nvidia-drm.modeset=1 nvidia-drm.fbdev=1/nomodeset cyberdeck.session=x11/')
+		cat >> boot/grub/grub.cfg <<EOF
+
+menuentry "Safe graphics (nomodeset, X11)" {
+${safe_linux}
+${initrd_line}
+}
+EOF
+	fi
+fi
+
+# Live USB cannot see the GPU before the kernel starts. The 6.12 entry
+# is the one with nvidia.ko, so it is the default. 7.3 stays on the menu.
+if [ -f boot/grub/grub.cfg ] && [ -f boot/grub/config.cfg ]; then
+	idx=$(awk '
+		/^menuentry / { n++ }
+		/[[:space:]]linux / && /6\.12\./ && !/nomodeset/ && !seen { print n - 1; seen = 1 }
+	' boot/grub/grub.cfg)
+	if [ -n "${idx}" ]; then
+		sed -i "s/^set default=.*/set default=${idx}/" boot/grub/config.cfg
+	fi
 fi
