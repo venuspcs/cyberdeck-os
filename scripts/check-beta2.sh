@@ -29,6 +29,8 @@ check "$ROOT/firstboot/cyberdeck-gpu" "BusID"
 check "$ROOT/installer/initramfs-hook-cyberdeck-nvidia" "Do not add the proprietary NVIDIA modules"
 check "$ROOT/branding/image/grub-cyberdeck.cfg" "nvidia-drm.modeset=1"
 check "$ROOT/installer/cyberdeck-installed-fix" "splash"
+check "$ROOT/installer/cyberdeck-nvidia-xorg" "nvidia_drv.so"
+check "$ROOT/installer/cyberdeck-nvidia-xorg" "xserver-xorg-video-nvidia"
 if grep -q 'manual_add_modules' "$ROOT/installer/initramfs-hook-cyberdeck-nvidia"; then
 	echo "NVIDIA modules would be added to the initramfs again" >&2
 	fail=1

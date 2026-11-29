@@ -1,0 +1,59 @@
+#!/bin/sh
+# The live image has the NVIDIA Xorg driver. An installed system can
+# lose /usr/lib/xorg/modules/drivers/nvidia_drv.so when the glx
+# alternative flips back to Mesa, so X reports "module does not exist"
+# and SDDM has no screens. Put the same 550 build back and make sure
+# the .so is on Xorg's module path. AMD and Intel are not touched.
+set -u
+if ! command -v lspci >/dev/null 2>&1; then
+	exit 0
+fi
+if ! lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -qi nvidia; then
+	exit 0
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+ver=$(dpkg-query -W -f='${Version}' nvidia-kernel-dkms 2>/dev/null || true)
+upstream=${ver%%-*}
+pkgs="xserver-xorg-video-nvidia nvidia-driver-libs libglx-nvidia0 nvidia-vulkan-icd"
+if [ -n "${ver}" ]; then
+	set --
+	for p in ${pkgs}; do
+		set -- "$@" "${p}=${ver}"
+	done
+	apt-get install -y "$@" || apt-get install -y ${pkgs} || true
+else
+	apt-get install -y ${pkgs} || true
+fi
+
+if [ -n "${upstream}" ]; then
+	for p in ${pkgs}; do
+		got=$(dpkg-query -W -f='${Version}' "${p}" 2>/dev/null || true)
+		case "${got}" in
+			"${upstream}"*) ;;
+			*)
+				echo "cyberdeck-nvidia-xorg: ${p} is ${got:-missing}, kernel module is ${ver}." >&2
+				exit 1
+				;;
+		esac
+	done
+fi
+
+if update-alternatives --query glx >/dev/null 2>&1; then
+	update-alternatives --set glx /usr/lib/nvidia || true
+fi
+
+drv=/usr/lib/xorg/modules/drivers/nvidia_drv.so
+if [ ! -e "${drv}" ]; then
+	real=$(find /usr/lib/nvidia /usr/lib/x86_64-linux-gnu/nvidia -name nvidia_drv.so 2>/dev/null | head -1)
+	if [ -n "${real}" ]; then
+		mkdir -p /usr/lib/xorg/modules/drivers
+		ln -sfn "${real}" "${drv}"
+	fi
+fi
+if [ ! -e "${drv}" ]; then
+	echo "cyberdeck-nvidia-xorg: ${drv} does not exist after installing the NVIDIA Xorg driver." >&2
+	exit 1
+fi
+echo "cyberdeck-nvidia-xorg: ${drv} -> $(readlink -f "${drv}" 2>/dev/null || echo present)"
+exit 0

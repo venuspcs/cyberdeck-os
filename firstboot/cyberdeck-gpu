@@ -167,5 +167,9 @@ else
 		/etc/modules-load.d/nvidia.conf
 fi
 
+if [ "${nvidia}" = 1 ] && [ -x /usr/sbin/cyberdeck-nvidia-xorg ]; then
+	/usr/sbin/cyberdeck-nvidia-xorg || true
+fi
+
 echo "cyberdeck-gpu: nvidia=${nvidia} safe=${force_x11} session=${session} kernel=$(uname -r)"
 exit 0

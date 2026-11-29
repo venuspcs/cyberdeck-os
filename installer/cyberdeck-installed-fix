@@ -62,6 +62,9 @@ if command -v lspci >/dev/null 2>&1; then
 	fi
 fi
 if [ "${nvidia}" = 1 ]; then
+	if [ -x /usr/sbin/cyberdeck-nvidia-xorg ]; then
+		/usr/sbin/cyberdeck-nvidia-xorg
+	fi
 	if [ -x /usr/sbin/cyberdeck-gpu ]; then
 		/usr/sbin/cyberdeck-gpu || true
 	fi
