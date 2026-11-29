@@ -109,6 +109,12 @@ install -m 0644 "$B/plymouth/cyberdeck.script" /usr/share/plymouth/themes/cyberd
 install -m 0644 "$B/logo.png" /usr/share/plymouth/themes/cyberdeck/logo.png
 if [ "${1:-}" = "--packages" ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
 	plymouth-set-default-theme cyberdeck || true
+	# Show the splash immediately so the disk passphrase is not missed,
+	# and do not wait long for a DRM device that nouveau will not provide.
+	if [ -f /etc/plymouth/plymouthd.conf ] && ! grep -q '^ShowDelay=' /etc/plymouth/plymouthd.conf; then
+		sed -i '/^\[Daemon\]/a ShowDelay=0' /etc/plymouth/plymouthd.conf
+		sed -i '/^ShowDelay=0/a DeviceTimeout=8' /etc/plymouth/plymouthd.conf
+	fi
 	update-initramfs -u || true
 fi
 

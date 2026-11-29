@@ -1,6 +1,6 @@
 # Maintaining the OS and Nomad
 
-**Status: written for Beta 1 (Plow).**
+**Status: written for Beta 2 (Harrow).**
 
 ## Wi-Fi
 

@@ -1,6 +1,6 @@
 # Adding software
 
-**Status: written for Beta 1 (Plow).**
+**Status: written for Beta 2 (Harrow).**
 
 Debian packages install with apt. The host sources are Debian 13 (main, contrib, non-free, non-free-firmware), updates, security, and backports. Do not add Ubuntu, Sid, or Testing.
 
