@@ -39,9 +39,10 @@ if [ -f "${grub}" ]; then
 	fi
 fi
 
-# Drop a snippet that selected the 6.12 menu title instead of entry 0.
-rm -f /etc/default/grub.d/99-cyberdeck-nvidia.cfg
-
+# A saved entry was selecting an older or fail-safe line. Drop it.
+rm -f /etc/default/grub.d/99-cyberdeck-nvidia.cfg \
+	/etc/default/grub.d/99-cyberdeck-default.cfg \
+	/etc/default/grub.d/zz-cyberdeck-default.cfg
 if [ -f /boot/grub/grubenv ] && command -v grub-editenv >/dev/null 2>&1; then
 	grub-editenv /boot/grub/grubenv unset saved_entry || true
 	grub-editenv /boot/grub/grubenv unset next_entry || true
@@ -50,5 +51,43 @@ fi
 
 if command -v update-grub >/dev/null 2>&1; then
 	update-grub
+fi
+
+# nvidia-kernel-dkms 550 builds for 6.12 only. There is no nvidia.ko for
+# 7.3, and nouveau is blacklisted, so entry 0 (7.3) has no GPU driver.
+nvidia=0
+if command -v lspci >/dev/null 2>&1; then
+	if lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -qi nvidia; then
+		nvidia=1
+	fi
+fi
+if [ "${nvidia}" = 1 ] && [ -f /boot/grub/grub.cfg ]; then
+	entry_line=$(grep '^menuentry ' /boot/grub/grub.cfg | grep '6\.12\.' | grep -v recovery | grep -v 'Safe graphics' | head -1)
+	entry_id=$(printf '%s\n' "${entry_line}" | sed -n "s/.*menuentry_id_option ['\"]\\([^'\"]*\\)['\"].*/\\1/p")
+	entry_title=$(awk -F"'" '
+		/^menuentry / && /6\.12\./ && $0 !~ /recovery/ && $0 !~ /Safe graphics/ {
+			print $2
+			exit
+		}
+	' /boot/grub/grub.cfg)
+	chosen="${entry_id:-${entry_title}}"
+	if [ -n "${chosen}" ]; then
+		mkdir -p /etc/default/grub.d
+		printf '%s\n' \
+			'# NVIDIA module exists for 6.12 only. Do not boot 7.3 by default.' \
+			"GRUB_DEFAULT='${chosen}'" \
+			'GRUB_SAVEDEFAULT=false' \
+			> /etc/default/grub.d/zz-cyberdeck-default.cfg
+		echo "cyberdeck-installed-fix: NVIDIA GPU, GRUB_DEFAULT=${chosen}"
+		if command -v update-grub >/dev/null 2>&1; then
+			update-grub
+		fi
+		if [ -f /boot/grub/grubenv ] && command -v grub-editenv >/dev/null 2>&1; then
+			grub-editenv /boot/grub/grubenv unset saved_entry || true
+			grub-editenv /boot/grub/grubenv unset next_entry || true
+		fi
+	else
+		echo "cyberdeck-installed-fix: NVIDIA GPU but no 6.12 menu entry was found." >&2
+	fi
 fi
 exit 0

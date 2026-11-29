@@ -22,6 +22,7 @@ if grep -q 'GRUB_DEFAULT=' "$ROOT/firstboot/cyberdeck-gpu"; then
 fi
 check "$ROOT/branding/image/grub-cyberdeck.cfg" "GRUB_DEFAULT=0"
 check "$ROOT/installer/cyberdeck-installed-fix" "GRUB_CMDLINE_LINUX_DEFAULT"
+check "$ROOT/installer/cyberdeck-installed-fix" "6\\.12"
 check "$ROOT/installer/calamares/modules/partition.conf" "noEncrypt: true"
 check "$ROOT/installer/calamares/modules/finished.conf" "Remove the USB drive, then restart"
 check "$ROOT/branding/image/mimeapps.list" "text/plain=org.kde.kate.desktop"

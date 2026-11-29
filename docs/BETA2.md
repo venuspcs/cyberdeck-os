@@ -5,7 +5,7 @@ Private test image. Version id `beta2`, build 1. Do not tag this `v0.5.0-beta2` 
 ## In this image
 
 1. AMD (Mesa radeonsi/RADV, `firmware-amd-graphics`), Intel (Mesa iris/ANV, `intel-media-va-driver`, firmware), and NVIDIA (`nvidia-driver`, `nvidia-kernel-dkms` built for the 6.12 kernel, `firmware-misc-nonfree`, `nvidia-drm` modeset=1 fbdev=1, `libnvidia-egl-wayland1`) are in the live image. nouveau is blacklisted in modprobe.d and in the initramfs, and the normal boot entries also pass `modprobe.blacklist=nouveau`. That does not name amdgpu or i915. Safe graphics uses `nomodeset` and does not repeat the blacklist parameters. `cyberdeck-gpu` runs at live boot and again before SDDM on the installed system.
-2. Kernel headers stay on Debian 13 6.12. The 7.3 image is still installed for AMD and Intel, and it has no headers, so DKMS cannot try to build on it. An NVIDIA GPU sets the GRUB default to the 6.12 entry.
+2. Kernel headers stay on Debian 13 6.12. The NVIDIA 550 module is built only for that kernel. Kernel 7.3 stays installed for AMD and Intel and has no `nvidia.ko`. On an NVIDIA install, GRUB defaults to the 6.12 menu entry id, not entry 0.
 3. `kwin-x11` and `xserver-xorg` are installed. On NVIDIA, SDDM's default session is Plasma (X11), on the live USB and after install. AMD and Intel stay on Plasma (Wayland). Wayland remains in the NVIDIA session menu.
 4. Live GRUB and the installed `/etc/grub.d/40_cyberdeck_safe` both have a Safe graphics entry (`nomodeset` plus `cyberdeck.session=x11`).
 5. Live SDDM autologin is the user `cyberdeck`, password `cyberdeck`, shown as Cyberdeck. The boot menu and the console banner print that password.
