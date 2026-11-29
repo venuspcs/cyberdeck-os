@@ -35,7 +35,6 @@ install -m 0644 "$B/99-cyberdeck-multiwan.conf" /etc/sysctl.d/99-cyberdeck-multi
 install -m 0644 "$B/mt7921e.conf" /etc/modprobe.d/mt7921e.conf
 install -m 0644 "$B/cyberdeck-blacklist-nouveau.conf" /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf
 install -d -m 0755 /etc/X11/xorg.conf.d /usr/share/xsessions /usr/share/wayland-sessions
-install -m 0644 "$B/xorg-nvidia.conf" /etc/X11/xorg.conf.d/10-cyberdeck-nvidia.conf
 install -m 0644 "$B/xsessions/cyberdeck.desktop" /usr/share/xsessions/cyberdeck.desktop
 install -m 0644 "$B/xsessions/cyberdeck-safe.desktop" /usr/share/xsessions/cyberdeck-safe.desktop
 install -m 0644 "$B/wayland-sessions/cyberdeck-wayland.desktop" /usr/share/wayland-sessions/cyberdeck-wayland.desktop

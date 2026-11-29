@@ -108,5 +108,18 @@ blacklist nouveau
 options nouveau modeset=0
 EOF
 
+# Xorg otherwise probes nouveau, modesetting, fbdev, and vesa and
+# keeps a 1024x768 default. Only an NVIDIA machine gets this file.
+mkdir -p /etc/X11/xorg.conf.d
+if [ "${nvidia}" = 1 ]; then
+	conf=/usr/share/cyberdeck/branding/xorg-nvidia.conf
+	if [ -f "${conf}" ]; then
+		install -m 0644 "${conf}" /etc/X11/xorg.conf.d/10-nvidia.conf
+	fi
+else
+	rm -f /etc/X11/xorg.conf.d/10-nvidia.conf \
+		/etc/X11/xorg.conf.d/10-cyberdeck-nvidia.conf
+fi
+
 echo "cyberdeck-gpu: nvidia=${nvidia} safe=${force_x11} session=${session} kernel=$(uname -r)"
 exit 0

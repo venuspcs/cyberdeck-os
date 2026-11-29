@@ -21,6 +21,10 @@ if grep -q 'GRUB_DEFAULT=' "$ROOT/firstboot/cyberdeck-gpu"; then
 	fail=1
 fi
 check "$ROOT/branding/image/grub-cyberdeck.cfg" "GRUB_DEFAULT=0"
+check "$ROOT/branding/image/xorg-nvidia.conf" "MatchDriver \"nvidia-drm\""
+check "$ROOT/branding/image/xorg-nvidia.conf" "PrimaryGPU"
+check "$ROOT/branding/image/xorg-nvidia.conf" "Driver \"nvidia\""
+check "$ROOT/firstboot/cyberdeck-gpu" "10-nvidia.conf"
 check "$ROOT/installer/cyberdeck-installed-fix" "GRUB_CMDLINE_LINUX_DEFAULT"
 check "$ROOT/installer/cyberdeck-installed-fix" "6\\.12"
 check "$ROOT/installer/calamares/modules/partition.conf" "noEncrypt: true"

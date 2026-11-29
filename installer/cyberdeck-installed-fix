@@ -61,6 +61,14 @@ if command -v lspci >/dev/null 2>&1; then
 		nvidia=1
 	fi
 fi
+if [ "${nvidia}" = 1 ]; then
+	mkdir -p /etc/X11/xorg.conf.d
+	conf=/usr/share/cyberdeck/branding/xorg-nvidia.conf
+	if [ -f "${conf}" ]; then
+		install -m 0644 "${conf}" /etc/X11/xorg.conf.d/10-nvidia.conf
+		echo "cyberdeck-installed-fix: wrote /etc/X11/xorg.conf.d/10-nvidia.conf"
+	fi
+fi
 if [ "${nvidia}" = 1 ] && [ -f /boot/grub/grub.cfg ]; then
 	entry_line=$(grep '^menuentry ' /boot/grub/grub.cfg | grep '6\.12\.' | grep -v recovery | grep -v 'Safe graphics' | head -1)
 	entry_id=$(printf '%s\n' "${entry_line}" | sed -n "s/.*menuentry_id_option ['\"]\\([^'\"]*\\)['\"].*/\\1/p")
