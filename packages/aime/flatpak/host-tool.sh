@@ -17,4 +17,4 @@ for a in "$@"; do
       ;;
   esac
 done
-exec flatpak-spawn --host --watch-bus "$name" "$@"
+exec /usr/bin/flatpak-spawn --host --watch-bus "$name" "$@"

@@ -10,7 +10,7 @@ sdk-extensions:
   - org.freedesktop.Sdk.Extension.node24
 command: aime-launch
 finish-args:
-  - --share=network                       # the one peer port (TCP 8766). The GUI API stays on 127.0.0.1.
+  - --share=network                       # Flatpak cannot limit this to TCP 8766. The app itself listens only on 127.0.0.1 and that one peer port.
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11

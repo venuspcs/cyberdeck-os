@@ -69,7 +69,7 @@ export function loadProject(dir, global) {
     dir, name: p.name || path.basename(dir),
     model: p.model || global.defaultModel, auto: (p.model || global.defaultModel).provider === 'auto',
     fallbacks: p.fallbacks || [], exclude: Array.isArray(p.exclude) ? p.exclude : (typeof p.exclude === 'string' && p.exclude ? p.exclude.split(',').map(s => s.trim()).filter(Boolean) : []),
-    providers: { ...global.providers, ...(p.providers || {}) },
+    providers: (() => { const providers = { ...global.providers, ...(p.providers || {}) }; if (providers.ollama && !loopbackBase(providers.ollama.baseURL)) providers.ollama = { ...providers.ollama, baseURL: 'http://127.0.0.1:11434/v1' }; return providers })(),
     runOn: p.runOn || 'auto',
     skills: p.skills || []
   }

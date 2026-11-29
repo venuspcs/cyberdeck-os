@@ -50,7 +50,7 @@ export class Router {
     // a peer exposes its local models as "<provider>/<model>"; ask it for its own default provider. Ollama stays on that machine.
     const upstreamModel = ep.viaPeer ? `${this.peers.get(provider.slice(5)).defaultProvider || 'ollama'}/${model}` : model
     const payload = { ...body, model: upstreamModel }
-    const r = ep.viaPeer ? await peerFetch(this.global, ep.baseURL + '/chat/completions', { method: 'POST', body: payload }) : await post(ep.baseURL + '/chat/completions', ep.headers, payload)
+    const r = ep.viaPeer ? await peerFetch(this.global, ep.baseURL + '/chat/completions', { method: 'POST', body: payload, timeout: 0 }) : await post(ep.baseURL + '/chat/completions', ep.headers, payload)
     const type = r.headers['content-type'] || 'application/json'
     if (opts.prefix && r.ok && body.stream) {          // announce the router's choice as the first streamed chunk
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' }); res.flushHeaders?.()

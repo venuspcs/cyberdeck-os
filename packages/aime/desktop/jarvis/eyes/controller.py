@@ -43,8 +43,10 @@ class EyesController(QObject):
 
     # ---------------------------------------------------------------- vision
     def look(self, question=None, mode=None, show_user=True, user_text=None):
-        vc = self.rt.j['vision']; base = vision.base_url(vc)
+        vc = self.rt.j['vision']
         turn = self.main.local_turn(user_text or 'Look at my screen.', show_user and user_text is not None)
+        try: base = vision.base_url(vc)
+        except Exception as e: self.main.local_update(turn, f'👁 {e}', True); return
         self.main.local_update(turn, '👁 Checking the vision model…'); self.busy.emit(True)
         def work():
             try:
@@ -67,6 +69,9 @@ class EyesController(QObject):
         if not self.vision_on():
             capture.wipe(path); self.done.emit(turn, '👁 Screen vision was turned off. Nothing was sent.', True); self.busy.emit(False); return
         question, model = qm.split('\x00', 1); vc = self.rt.j['vision']
+        try: base = vision.base_url(vc)
+        except Exception as e:
+            capture.wipe(path); self.done.emit(turn, f'👁 {e}', True); self.busy.emit(False); return
         try:
             region = None
             if mode == 'ask' or vc['region'] == 'ask':
@@ -76,7 +81,6 @@ class EyesController(QObject):
             else: region = capture.parse_region(vc['region'])
             capture.prepare(path, region)
         except Exception as e: capture.wipe(path); self.done.emit(turn, f'👁 I could not use the screenshot: {e}', True); self.busy.emit(False); return
-        base = vision.base_url(vc)
         def work():
             try:
                 if not self.vision_on():
@@ -92,7 +96,16 @@ class EyesController(QObject):
     def _on_done(self, turn, text, final): self.main.local_update(turn, text, final)
 
     def start_pull(self, user_text, show_user, name=None):
-        vc = self.rt.j['vision']; base = vision.base_url(vc); cands = (self.pending or {}).get('suggest') or []
+        if not self.vision_on():
+            self.pending = None
+            self.say(user_text, show_user, 'Screen vision is off. Nothing will be downloaded.')
+            return
+        vc = self.rt.j['vision']; cands = (self.pending or {}).get('suggest') or []
+        try: base = vision.base_url(vc)
+        except Exception as e:
+            self.pending = None
+            self.say(user_text, show_user, str(e))
+            return
         model = next((c for c in cands if name and (c == name or c.startswith(name))), cands[0] if cands else None); self.pending = None
         turn = self.main.local_turn(user_text, show_user)
         if not model: self.main.local_update(turn, 'There is nothing to download that fits in free memory right now.', True); return
@@ -114,7 +127,10 @@ class EyesController(QObject):
         self.look_plan()
 
     def look_plan(self):
-        vc = self.rt.j['vision']; base = vision.base_url(vc); turn = self.main.local_turn('', False); self.main.local_update(turn, '👁 Checking for a vision model…')
+        vc = self.rt.j['vision']; turn = self.main.local_turn('', False)
+        try: base = vision.base_url(vc)
+        except Exception as e: self.main.local_update(turn, f'👁 {e}', True); return
+        self.main.local_update(turn, '👁 Checking for a vision model…')
         def work():
             pl = vision.plan(vc, base)
             if pl.get('suggest') and not pl['model']: self.pending = {'suggest': [c['model'] for c in pl['suggest'] if c['fits']]}
