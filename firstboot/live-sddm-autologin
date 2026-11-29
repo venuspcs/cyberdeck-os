@@ -25,6 +25,12 @@ usermod -aG sudo,netdev,plugdev,video,audio,render,cdrom "${USER_NAME}" || true
 printf '%s\n' "${USER_NAME} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/cyberdeck-live
 chmod 440 /etc/sudoers.d/cyberdeck-live
 
+# The installed system must not keep this line. It is written only while
+# the live USB is running.
+printf '%s\n' "Cyberdeck OS Beta 2 (Harrow). Live user ${USER_NAME}, password ${USER_NAME}. \\n \\l" \
+	> /etc/issue
+cp /etc/issue /etc/issue.net
+
 mkdir -p /etc/sddm.conf.d
 # Numlock and the user list only. The session is written after
 # cyberdeck-gpu, in a later file, so Wayland is not left selected

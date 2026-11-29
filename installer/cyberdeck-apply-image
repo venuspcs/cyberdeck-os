@@ -71,6 +71,7 @@ install -m 0644 "$B/os-release" /usr/lib/os-release
 ln -sfn ../usr/lib/os-release /etc/os-release
 install -m 0644 "$B/issue" /etc/issue
 install -m 0644 "$B/issue.net" /etc/issue.net
+install -m 0644 "$B/motd" /etc/motd
 install -m 0644 "$B/lsb-release" /etc/lsb-release
 install -m 0644 "$B/kcm-about-distrorc" /etc/xdg/kcm-about-distrorc
 install -m 0644 "$B/grub-cyberdeck.cfg" /etc/default/grub.d/cyberdeck.cfg

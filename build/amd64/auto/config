@@ -77,6 +77,7 @@ cp "${ROOT}/installer/cyberdeck-snapper-setup" config/includes.chroot_after_pack
 cp "${ROOT}/installer/cyberdeck-snap-pre" config/includes.chroot_after_packages/usr/sbin/cyberdeck-snap-pre
 cp "${ROOT}/installer/cyberdeck-nvidia-enable" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-enable
 cp "${ROOT}/installer/cyberdeck-apt-finalize" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apt-finalize
+install -m 0755 "${ROOT}/installer/cyberdeck-installed-fix" config/includes.chroot_after_packages/usr/sbin/cyberdeck-installed-fix
 install -m 0755 "${ROOT}/installer/initramfs-hook-cyberdeck-nouveau" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nouveau
 cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/sbin/cyberdeck-gpu
 install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-plasma-session

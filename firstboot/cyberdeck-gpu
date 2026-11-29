@@ -108,36 +108,5 @@ blacklist nouveau
 options nouveau modeset=0
 EOF
 
-# Installed NVIDIA machines should boot the kernel the module was
-# built for. Do this once. A failed DKMS build must not loop reboot.
-if [ "${nvidia}" = 1 ] && [ ! -d /run/live ] && [ ! -f /var/lib/cyberdeck/gpu-grub-done ]; then
-	mkdir -p /var/lib/cyberdeck /etc/default/grub.d
-	entry=""
-	if [ -f /boot/grub/grub.cfg ]; then
-		entry=$(awk -F"'" '/^menuentry / && /6\.12\./ && !/recovery/ && !/Safe graphics/ { print $2; exit }' /boot/grub/grub.cfg)
-	fi
-	{
-		echo '# Written when an NVIDIA GPU is present. The 550 driver builds on 6.12.'
-		if [ -n "${entry}" ]; then
-			printf 'GRUB_DEFAULT="%s"\n' "${entry}"
-		fi
-		echo 'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau nvidia-drm.modeset=1 nvidia-drm.fbdev=1"'
-	} > /etc/default/grub.d/99-cyberdeck-nvidia.cfg
-	if command -v update-grub >/dev/null 2>&1; then
-		update-grub || true
-	fi
-	if [ -n "${entry}" ] && command -v grub-set-default >/dev/null 2>&1; then
-		grub-set-default "${entry}" || true
-	fi
-	touch /var/lib/cyberdeck/gpu-grub-done
-	# 7.3 has no nvidia.ko. One reboot onto 6.12, then stop.
-	if ! uname -r | grep -q '^6\.12\.' && ls /boot/vmlinuz-6.12.* >/dev/null 2>&1; then
-		if [ ! -f /var/lib/cyberdeck/gpu-rebooted ]; then
-			touch /var/lib/cyberdeck/gpu-rebooted
-			systemctl reboot || reboot || true
-		fi
-	fi
-fi
-
 echo "cyberdeck-gpu: nvidia=${nvidia} safe=${force_x11} session=${session} kernel=$(uname -r)"
 exit 0

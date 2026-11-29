@@ -1,0 +1,54 @@
+#!/bin/sh
+# Calamares runs this in the target after GRUB is installed.
+# The live banner and any saved GRUB entry must not survive.
+set -u
+
+banner='Cyberdeck OS Beta 2 (Harrow) \n \l'
+printf '%s\n' "${banner}" >/etc/issue
+printf '%s\n' "${banner}" >/etc/issue.net
+printf '%s\n' 'Cyberdeck OS Beta 2 (Harrow)' >/etc/motd
+for f in /etc/issue /etc/issue.net /etc/motd; do
+	if [ -f "${f}" ]; then
+		sed -i -e '/[Ll]ive user/d' -e '/password cyberdeck/d' "${f}" || true
+	fi
+done
+if ! grep -q 'Harrow' /etc/issue 2>/dev/null; then
+	printf '%s\n' "${banner}" >/etc/issue
+fi
+
+grub=/etc/default/grub
+params='modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau nvidia-drm.modeset=1 nvidia-drm.fbdev=1'
+if [ -f "${grub}" ]; then
+	if grep -q '^GRUB_DEFAULT=' "${grub}"; then
+		sed -i 's/^GRUB_DEFAULT=.*/GRUB_DEFAULT=0/' "${grub}"
+	else
+		echo 'GRUB_DEFAULT=0' >>"${grub}"
+	fi
+	if grep -q '^GRUB_SAVEDEFAULT=' "${grub}"; then
+		sed -i 's/^GRUB_SAVEDEFAULT=.*/GRUB_SAVEDEFAULT=false/' "${grub}"
+	else
+		echo 'GRUB_SAVEDEFAULT=false' >>"${grub}"
+	fi
+	sed -i '/^GRUB_FALLBACK=/d' "${grub}" || true
+	if grep -q 'modprobe.blacklist=nouveau' "${grub}"; then
+		:
+	elif grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "${grub}"; then
+		sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"\\(.*\\)\"/GRUB_CMDLINE_LINUX_DEFAULT=\"\\1 ${params}\"/" "${grub}"
+	else
+		echo "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet ${params}\"" >>"${grub}"
+	fi
+fi
+
+# Drop a snippet that selected the 6.12 menu title instead of entry 0.
+rm -f /etc/default/grub.d/99-cyberdeck-nvidia.cfg
+
+if [ -f /boot/grub/grubenv ] && command -v grub-editenv >/dev/null 2>&1; then
+	grub-editenv /boot/grub/grubenv unset saved_entry || true
+	grub-editenv /boot/grub/grubenv unset next_entry || true
+	grub-editenv /boot/grub/grubenv unset fallback_entry || true
+fi
+
+if command -v update-grub >/dev/null 2>&1; then
+	update-grub
+fi
+exit 0

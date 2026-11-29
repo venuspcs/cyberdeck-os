@@ -10,6 +10,18 @@ check() {
 	fi
 }
 check "$ROOT/branding/image/os-release" "Cyberdeck OS Beta 2 (Harrow)"
+check "$ROOT/branding/image/issue" "Cyberdeck OS Beta 2 (Harrow)"
+check "$ROOT/branding/image/plymouth/cyberdeck.script" "SetDisplayPasswordFunction"
+if grep -q 'password cyberdeck' "$ROOT/branding/image/issue" "$ROOT/branding/image/issue.net" "$ROOT/branding/image/motd"; then
+	echo "installed banner still mentions the live password" >&2
+	fail=1
+fi
+if grep -q 'GRUB_DEFAULT=' "$ROOT/firstboot/cyberdeck-gpu"; then
+	echo "cyberdeck-gpu still overrides GRUB_DEFAULT" >&2
+	fail=1
+fi
+check "$ROOT/branding/image/grub-cyberdeck.cfg" "GRUB_DEFAULT=0"
+check "$ROOT/installer/cyberdeck-installed-fix" "GRUB_CMDLINE_LINUX_DEFAULT"
 check "$ROOT/installer/calamares/modules/partition.conf" "noEncrypt: true"
 check "$ROOT/installer/calamares/modules/finished.conf" "Remove the USB drive, then restart"
 check "$ROOT/branding/image/mimeapps.list" "text/plain=org.kde.kate.desktop"
