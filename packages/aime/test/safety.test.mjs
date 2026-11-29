@@ -3,6 +3,7 @@ const proj = { name: 'p', skills: [] }, ep = { baseURL: 'http://x/v1', providerI
 assert.match(dshPatchYaml(proj, ep, 'm', { noSubagents: true }), /id: tool-subagent\n  disabled: true/)
 assert.doesNotMatch(dshPatchYaml(proj, ep, 'm', { noSubagents: false }), /tool-subagent/)
 assert(isAdminTask('Run a security audit of the computer')); assert(!isAdminTask('add a password field to login.html')); assert(!isAdminTask('write a snake game'))
+assert(!isAdminTask('fix the server crash')); assert(!isAdminTask('add a security check')); assert(!isAdminTask('write audit logging'))
 assert.match(wrapTask('audit', proj, true), /Never run sudo/); assert.doesNotMatch(wrapTask('make x', proj, false), /Never run sudo/)
 console.log('PASS safety (subagent disable, admin detection, no-sudo rules)')
 const cat = await import('../src/catalog.mjs')

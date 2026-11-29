@@ -3,7 +3,7 @@
 
 Security policy: this app runs as your user and never as root. The only privileged action it can perform is running ONE command
 you explicitly approved, through an interactive pkexec prompt (password asked every time, nothing is cached or kept)."""
-import atexit, json, os, shlex, signal, subprocess, sys, threading, time, urllib.request, urllib.error
+import atexit, json, os, shlex, shutil, signal, subprocess, sys, threading, time, urllib.request, urllib.error
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
@@ -15,7 +15,12 @@ APP_ID = 'io.github.venuspcs.AIME'
 API = os.environ.get('AIME_URL', 'http://127.0.0.1:8765').rstrip('/')
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'), 'aime', 'gui-state.json')
-CONFIG = os.path.join(os.environ.get('AIME_CONFIG_DIR') or os.path.join(os.path.expanduser('~'), '.config', 'aime'), 'config.json')
+def config_dir():
+    base = os.environ.get('AIME_CONFIG_DIR') or os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config'), 'aime')
+    return base
+CONFIG = os.path.join(config_dir(), 'config.json')
+def in_flatpak():
+    return os.path.exists('/.flatpak-info') or os.environ.get('AIME_FLATPAK') == '1'
 AUTO = '🧭 auto (router picks per task)'
 PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'settings']   # normal tab order; JARVIS Mode adds Models and Memory
 
@@ -77,6 +82,7 @@ class ChatStream(QThread):
 def ensure_service():
     try: http('GET', '/api/status', timeout=2); return True
     except Exception: pass
+    if in_flatpak(): return False
     subprocess.run(['systemctl', '--user', 'start', 'aime'], capture_output=True)
     for _ in range(20):
         time.sleep(0.5)
@@ -86,24 +92,27 @@ def ensure_service():
 
 
 def run_privileged(argv):
-    """The ONLY place this app can use root: one approved command, interactive polkit prompt (auth_admin, asked every time)."""
-    p = subprocess.run(['pkexec', *argv], capture_output=True, text=True, timeout=300)
+    """The ONLY place this app can use root: one approved command, interactive polkit prompt (auth_admin, asked every time). Nothing is cached."""
+    cmd = [os.environ.get('AIME_APPROVED_ROOT', '/app/libexec/aime/approved-root'), *argv] if in_flatpak() else ['pkexec', *argv]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     return p.returncode, (p.stdout + p.stderr)[-1500:]
 
 
 def root_argv(req):
-    """Turn a filed sudo/pkexec request into an argv we can show exactly; None if it uses options we will not interpret."""
+    """Turn a filed sudo/pkexec request into an absolute argv; None if it uses options we will not interpret or the program is not found."""
     if req.get('tool') in ('su', 'doas', 'sudoedit'): return None
     a = list(req.get('argv') or [])
     while a and a[0] in ('-n', '-S', '-E', '-H', '-b', '--'): a.pop(0)
     if not a or a[0].startswith('-'): return None
+    exe = shutil.which(a[0])
+    if not exe: return None
+    a[0] = os.path.abspath(exe)
     return a
 
 
 def read_cfg():
-    try:
-        with open(CONFIG) as f: return json.load(f)
-    except Exception: return {}
+    if not os.path.exists(CONFIG): return {}
+    with open(CONFIG) as f: return json.load(f)
 
 
 def write_cfg(c):
@@ -442,23 +451,36 @@ class Main(QMainWindow):
         self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True); v.addWidget(self.s_info, 1)
         sec = QLabel('<b>Security:</b> AIME and its agents run as your user and never have root. If an agent needs root it can only <i>ask</i>; you see the exact command here and approve it with your password, each time.'); sec.setWordWrap(True); sec.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum); v.addWidget(sec)
         g = QGroupBox('JARVIS Mode (optional)'); gv = QVBoxLayout(g)
-        self.jv_toggle = QCheckBox('Enable JARVIS Mode'); self.jv_toggle.setChecked(bool(read_cfg().get('jarvis', {}).get('enabled'))); gv.addWidget(self.jv_toggle)
+        self.jv_toggle = QCheckBox('Enable JARVIS Mode')
+        try: self.jv_toggle.setChecked(bool(read_cfg().get('jarvis', {}).get('enabled')))
+        except Exception: self.jv_toggle.setChecked(False)
+        gv.addWidget(self.jv_toggle)
         self.jv_state = QLabel('Off: normal AIME window. No orb, voice or vision code is running.'); gv.addWidget(self.jv_state)
         self.jv_box = QVBoxLayout(); gv.addLayout(self.jv_box); self.jv_toggle.toggled.connect(self.set_jarvis); v.insertWidget(0, g)
         sc = self.settings_scroll = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.Shape.NoFrame); sc.setWidget(w)
         self.tabs.addTab(sc, 'Settings'); self.load_settings()
 
     def load_settings(self):
-        c = read_cfg(); r = c.get('router', {}); self.s_delay.setValue(c.get('plan', {}).get('delaySec', 10)); self.s_ask.setChecked(c.get('plan', {}).get('askOnSuggestions', True))
+        try: c = read_cfg()
+        except Exception:
+            self.statusBar().showMessage('Config file is unreadable. Settings were not loaded.'); c = {}
+        r = c.get('router', {}); self.s_delay.setValue(c.get('plan', {}).get('delaySec', 10)); self.s_ask.setChecked(c.get('plan', {}).get('askOnSuggestions', True))
         self.s_cat.setChecked(c.get('catalog', {}).get('enabled', True)); self.s_max.setValue(int(r.get('maxParamsB') or 0)); self.s_margin.setValue(r.get('marginGB', 3))
-        self.s_excl.setText(', '.join(r.get('exclude', []))); self.s_win.setValue(c.get('streamWindowSec', 270))
+        ex = r.get('exclude') or []
+        if isinstance(ex, str): ex = [x.strip() for x in ex.split(',') if x.strip()]
+        self.s_excl.setText(', '.join(ex)); self.s_win.setValue(c.get('streamWindowSec', 270))
 
     def save_settings(self):
-        c = read_cfg(); c.setdefault('plan', {}).update({'delaySec': self.s_delay.value(), 'askOnSuggestions': self.s_ask.isChecked()}); c.setdefault('catalog', {})['enabled'] = self.s_cat.isChecked()
+        try: c = read_cfg()
+        except Exception:
+            self.statusBar().showMessage('Settings were not saved: the config file is unreadable.'); return
+        c.setdefault('plan', {}).update({'delaySec': self.s_delay.value(), 'askOnSuggestions': self.s_ask.isChecked()}); c.setdefault('catalog', {})['enabled'] = self.s_cat.isChecked()
         r = c.setdefault('router', {}); r['maxParamsB'] = self.s_max.value() or None; r['marginGB'] = self.s_margin.value(); r['exclude'] = [x.strip() for x in self.s_excl.text().split(',') if x.strip()]
         c['streamWindowSec'] = self.s_win.value(); write_cfg(c); self.svc('restart')
 
     def svc(self, what):
+        if in_flatpak():
+            self.statusBar().showMessage('The Flatpak starts AIME itself. These buttons do not call systemctl.'); return
         def go(): subprocess.run(['systemctl', '--user', what, 'aime'], capture_output=True, timeout=20); time.sleep(1.5)
         bg(go, lambda r, e: (self.statusBar().showMessage(f'service {what} done', 4000), self.poll()))
 

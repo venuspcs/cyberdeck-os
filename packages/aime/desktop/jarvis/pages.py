@@ -23,7 +23,7 @@ class ModelsPage(QWidget):
         h = QLabel('MODELS'); h.setObjectName('h2'); v.addWidget(h)
         self.t = QTableWidget(0, 4); self.t.setHorizontalHeaderLabels(['Model', 'Where', 'Size', 'Good for']); self.t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers); self.t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows); self.t.verticalHeader().hide(); self.t.setAlternatingRowColors(True); v.addWidget(self.t, 1)
-        d = wrap_label('The router (auto) picks per task and always checks free RAM first; before every job you see the plan and can Go, Download a suggestion, Exclude a model, or STOP. Models over 7B never run on this machine unless you raise the limit in Settings.')
+        d = wrap_label('The router (auto) picks per task and always checks free RAM first; before every job you see the plan and can Go, Download a suggestion, Exclude a model, or STOP. There is no fixed size cap unless you set one under Settings.')
         v.addWidget(d)
 
     def refresh(self):
@@ -31,9 +31,13 @@ class ModelsPage(QWidget):
         if self.t.rowCount() == len(ms) and all(self.t.item(i, 0).text() == m.get('model') for i, m in enumerate(ms)): return
         self.t.setRowCount(len(ms))
         for i, m in enumerate(ms):
-            size = m.get('sizeGB') or m.get('size') or ''
+            raw = m.get('sizeGB')
+            if raw in (None, ''):
+                n = m.get('size')
+                raw = round(n / 1e9, 1) if isinstance(n, (int, float)) and n > 1000 else n
+            size = '' if raw in (None, '') else (f'{raw} GB' if not isinstance(raw, str) else raw)
             where = m.get('provider', '') if not str(m.get('provider', '')).startswith('peer:') else m['provider']
-            for c, val in enumerate((m.get('model', ''), where, (f'{size} GB' if size != '' and not isinstance(size, str) else str(size)), caps(m.get('model', '')))): self.t.setItem(i, c, QTableWidgetItem(str(val)))
+            for c, val in enumerate((m.get('model', ''), where, size, caps(m.get('model', '')))): self.t.setItem(i, c, QTableWidgetItem(str(val)))
 
 
 class MemoryPage(QWidget):

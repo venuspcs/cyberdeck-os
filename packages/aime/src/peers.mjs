@@ -1,39 +1,40 @@
-// LAN peering: UDP multicast beacons for auto-discovery + static peer URLs (other subnets / VPN).
-// Each peer exposes GET /api/peer/info { name, url, models, busy, load } over HTTP.
-import dgram from 'node:dgram'; import os from 'node:os'
+// Manual LAN peers on the one TLS port. No multicast. The pairing key is never sent to a host.
+import { peerAllowlist, peerAllowed } from './guard.mjs'
+import { peerFetch } from './peerlink.mjs'
+import os from 'node:os'
 
 export class Peers {
-  constructor(cfg, selfInfo) { this.cfg = cfg; this.selfInfo = selfInfo; this.map = new Map() }
-  list() { const now = Date.now(); return [...this.map.values()].filter(p => now - p.seen < 30000) }
-  get(name) { return this.list().find(p => p.name === name) }
-
+  constructor(cfg) { this.cfg = cfg; this.map = new Map() }
+  list() {
+    const now = Date.now()
+    return [...this.map.values()].filter(p => p.verified && now - p.seen < 30000 && peerAllowed(this.cfg, p.url))
+  }
+  get(name) {
+    const hits = this.list().filter(p => p.name === name)
+    return hits.length === 1 ? hits[0] : undefined
+  }
   async probe(url) {
+    let origin
+    try { origin = new URL(url); origin = `${origin.protocol}//${origin.hostname}:${origin.port}` } catch { return }
+    if (!peerAllowed(this.cfg, origin) || !this.cfg.apiKey) return
     try {
-      const h = this.cfg.apiKey ? { authorization: `Bearer ${this.cfg.apiKey}` } : {}
-      const r = await fetch(url + '/api/peer/info', { headers: h, signal: AbortSignal.timeout(3000) })
-      const info = await r.json(); if (info.name === this.cfg.nodeName) return
-      this.map.set(info.name, { ...info, url, apiKey: this.cfg.apiKey, seen: Date.now() })
-    } catch { /* offline */ }
+      const r = await peerFetch(this.cfg, origin + '/api/peer/info', { timeout: 3000 })
+      if (!r.ok) return
+      const info = await r.json()
+      if (!info?.name || info.name === this.cfg.nodeName) return
+      for (const p of this.map.values()) if (p.url !== origin && p.name === info.name && Date.now() - p.seen < 30000) return
+      this.map.set(origin, {
+        name: info.name, url: origin, models: Array.isArray(info.models) ? info.models : [],
+        busy: !!info.busy, load: Number(info.load) || 0, ramAvailGB: info.ramAvailGB, vramFreeGB: info.vramFreeGB,
+        reclaimGB: info.reclaimGB, defaultProvider: info.defaultProvider || 'ollama', seen: Date.now(), verified: true
+      })
+    } catch { /* offline or not paired */ }
   }
-
   start() {
-    const { discovery, multicast, port } = this.cfg.peers
-    const tick = () => this.cfg.peers.static.forEach(u => this.probe(u.replace(/\/$/, '')))
-    tick(); this.staticTimer = setInterval(tick, 10000)
-    if (!discovery) return
-    const sock = this.sock = dgram.createSocket({ type: 'udp4', reuseAddr: true })
-    sock.on('message', (msg, rinfo) => {
-      try { const b = JSON.parse(msg); if (b.aime !== 1 || b.name === this.cfg.nodeName) return
-        this.probe(`http://${rinfo.address}:${b.port}`) } catch {}
-    })
-    sock.on('error', e => console.error('[peers] discovery disabled:', e.message))
-    sock.bind(port, () => {
-      try { sock.addMembership(multicast); sock.setMulticastTTL(1) } catch (e) { console.error('[peers]', e.message) }
-      const beacon = () => sock.send(JSON.stringify({ aime: 1, name: this.cfg.nodeName, port: this.cfg.listen.port }), port, multicast)
-      beacon(); this.beaconTimer = setInterval(beacon, 5000)
-    })
+    const tick = () => { for (const u of peerAllowlist(this.cfg)) this.probe(u) }
+    tick(); this.timer = setInterval(tick, 5000)
   }
-  stop() { clearInterval(this.staticTimer); clearInterval(this.beaconTimer); this.sock?.close() }
+  stop() { clearInterval(this.timer) }
 }
 
-export const loadAvg = () => (os.loadavg()[0] / os.cpus().length)
+export const loadAvg = () => (os.loadavg()[0] / Math.max(1, os.cpus().length))

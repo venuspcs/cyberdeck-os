@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // AIME daemon: GUI + OpenAI-compatible API (for Open WebUI) + project/model router + jobs + LAN peers.
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'; import path from 'node:path'; import { randomUUID } from 'node:crypto'
 import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
+import http from 'node:http'
 import { loadGlobal, loadProject, initProject } from './config.mjs'
 import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
+import { resolveProjectDir, readJsonBody, requestAllowed, peerPortEnabled, peerPathAllowed, peerHostAllowed, LOCAL_HOST } from './guard.mjs'
+import { listenPeer, peerFetch } from './peerlink.mjs'
 import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
@@ -37,7 +40,7 @@ const selfInfo = async () => ({ ...M.memInfo(), reclaimGB: +(await M.loadedModel
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
 // ---------- projects ----------
-const projectDir = name => { const d = path.resolve(cfg.projectsRoot, name); if (!d.startsWith(path.resolve(cfg.projectsRoot))) throw new Error('bad project'); return d }
+const projectDir = name => resolveProjectDir(cfg.projectsRoot, name)
 function listProjects() {
   return fs.readdirSync(cfg.projectsRoot, { withFileTypes: true }).filter(d => d.isDirectory())
     .map(d => { const p = loadProject(path.join(cfg.projectsRoot, d.name), cfg); return { name: d.name, model: p.model, runOn: p.runOn, fallbacks: p.fallbacks } })
@@ -59,14 +62,14 @@ function emit(job, ev) { job.events.push(ev); if (job.events.length > 2000) job.
 // ---------- auto routing helpers ----------
 async function prepareLocal(m) {        // unload whatever else is loaded, return the model id to use for agent runs
   if (m.provider === 'ollama') { const un = await M.unloadOthers(ollamaBase(), m.model); return { unloaded: un } }
-  if (m.provider.startsWith('peer:')) { const peer = peers.get(m.provider.slice(5)); if (peer) try { await fetch(peer.url + '/api/unload', { method: 'POST', headers: { 'content-type': 'application/json', ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) }, body: JSON.stringify({ keep: m.model }) }) } catch {} }
+  if (m.provider.startsWith('peer:')) { const peer = peers.get(m.provider.slice(5)); if (peer) try { await peerFetch(cfg, peer.url + '/api/unload', { method: 'POST', body: { keep: m.model } }) } catch {} }
   return { unloaded: [] }
 }
 async function agentModelId(m) {        // Ollama defaults to a 4K context; the agent needs more, so use a 16K copy (same weights)
   if (m.provider === 'ollama' && /^(ollama)$/.test(m.provider) && !/-aime:|^qwen-aime/.test(m.model)) return M.ensureCtxVariant(ollamaBase(), m.model)
   if (m.provider.startsWith('peer:')) {
     const peer = peers.get(m.provider.slice(5)); if (!peer) return m.model
-    try { const r = await (await fetch(peer.url + '/api/ctx-variant', { method: 'POST', headers: { 'content-type': 'application/json', ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) }, body: JSON.stringify({ model: m.model }) })).json(); return r.variant || m.model } catch { return m.model }
+    try { const r = await peerFetch(cfg, peer.url + '/api/ctx-variant', { method: 'POST', body: { model: m.model } }); const j = await r.json(); return j.variant || m.model } catch { return m.model }
   }
   return m.model
 }
@@ -78,7 +81,6 @@ async function routeFor(task, conversational, excluded = excludeMatcher(cfg.rout
   const d = M.choose(cands, cls, cfg.router)
   return { cls, cands, d }
 }
-const authH = () => cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}
 const nodeOf = m => m.provider.startsWith('peer:') ? m.provider.slice(5) : cfg.nodeName
 const waitDecision = (job, ms) => new Promise(res => { const t = setTimeout(() => job._decide?.('timeout'), ms); job._decide = v => { job._decide = null; clearTimeout(t); res(v) } })
 const decide = (job, v) => job._decide ? (job.awaiting = null, job._decide(v), true) : false
@@ -90,7 +92,7 @@ async function cancelJob(job, why = 'stopped by user') {
   emit(job, { type: 'route', text: `🛑 Job ${job.id.slice(0, 8)} cancelled: ${why}` })
   decide(job, 'cancel')
   if (job.proc) { try { execFileSync('pkill', ['-TERM', '-P', String(job.proc.pid)]) } catch {} try { job.proc.kill('SIGTERM') } catch {} setTimeout(() => { try { job.proc.kill('SIGKILL') } catch {} }, 3000).unref() }
-  if (job.remoteId) { const peer = peers.get(job.node); if (peer) try { await fetch(`${peer.url}/api/jobs/${job.remoteId}/stop`, { method: 'POST', headers: authH(), signal: AbortSignal.timeout(3000) }) } catch {} }
+  if (job.remoteId) { const peer = peers.get(job.node); if (peer) try { await peerFetch(cfg, `${peer.url}/api/jobs/${job.remoteId}/stop`, { method: 'POST', timeout: 3000 }) } catch {} }
   if (was === 'running' && ![...jobs.values()].some(j => j !== job && isActive(j))) await M.unloadOthers(ollamaBase(), '').catch(() => {})
   saveJob(job); return true
 }
@@ -177,14 +179,22 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
     const peer = peers.get(target)
     if (!peer) { job.status = 'error'; job.result = `peer ${target} offline`; return job }
     job.node = target
-    const r = await fetch(peer.url + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', ...authH() },
-      body: JSON.stringify({ project: name, task, model: project.auto && !model ? undefined : project.model, runOn: 'local', repo, exclude: excl }) })
-    const remote = await r.json(); job.remoteId = remote.id
+    let remote
+    try {
+      const r = await peerFetch(cfg, peer.url + '/api/jobs', { method: 'POST', body: { project: name, task, model: project.auto && !model ? undefined : project.model, runOn: 'local', repo, exclude: excl } })
+      remote = r.ok ? await r.json() : null
+    } catch { remote = null }
+    if (!remote?.id) { job.status = 'error'; job.result = `peer ${target} did not accept the job`; return job }
+    job.remoteId = remote.id
     const poll = setInterval(async () => {
-      try { const s = await (await fetch(`${peer.url}/api/jobs/${remote.id}`, { headers: authH() })).json()
-        for (const ev of s.events.slice(job.events.length)) emit(job, ev); job.awaiting = s.awaiting || null; if (s.model) job.model = s.model
+      try {
+        const r = await peerFetch(cfg, `${peer.url}/api/jobs/${remote.id}`)
+        if (!r.ok) { job.status = 'error'; job.result = `peer ${target} lost the job`; clearInterval(poll); return }
+        const s = await r.json()
+        for (const ev of (s.events || []).slice(job.events.length)) emit(job, ev); job.awaiting = s.awaiting || null; if (s.model) job.model = s.model
         if (job.status !== 'cancelled') job.status = s.status
-        if (!['running', 'pending'].includes(s.status)) { job.result = s.result; clearInterval(poll) } } catch {}
+        if (!['running', 'pending'].includes(s.status)) { job.result = s.result; clearInterval(poll) }
+      } catch {}
     }, 2000)
     return job
   }
@@ -302,8 +312,8 @@ function addRootRequest({ job: jobId, tool, argv }) {
 }
 
 // ---------- HTTP ----------
-const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(obj)) }
-const body = req => new Promise(r => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { r(JSON.parse(b || '{}')) } catch { r({}) } }) })
+const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(obj)) }
+const body = req => readJsonBody(req, { maxBytes: +(process.env.AIME_MAX_BODY || 2_000_000), timeoutMs: +(process.env.AIME_BODY_TIMEOUT_MS || 15_000) })
 const authed = req => !cfg.apiKey || req.headers.authorization === `Bearer ${cfg.apiKey}` || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
 
 async function v1Models() {
@@ -347,7 +357,7 @@ async function agentCompletion(b, res) {
   const goM = t1.match(/^\/?(go|go ahead|proceed|start( now)?|ok(ay)?|yes|y)\s*[.!]*$/i), dlM = t1.match(/^\/?(?:go\s+)?(?:download|pull)(?:\s+(?:ok|yes|it|now))?(?:\s+(\d+|[\w.:\/-]+))?\s*[.!]*$/i)
   if (waiting && (goM || dlM)) {
     const dl = dlM ? (dlM[1] && /^\d+$/.test(dlM[1]) ? +dlM[1] : dlM[1] && !/^(ok|yes|it|now)$/i.test(dlM[1]) ? dlM[1] : 1) : null
-    if (waiting.remoteId) { const peer = peers.get(waiting.node); if (peer) try { await fetch(`${peer.url}/api/jobs/${waiting.remoteId}/decide`, { method: 'POST', headers: { 'content-type': 'application/json', ...authH() }, body: JSON.stringify(dl ? { action: 'download', which: dl } : { action: 'go' }) }) } catch {} }
+    if (waiting.remoteId) { const peer = peers.get(waiting.node); if (peer) try { await peerFetch(cfg, `${peer.url}/api/jobs/${waiting.remoteId}/decide`, { method: 'POST', body: dl ? { action: 'download', which: dl } : { action: 'go' } }) } catch {} }
     else decide(waiting, dl ? { download: dl } : 'go')
     return followJob(waiting, b, res, true, true)
   }
@@ -437,11 +447,18 @@ async function followJob(job, b, res, reattached, quiet = false) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x'); const p = url.pathname
+async function handle(req, res, surface) {
+  const url = new URL(req.url, 'http://127.0.0.1'); const p = url.pathname
   if (p.startsWith('/v1/')) res.on('finish', () => console.log(`${new Date().toISOString()} ${req.socket.remoteAddress} ${req.method} ${p} -> ${res.statusCode}`))
   try {
-    if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST' }); return res.end() }
+    if (surface === 'peer') {
+      if (!peerHostAllowed(cfg, req.socket.remoteAddress)) return send(res, 403, { error: 'forbidden' })
+      if (!peerPathAllowed(p)) return send(res, 404, { error: 'not found' })
+    } else {
+      const gate = requestAllowed({ remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
+      if (!gate.ok) return send(res, gate.status, { error: gate.error })
+      if (req.method === 'OPTIONS') return send(res, 403, { error: 'forbidden origin' })
+    }
     if (p === '/assets/fonts/VT323-Regular.ttf') { res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=86400' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'assets', 'fonts', 'VT323-Regular.ttf'))) }
     if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'gui', 'index.html'))) }
     if (p === '/api/peer/info') return send(res, 200, await selfInfo())
@@ -453,14 +470,14 @@ const server = http.createServer(async (req, res) => {
       const ep = router.endpoint(provider, proj.providers)
       return proxyWithRepair(ep, b.model, b, res)
     }
-    if (!authed(req)) return send(res, 401, { error: 'unauthorized' })
+    if (surface !== 'peer' && !authed(req)) return send(res, 401, { error: 'unauthorized' })
     if (p === '/v1/models') return send(res, 200, await v1Models())
     if (p === '/v1/chat/completions' && req.method === 'POST') {
       const b = await body(req)
       if (String(b.model).startsWith('aime-agent/')) return agentCompletion(b, res)
       return router.proxyChat(b, res)
     }
-    if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list().map(({ apiKey, ...x }) => x), deps: await deps.check(cfg) })
+    if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list(), deps: surface === 'peer' ? undefined : await deps.check(cfg) })
     if (p === '/api/unload' && req.method === 'POST') { const b = await body(req); return send(res, 200, { unloaded: await M.unloadOthers(ollamaBase(), b.keep) }) }
     if (p === '/api/ctx-variant' && req.method === 'POST') { const b = await body(req); return send(res, 200, { variant: await M.ensureCtxVariant(ollamaBase(), b.model) }) }
     if (p === '/api/route' && req.method === 'POST') { const b = await body(req); const { cls, d } = await routeFor(b.task || '', M_isConv(b.task)); return send(res, 200, { class: cls, pick: d.pick && { provider: d.pick.provider, model: d.pick.model, node: d.pick.node, strength: d.pick.strength }, why: d.why, line: M.describe(d, cls), stronger: (d.stronger || []).map(c => c.model), skipped: (d.skipped || []).map(x => ({ model: x.c.model, why: x.fit.why })), candidates: (d.ranked || []).map(c => ({ model: c.model, node: c.node, strength: c.strength, caps: c.caps, fit: c.fit.why })) }) }
@@ -484,18 +501,23 @@ const server = http.createServer(async (req, res) => {
       const j = jobs.get(ms[1]); if (!j) return send(res, 404, { error: 'no such job' })
       if (ms[2] === 'stop') return send(res, 200, { stopped: await cancelJob(j, 'stopped from the GUI/API') })
       const bd = await body(req); const v = bd.action === 'download' ? { download: bd.which || 1 } : 'go'
-      if (j.remoteId) { const peer = peers.get(j.node); if (peer) await fetch(`${peer.url}/api/jobs/${j.remoteId}/decide`, { method: 'POST', headers: { 'content-type': 'application/json', ...authH() }, body: JSON.stringify(bd) }).catch(() => {}); return send(res, 200, { ok: true }) }
+      if (j.remoteId) { const peer = peers.get(j.node); if (peer) await peerFetch(cfg, `${peer.url}/api/jobs/${j.remoteId}/decide`, { method: 'POST', body: bd }).catch(() => {}); return send(res, 200, { ok: true }) }
       return send(res, 200, { ok: decide(j, v) })
     }
     const m = p.match(/^\/api\/jobs\/([\w-]+)$/); if (m) { const j = jobs.get(m[1]); if (!j) return send(res, 404, { error: 'no such job' }); const { subs, proc, _decide, files, ...pub } = j; return send(res, 200, { ...pub, files: files ? [...files] : [] }) }
     send(res, 404, { error: 'not found' })
-  } catch (e) { if (!res.headersSent) send(res, 500, { error: e.message }); else res.end() }
-})
+  } catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message }); else res.end() }
+}
 
-server.requestTimeout = 0; server.timeout = 0; server.keepAliveTimeout = 120000; server.headersTimeout = 65000   // long jobs: never time out a request
-server.listen(cfg.listen.port, cfg.listen.host, () => {
-  console.log(`AIME ${cfg.nodeName} listening on http://${cfg.listen.host}:${cfg.listen.port}  (GUI at /, OpenAI API at /v1)`)
+const server = http.createServer((req, res) => handle(req, res, 'local'))
+server.requestTimeout = 0; server.timeout = 0; server.keepAliveTimeout = 120000; server.headersTimeout = 65000   // long jobs: never time out a response
+server.on('error', e => { console.error(e); process.exit(1) })
+const peerSrv = peerPortEnabled(cfg) ? listenPeer(cfg, (req, res) => handle(req, res, 'peer')) : null
+peerSrv?.on('error', e => { console.error(e); process.exit(1) })
+server.listen(cfg.listen.port, LOCAL_HOST, () => {
+  console.log(`AIME ${cfg.nodeName} local http://${LOCAL_HOST}:${cfg.listen.port}  (GUI at /, OpenAI API at /v1)`)
+  if (peerSrv) console.log(`AIME peer port ${cfg.peer.port}/tcp (TLS, LAN allowlist only)`)
   peers.start()
 })
-const stop = () => { for (const j of jobs.values()) if (isActive(j)) saveJob(j); peers.stop(); server.close(); process.exit(0) }
+const stop = () => { for (const j of jobs.values()) if (isActive(j)) saveJob(j); peers.stop(); server.close(); peerSrv?.close(); process.exit(0) }
 process.on('SIGINT', stop); process.on('SIGTERM', stop)

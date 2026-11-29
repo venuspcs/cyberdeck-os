@@ -3,9 +3,10 @@
 # per-project model choice, Open WebUI-style /v1 calls, the agent model, and job hand-off.
 set -e; cd "$(dirname "$0")/.."; T=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf $T' EXIT
 node test/mock-ollama.mjs 21434 gpt-oss:20b qwen2.5-coder:7b & node test/mock-ollama.mjs 21435 qwen3-coder:30b qwen2.5-coder:14b &
-mkdir -p $T/c1 $T/c2; for c in c1 c2; do echo '{"dsh":{"bin":"fake-dsh"},"router":{"marginGB":0,"kvGB":0},"plan":{"delaySec":3},"catalog":{"enabled":false}}' > $T/$c/config.json; done
-# node 1: catalog on (fresh empty cache + a tiny fake "huge" coder so a suggestion fits locally)
-echo '{"dsh":{"bin":"fake-dsh"},"router":{"marginGB":0,"kvGB":0},"plan":{"delaySec":3},"catalog":{"enabled":true}}' > $T/c1/config.json
+mkdir -p $T/c1 $T/c2
+# Paired on the one TLS port. No UDP. The pairing key is short on purpose and is not sent to the peer.
+echo '{"apiKey":"test-key","peer":{"enabled":true,"port":28767},"peers":{"allow":["https://127.0.0.1:28768"]},"dsh":{"bin":"fake-dsh"},"router":{"marginGB":0,"kvGB":0},"plan":{"delaySec":3},"catalog":{"enabled":true}}' > $T/c1/config.json
+echo '{"apiKey":"test-key","peer":{"enabled":true,"port":28768},"peers":{"allow":["https://127.0.0.1:28767"]},"dsh":{"bin":"fake-dsh"},"router":{"marginGB":0,"kvGB":0},"plan":{"delaySec":3},"catalog":{"enabled":false}}' > $T/c2/config.json
 echo '{"models":[{"name":"qwen3-coder","tags":["code","tools"],"sizes":[["60b",60,0.1]]}]}' > $T/c1/catalog.json
 mkdir -p $T/d1; echo "{\"fetchedAt\":$(date +%s)000,\"models\":[]}" > $T/d1/catalog-online.json
 env AIME_CATALOG_ONLINE=1 AIME_NODE_NAME=laptop AIME_PORT=28765 AIME_OLLAMA_URL=http://127.0.0.1:21434/v1 AIME_CONFIG_DIR=$T/c1 AIME_DATA_DIR=$T/d1 HOME=$T/h1 PATH=$PWD/test:$PATH node src/server.mjs > $T/n1.log 2>&1 &
@@ -13,7 +14,8 @@ env AIME_NODE_NAME=rig AIME_PORT=28766 AIME_OLLAMA_URL=http://127.0.0.1:21435/v1
 sleep 8
 pass(){ echo "PASS $1"; }; fail(){ echo "FAIL $1"; cat $T/n1.log $T/n2.log; exit 1; }
 A=http://127.0.0.1:28765; B=http://127.0.0.1:28766
-curl -s $A/api/status | grep -q '"name":"rig"' && pass "laptop discovered rig via multicast" || fail discovery
+for i in 1 2 3 4 5 6 7 8; do curl -sf $A/api/status | grep -q '"name":"rig"' && break; sleep 2; done
+curl -s $A/api/status | grep -q '"name":"rig"' && pass "laptop paired with rig on the peer port" || fail pairing
 curl -s $A/v1/models | grep -q 'peer:rig/qwen3-coder:30b' && pass "rig's models listed on laptop /v1/models" || fail models
 curl -s $A/v1/chat/completions -d '{"model":"ollama/gpt-oss:20b","messages":[{"role":"user","content":"hi"}]}' | grep -q 'mock@21434 answered as gpt-oss:20b' && pass "local model proxy" || fail local
 curl -s $A/v1/chat/completions -d '{"model":"peer:rig/qwen3-coder:30b","stream":true,"messages":[{"role":"user","content":"hi"}]}' | grep -q 'mock@21435 answered as qwen3-coder:30b' && pass "streamed chat through peer rig's GPU model" || fail peerchat

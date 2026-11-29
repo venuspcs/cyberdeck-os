@@ -24,9 +24,8 @@ def _merge(base, over):
 
 
 def read_all():
-    try:
-        with open(CONFIG) as f: return json.load(f)
-    except Exception: return {}
+    if not os.path.exists(CONFIG): return {}
+    with open(CONFIG) as f: return json.load(f)
 
 
 OLD_PTT = 'Ctrl+Alt+Space'          # previous default (two-handed); moved once to the new one-hand default

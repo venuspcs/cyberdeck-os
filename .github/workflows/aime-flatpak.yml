@@ -1,11 +1,14 @@
 name: AIME Flatpak (beta)
-# Builds the AIME Flatpak bundle and publishes it as a GitHub *pre-release* when an aime-v* tag is pushed.
+# Branch pushes build a pre-release-ready bundle and upload it as an Actions artifact.
+# A GitHub release is created only when an aime-v* tag is pushed.
 on:
   push:
+    branches: [aime-beta1]
     tags: ['aime-v*']
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 jobs:
   scrub:
     runs-on: ubuntu-latest
@@ -31,12 +34,13 @@ jobs:
             org.freedesktop.Sdk.Extension.node24//25.08
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: AIME-${{ github.ref_name }}-x86_64.flatpak
+          bundle: AIME-beta2-x86_64.flatpak
           manifest-path: packages/aime/flatpak/io.github.venuspcs.AIME.yml
           cache-key: aime-flatpak-${{ github.sha }}
           upload-artifact: true
+          artifact-name: AIME-beta2-x86_64
       - name: Record bundle checksum
-        run: sha256sum "AIME-${{ github.ref_name }}-x86_64.flatpak"
+        run: sha256sum AIME-beta2-x86_64.flatpak
       - name: Pre-release
         if: startsWith(github.ref, 'refs/tags/aime-v')
         uses: softprops/action-gh-release@v2
@@ -45,5 +49,5 @@ jobs:
           prerelease: true
           token: ${{ secrets.GITHUB_TOKEN }}
           body_path: packages/aime/flatpak/RELEASE-NOTES.md
-          files: AIME-${{ github.ref_name }}-x86_64.flatpak
+          files: AIME-beta2-x86_64.flatpak
           fail_on_unmatched_files: true

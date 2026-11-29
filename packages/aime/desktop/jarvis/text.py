@@ -33,9 +33,10 @@ def spoken_summary(text, max_sentences=4, max_chars=320):
     text = _FENCE.sub(' ', text or '')
     keep = []; status = False; prose = False
     for ln in text.split('\n'):
+        if ln.startswith('    ') or ln.startswith('\t'): continue
         s = ln.strip()
         if s and (_STATUS.match(s) or _BANNER.match(s)): status = True; continue
-        if not s or _LOGLINE.match(s) or s.startswith(('#', '|', '>', '---', '```', '    ')): continue
+        if not s or _LOGLINE.match(s) or s.startswith(('#', '|', '>', '---', '```')): continue
         item = re.match(r'^\s*(?:[-*•]|\d+[.)])\s+', ln); prose = prose or not item
         keep.append(ln[item.end():] if item else ln)
     if status and not prose: return 'The details are on screen.'      # a job plan / progress report: nothing conversational to read out

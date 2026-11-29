@@ -1,0 +1,72 @@
+// The one network port: TLS with a pre-shared pairing key. The key is never written on the wire.
+import https from 'node:https'
+import { createHash } from 'node:crypto'
+import { PEER_PORT, peerAllowed, sourceAllowed } from './guard.mjs'
+
+export const PSK_CIPHERS = 'PSK-AES256-GCM-SHA384'
+const IDENTITY = 'aime'
+
+export function pskFromKey(key) {
+  if (!key) throw new Error('pairing key required')
+  return createHash('sha256').update(String(key)).digest()
+}
+
+// Headers for a peer call. The pairing key must not appear here; TLS-PSK carries it.
+export function peerHeaders(cfg, extra = {}) {
+  const headers = { 'content-type': 'application/json', ...extra }
+  if (headers.authorization || headers.Authorization) throw new Error('refusing to send the pairing key')
+  const blob = JSON.stringify(headers)
+  if (cfg.apiKey && blob.includes(cfg.apiKey)) throw new Error('refusing to send the pairing key')
+  return headers
+}
+
+function read(res) {
+  let body
+  const once = () => body || (body = new Promise((ok, no) => {
+    const c = []; res.on('data', d => c.push(d)); res.on('end', () => ok(Buffer.concat(c).toString('utf8'))); res.on('error', no)
+  }))
+  return once
+}
+
+export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 8000 } = {}) {
+  const u = new URL(url)
+  const origin = `${u.protocol}//${u.hostname}:${u.port || PEER_PORT}`
+  if (!cfg.apiKey) return Promise.reject(new Error('pairing key required'))
+  if (!peerAllowed(cfg, origin)) return Promise.reject(new Error('peer not allowlisted'))
+  if (!sourceAllowed(u.hostname === 'localhost' ? '127.0.0.1' : u.hostname)) return Promise.reject(new Error('peer address is not on this LAN'))
+  const payload = body == null ? null : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
+  const headers = peerHeaders(cfg, payload ? { 'content-length': String(payload.length) } : {})
+  const opts = {
+    host: u.hostname, port: u.port || PEER_PORT, path: u.pathname + u.search, method,
+    rejectUnauthorized: false, ciphers: PSK_CIPHERS, timeout, headers,
+    agent: new https.Agent({ maxCachedSessions: 0 }),
+    pskCallback() { return { psk: pskFromKey(cfg.apiKey), identity: IDENTITY } }
+  }
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) && u.hostname !== 'localhost') opts.servername = u.hostname
+  return new Promise((resolve, reject) => {
+    const req = https.request(opts, res => {
+      const text = read(res)
+      resolve({
+        status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: res.headers, stream: res,
+        text, json: async () => JSON.parse(await text() || '{}')
+      })
+    })
+    req.on('error', reject)
+    req.on('timeout', () => { req.destroy(); reject(new Error('peer timeout')) })
+    if (payload) req.write(payload)
+    req.end()
+  })
+}
+
+export function listenPeer(cfg, handler) {
+  const server = https.createServer({
+    ciphers: PSK_CIPHERS,
+    pskCallback(_socket, identity) {
+      if (!cfg.apiKey || identity !== IDENTITY) return null
+      return pskFromKey(cfg.apiKey)
+    }
+  }, handler)
+  server.on('connection', sock => { if (!sourceAllowed(sock.remoteAddress)) sock.destroy() })
+  server.listen(cfg.peer?.port || PEER_PORT, '0.0.0.0')
+  return server
+}

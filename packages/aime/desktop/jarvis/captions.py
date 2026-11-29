@@ -17,7 +17,7 @@ class CaptionOverlay(QWidget):
         self.label = QLabel(); self.label.setWordWrap(True); self.label.setAlignment(Qt.AlignmentFlag.AlignCenter); self.label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.addWidget(self.label)
         self.hide_timer = QTimer(self); self.hide_timer.setSingleShot(True); self.hide_timer.timeout.connect(self.hide)
-        self.text = ''; self.cfg = jcfg['captions']; self.apply(jcfg)
+        self.text = ''; self.cfg = jcfg['captions']; self._pinned = None; self.apply(jcfg)
 
     def apply(self, jcfg):
         self.cfg = jcfg['captions']; fg, bg, bd = CONTRASTS.get(self.cfg.get('contrast', 'normal'), CONTRASTS['normal'])
@@ -31,7 +31,14 @@ class CaptionOverlay(QWidget):
         x = g.left() + (g.width() - self.width()) // 2 if pos.endswith('center') else g.left() + m if pos.endswith('left') else g.right() - self.width() - m
         y = g.top() + m if pos.startswith('top') else g.bottom() - self.height() - m - 20
         self.move(x, y)
-        if self.isVisible(): kwin.place(TITLE, x, y, self.width(), self.height()); kwin.keep_above(TITLE, True)
+        rect = (x, y, self.width(), self.height())
+        if self.isVisible() and rect != self._pinned:
+            self._pinned = rect
+            kwin.place(TITLE, x, y, self.width(), self.height()); kwin.keep_above(TITLE, True)
+
+    def hideEvent(self, e):
+        self._pinned = None
+        super().hideEvent(e)
 
     def say(self, text, hold_ms=None):
         text = (text or '').strip()

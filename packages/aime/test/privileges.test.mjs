@@ -14,7 +14,7 @@ for (const f of fs.readdirSync(path.join(ROOT, 'src')).filter(f => f.endsWith('.
   const t = rd('src/' + f).replace(/\/\/.*$/gm, '')
   for (const m of t.matchAll(/(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|run)\(\s*([^)]*)\)/g)) {
     const a = m[1]; if (/['"`](pkexec|doas|su|sudoedit)['"`]/.test(a)) assert.fail(`${f}: spawns privilege tool: ${a}`)
-    if (/['"`](\/usr\/bin\/)?sudo['"`]/.test(a)) assert(/'-k'/.test(a), `${f}: sudo may only be called with -k: ${a}`)
+    if (/['"`](\/usr\/bin\/)?sudo['"`]/.test(a)) assert(/\[\s*'-k'\s*\]/.test(a) && !/'-k'\s*,/.test(a), `${f}: sudo may only be exactly -k: ${a}`)
   }
 }
 assert(!/SUDO_ASKPASS\s*[:=]\s*[^d]/.test(rd('src/dsh.mjs').replace(/delete env\[[^\]]*\]/, '')), 'never set SUDO_ASKPASS')

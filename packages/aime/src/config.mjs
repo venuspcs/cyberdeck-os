@@ -1,13 +1,15 @@
 // AIME configuration: global (~/.config/aime/config.json) + per-project (.aime/project.json)
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'
+import { LOCAL_HOST, PEER_PORT, loopbackBase } from './guard.mjs'
 
 export const CONFIG_DIR = process.env.AIME_CONFIG_DIR || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'aime')
 export const DATA_DIR = process.env.AIME_DATA_DIR || path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'aime')
 
 export const DEFAULTS = {
   nodeName: os.hostname(),
-  listen: { host: '0.0.0.0', port: 8765 },
-  apiKey: '',                        // if set, required as Bearer token on /v1 and /api (LAN + Open WebUI)
+  listen: { host: LOCAL_HOST, port: 8765 }, // GUI and API. Always loopback. Not a network port.
+  apiKey: '',                        // shared pairing key. Required before the peer port opens. Never sent to a peer.
+  peer: { enabled: false, port: PEER_PORT }, // the one network port (TLS). Stays closed until pairing is turned on.
   providers: {                       // any OpenAI-compatible endpoint; "ollama" kind also reads /api/tags
     ollama: { kind: 'ollama', baseURL: 'http://127.0.0.1:11434/v1' }
   },
@@ -16,9 +18,7 @@ export const DEFAULTS = {
   plan: { delaySec: 10, askOnSuggestions: true, consentTimeoutMin: 30 }, // model plan shown before every job; pause lets the user STOP
   catalog: { enabled: true, ttlHours: 24, maxSuggestions: 3, betterFactor: 1.25, newDays: 90 }, // better/newer model check (Ollama library, cached)
   peers: {
-    discovery: true,                 // UDP multicast beacon on the LAN
-    multicast: '239.255.73.77', port: 8766,
-    static: []                       // e.g. ["http://desktop-pc.local:8765"] for peers on another subnet / VPN
+    allow: []                        // manual https://<lan-address>:8766 entries. No UDP discovery.
   },
   dsh: { bin: 'dsh', profile: 'headless', permissionMode: 'workspace-write' },
   projectsRoot: path.join(os.homedir(), 'AIME-Projects')
@@ -30,15 +30,31 @@ function deepMerge(a, b) {
   for (const [k, v] of Object.entries(b)) out[k] = (a && typeof a[k] === 'object' && !Array.isArray(a[k])) ? deepMerge(a[k], v) : v
   return out
 }
-const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch { return null } }
+// Missing file = defaults. A corrupt file refuses to start, so a saved pairing key cannot disappear.
+const readJson = (f, strict = false) => {
+  let raw
+  try { raw = fs.readFileSync(f, 'utf8') } catch (e) {
+    if (e.code === 'ENOENT') return null
+    if (strict) throw new Error(`refusing to start: ${f} cannot be read (${e.message}). The pairing key stays required.`)
+    return null
+  }
+  try { return JSON.parse(raw) } catch (e) {
+    if (strict) throw new Error(`refusing to start: ${f} is corrupt (${e.message}). The pairing key stays required.`)
+    return null
+  }
+}
 
 export function loadGlobal() {
-  const cfg = deepMerge(DEFAULTS, readJson(path.join(CONFIG_DIR, 'config.json')) || {})
+  const cfg = deepMerge(DEFAULTS, readJson(path.join(CONFIG_DIR, 'config.json'), true) || {})
+  cfg.listen.host = LOCAL_HOST
+  if (!cfg.peer) cfg.peer = { enabled: false, port: PEER_PORT }
   if (process.env.AIME_PORT) cfg.listen.port = +process.env.AIME_PORT
+  if (process.env.AIME_PEER_PORT) cfg.peer.port = +process.env.AIME_PEER_PORT
   if (process.env.AIME_NODE_NAME) cfg.nodeName = process.env.AIME_NODE_NAME
   if (process.env.AIME_OLLAMA_URL) cfg.providers.ollama.baseURL = process.env.AIME_OLLAMA_URL
-  if (process.env.AIME_STATIC_PEERS) cfg.peers.static = process.env.AIME_STATIC_PEERS.split(',').filter(Boolean)
-  if (process.env.AIME_DISCOVERY === '0') cfg.peers.discovery = false
+  if (!loopbackBase(cfg.providers?.ollama?.baseURL)) cfg.providers.ollama.baseURL = 'http://127.0.0.1:11434/v1'
+  if (process.env.AIME_STATIC_PEERS) cfg.peers.allow = process.env.AIME_STATIC_PEERS.split(',').filter(Boolean)
+  if (typeof cfg.router.exclude === 'string') cfg.router.exclude = cfg.router.exclude.split(',').map(s => s.trim()).filter(Boolean)
   return cfg
 }
 
@@ -52,7 +68,7 @@ export function loadProject(dir, global) {
   return {
     dir, name: p.name || path.basename(dir),
     model: p.model || global.defaultModel, auto: (p.model || global.defaultModel).provider === 'auto',
-    fallbacks: p.fallbacks || [], exclude: p.exclude || [],
+    fallbacks: p.fallbacks || [], exclude: Array.isArray(p.exclude) ? p.exclude : (typeof p.exclude === 'string' && p.exclude ? p.exclude.split(',').map(s => s.trim()).filter(Boolean) : []),
     providers: { ...global.providers, ...(p.providers || {}) },
     runOn: p.runOn || 'auto',
     skills: p.skills || []

@@ -14,7 +14,10 @@ class EyesController(QObject):
 
     def __init__(self, rt):
         super().__init__(rt); self.rt = rt; self.main = rt.main; self.pending = None; self.gate = control.Gate(lambda: bool(self.rt.j['features']['control']), self.ask)
-        self.captured.connect(self._on_captured); self.done.connect(self._on_done); self.pulled.connect(self._on_pulled); self.busy.connect(rt.set_eyes_busy)
+        self.captured.connect(self._on_captured); self.done.connect(self._on_done); self.pulled.connect(self._on_pulled); self.busy.connect(rt.set_eyes_busy); self.vision_gen = 0
+
+    def vision_on(self):
+        return bool(self.rt.j['features'].get('vision'))
 
     # ---------------------------------------------------------------- chat entry
     def handle(self, text, show_user=True):
@@ -45,17 +48,24 @@ class EyesController(QObject):
         self.main.local_update(turn, '👁 Checking the vision model…'); self.busy.emit(True)
         def work():
             try:
+                if not self.vision_on(): self.done.emit(turn, '👁 Screen vision is off. Nothing was captured.', True); self.busy.emit(False); return
                 pl = vision.plan(vc, base)
                 if not pl['model']:
                     if pl.get('suggest'): self.pending = {'suggest': [c['model'] for c in pl['suggest'] if c['fits']]}
                     self.done.emit(turn, '\n\n'.join(pl['lines']), True); self.busy.emit(False); return
+                if not self.vision_on(): self.done.emit(turn, '👁 Screen vision is off. Nothing was captured.', True); self.busy.emit(False); return
                 self.done.emit(turn, '👁 Looking at your screen…', False)
                 active = (mode == 'active') or vc['region'] == 'active'
-                path = capture.grab(active); self.captured.emit(turn, path, mode or '', (question or '') + '\x00' + pl['model'])
+                path = capture.grab(active)
+                if not self.vision_on():
+                    capture.wipe(path); self.done.emit(turn, '👁 Screen vision was turned off. Nothing was sent.', True); self.busy.emit(False); return
+                self.captured.emit(turn, path, mode or '', (question or '') + '\x00' + pl['model'])
             except Exception as e: self.done.emit(turn, f'👁 I could not look at the screen: {e}', True); self.busy.emit(False)
         threading.Thread(target=work, daemon=True).start()
 
     def _on_captured(self, turn, path, mode, qm):
+        if not self.vision_on():
+            capture.wipe(path); self.done.emit(turn, '👁 Screen vision was turned off. Nothing was sent.', True); self.busy.emit(False); return
         question, model = qm.split('\x00', 1); vc = self.rt.j['vision']
         try:
             region = None
@@ -69,6 +79,8 @@ class EyesController(QObject):
         base = vision.base_url(vc)
         def work():
             try:
+                if not self.vision_on():
+                    self.done.emit(turn, '👁 Screen vision was turned off. Nothing was sent.', True); return
                 ans = vision.describe(vc, base, model, path, question or None)
                 self.done.emit(turn, f'👁 Looked at your screen ({model}, on this computer).\n\n{ans}' + (f'\n\n_Screenshot kept at `{path}`._' if vc['keep'] else ''), True)
             except Exception as e: self.done.emit(turn, f'👁 I could not describe the screen: {e}', True)
@@ -97,7 +109,9 @@ class EyesController(QObject):
 
     def on_vision_toggle(self, on):
         """Turning vision on checks the plan and, if no vision model is installed, posts the suggestions in the chat. It never downloads."""
-        if on: self.look_plan()
+        self.vision_gen += 1
+        if not on: self.pending = None; return
+        self.look_plan()
 
     def look_plan(self):
         vc = self.rt.j['vision']; base = vision.base_url(vc); turn = self.main.local_turn('', False); self.main.local_update(turn, '👁 Checking for a vision model…')
