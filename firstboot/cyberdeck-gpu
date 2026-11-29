@@ -71,17 +71,9 @@ EOF
 # nouveau back on those kernels only.
 kver=$(uname -r)
 found=0
-for f in \
-	"/lib/modules/${kver}/updates/dkms/nvidia.ko" \
-	"/lib/modules/${kver}/updates/dkms/nvidia.ko.xz" \
-	"/lib/modules/${kver}/updates/dkms/nvidia.ko.zst" \
-	"/lib/modules/${kver}/kernel/nvidia/nvidia.ko" \
-	"/lib/modules/${kver}/kernel/nvidia/nvidia.ko.xz"
-do
-	if [ -e "${f}" ]; then
-		found=1
-	fi
-done
+if [ -n "$(find "/lib/modules/${kver}" \( -name 'nvidia.ko' -o -name 'nvidia.ko.*' -o -name 'nvidia-current.ko' -o -name 'nvidia-current.ko.*' \) -print -quit 2>/dev/null)" ]; then
+	found=1
+fi
 if [ "${nvidia}" = 1 ] && [ "${found}" = 0 ]; then
 	rm -f /etc/modprobe.d/nvidia-blacklists-nouveau.conf \
 		/etc/modprobe.d/nvidia-installer-disable-nouveau.conf \

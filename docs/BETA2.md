@@ -9,7 +9,7 @@ Private test image. Version id `beta2`, build 1. Do not tag this `v0.5.0-beta2` 
 3. `kwin-x11` and `xserver-xorg` are installed. NVIDIA and the Safe graphics menu use the Plasma X11 session. Wayland stays in the menu.
 4. Live GRUB and the installed `/etc/grub.d/40_cyberdeck_safe` both have a Safe graphics entry (`nomodeset` plus `cyberdeck.session=x11`).
 5. Live SDDM autologin is the user `cyberdeck`, password `cyberdeck`, shown as Cyberdeck. The boot menu and the console banner print that password.
-6. The image build refuses to finish if `nvidia.ko` is missing for 6.12 or if 7.3 headers were installed. QEMU covers virtio, std VGA, and simpledrm. It cannot drive an RTX 3060 Ti.
+6. The image build refuses to finish if the 6.12 NVIDIA module (`nvidia-current.ko`) is missing or if 7.3 headers were installed. QEMU covers virtio, std VGA, and simpledrm. It cannot drive an RTX 3060 Ti.
 7. The 1 MiB BIOS boot partition is marked `noEncrypt`, so erase-disk encryption is ESP + unencrypted `/boot` + LUKS2 root. UEFI does not put that 1 MiB gap under LUKS.
 8. The installer slideshow and the finish-page restart line say to remove the USB drive, then restart.
 9. Apt sources are the deb822 file `debian.sources`. `sources.list` has no `deb` lines. A Calamares step writes that again after `sources-final`.

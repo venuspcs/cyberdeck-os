@@ -197,12 +197,17 @@ if [ "${1:-}" = "--packages" ]; then
 		echo "NVIDIA DKMS did not build. Refusing an image with a broken dpkg." >&2
 		exit 1
 	fi
-	ko=$(find /lib/modules -path '*6.12*' -name 'nvidia.ko*' | head -n 1)
+	# Debian installs the module as nvidia-current.ko, not nvidia.ko.
+	ko=$(find /lib/modules -path '*6.12*' \( -name 'nvidia.ko' -o -name 'nvidia.ko.*' -o -name 'nvidia-current.ko' -o -name 'nvidia-current.ko.*' \) -print -quit)
 	if [ -z "${ko}" ]; then
-		echo "nvidia.ko is missing for the 6.12 kernel." >&2
+		echo "The NVIDIA kernel module is missing for the 6.12 kernel." >&2
 		exit 1
 	fi
 	echo "NVIDIA DKMS module: ${ko}"
+	kver612=$(printf '%s\n' "${ko}" | sed -n 's|.*/lib/modules/\([^/]*\)/.*|\1|p')
+	if [ -n "${kver612}" ]; then
+		update-initramfs -u -k "${kver612}"
+	fi
 	if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
 		echo "7.x headers are installed. DKMS would fail on 7.3." >&2
 		exit 1
