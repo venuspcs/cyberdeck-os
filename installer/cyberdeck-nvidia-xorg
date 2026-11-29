@@ -39,21 +39,27 @@ if [ -n "${upstream}" ]; then
 	done
 fi
 
+# The live image's glx alternative points at /usr/lib/nvidia. The
+# installed 'nvidia' alternative was left in manual mode with no slave
+# for nvidia_drv.so, so this symlink was absent and X had no screens.
 if update-alternatives --query glx >/dev/null 2>&1; then
 	update-alternatives --set glx /usr/lib/nvidia || true
 fi
 
 drv=/usr/lib/xorg/modules/drivers/nvidia_drv.so
-if [ ! -e "${drv}" ]; then
+src=/usr/lib/nvidia/current/nvidia_drv.so
+mkdir -p /usr/lib/xorg/modules/drivers
+if [ -e "${src}" ]; then
+	ln -sfn "${src}" "${drv}"
+else
 	real=$(find /usr/lib/nvidia /usr/lib/x86_64-linux-gnu/nvidia -name nvidia_drv.so 2>/dev/null | head -1)
 	if [ -n "${real}" ]; then
-		mkdir -p /usr/lib/xorg/modules/drivers
 		ln -sfn "${real}" "${drv}"
 	fi
 fi
 if [ ! -e "${drv}" ]; then
-	echo "cyberdeck-nvidia-xorg: ${drv} does not exist after installing the NVIDIA Xorg driver." >&2
+	echo "cyberdeck-nvidia-xorg: ${drv} does not exist. Xorg cannot load the nvidia module." >&2
 	exit 1
 fi
-echo "cyberdeck-nvidia-xorg: ${drv} -> $(readlink -f "${drv}" 2>/dev/null || echo present)"
+echo "cyberdeck-nvidia-xorg: ${drv} -> $(readlink -f "${drv}" 2>/dev/null || readlink "${drv}")"
 exit 0

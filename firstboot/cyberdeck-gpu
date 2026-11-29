@@ -68,10 +68,24 @@ printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
 # The live USB has no saved choice, so set it on every live boot.
 # Autologin on the live USB is written separately and includes the user.
 if [ -d /run/live ] || [ ! -f /var/lib/cyberdeck/session-default-done ]; then
-	cat > /var/lib/sddm/state.conf <<EOF
-[Last]
-Session=${session}.desktop
-EOF
+	# The greeter only applies Last Session when Last User is the
+	# account that is highlighted. Autologin Session= alone does not.
+	last_user=""
+	for acct_home in /home/*; do
+		acct=$(basename "${acct_home}")
+		uid=$(id -u "${acct}" 2>/dev/null || echo 0)
+		if [ "${uid}" -ge 1000 ] 2>/dev/null; then
+			last_user="${acct}"
+			break
+		fi
+	done
+	{
+		echo "[Last]"
+		if [ -n "${last_user}" ]; then
+			echo "User=${last_user}"
+		fi
+		echo "Session=${session}.desktop"
+	} > /var/lib/sddm/state.conf
 	write_session() {
 		acct_home="$1"
 		acct="$2"
