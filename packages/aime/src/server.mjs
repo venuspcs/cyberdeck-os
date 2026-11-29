@@ -1,0 +1,501 @@
+#!/usr/bin/env node
+// AIME daemon: GUI + OpenAI-compatible API (for Open WebUI) + project/model router + jobs + LAN peers.
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { randomUUID } from 'node:crypto'
+import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
+import { loadGlobal, loadProject, initProject } from './config.mjs'
+import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
+import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
+const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
+import * as catalog from './catalog.mjs'; import { post } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const cfg = loadGlobal()
+fs.mkdirSync(cfg.projectsRoot, { recursive: true })
+const jobs = new Map()
+// A crash must never take running work or open streams with it: log and keep serving.
+process.on('unhandledRejection', e => console.error('unhandledRejection (kept alive):', e?.stack || e))
+process.on('uncaughtException', e => console.error('uncaughtException (kept alive):', e?.stack || e))
+
+// ---------- job persistence: results survive client disconnects and daemon restarts ----------
+const JOBS_DIR = process.env.AIME_JOBS_DIR || path.join(os.homedir(), '.local', 'share', 'aime', 'jobs'); fs.mkdirSync(JOBS_DIR, { recursive: true })
+const saveJob = job => { try { const { subs, files, proc, _decide, _savedAs, ...j } = job; j.files = files ? [...files] : undefined; j.events = j.events.slice(-400); fs.writeFileSync(path.join(JOBS_DIR, job.id + '.json'), JSON.stringify(j)); job._savedAs = job.status } catch {} }
+for (const f of fs.existsSync(JOBS_DIR) ? fs.readdirSync(JOBS_DIR) : []) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(JOBS_DIR, f), 'utf8')); j.files = new Map(j.files || [])
+    if (j.status === 'running' || j.status === 'pending') { j.status = 'interrupted'; j.result = (j.result || j.lastText || '') + '\n\n(The AIME daemon restarted while this job was running; work done so far is in the project folder.)'; j.events.push({ type: 'error', text: 'daemon restarted' }) }
+    jobs.set(j.id, j)
+  } catch {}
+}
+setInterval(() => { for (const j of jobs.values()) if (isActive(j) || j._savedAs !== j.status) saveJob(j) }, 5000).unref()
+const running = () => [...jobs.values()].filter(j => j.status === 'running').length   // 'busy' for peers = running agents (pending jobs hold no model)
+let router
+const peers = new Peers(cfg)
+router = new Router(cfg, peers)
+
+const ollamaBase = () => cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, '')
+const selfInfo = async () => ({ ...M.memInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '0.1.0', defaultProvider: 'ollama', platform: process.platform,
+  models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
+
+// ---------- projects ----------
+const projectDir = name => { const d = path.resolve(cfg.projectsRoot, name); if (!d.startsWith(path.resolve(cfg.projectsRoot))) throw new Error('bad project'); return d }
+function listProjects() {
+  return fs.readdirSync(cfg.projectsRoot, { withFileTypes: true }).filter(d => d.isDirectory())
+    .map(d => { const p = loadProject(path.join(cfg.projectsRoot, d.name), cfg); return { name: d.name, model: p.model, runOn: p.runOn, fallbacks: p.fallbacks } })
+}
+
+// ---------- jobs ----------
+function pickNode(project) {
+  if (project.runOn === 'local') return null
+  if (project.runOn !== 'auto') return project.runOn
+  // auto: stay local unless we're busy and an idle peer advertises the project's model
+  if (running() === 0) return null
+  const p = peers.list().filter(p => !p.busy && (p.models || []).some(m => m.model === project.model.model)).sort((a, b) => a.load - b.load)[0]
+  return p ? p.name : null
+}
+
+function emit(job, ev) { job.events.push(ev); if (job.events.length > 2000) job.events.shift(); job.subs?.forEach(f => f(ev)) }
+
+
+// ---------- auto routing helpers ----------
+async function prepareLocal(m) {        // unload whatever else is loaded, return the model id to use for agent runs
+  if (m.provider === 'ollama') { const un = await M.unloadOthers(ollamaBase(), m.model); return { unloaded: un } }
+  if (m.provider.startsWith('peer:')) { const peer = peers.get(m.provider.slice(5)); if (peer) try { await fetch(peer.url + '/api/unload', { method: 'POST', headers: { 'content-type': 'application/json', ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) }, body: JSON.stringify({ keep: m.model }) }) } catch {} }
+  return { unloaded: [] }
+}
+async function agentModelId(m) {        // Ollama defaults to a 4K context; the agent needs more, so use a 16K copy (same weights)
+  if (m.provider === 'ollama' && /^(ollama)$/.test(m.provider) && !/-aime:|^qwen-aime/.test(m.model)) return M.ensureCtxVariant(ollamaBase(), m.model)
+  if (m.provider.startsWith('peer:')) {
+    const peer = peers.get(m.provider.slice(5)); if (!peer) return m.model
+    try { const r = await (await fetch(peer.url + '/api/ctx-variant', { method: 'POST', headers: { 'content-type': 'application/json', ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) }, body: JSON.stringify({ model: m.model }) })).json(); return r.variant || m.model } catch { return m.model }
+  }
+  return m.model
+}
+const isActive = j => j.status === 'running' || j.status === 'pending'
+const excludeMatcher = list => { const l = [...list].map(x => String(x).toLowerCase()).filter(Boolean); return name => l.some(x => String(name).toLowerCase().includes(x)) }
+let sessionExclude = []        // from an "exclude X" message sent while no job was pending: applies to the next job
+async function routeFor(task, conversational, excluded = excludeMatcher(cfg.router.exclude || [])) {
+  const cls = M.classify(task, conversational), cands = (await M.candidates(cfg, router, peers)).filter(c => !excluded(c.model) && !excluded(`${c.provider}/${c.model}`))
+  const d = M.choose(cands, cls, cfg.router)
+  return { cls, cands, d }
+}
+const authH = () => cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}
+const nodeOf = m => m.provider.startsWith('peer:') ? m.provider.slice(5) : cfg.nodeName
+const waitDecision = (job, ms) => new Promise(res => { const t = setTimeout(() => job._decide?.('timeout'), ms); job._decide = v => { job._decide = null; clearTimeout(t); res(v) } })
+const decide = (job, v) => job._decide ? (job.awaiting = null, job._decide(v), true) : false
+
+async function cancelJob(job, why = 'stopped by user') {
+  if (!isActive(job)) return false
+  const was = job.status
+  job.status = 'cancelled'; job.awaiting = null; job.result = `Job cancelled (${why}).`
+  emit(job, { type: 'route', text: `🛑 Job ${job.id.slice(0, 8)} cancelled: ${why}` })
+  decide(job, 'cancel')
+  if (job.proc) { try { execFileSync('pkill', ['-TERM', '-P', String(job.proc.pid)]) } catch {} try { job.proc.kill('SIGTERM') } catch {} setTimeout(() => { try { job.proc.kill('SIGKILL') } catch {} }, 3000).unref() }
+  if (job.remoteId) { const peer = peers.get(job.node); if (peer) try { await fetch(`${peer.url}/api/jobs/${job.remoteId}/stop`, { method: 'POST', headers: authH(), signal: AbortSignal.timeout(3000) }) } catch {} }
+  if (was === 'running' && ![...jobs.values()].some(j => j !== job && isActive(j))) await M.unloadOthers(ollamaBase(), '').catch(() => {})
+  saveJob(job); return true
+}
+
+// Download a model into local Ollama. Only ever called after the user said go (job.consent).
+async function pullModel(job, model) {
+  if (job.consent !== true) throw new Error('refusing to download without the user\'s go-ahead')
+  emit(job, { type: 'route', text: `⬇️ Downloading **${model}** (you approved this)…` })
+  const r = await post(ollamaBase() + '/api/pull', {}, { model, stream: true })
+  if (!r.ok) throw new Error(`ollama pull failed: HTTP ${r.status}`)
+  let buf = '', lastPct = -10, ok = false
+  for await (const c of r.stream) {
+    if (job.status === 'cancelled') { r.stream.destroy(); throw new Error('cancelled') }
+    buf += c; const lines = buf.split('\n'); buf = lines.pop()
+    for (const l of lines) { let j; try { j = JSON.parse(l) } catch { continue }
+      if (j.error) throw new Error(j.error)
+      if (j.status === 'success') ok = true
+      if (j.total && j.completed != null) { const pct = Math.floor(j.completed / j.total * 100); if (pct >= lastPct + 10) { lastPct = pct - (pct % 10); emit(job, { type: 'route', text: `⬇️ ${model}: ${pct}% (${(j.completed / 1e9).toFixed(1)} / ${(j.total / 1e9).toFixed(1)} GB)` }) } } }
+  }
+  if (!ok) throw new Error('download did not finish')
+  emit(job, { type: 'route', text: `✅ **${model}** installed` }); return true
+}
+
+// The plan shown before every agent job: suggested downloads first, then the installed models that will run.
+async function makePlan(job, project, task, routed, excluded, excl) {
+  const lines = [`📋 **Model plan** for job ${job.id.slice(0, 8)}`]
+  if (!routed) {
+    const all = await router.allModels(); const chain = [project.model, ...project.fallbacks]
+    lines[0] += ' — project override (auto-routing off)'
+    chain.forEach((m, i) => lines.push(`${i + 1}. ${i ? '↩️ fallback' : 'primary'}: **${m.model}** on ${nodeOf(m)}${m.provider.startsWith('peer:') ? ' (LAN peer)' : ''} — ${all.some(a => a.provider === m.provider && a.model === m.model) ? '✅ installed' : '⚠️ not found'}; set in .aime/project.json`))
+    return { chain: chain.map(m => ({ ...m, node: nodeOf(m) })), suggestions: [], ask: false, lines }
+  }
+  const { cls, cands, d } = routed
+  lines[0] += ` — ${cls.type} task${cls.hard ? ' (hard)' : ''}`
+  if (excl.length) lines.push(`🚫 Excluded for this job: ${excl.join(', ')}`)
+  const cat = await catalog.refresh(cfg).catch(() => ({ online: false }))
+  let suggestions = []
+  if (cat.disabled) { /* check turned off in config */ }
+  else if (!cat.online) lines.push('📴 offline: using installed models')
+  else {
+    const mem = M.memInfo(), loaded = await M.loadedModels(ollamaBase())
+    const nodes = [{ node: cfg.nodeName, nodeMem: { ...mem, reclaimGB: loaded.reduce((a, m) => a + m.sizeGB, 0) }, maxParamsB: cfg.router.maxParamsB }, ...peers.list().map(p => ({ node: p.name, nodeMem: { ramAvailGB: p.ramAvailGB ?? 0, vramFreeGB: p.vramFreeGB ?? 0, reclaimGB: p.reclaimGB ?? 0 } }))]
+    const all = catalog.suggest({ cls, installed: cands, nodes, cfg, excluded, bestStrength: Math.max(0, ...(d.ranked || []).map(c => c.strength)) })
+    suggestions = all.filter(s => s.fits.some(f => f.ok)).slice(0, cfg.catalog?.maxSuggestions ?? 3)        // only worth listing if it fits on this machine or a peer
+    const tooBig = all.filter(s => !s.fits.some(f => f.ok))
+    const age = cat.fetchedAt ? `catalog refreshed ${Math.max(1, Math.round((Date.now() - cat.fetchedAt) / 3600e3))} h ago` : 'bundled catalog'
+    if (suggestions.length) {
+      lines.push(`⬇️ **Suggested downloads** — newer/better for this task, NOT installed (online; ${age}). Nothing downloads unless you say so:`)
+      suggestions.forEach((s, i) => lines.push(`${i + 1}. **${s.model}** — would download ~${s.sizeGB} GB — ${s.reason} — fits: ${s.fits.map(f => `${f.node} ${f.ok ? '✅' : '❌'} (${f.why})`).join('; ')}`))
+    } else lines.push(`✅ Checked for newer/better models (online; ${age}): nothing better that fits on ${nodes.length > 1 ? 'this machine or a peer' : 'this machine'}`)
+    if (tooBig.length) lines.push(`ℹ️ ${tooBig.length} stronger model${tooBig.length > 1 ? 's' : ''} exist but fit on no machine here (e.g. ${tooBig[0].model}, ~${tooBig[0].sizeGB} GB), so I skipped ${tooBig.length > 1 ? 'them' : 'it'}`)
+  }
+  let chain = d.pick ? [d.pick, ...d.stronger.slice(0, 2)] : []
+  if (d.pick && !d.stronger.length) { const fb = d.ranked.find(c => c !== d.pick && c.caps.tools && c.strength >= d.pick.strength * 0.7); if (fb) chain.push(fb) }
+  chain = chain.filter(Boolean)
+  if (chain.length) {
+    lines.push('✅ **Installed models I will use:**')
+    chain.forEach((c, i) => lines.push(`${i + 1}. ${i ? '⬆️ escalation' : 'primary'}: **${c.model}** — installed, ${c.sizeGB ? c.sizeGB.toFixed(1) + ' GB' : 'size n/a'} — on ${c.node}${c.remote ? ' (LAN peer)' : ''} — ${i ? `stronger (strength ${c.strength}); only used if the previous model can't finish` : `${d.why}; ${c.fit?.why || ''}`}`))
+  } else lines.push(`⚠️ No installed model fits in free memory right now${d.skipped?.length ? ' (' + d.skipped.map(s => `${s.c.model}: ${s.fit.why}`).join('; ') + ')' : ''}`)
+  if (chain.length && d.skipped?.length) lines.push(`🧭 Skipped, won't fit in free memory: ${d.skipped.map(s => `${s.c.model} (${s.fit.why})`).join(', ')}`)
+  const pullable = suggestions.filter(s => s.fits.find(f => f.node === cfg.nodeName)?.ok)
+  const ask = pullable.length > 0 && (cfg.plan?.askOnSuggestions ?? true)
+  const askText = ask ? `⏸️ Waiting for you. Reply **\`go\`** to run with the installed models${chain.length ? '' : ' (none fit right now)'}, **\`download ${suggestions.indexOf(pullable[0]) + 1}\`** (or \`download ok\`) to download ${pullable[0].model} (~${pullable[0].sizeGB} GB) first, \`exclude <model>\` to drop a model, or **STOP** to cancel.` : ''
+  return { chain: chain.map(c => ({ provider: c.provider, model: c.model, node: c.node, strength: c.strength, paramsB: c.paramsB })), suggestions, ask, askText, lines }
+}
+
+async function startJob({ project: name, task, model, runOn, repo, exclude = [] }) {
+  const dir = projectDir(name)
+  if (!fs.existsSync(dir)) { if (repo) execFileSync('git', ['clone', repo, dir]); else initProject(dir, model || cfg.defaultModel) }
+  const project = loadProject(dir, cfg)
+  if (model) project.model = typeof model === 'string' ? router.parse(model) : model
+  if (runOn) project.runOn = runOn
+  // a model hosted on this node may arrive as "peer:<me>" after a hand-off
+  const self = m => m.provider === `peer:${cfg.nodeName}` ? { ...m, provider: 'ollama' } : m
+  project.model = self(project.model); project.fallbacks = project.fallbacks.map(self)
+  const excl = [...new Set([...(cfg.router.exclude || []), ...(project.exclude || []), ...exclude, ...sessionExclude])]; sessionExclude = []
+  const excluded = excludeMatcher(excl)
+  const job = { id: randomUUID(), project: name, task, model: project.model, node: cfg.nodeName, status: 'pending', events: [], started: Date.now(), exclude: excl }
+  jobs.set(job.id, job)
+  let routed = null
+  if (project.auto && !model) routed = await routeFor(task, false, excluded)
+  const target = routed && ['auto', 'local'].includes(project.runOn) ? null : pickNode(project)
+  if (target && target !== cfg.nodeName) {             // hand off to a peer (it shows its own plan and pause; we mirror its events)
+    const peer = peers.get(target)
+    if (!peer) { job.status = 'error'; job.result = `peer ${target} offline`; return job }
+    job.node = target
+    const r = await fetch(peer.url + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json', ...authH() },
+      body: JSON.stringify({ project: name, task, model: project.auto && !model ? undefined : project.model, runOn: 'local', repo, exclude: excl }) })
+    const remote = await r.json(); job.remoteId = remote.id
+    const poll = setInterval(async () => {
+      try { const s = await (await fetch(`${peer.url}/api/jobs/${remote.id}`, { headers: authH() })).json()
+        for (const ev of s.events.slice(job.events.length)) emit(job, ev); job.awaiting = s.awaiting || null; if (s.model) job.model = s.model
+        if (job.status !== 'cancelled') job.status = s.status
+        if (!['running', 'pending'].includes(s.status)) { job.result = s.result; clearInterval(poll) } } catch {}
+    }, 2000)
+    return job
+  }
+
+  let plan = await makePlan(job, project, task, routed, excluded, excl)
+  for (const l of plan.lines) emit(job, { type: 'route', text: l })
+  const canPull = pl => pl.suggestions.some(s => s.fits.find(f => f.node === cfg.nodeName)?.ok)
+  if (!plan.chain.length && !canPull(plan)) { job.status = 'error'; job.result = 'No installed model fits in the free memory right now. Close some apps (or unload models) and try again.'; return job }
+  if (plan.chain[0]) job.model = { provider: plan.chain[0].provider, model: plan.chain[0].model }
+  ;(async () => {
+    // ----- gate: the user sees the plan first and can STOP / exclude / approve a download -----
+    const delay = cfg.plan?.delaySec ?? 10
+    let ask = plan.ask
+    for (;;) {
+      if (ask) {
+        job.awaiting = { kind: 'choice', suggestions: plan.suggestions.map(s => s.model) }
+        emit(job, { type: 'route', text: plan.askText })
+        const v = await waitDecision(job, (cfg.plan?.consentTimeoutMin ?? 30) * 60e3)
+        job.awaiting = null
+        if (v === 'cancel' || job.status === 'cancelled') return
+        if (v === 'timeout') { job.status = 'cancelled'; job.result = 'Cancelled: no reply to the model plan.'; return }
+        if (v?.download) {
+          const s = typeof v.download === 'number' ? plan.suggestions[v.download - 1] : plan.suggestions.find(x => x.model.includes(v.download)) || plan.suggestions[0]
+          if (!s || !s.fits.find(f => f.node === cfg.nodeName)?.ok) { emit(job, { type: 'warn', text: s ? `${s.model} does not fit on ${cfg.nodeName}; run it on a peer (\`ollama pull ${s.model}\` there) or reply \`go\`` : 'no such suggestion' }); continue }
+          job.consent = true
+          try { await pullModel(job, s.model) } catch (e) { if (job.status === 'cancelled') return; emit(job, { type: 'warn', text: `download failed: ${e.message}; continuing with installed models` }) }
+          job.consent = false
+          routed = await routeFor(task, false, excluded); plan = await makePlan(job, project, task, routed, excluded, excl)
+          for (const l of plan.lines) emit(job, { type: 'route', text: l })
+          ask = false; continue
+        }
+        break                                             // 'go'
+      }
+      emit(job, { type: 'route', text: `⏳ Starting in ${delay}s with the models above. Reply **STOP** to cancel (or press Stop), or \`exclude <model>\` to drop one.` })
+      const v = await waitDecision(job, delay * 1000)
+      if (v === 'cancel' || job.status === 'cancelled') return
+      break
+    }
+    if (!plan.chain.length) { job.status = 'error'; job.result = 'No installed model fits in the free memory right now.'; return }
+    job.model = { provider: plan.chain[0].provider, model: plan.chain[0].model }
+    const chain = plan.chain
+    try { execFileSync('/usr/bin/sudo', ['-k'], { timeout: 3000, stdio: 'ignore' }) } catch {}   // drop any cached sudo credential before an agent runs
+    job.status = 'running'; emit(job, { type: 'route', text: '▶️ Starting the job…' })
+    let attempt = task, best = null
+    for (let i = 0; i < chain.length; i++) {
+      const m = chain[i]
+      try {
+        if (routed) {                            // re-check memory right before loading, then unload the previous model
+          if (i > 0) {
+            const fresh = (await M.candidates(cfg, router, peers)).find(c => c.provider === m.provider && c.model === m.model)
+            const f = fresh && M.fits(fresh, cfg.router)
+            if (f && !f.ok) { emit(job, { type: 'route', text: `🧭 Skipping **${m.model}**: ${f.why}` }); continue }
+            emit(job, { type: 'route', text: `⬆️ Escalating to **${m.model}** on ${m.node} (stronger, strength ${m.strength}) because the previous model did not finish${best ? ' correctly' : ''}` })
+            attempt = task + '\n\nNote: an earlier attempt in this folder may have created or changed files but did not finish. Inspect the current files, fix any problems, run the tests, and finish.'
+          }
+          const { unloaded } = await prepareLocal(m)
+          if (unloaded.length) emit(job, { type: 'route', text: `🧹 Unloaded ${unloaded.join(', ')} to make room` })
+        }
+        job.model = { provider: m.provider, model: m.model }
+        const ep = router.endpoint(m.provider, project.providers)
+        const useId = await agentModelId(m)
+        const modelId = ep.viaPeer ? `ollama/${useId}` : useId
+        const pb = m.paramsB ?? parseFloat((String(m.model).match(/(\d+(?:\.\d+)?)\s*b\b/i) || [])[1]) ?? NaN
+        const noSub = !(pb >= (cfg.dsh.subagentMinParamsB ?? 14))      // small local models must not spawn subagents (they loop and exhaust RAM)
+        const admin = isAdminTask(task)                                  // system / security tasks: read-only sandbox, never escalate
+        const dopts = { permissionMode: admin ? 'read-only' : undefined, admin, jobId: job.id, onChild: p => { job.proc = p } }
+        if (admin) emit(job, { type: 'route', text: '🔒 System task: read-only mode, no sudo/pkexec, no password prompts' })
+        const patch = writePatch(project, { baseURL: `http://127.0.0.1:${cfg.listen.port}/llm/${encodeURIComponent(name)}/${encodeURIComponent(m.provider)}/v1`, providerId: m.provider }, modelId, { noSubagents: noSub })
+        job.events.push({ type: 'info', text: `running dsh with ${m.provider}/${m.model} in ${dir}` })
+        const files = job.files ||= new Map(); let texts = 0
+        const onEv = ev => {
+          emit(job, ev)
+          if (ev.type === 'tool_call') job.toolCalls = (job.toolCalls || 0) + 1
+          if (ev.type === 'tool_call' && /^(write|edit|multiedit|apply_patch|patch)$/.test(ev.tool || '')) { const f = ev.input?.file_path || ev.input?.path; if (f) files.set(f, ev.tool === 'write' ? 'written' : 'edited') }
+          if (ev.type === 'text' && ev.text?.trim()) { job.lastText = ev.text; texts++ }
+        }
+        let out = await runDsh(cfg, project, patch, attempt, onEv, {}, null, dopts)
+        if (job.status === 'cancelled') return
+        // nudge only when the agent was actually working (made tool calls) and then stopped without TASK COMPLETE.
+        // A reply with no tool calls is a finished answer, not a stall.
+        for (let round = 1; out.code === 0 && !isComplete(out.final) && out.toolCalls > 0 && out.sessionId && round <= (cfg.dsh.maxContinues ?? 3); round++) {
+          emit(job, { type: 'info', text: `agent stopped without TASK COMPLETE - continuing (${round}/${cfg.dsh.maxContinues ?? 3})` })
+          out = await runDsh(cfg, project, patch, CONTINUE_PROMPT, onEv, {}, out.sessionId, dopts)
+          if (job.status === 'cancelled') return
+        }
+        if (out.code === 0) {
+          const clean = t => (t || '').replace(/\s*TASK COMPLETE\W*$/i, '').trim()
+          const complete = isComplete(out.final) || !out.toolCalls
+          best = { result: clean(out.final) || clean(job.lastText) || '', complete }
+          if (!complete && routed && i < chain.length - 1) continue        // escalate to a stronger model
+          job.status = 'done'; job.complete = complete; job.result = best.result
+          return
+        }
+        job.events.push({ type: 'warn', text: `exit ${out.code}, trying next model` }); job.result = out.final
+      } catch (e) { if (job.status === 'cancelled') return; job.events.push({ type: 'error', text: e.message }) }
+    }
+    if (job.status === 'cancelled') return
+    if (best) { job.status = 'done'; job.complete = best.complete; job.result = best.result } else job.status = 'error'
+  })()
+  return job
+}
+
+// ---------- root requests: AIME never runs anything as root ----------
+// Agents that need root only FILE a request here (via the sudo/pkexec shim). The daemon never executes it. The desktop app shows the
+// exact command; if the user approves, the APP (not the daemon, not the agent) runs it through an interactive pkexec prompt.
+const rootRequests = new Map()
+function addRootRequest({ job: jobId, tool, argv }) {
+  const j = jobs.get(jobId); const command = [tool, ...(Array.isArray(argv) ? argv : [])].map(String).join(' ').slice(0, 500)
+  if ([...rootRequests.values()].some(r => r.job === jobId && r.command === command && r.status === 'pending')) return null
+  if ([...rootRequests.values()].filter(r => r.job === jobId && r.status === 'pending').length >= 5) return null
+  const r = { id: randomUUID().slice(0, 8), job: jobId || null, project: j?.project, tool: String(tool), argv: (Array.isArray(argv) ? argv : []).map(String).slice(0, 50), command, status: 'pending', requested: Date.now() }
+  rootRequests.set(r.id, r)
+  if (j) emit(j, { type: 'route', text: `🔐 The agent asked for root: \`${command}\` — NOT run. Approve or deny it in the AIME app (it asks for your password each time).` })
+  return r
+}
+
+// ---------- HTTP ----------
+const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(obj)) }
+const body = req => new Promise(r => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { r(JSON.parse(b || '{}')) } catch { r({}) } }) })
+const authed = req => !cfg.apiKey || req.headers.authorization === `Bearer ${cfg.apiKey}` || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+
+async function v1Models() {
+  const all = await router.allModels()
+  const data = all.map(m => ({ id: `${m.provider}/${m.model}`, object: 'model', owned_by: m.peer ? `aime@${m.peer}` : `aime@${cfg.nodeName}` }))
+  for (const p of listProjects()) if (p.name !== 'scratch') data.unshift({ id: `aime-agent/${p.name}`, object: 'model', owned_by: `aime@${cfg.nodeName}` })
+  data.unshift({ id: 'aime-agent/scratch', object: 'model', owned_by: `aime@${cfg.nodeName}` })
+  data.unshift({ id: 'aime-agent/auto', object: 'model', owned_by: `aime@${cfg.nodeName}` })   // default: router picks the model per task
+  return { object: 'list', data }
+}
+
+function agentSummary(job) {
+  if (job.status === 'cancelled') return `🛑 ${job.result || 'Job cancelled.'}\n\n_Job ID: ${job.id.slice(0, 8)}_`
+  let t = job.result || ''
+  if (!t.trim()) t = job.status === 'done' ? (job.toolCalls ? 'The agent finished its work but did not write a closing message.' : 'The agent had no reply.') : `The job ${job.status === 'error' ? 'failed' : job.status}. ${job.events.filter(e => e.type === 'error' || e.type === 'warn').map(e => e.text).slice(-2).join(' ')}`
+  if (job.files?.size) t += `\n\n**Files created or changed** (in ~/AIME-Projects/${job.project}):\n` + [...job.files].map(([f, a]) => `- \`${f}\` (${a})`).join('\n')
+  if (job.toolCalls && !job.complete) t += '\n\n_Note: the agent stopped before confirming it was finished; check the result or ask it to continue._'
+  return t + `\n\n_Job ID: ${job.id.slice(0, 8)} (saved: send \`status ${job.id.slice(0, 8)}\` any time, or open the AIME GUI > Jobs)_`
+}
+
+function voiceSystem(now = new Date()) {
+  return CHAT_SYSTEM + ' VOICE MODE: your reply is spoken aloud by text-to-speech. Answer the question directly in one to three short conversational sentences. ' +
+    'Plain words only: no markdown, lists, code, links, file paths, logs or emoji. Do not repeat the question or describe your tools or models. ' +
+    `Your name is pronounced "Amy". The current local date and time is ${now.toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
+}
+
+// Open WebUI -> "aime-agent/<project>" runs a full dsh agent job and returns its final answer as a chat completion.
+async function agentCompletion(b, res) {
+  const name = (b.model.split('/')[1] || 'scratch').replace(/^auto$/, 'scratch')
+  const last = [...(b.messages || [])].reverse().find(m => m.role === 'user')
+  const task = typeof last?.content === 'string' ? last.content : (last?.content || []).map(c => c.text || '').join('\n')
+  // ----- chat commands: STOP / go / download / exclude (apply to the newest pending or running job) -----
+  const t1 = task.trim(), latest = pred => [...jobs.values()].filter(pred).sort((a, c) => c.started - a.started)[0]
+  const stopM = t1.match(/^\/?(stop|abort|cancel)\b(?:\s+(?:job\s+)?([0-9a-f]{6,36}))?\s*[.!]*$/i)
+  if (stopM) {
+    const j = stopM[2] ? [...jobs.values()].find(x => x.id.startsWith(stopM[2].toLowerCase())) : latest(isActive)
+    if (!j || !isActive(j)) return replyText(b, res, 'Nothing is running or pending, so there is nothing to stop.')
+    await cancelJob(j, 'stopped by you'); return replyText(b, res, `🛑 Stopped job **${j.id.slice(0, 8)}**. Any loaded model has been unloaded.`)
+  }
+  const waiting = latest(j => j.status === 'pending')
+  const goM = t1.match(/^\/?(go|go ahead|proceed|start( now)?|ok(ay)?|yes|y)\s*[.!]*$/i), dlM = t1.match(/^\/?(?:go\s+)?(?:download|pull)(?:\s+(?:ok|yes|it|now))?(?:\s+(\d+|[\w.:\/-]+))?\s*[.!]*$/i)
+  if (waiting && (goM || dlM)) {
+    const dl = dlM ? (dlM[1] && /^\d+$/.test(dlM[1]) ? +dlM[1] : dlM[1] && !/^(ok|yes|it|now)$/i.test(dlM[1]) ? dlM[1] : 1) : null
+    if (waiting.remoteId) { const peer = peers.get(waiting.node); if (peer) try { await fetch(`${peer.url}/api/jobs/${waiting.remoteId}/decide`, { method: 'POST', headers: { 'content-type': 'application/json', ...authH() }, body: JSON.stringify(dl ? { action: 'download', which: dl } : { action: 'go' }) }) } catch {} }
+    else decide(waiting, dl ? { download: dl } : 'go')
+    return followJob(waiting, b, res, true, true)
+  }
+  const exM = t1.length <= 80 && t1.match(/^\/?(?:exclude|without|skip|don'?t use|do not use)\s+(.+?)\s*[.!]*$/i)
+  const exNames = exM ? exM[1].split(/\s*(?:,|\band\b|\s)\s*/i).filter(Boolean) : []
+  if (exM && exNames.length && exNames.every(n => /^[\w.:\/-]+$/.test(n))) {
+    if (waiting && waiting.task) {                      // re-plan the pending job without those models
+      const old = waiting; await cancelJob(old, `replaced: excluding ${exNames.join(', ')}`)
+      const nj = await startJob({ project: old.project, task: old.task, exclude: [...(old.exclude || []), ...exNames] })
+      return followJob(nj, b, res, false)
+    }
+    sessionExclude.push(...exNames); return replyText(b, res, `🚫 Noted: I won't use ${exNames.join(', ')} for your next job. (To exclude permanently, add them to \`router.exclude\` in ~/.config/aime/config.json or \`exclude\` in a project's .aime/project.json.)`)
+  }
+  const sm = task.trim().match(/^\/?(status|progress|check|result|attach|resume)\b(?:\s+(?:of\s+)?(?:job\s+)?([0-9a-f]{6,36}))?\s*[?.!]*$/i)
+  const voice = !sm && b.aime_voice === true               // spoken question from the desktop app: always a short direct answer, never an agent job
+  if (!sm && (voice || isConversational(task))) {            // plain question / chat: one-shot answer on the project model, no agent run
+    const proj = loadProject(projectDir(name), cfg)
+    const history = (b.messages || []).filter(m => m.role !== 'system')
+    let m = proj.model, prefix
+    if (proj.auto) {
+      const { cls, d } = await routeFor(task, true)
+      if (!d.pick) return send(res, 200, { id: 'aime', object: 'chat.completion', model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: M.describe(d, cls) + '\n\nNo installed model fits in free memory right now; close some apps and try again.' }, finish_reason: 'stop' }] })
+      m = { provider: d.pick.provider, model: d.pick.model }; prefix = M.describe(d, cls)
+      const un = await prepareLocal(m); if (un.unloaded.length) prefix += `\n🧹 Unloaded ${un.unloaded.join(', ')} to make room`
+    } else prefix = `🧭 Project override: using **${m.provider}/${m.model}** (set in .aime/project.json)`
+    const { aime_voice, ...rest } = b
+    if (voice) return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: voiceSystem() }, ...history.slice(-6)], tools: undefined }, res, {})   // no routing banner: it would be read aloud
+    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: CHAT_SYSTEM }, ...history], tools: undefined }, res, { prefix: '*' + prefix.replace(/\n/g, '*  \n*') + '*' })
+  }
+  let job
+  if (sm) {                                            // reattach to a running or finished job
+    const list = [...jobs.values()].sort((a, c) => c.started - a.started)
+    job = sm[2] ? list.find(x => x.id.startsWith(sm[2].toLowerCase())) : list[0]
+    if (!job) return replyText(b, res, sm[2] ? `No job with ID ${sm[2]}.` : 'No jobs yet.')
+  } else job = await startJob({ project: name, task })
+  return followJob(job, b, res, !!sm)
+}
+
+const replyText = (b, res, text) => b.stream
+  ? (res.writeHead(200, { 'content-type': 'text/event-stream' }), res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', model: b.model, choices: [{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: null }] })}\n\n`), res.end('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'))
+  : send(res, 200, { id: 'aime', object: 'chat.completion', model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] })
+
+// Stream a job to the client. The job itself never depends on this connection: if the client drops (or we detach at the
+// window limit, because Open WebUI aborts a reply after AIOHTTP_CLIENT_TIMEOUT = 300 s), the job keeps running and is saved.
+async function followJob(job, b, res, reattached, quiet = false) {
+  const sse = !!b.stream, windowMs = (cfg.streamWindowSec ?? 270) * 1000, id8 = job.id.slice(0, 8)
+  let gone = false; res.on('close', () => { gone = true })
+  const chunk = (content, finish = null) => { if (!gone && !res.writableEnded) res.write(`data: ${JSON.stringify({ id: job.id, object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: b.model, choices: [{ index: 0, delta: content ? { content } : {}, finish_reason: finish }] })}\n\n`) }
+  let lastOut = Date.now(), sub = null
+  const say = line => { if (!sse) return; chunk(line + '  \n'); lastOut = Date.now() }
+  try {
+    if (sse) {
+      res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' })
+      res.socket?.setNoDelay(true); res.flushHeaders?.(); res.write(': stream open\n\n')
+      chunk(`*AIME job ${id8} on ${job.node} (${job.model.provider}/${job.model.model})${reattached ? ` - ${job.status}` : ''}*  \n`)
+      const ctx = {}; job.subs ||= new Set()
+      sub = ev => { const l = progressLine(ev, ctx); if (l) say(l) }
+      const past = quiet ? [] : reattached && !job.awaiting ? job.events.slice(-8) : job.events
+      for (const ev of past) sub(ev)
+      if (isActive(job)) job.subs.add(sub)
+    }
+    const t0 = Date.now()
+    while (isActive(job) && !gone) {
+      if (job.awaiting && sse) {            // plan shown, waiting for the user's reply: end this stream cleanly, they answer in the next message
+        await new Promise(r => setTimeout(r, 300)); chunk(`\n\n_Job ${id8} is paused._`); chunk('', 'stop'); return
+      }
+      await new Promise(r => setTimeout(r, 500))
+      if (sse && Date.now() - lastOut >= 15000) say(`⏳ still working… ${Math.round((Date.now() - job.started) / 1000)}s`)
+      if (sse && Date.now() - t0 >= windowMs) {
+        chunk(`\n\n---\n\n⏱ **Detaching from this chat** (chat UIs cut a reply after about 5 minutes). Job **${id8}** keeps running in the background and its result is saved.  \nSend **\`status ${id8}\`** here to reattach (live progress, then the final answer), or open the AIME GUI → Jobs.`)
+        chunk('', 'stop'); return
+      }
+    }
+    if (gone) { if (job.status === 'pending' && !job.awaiting && !reattached) await cancelJob(job, 'chat stopped during the pre-start pause'); return }
+    if (job.awaiting && !sse) return send(res, 200, { id: job.id, object: 'chat.completion', model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: job.events.filter(e => e.type === 'route').slice(-12).map(e => e.text).join('\n') + `\n\n_Job ${id8} is paused; reply go / download N / STOP._` }, finish_reason: 'stop' }] })
+    const text = agentSummary(job)
+    if (sse) { chunk('\n\n---\n\n' + text); chunk('', 'stop') }
+    else send(res, 200, { id: job.id, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] })
+  } catch (e) {
+    console.error('followJob error:', e)
+    if (sse) { chunk(`\n\n⚠️ Stream error: ${e.message}. Job **${id8}** is unaffected; send \`status ${id8}\` to check it.`); chunk('', 'stop') }
+    else if (!res.headersSent) send(res, 500, { error: { message: e.message } })
+  } finally {
+    if (sub) job.subs?.delete(sub)
+    saveJob(job)
+    if (sse && !res.writableEnded) res.end('data: [DONE]\n\n')
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x'); const p = url.pathname
+  if (p.startsWith('/v1/')) res.on('finish', () => console.log(`${new Date().toISOString()} ${req.socket.remoteAddress} ${req.method} ${p} -> ${res.statusCode}`))
+  try {
+    if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST' }); return res.end() }
+    if (p === '/assets/fonts/VT323-Regular.ttf') { res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=86400' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'assets', 'fonts', 'VT323-Regular.ttf'))) }
+    if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'gui', 'index.html'))) }
+    if (p === '/api/peer/info') return send(res, 200, await selfInfo())
+    // loopback-only LLM endpoint used by dsh: /llm/<project>/<provider>/v1/chat/completions (adds tool-call repair)
+    const lm = p.match(/^\/llm\/([^/]+)\/([^/]+)\/v1\/chat\/completions$/)
+    if (lm && req.method === 'POST') {
+      if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return send(res, 403, { error: 'loopback only' })
+      const proj = loadProject(projectDir(decodeURIComponent(lm[1])), cfg), provider = decodeURIComponent(lm[2]), b = await body(req)
+      const ep = router.endpoint(provider, proj.providers)
+      return proxyWithRepair(ep, b.model, b, res)
+    }
+    if (!authed(req)) return send(res, 401, { error: 'unauthorized' })
+    if (p === '/v1/models') return send(res, 200, await v1Models())
+    if (p === '/v1/chat/completions' && req.method === 'POST') {
+      const b = await body(req)
+      if (String(b.model).startsWith('aime-agent/')) return agentCompletion(b, res)
+      return router.proxyChat(b, res)
+    }
+    if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list().map(({ apiKey, ...x }) => x), deps: await deps.check(cfg) })
+    if (p === '/api/unload' && req.method === 'POST') { const b = await body(req); return send(res, 200, { unloaded: await M.unloadOthers(ollamaBase(), b.keep) }) }
+    if (p === '/api/ctx-variant' && req.method === 'POST') { const b = await body(req); return send(res, 200, { variant: await M.ensureCtxVariant(ollamaBase(), b.model) }) }
+    if (p === '/api/route' && req.method === 'POST') { const b = await body(req); const { cls, d } = await routeFor(b.task || '', M_isConv(b.task)); return send(res, 200, { class: cls, pick: d.pick && { provider: d.pick.provider, model: d.pick.model, node: d.pick.node, strength: d.pick.strength }, why: d.why, line: M.describe(d, cls), stronger: (d.stronger || []).map(c => c.model), skipped: (d.skipped || []).map(x => ({ model: x.c.model, why: x.fit.why })), candidates: (d.ranked || []).map(c => ({ model: c.model, node: c.node, strength: c.strength, caps: c.caps, fit: c.fit.why })) }) }
+    if (p === '/api/models') return send(res, 200, await router.allModels())
+    if (p === '/api/deps') { const s = await deps.check(cfg); return send(res, 200, { status: s, plan: deps.plan(s) }) }
+    if (p === '/api/deps/install' && req.method === 'POST') { const b = await body(req); const st = (deps.plan(await deps.check(cfg))).find(x => x.cmd === b.step?.cmd); if (!st) return send(res, 400, { error: 'unknown step: only steps from /api/deps are accepted' }); return send(res, 200, await deps.install(st, b.consent === true)) }
+    if (p === '/api/projects' && req.method === 'GET') return send(res, 200, listProjects())
+    if (p === '/api/projects' && req.method === 'POST') {
+      const b = await body(req); const dir = projectDir(b.name); initProject(dir, b.model || cfg.defaultModel)
+      if (b.model || b.runOn || b.fallbacks) { const f = path.join(dir, '.aime', 'project.json'); const j = JSON.parse(fs.readFileSync(f)); Object.assign(j, Object.fromEntries(Object.entries({ model: b.model, runOn: b.runOn, fallbacks: b.fallbacks }).filter(([, v]) => v))); fs.writeFileSync(f, JSON.stringify(j, null, 2)) }
+      return send(res, 200, loadProject(dir, cfg))
+    }
+    if (p === '/api/jobs' && req.method === 'POST') { const j = await startJob(await body(req)); return send(res, 200, { id: j.id, node: j.node, status: j.status }) }
+    if (p === '/api/jobs') return send(res, 200, [...jobs.values()].map(({ events, subs, proc, _decide, files, ...j }) => ({ ...j, files: files ? [...files.keys()] : [] })).reverse())
+    if (p === '/api/root-requests' && req.method === 'POST') { const r = addRootRequest(await body(req)); return send(res, 200, { ok: true, id: r?.id }) }
+    if (p === '/api/root-requests') return send(res, 200, [...rootRequests.values()].filter(r => url.searchParams.get('all') || r.status === 'pending'))
+    const rr = p.match(/^\/api\/root-requests\/(\w+)\/result$/)
+    if (rr && req.method === 'POST') { const r = rootRequests.get(rr[1]); if (!r) return send(res, 404, { error: 'no such request' }); const bd = await body(req); r.status = ['approved-ran', 'denied', 'failed'].includes(bd.status) ? bd.status : 'denied'; r.exit = bd.exit; r.output = String(bd.output || '').slice(0, 2000); r.finished = Date.now(); const j = jobs.get(r.job); if (j) emit(j, { type: 'route', text: `🔐 Root request \`${r.command}\`: ${r.status}` }); return send(res, 200, r) }
+    const ms = p.match(/^\/api\/jobs\/([\w-]+)\/(stop|decide)$/)
+    if (ms && req.method === 'POST') {
+      const j = jobs.get(ms[1]); if (!j) return send(res, 404, { error: 'no such job' })
+      if (ms[2] === 'stop') return send(res, 200, { stopped: await cancelJob(j, 'stopped from the GUI/API') })
+      const bd = await body(req); const v = bd.action === 'download' ? { download: bd.which || 1 } : 'go'
+      if (j.remoteId) { const peer = peers.get(j.node); if (peer) await fetch(`${peer.url}/api/jobs/${j.remoteId}/decide`, { method: 'POST', headers: { 'content-type': 'application/json', ...authH() }, body: JSON.stringify(bd) }).catch(() => {}); return send(res, 200, { ok: true }) }
+      return send(res, 200, { ok: decide(j, v) })
+    }
+    const m = p.match(/^\/api\/jobs\/([\w-]+)$/); if (m) { const j = jobs.get(m[1]); if (!j) return send(res, 404, { error: 'no such job' }); const { subs, proc, _decide, files, ...pub } = j; return send(res, 200, { ...pub, files: files ? [...files] : [] }) }
+    send(res, 404, { error: 'not found' })
+  } catch (e) { if (!res.headersSent) send(res, 500, { error: e.message }); else res.end() }
+})
+
+server.requestTimeout = 0; server.timeout = 0; server.keepAliveTimeout = 120000; server.headersTimeout = 65000   // long jobs: never time out a request
+server.listen(cfg.listen.port, cfg.listen.host, () => {
+  console.log(`AIME ${cfg.nodeName} listening on http://${cfg.listen.host}:${cfg.listen.port}  (GUI at /, OpenAI API at /v1)`)
+  peers.start()
+})
+const stop = () => { for (const j of jobs.values()) if (isActive(j)) saveJob(j); peers.stop(); server.close(); process.exit(0) }
+process.on('SIGINT', stop); process.on('SIGTERM', stop)

@@ -1,0 +1,56 @@
+// Dependency detection + consent-gated first-run installer.
+// Inside Flatpak, host programs are reached with `flatpak-spawn --host` (needs --talk-name=org.freedesktop.Flatpak).
+import fs from 'node:fs'; import path from 'node:path'; import { execFile } from 'node:child_process'; import { promisify } from 'node:util'
+const run = promisify(execFile)
+export const IN_FLATPAK = fs.existsSync('/.flatpak-info')
+export const IS_WINDOWS = process.platform === 'win32'
+const BUNDLED = process.env.AIME_BUNDLED_NODE_MODULES || '/app/lib/aime/node_modules'
+
+export function hostCmd(cmd, args) {
+  // Prefer the copies of dsh/rea bundled in the Flatpak; only fall back to the host's.
+  if (IN_FLATPAK) {
+    const bundled = { dsh: path.join(BUNDLED, '.bin', 'dsh'), rea: path.join(BUNDLED, '.bin', 'rea') }[cmd]
+    if (bundled && fs.existsSync(bundled)) return [bundled, args]
+    return ['flatpak-spawn', ['--host', cmd, ...args]]
+  }
+  return [cmd, args]
+}
+
+async function has(cmd, args = ['--version']) {
+  try { const [c, a] = hostCmd(cmd, args); const { stdout } = await run(c, a, { timeout: 8000, shell: IS_WINDOWS }); return stdout.trim().split('\n')[0] } catch { return null }
+}
+async function ollamaApi(url) { try { const r = await fetch(url.replace(/\/v1\/?$/, '') + '/api/version', { signal: AbortSignal.timeout(2000) }); return (await r.json()).version } catch { return null } }
+
+export async function check(cfg) {
+  return {
+    platform: IS_WINDOWS ? 'windows' : IN_FLATPAK ? 'flatpak' : 'linux',
+    node: process.version,
+    ollama: { api: await ollamaApi(cfg.providers.ollama.baseURL), cli: await has('ollama') },
+    dsh: await has('dsh'),
+    rea: await has('rea'),
+    docker: await has('docker')
+  }
+}
+
+// Exact commands AIME would run, per dependency. Nothing runs without {consent:true} from the GUI.
+export function plan(status) {
+  const steps = []
+  if (!status.ollama.api) steps.push(IS_WINDOWS
+    ? { dep: 'ollama', cmd: 'winget install --id Ollama.Ollama -e --accept-package-agreements' }
+    : { dep: 'ollama', root: true, cmd: 'curl -fsSL https://ollama.com/install.sh | sh', note: 'or: docker run -d --name ollama -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama' })
+  if (!status.dsh) steps.push({ dep: 'dsh', cmd: IN_FLATPAK ? '(bundled in Flatpak)' : 'npm install -g --prefix ~/.local @deepseek-ai/dsh@0.2.2-rc.5' })
+  if (!status.rea) steps.push({ dep: 'rea', cmd: IN_FLATPAK ? '(bundled in Flatpak)' : 'npm install -g --prefix ~/.local rea-agents@6.10.1' })
+  return steps
+}
+
+// POLICY: the daemon never runs anything as root. Steps with root:true (or any sudo/pkexec/su/doas) are refused here; the desktop app
+// shows the exact command and runs it itself through an interactive pkexec prompt after the user approves.
+export const ROOT_RE = /(^|[\s;&|(`])(sudo|pkexec|su|doas|sudoedit)(\s|$)/
+export async function install(step, consent) {
+  if (!consent) throw new Error('consent required')
+  if (step.root || ROOT_RE.test(step.cmd || '')) return { ok: false, needsRoot: true, cmd: step.cmd, note: 'This step needs root. AIME does not run it; approve it in the AIME app (password prompt) or run it yourself.' }
+  if (step.cmd.startsWith('(')) return { ok: true, skipped: true }
+  const [c, a] = IS_WINDOWS ? ['powershell', ['-NoProfile', '-Command', step.cmd]] : hostCmd('sh', ['-c', step.cmd])
+  const { stdout, stderr } = await run(c, a, { timeout: 15 * 60_000 })
+  return { ok: true, stdout, stderr }
+}

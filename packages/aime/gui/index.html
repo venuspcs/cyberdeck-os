@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AIME</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:VT323;src:url(/assets/fonts/VT323-Regular.ttf)}
+:root{--bg:#06090b;--panel:#0b1115;--line:#134039;--txt:#d3efe9;--dim:#7ea39b;--acc:#00ffcc;--warn:#ffb000;--err:#ff5c6c}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--txt)}
+header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font:34px VT323,monospace;letter-spacing:4px;color:var(--acc);text-shadow:0 0 12px #00ffcc66}header canvas{width:48px;height:48px}header span{color:var(--dim)}
+main{display:grid;grid-template-columns:280px 1fr 300px;gap:12px;padding:12px;height:calc(100vh - 56px)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+h2{font:20px VT323,monospace;letter-spacing:2px;color:var(--acc);margin:0 0 8px}
+.item{padding:6px 8px;border-radius:6px;cursor:pointer}.item:hover,.item.sel{background:#0f1c20;box-shadow:inset 3px 0 var(--acc)}
+.small{font-size:12px;color:var(--dim)}input,select,textarea,button{font:inherit;background:#0b1317;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:7px}
+textarea{width:100%;min-height:90px;resize:vertical}button{background:var(--acc);color:#00130f;border:0;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+#log{font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;background:#04070a;border-radius:6px;padding:10px;min-height:200px;max-height:45vh;overflow:auto}
+.ok{color:var(--acc)}.warn{color:var(--warn)}.err{color:var(--err)}.row{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
+*:focus-visible{outline:2px solid #7dffe6;outline-offset:2px}@media (prefers-reduced-motion:reduce){header canvas{display:none}}
+</style></head><body>
+<header><canvas id="orb" width="96" height="96" aria-hidden="true"></canvas><h1>AIME</h1><span id="node">connecting…</span></header>
+<main>
+<section>
+  <h2>Projects</h2><div id="projects"></div>
+  <div class="row"><input id="newName" placeholder="new project" style="flex:1"><button onclick="newProject()">+</button></div>
+  <h2 style="margin-top:16px">Jobs</h2><div id="jobs"></div>
+</section>
+<section>
+  <h2 id="ptitle">Select a project</h2>
+  <div class="row"><label class="small">Model</label><select id="model" style="flex:1"></select>
+    <label class="small">Run on</label><select id="runOn"><option value="auto">auto</option><option value="local">this machine</option></select>
+    <button class="ghost" onclick="saveProject()">Save</button></div>
+  <textarea id="task" placeholder="Describe what to build, fix, or clone… e.g. 'Clone the layout of example.com as a static site in ./site'"></textarea>
+  <div class="row"><button onclick="runTask()">Run agent</button> <button onclick="jobAct('stop')">⏹ Stop</button> <button onclick="jobAct('go')">▶ Go (installed models)</button> <button onclick="jobAct('download')">⬇ Download suggestion 1</button><span id="jobstate" class="small"></span></div>
+  <h2>Output</h2><div id="log"></div>
+</section>
+<section>
+  <h2>Peers on LAN</h2><div id="peers" class="small">none yet</div>
+  <h2 style="margin-top:16px">Models</h2><div id="models" class="small"></div>
+  <h2 style="margin-top:16px">Dependencies</h2><div id="deps" class="small"></div>
+</section>
+</main>
+<script>/* dot-matrix orb (header). Pauses when the tab is hidden; skipped entirely for reduced-motion users. */
+(function(){var c=document.getElementById('orb');if(!c||matchMedia('(prefers-reduced-motion:reduce)').matches)return;var x=c.getContext('2d'),P=[],n=260,g=Math.PI*(3-Math.sqrt(5));
+for(var i=0;i<n;i++){var y=1-2*(i+.5)/n,r=Math.sqrt(1-y*y),t=g*i;P.push([Math.cos(t)*r,y,Math.sin(t)*r])}
+function f(ts){if(!document.hidden){var a=ts/3400,ca=Math.cos(a),sa=Math.sin(a);x.clearRect(0,0,96,96);for(var k=0;k<n;k++){var p=P[k],X=p[0]*ca+p[2]*sa,Z=-p[0]*sa+p[2]*ca,Y=p[1]*.9-Z*.42,Z2=p[1]*.42+Z*.9,d=(Z2+1)/2;
+x.fillStyle='rgba(0,255,204,'+(.15+.85*d*d)+')';x.beginPath();x.arc(48+X*36,48-Y*36,.7+1.3*d,0,6.3);x.fill()}}requestAnimationFrame(f)}requestAnimationFrame(f)})();</script>
+<script>
+const $=id=>document.getElementById(id);let cur=null,curJob=null,allModels=[]
+const api=(p,o)=>fetch(p,o&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)}).then(r=>r.json())
+async function refresh(){
+  const s=await api('/api/status');$('node').textContent=`${s.self.name} · load ${s.self.load} · ${s.self.busy} running`
+  $('peers').innerHTML=s.peers.length?s.peers.map(p=>`<div class="item"><b>${p.name}</b><br>${p.models.length} models · load ${p.load} · ${p.busy?'busy':'idle'}</div>`).join(''):'none yet'
+  allModels=await api('/api/models')
+  $('models').innerHTML=allModels.map(m=>`<div>${m.provider}/<b>${m.model}</b> ${m.params||''}</div>`).join('')||'<span class="warn">no models — pull one with Ollama</span>'
+  const d=s.deps;$('deps').innerHTML=[['Ollama',d.ollama.api],['DeepSeek Harness',d.dsh],['REA',d.rea],['Docker',d.docker]].map(([n,v])=>`<div>${v?'<span class=ok>●</span>':'<span class=err>●</span>'} ${n} <span class=small>${v||'missing'}</span></div>`).join('')+`<div class="row"><button class="ghost" onclick="installDeps()">Install missing…</button></div>`
+  const ps=await api('/api/projects');$('projects').innerHTML=ps.map(p=>`<div class="item ${cur&&cur.name==p.name?'sel':''}" onclick='pick(${JSON.stringify(p)})'>${p.name}<div class=small>${p.model.provider}/${p.model.model}</div></div>`).join('')
+  $('runOn').innerHTML='<option value="auto">auto</option><option value="local">this machine</option>'+s.peers.map(p=>`<option>${p.name}</option>`).join('');if(cur)$('runOn').value=cur.runOn
+  const js=await api('/api/jobs');$('jobs').innerHTML=js.slice(0,15).map(j=>`<div class="item" onclick="watch('${j.id}')"><span class="${j.status=='done'?'ok':j.status=='error'||j.status=='cancelled'?'err':'warn'}">●</span> ${j.project} <span class=small>@${j.node}</span></div>`).join('')
+}
+function pick(p){cur=p;$('ptitle').textContent=p.name;$('model').innerHTML=`<option value='' ${p.model.provider=='auto'?'selected':''}>🧭 auto (router picks per task)</option>`+allModels.map(m=>`<option ${m.provider==p.model.provider&&m.model==p.model.model?'selected':''} value='${JSON.stringify({provider:m.provider,model:m.model})}'>${m.provider}/${m.model}</option>`).join('');$('runOn').value=p.runOn;refresh()}
+async function newProject(){const n=$('newName').value.trim();if(!n)return;await api('/api/projects',{name:n});$('newName').value='';refresh()}
+async function saveProject(){if(!cur)return;cur=await api('/api/projects',{name:cur.name,model:$('model').value?JSON.parse($('model').value):{provider:'auto',model:'auto'},runOn:$('runOn').value});refresh()}
+async function runTask(){if(!cur)return alert('pick a project');const j=await api('/api/jobs',{project:cur.name,task:$('task').value,model:$('model').value?JSON.parse($('model').value):undefined,runOn:$('runOn').value});watch(j.id)}
+async function jobAct(a){if(!curJob)return;if(a=='stop')await api('/api/jobs/'+curJob+'/stop',{});else await api('/api/jobs/'+curJob+'/decide',{action:a})}
+async function watch(id){curJob=id;$('log').textContent=''}
+async function poll(){if(!curJob)return;const j=await api('/api/jobs/'+curJob);$('jobstate').textContent=`${j.status} on ${j.node} · ${j.model.provider}/${j.model.model}`
+  $('log').textContent=j.events.filter(e=>!(e.type=='status'&&/step_|turn_start/.test(e.phase))).map(e=>e.type=='final'?'':(e.type=='status'?'· '+e.phase:(e.type=='tool_call'||e.type=='tool'?'🔧 ':'')+(e.text||e.message||e.name||JSON.stringify(e)))).filter(Boolean).join('\n')+(j.result?'\n\n=== RESULT ===\n'+j.result:'');$('log').scrollTop=1e9}
+async function installDeps(){const d=await api('/api/deps');if(!d.plan.length)return alert('Everything is installed.');
+  if(!confirm('AIME will run:\n\n'+d.plan.map(s=>s.cmd).join('\n')+'\n\nYou may be asked for your password. Continue?'))return
+  for(const step of d.plan)$('log').textContent+=JSON.stringify(await api('/api/deps/install',{step,consent:true}))+'\n';refresh()}
+refresh();setInterval(refresh,5000);setInterval(poll,1500)
+</script></body></html>

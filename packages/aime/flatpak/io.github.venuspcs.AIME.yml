@@ -1,0 +1,71 @@
+# AIME Flatpak (Beta, for testing). Lives at packages/aime/flatpak/ in github.com/venuspcs/cyberdeck-os.
+# Build + bundle (needs network during the build for npm and pip):
+#   flatpak-builder --user --force-clean --repo=repo build-dir io.github.venuspcs.AIME.yml
+#   flatpak build-bundle repo AIME.flatpak io.github.venuspcs.AIME --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+id: io.github.venuspcs.AIME
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.node24
+command: aime-launch
+finish-args:
+  - --share=network                       # Ollama on localhost, LAN peers, Open WebUI bridge
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio                   # optional voice (JARVIS Mode)
+  - --device=dri
+  - --filesystem=~/AIME-Projects:create   # agent workspace
+  - --filesystem=xdg-config/aime:create   # same settings as a host install
+  - --talk-name=org.freedesktop.Flatpak   # flatpak-spawn --host: host Ollama/git/compilers, KWin, and the per-use pkexec password prompt
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.kde.KWin               # optional: mini window keep-above and global hotkeys on KDE
+  - --talk-name=org.kde.kglobalaccel
+  - --own-name=io.github.venuspcs.AIME
+  - --env=AIME_FLATPAK=1
+  - --env=AIME_BUNDLED_NODE_MODULES=/app/lib/aime/node_modules
+build-options:
+  append-path: /usr/lib/sdk/node24/bin
+modules:
+  - name: node24
+    buildsystem: simple
+    build-commands:
+      - /usr/lib/sdk/node24/install.sh
+  - name: krb5                            # libgssapi_krb5 for QtNetwork (not in the freedesktop runtime)
+    subdir: src
+    build-options:
+      cflags: -std=gnu17                  # krb5 1.21 predates GCC 15's C23 default
+    config-opts: [--disable-static, --disable-rpath, --without-system-verto, --without-ldap, --without-keyutils]
+    cleanup: [/bin, /sbin, /share/man, /share/examples, /include, /lib/pkgconfig, /var]
+    sources:
+      - type: archive
+        url: https://kerberos.org/dist/krb5/1.21/krb5-1.21.3.tar.gz
+        sha256: b7a4cd5ead67fb08b980b21abd150ff7217e85ea320c9ed0c6dadd304840ad35
+  - name: pyqt6
+    buildsystem: simple
+    build-options:
+      build-args: [--share=network]
+    build-commands:
+      - pip3 install --no-cache-dir --prefix=/app 'PyQt6==6.8.*' 'PyQt6-Qt6==6.8.*'
+  - name: aime
+    buildsystem: simple
+    build-options:
+      build-args: [--share=network]
+    build-commands:
+      - mkdir -p /app/lib/aime
+      - cp -r src gui desktop assets package.json README.md /app/lib/aime/
+      - rm -rf /app/lib/aime/desktop/__pycache__ /app/lib/aime/desktop/jarvis/__pycache__ /app/lib/aime/assets/aime-icon-source.jpg /app/lib/aime/assets/make-icons.py
+      - cd /app/lib/aime && PATH=/app/node/bin:$PATH npm install --omit=dev --no-audit --no-fund --ignore-scripts || true   # optional agent engines; AIME still runs chat without them
+      - install -Dm755 flatpak/aime-launch.sh /app/bin/aime-launch
+      - install -Dm755 flatpak/host-tool.sh /app/libexec/aime/host-tool
+      - for t in pkexec qdbus6 busctl parecord paplay pactl spectacle ydotool notify-send ollama; do ln -sf /app/libexec/aime/host-tool /app/bin/$t; done
+      - install -Dm644 flatpak/io.github.venuspcs.AIME.desktop -t /app/share/applications
+      - install -Dm644 flatpak/io.github.venuspcs.AIME.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 flatpak/io.github.venuspcs.AIME.svg -t /app/share/icons/hicolor/scalable/apps
+      - for s in 16 24 32 48 64 128 256 512; do install -Dm644 assets/icons/hicolor/${s}x${s}/apps/io.github.venuspcs.AIME.png -t /app/share/icons/hicolor/${s}x${s}/apps; done
+    sources:
+      - type: dir
+        path: ..
+        skip: [node_modules, test, build-dir, repo, .flatpak-builder]
