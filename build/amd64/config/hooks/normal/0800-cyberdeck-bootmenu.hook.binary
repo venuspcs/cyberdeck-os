@@ -52,22 +52,40 @@ set timeout_style=menu
 EOF
 fi
 
-# Proprietary NVIDIA needs modeset on the live command line. The options
-# are ignored when that module is not loaded, so AMD and Intel keep their
-# own drivers. Safe graphics is a separate entry: simpledrm plus X11.
-find . -type f -name '*.cfg' -print0 | xargs -0 -r sed -i \
-	-e '/^[[:space:]]*linux / s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
-	-e '/^[[:space:]]*append / s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
-	-e 's/Cyberdeck OS Beta 2 (Harrow)/Cyberdeck OS Beta 2 (Harrow) — live user cyberdeck, password cyberdeck/g'
+# GRUB writes "linux<TAB>path". Isolinux writes "linux path". Match both,
+# and skip comments. A commented example line also contains "linux " and
+# must not be treated as a menu entry.
+add_modeset() {
+	sed -i \
+		-e '/^[[:space:]]*#/b' \
+		-e '/nvidia-drm.modeset=1/b' \
+		-e '/^[[:space:]]*linux[[:space:]]/ s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
+		-e '/^[[:space:]]*append[[:space:]]/ s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
+		"$1"
+}
+# dash has no read -d. Paths here have no spaces.
+for cfg in $(find . -type f -name '*.cfg'); do
+	add_modeset "${cfg}"
+done
+
+# The first live entry is already kernel 6.12. Leave it as the default.
+# Do not count comment lines; that previously selected the 7.3 fail-safe entry.
+if [ -f boot/grub/config.cfg ]; then
+	sed -i 's/^set default=.*/set default=0/' boot/grub/config.cfg
+fi
 
 if [ -f boot/grub/grub.cfg ]; then
-	linux_line=$(grep -m1 '^[[:space:]]*linux ' boot/grub/grub.cfg || true)
-	initrd_line=$(grep -m1 '^[[:space:]]*initrd ' boot/grub/grub.cfg || true)
-	if [ -n "${linux_line}" ] && [ -n "${initrd_line}" ]; then
-		safe_linux=$(printf '%s' "${linux_line}" | sed 's/nvidia-drm.modeset=1 nvidia-drm.fbdev=1/nomodeset cyberdeck.session=x11/')
+	sed -i \
+		-e 's/menuentry "Live system (amd64)"/menuentry "Live system — user cyberdeck, password cyberdeck"/' \
+		-e 's/Cyberdeck OS Beta 2 (Harrow)/Cyberdeck OS Beta 2 (Harrow) — live user cyberdeck, password cyberdeck/g' \
+		boot/grub/grub.cfg
+	linux_line=$(grep -m1 '^[[:space:]]*linux[[:space:]]' boot/grub/grub.cfg | grep -v '^[[:space:]]*#' || true)
+	initrd_line=$(grep -m1 '^[[:space:]]*initrd[[:space:]]' boot/grub/grub.cfg | grep -v '^[[:space:]]*#' || true)
+	if [ -n "${linux_line}" ] && [ -n "${initrd_line}" ] && ! grep -q 'Safe graphics' boot/grub/grub.cfg; then
+		safe_linux=$(printf '%s\n' "${linux_line}" | sed -e 's/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1//g' -e 's/$/ nomodeset cyberdeck.session=x11/')
 		cat >> boot/grub/grub.cfg <<EOF
 
-menuentry "Safe graphics (nomodeset, X11)" {
+menuentry "Safe graphics (nomodeset, X11) — user cyberdeck, password cyberdeck" {
 ${safe_linux}
 ${initrd_line}
 }
@@ -75,14 +93,14 @@ EOF
 	fi
 fi
 
-# Live USB cannot see the GPU before the kernel starts. The 6.12 entry
-# is the one with nvidia.ko, so it is the default. 7.3 stays on the menu.
-if [ -f boot/grub/grub.cfg ] && [ -f boot/grub/config.cfg ]; then
-	idx=$(awk '
-		/^menuentry / { n++ }
-		/[[:space:]]linux / && /6\.12\./ && !/nomodeset/ && !seen { print n - 1; seen = 1 }
-	' boot/grub/grub.cfg)
-	if [ -n "${idx}" ]; then
-		sed -i "s/^set default=.*/set default=${idx}/" boot/grub/config.cfg
-	fi
+if [ -f isolinux/live.cfg ] && ! grep -q 'cyberdeck.session=x11' isolinux/live.cfg; then
+	sed -i 's/menu label \^Live system (amd64)/menu label ^Live — user cyberdeck, password cyberdeck/' isolinux/live.cfg
+	cat >> isolinux/live.cfg <<'EOF'
+
+label safe
+	menu label Safe graphics (nomodeset, X11)
+	linux /live/vmlinuz
+	initrd /live/initrd.img
+	append boot=live components username=cyberdeck hostname=cyberdeck nomodeset cyberdeck.session=x11 console=tty0 console=ttyS0,115200
+EOF
 fi
