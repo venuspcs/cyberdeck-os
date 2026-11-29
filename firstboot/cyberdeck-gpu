@@ -97,9 +97,13 @@ EOF
 	fi
 fi
 
-cat > /etc/modprobe.d/cyberdeck-nvidia.conf <<'EOF'
-# Used when the proprietary module is loaded. Ignored otherwise.
+# Debian's nvidia-options.conf sets modeset=0 and sorts later than
+# cyberdeck-nvidia.conf, which left modeset=N on the installed rig.
+rm -f /etc/modprobe.d/cyberdeck-nvidia.conf
+cat > /etc/modprobe.d/zz-cyberdeck-nvidia.conf <<'EOF'
 options nvidia-drm modeset=1 fbdev=1
+options nvidia_drm modeset=1 fbdev=1
+options nvidia-current-drm modeset=1 fbdev=1
 EOF
 
 # Never let nouveau bind an NVIDIA GPU. This does not name amdgpu or i915.

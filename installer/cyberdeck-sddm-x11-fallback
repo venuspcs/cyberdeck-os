@@ -1,0 +1,28 @@
+#!/bin/sh
+# NVIDIA Wayland greeters hang after "Loaded empty theme configuration"
+# when nvidia-drm modeset is off or the greeter never opens X. Switch
+# SDDM to X11 once. AMD and Intel are left alone.
+set -u
+if [ -f /run/cyberdeck-sddm-x11-fallback ]; then
+	exit 0
+fi
+if ! command -v lspci >/dev/null 2>&1; then
+	exit 0
+fi
+if ! lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -qi nvidia; then
+	exit 0
+fi
+sleep 25
+if pgrep -x Xorg >/dev/null 2>&1 || pgrep -x Xwayland >/dev/null 2>&1; then
+	exit 0
+fi
+touch /run/cyberdeck-sddm-x11-fallback
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/zzz-cyberdeck-x11-greeter.conf <<'EOF'
+[General]
+DisplayServer=x11
+Numlock=on
+EOF
+echo "cyberdeck-sddm-x11-fallback: Wayland greeter did not start, switching SDDM to X11"
+systemctl restart sddm || true
+exit 0

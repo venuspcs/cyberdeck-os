@@ -9,7 +9,8 @@ mkdir -p /var/lib/cyberdeck /etc/apt/keyrings /etc/apt/sources.list.d
 cyberdeck_step "Install Extras"
 cyberdeck_step "Checking the network"
 if ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
-	cyberdeck_finish ERROR "offline, will try again later"
+	echo "offline, will try again when the network is up"
+	exit 0
 fi
 export DEBIAN_FRONTEND=noninteractive
 
