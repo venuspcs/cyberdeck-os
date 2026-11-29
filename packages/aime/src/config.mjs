@@ -45,7 +45,10 @@ const readJson = (f, strict = false) => {
 }
 
 export function loadGlobal() {
-  const cfg = deepMerge(DEFAULTS, readJson(path.join(CONFIG_DIR, 'config.json'), true) || {})
+  const file = path.join(CONFIG_DIR, 'config.json')
+  const parsed = readJson(file, true)
+  if (parsed != null && (typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error(`refusing to start: ${file} is not an object. The pairing key stays required.`)
+  const cfg = structuredClone(deepMerge(DEFAULTS, parsed || {}))
   cfg.listen.host = LOCAL_HOST
   if (!cfg.peer) cfg.peer = { enabled: false, port: PEER_PORT }
   if (process.env.AIME_PORT) cfg.listen.port = +process.env.AIME_PORT
@@ -69,7 +72,7 @@ export function loadProject(dir, global) {
     dir, name: p.name || path.basename(dir),
     model: p.model || global.defaultModel, auto: (p.model || global.defaultModel).provider === 'auto',
     fallbacks: p.fallbacks || [], exclude: Array.isArray(p.exclude) ? p.exclude : (typeof p.exclude === 'string' && p.exclude ? p.exclude.split(',').map(s => s.trim()).filter(Boolean) : []),
-    providers: (() => { const providers = { ...global.providers, ...(p.providers || {}) }; if (providers.ollama && !loopbackBase(providers.ollama.baseURL)) providers.ollama = { ...providers.ollama, baseURL: 'http://127.0.0.1:11434/v1' }; return providers })(),
+    providers: (() => { const providers = { ...global.providers, ...(p.providers || {}) }; if (providers.ollama && !loopbackBase(providers.ollama.baseURL)) providers.ollama = { ...providers.ollama, baseURL: global.providers?.ollama?.baseURL || 'http://127.0.0.1:11434/v1' }; return providers })(),
     runOn: p.runOn || 'auto',
     skills: p.skills || []
   }
