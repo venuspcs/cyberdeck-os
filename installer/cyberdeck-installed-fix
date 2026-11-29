@@ -62,11 +62,18 @@ if command -v lspci >/dev/null 2>&1; then
 	fi
 fi
 if [ "${nvidia}" = 1 ]; then
-	mkdir -p /etc/X11/xorg.conf.d
-	conf=/usr/share/cyberdeck/branding/xorg-nvidia.conf
-	if [ -f "${conf}" ]; then
-		install -m 0644 "${conf}" /etc/X11/xorg.conf.d/10-nvidia.conf
-		echo "cyberdeck-installed-fix: wrote /etc/X11/xorg.conf.d/10-nvidia.conf"
+	if [ -x /usr/sbin/cyberdeck-gpu ]; then
+		/usr/sbin/cyberdeck-gpu || true
+	fi
+	# simpledrm binds the EFI framebuffer as card0 before any module
+	# in the initramfs can load. Keep it off on NVIDIA so nvidia-drm
+	# (fbdev=1, loaded from the initramfs) is the console.
+	if [ -f "${grub}" ] && ! grep -q 'initcall_blacklist=simpledrm_platform_driver_init' "${grub}" /etc/default/grub.d/* 2>/dev/null; then
+		if grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "${grub}"; then
+			sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 initcall_blacklist=simpledrm_platform_driver_init"/' "${grub}"
+		else
+			echo 'GRUB_CMDLINE_LINUX_DEFAULT="quiet initcall_blacklist=simpledrm_platform_driver_init"' >>"${grub}"
+		fi
 	fi
 fi
 if [ "${nvidia}" = 1 ] && [ -f /boot/grub/grub.cfg ]; then

@@ -108,17 +108,59 @@ blacklist nouveau
 options nouveau modeset=0
 EOF
 
-# Xorg otherwise probes nouveau, modesetting, fbdev, and vesa and
-# keeps a 1024x768 default. Only an NVIDIA machine gets this file.
-mkdir -p /etc/X11/xorg.conf.d
+# Xorg otherwise opens simpledrm (card0, output "default", 1024x768)
+# because nvidia-drm shows up later as card1. Load it before SDDM, and
+# pin X to the NVIDIA PCI device. AMD and Intel do not get this file.
+mkdir -p /etc/X11/xorg.conf.d /etc/modules-load.d
 if [ "${nvidia}" = 1 ]; then
-	conf=/usr/share/cyberdeck/branding/xorg-nvidia.conf
-	if [ -f "${conf}" ]; then
-		install -m 0644 "${conf}" /etc/X11/xorg.conf.d/10-nvidia.conf
+	for mod in nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm; do
+		modprobe "${mod}" 2>/dev/null || true
+	done
+	i=0
+	while [ "${i}" -lt 20 ]; do
+		if [ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]; then
+			break
+		fi
+		sleep 0.5
+		i=$((i + 1))
+	done
+	printf '%s\n' \
+		nvidia-current \
+		nvidia-current-modeset \
+		nvidia-current-drm \
+		nvidia-current-uvm \
+		> /etc/modules-load.d/nvidia.conf
+	busid=""
+	pci=$(lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -i nvidia | head -1 | awk '{print $1}')
+	if [ -n "${pci}" ]; then
+		bus=$(printf '%d' "0x${pci%%:*}")
+		rest=${pci#*:}
+		dev=$(printf '%d' "0x${rest%%.*}")
+		func=$(printf '%d' "0x${rest#*.}")
+		busid="PCI:${bus}:${dev}:${func}"
 	fi
+	{
+		echo '# Written when an NVIDIA GPU is present.'
+		echo 'Section "OutputClass"'
+		echo '    Identifier "nvidia"'
+		echo '    MatchDriver "nvidia-drm"'
+		echo '    Driver "nvidia"'
+		echo '    Option "PrimaryGPU" "yes"'
+		echo '    Option "AllowEmptyInitialConfiguration" "true"'
+		echo 'EndSection'
+		echo
+		echo 'Section "Device"'
+		echo '    Identifier "nvidia"'
+		echo '    Driver "nvidia"'
+		if [ -n "${busid}" ]; then
+			echo "    BusID \"${busid}\""
+		fi
+		echo 'EndSection'
+	} > /etc/X11/xorg.conf.d/10-nvidia.conf
 else
 	rm -f /etc/X11/xorg.conf.d/10-nvidia.conf \
-		/etc/X11/xorg.conf.d/10-cyberdeck-nvidia.conf
+		/etc/X11/xorg.conf.d/10-cyberdeck-nvidia.conf \
+		/etc/modules-load.d/nvidia.conf
 fi
 
 echo "cyberdeck-gpu: nvidia=${nvidia} safe=${force_x11} session=${session} kernel=$(uname -r)"

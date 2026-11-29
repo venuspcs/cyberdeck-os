@@ -1,0 +1,23 @@
+#!/bin/sh
+# Load the proprietary NVIDIA modules in the initramfs so nvidia-drm
+# owns the display before SDDM starts. Debian names the files
+# nvidia-current*.ko; modprobe aliases them to nvidia*.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+	prereqs) prereqs; exit 0 ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+if ! modprobe -n nvidia-current >/dev/null 2>&1 && ! modprobe -n nvidia >/dev/null 2>&1; then
+	exit 0
+fi
+
+for mod in \
+	nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm \
+	nvidia nvidia-modeset nvidia-drm nvidia-uvm
+do
+	manual_add_modules "${mod}" || true
+done
+exit 0
