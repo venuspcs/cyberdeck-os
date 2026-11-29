@@ -14,8 +14,9 @@ DEFAULT_Q = 'What is on my screen? Mention the main window or app, any visible t
 
 
 def _loopback(u):
-    host = (urllib.parse.urlparse(u).hostname or '').lower()
-    return host in ('127.0.0.1', 'localhost', '::1')
+    try: host = (urllib.parse.urlparse(u).hostname or '').lower()
+    except ValueError: return False
+    return host in ('127.0.0.1', 'localhost', '::1', '0.0.0.0')
 
 
 def base_url(c=None):

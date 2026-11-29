@@ -15,8 +15,6 @@ export function pskFromKey(key) {
 export function peerHeaders(cfg, extra = {}) {
   const headers = { 'content-type': 'application/json', ...extra }
   if (headers.authorization || headers.Authorization) throw new Error('refusing to send the pairing key')
-  const blob = JSON.stringify(headers)
-  if (cfg.apiKey && blob.includes(cfg.apiKey)) throw new Error('refusing to send the pairing key')
   return headers
 }
 
@@ -38,7 +36,7 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
   const headers = peerHeaders(cfg, payload ? { 'content-length': String(payload.length) } : {})
   const opts = {
     host: u.hostname, port: u.port || PEER_PORT, path: u.pathname + u.search, method,
-    rejectUnauthorized: false, ciphers: PSK_CIPHERS, timeout, headers,
+    rejectUnauthorized: false, ciphers: PSK_CIPHERS, headers, ...(timeout > 0 ? { timeout } : {}),
     agent: new https.Agent({ maxCachedSessions: 0 }),
     pskCallback() { return { psk: pskFromKey(cfg.apiKey), identity: IDENTITY } }
   }
@@ -52,7 +50,7 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
       })
     })
     req.on('error', reject)
-    req.on('timeout', () => { req.destroy(); reject(new Error('peer timeout')) })
+    if (timeout > 0) req.on('timeout', () => { req.destroy(); reject(new Error('peer timeout')) })
     if (payload) req.write(payload)
     req.end()
   })

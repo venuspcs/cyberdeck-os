@@ -48,8 +48,9 @@ export function sourceAllowed(ip, ifaces) {
 export function loopbackBase(url) {
   try {
     const u = new URL(String(url).includes('://') ? url : 'http://' + url)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
     const h = (u.hostname || '').replace(/^\[|\]$/g, '').toLowerCase()
-    return h === '127.0.0.1' || h === 'localhost' || h === '::1'
+    return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '0.0.0.0'
   } catch { return false }
 }
 
@@ -75,7 +76,7 @@ export function peerHostAllowed(cfg, ip) {
   return hosts.includes(ipv4(ip))
 }
 export function peerPortEnabled(cfg) {
-  return !!(cfg.apiKey && (cfg.peer?.enabled === true || peerAllowlist(cfg).length > 0))
+  return !!(cfg.apiKey && cfg.peer?.enabled === true && peerAllowlist(cfg).length > 0)
 }
 export function peerPathAllowed(p) {
   return p === '/api/peer/info' || p === '/api/peer/hello' || p === '/api/unload' || p === '/api/ctx-variant' || p === '/v1/models' || p === '/v1/chat/completions' || p.startsWith('/api/jobs')
@@ -86,7 +87,7 @@ export function resolveProjectDir(root, name) {
   if (typeof name !== 'string' || !name || name.includes('\0')) throw new Error('bad project')
   const d = path.resolve(base, name)
   const rel = path.relative(base, d)
-  if (rel === '' || rel.startsWith('..') || rel.split(/[/\\]/).includes('..')) throw new Error('bad project')
+  if (rel === '' || rel.split(/[/\\]/).includes('..')) throw new Error('bad project')
   return d
 }
 
@@ -134,7 +135,7 @@ export function readJsonBody(req, { maxBytes = 2_000_000, timeoutMs = 15_000 } =
       done = true; clearTimeout(timer)
       const text = Buffer.concat(chunks).toString('utf8')
       if (!text) return resolve({})
-      try { resolve(JSON.parse(text)) } catch { resolve({}) }
+      try { resolve(JSON.parse(text)) } catch { return fail(400, 'invalid JSON') }
     })
     req.on('error', e => { if (!done) { done = true; clearTimeout(timer); reject(e) } })
   })

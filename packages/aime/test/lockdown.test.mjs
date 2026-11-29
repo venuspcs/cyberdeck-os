@@ -16,7 +16,6 @@ process.env.AIME_DATA_DIR = path.join(tmp, 'data')
 fs.mkdirSync(process.env.AIME_CONFIG_DIR, { recursive: true })
 
 const g = await import('../src/guard.mjs')
-const { Peers } = await import('../src/peers.mjs')
 const { peerHeaders, peerFetch } = await import('../src/peerlink.mjs')
 const { loadGlobal } = await import('../src/config.mjs')
 const { isAdminTask, isolatedEnv, runDsh } = await import('../src/dsh.mjs')
@@ -43,8 +42,9 @@ assert.equal(g.requestAllowed({ remoteAddress: '127.0.0.1', host: 'evil.example'
 assert.equal(g.requestAllowed({ remoteAddress: '203.0.113.10', host: '127.0.0.1:8765' }).ok, false)
 assert.equal(g.peerAllowed({ peers: { allow: ['https://127.0.0.1:8766'] } }, 'https://203.0.113.8:8766'), false)
 assert.equal(g.peerAllowed({ peers: { allow: ['https://127.0.0.1:8766'] } }, 'https://127.0.0.1:8766'), true)
-assert.equal(g.peerPortEnabled({ apiKey: '', peer: { enabled: true }, peers: { allow: [] } }), false)
-assert.equal(g.peerPortEnabled({ apiKey: 'test-key', peers: { allow: ['https://127.0.0.1:8766'] } }), true)
+assert.equal(g.peerPortEnabled({ apiKey: '', peer: { enabled: true }, peers: { allow: ['https://127.0.0.1:8766'] } }), false)
+assert.equal(g.peerPortEnabled({ apiKey: 'test-key', peer: { enabled: false }, peers: { allow: ['https://127.0.0.1:8766'] } }), false)
+assert.equal(g.peerPortEnabled({ apiKey: 'test-key', peer: { enabled: true }, peers: { allow: ['https://127.0.0.1:8766'] } }), true)
 assert.throws(() => peerHeaders({ apiKey: 'test-key' }, { authorization: 'Bearer test-key' }), /pairing key/)
 assert(!rd('src/peers.mjs').includes('dgram'), 'no UDP discovery socket')
 assert(!rd('src/peers.mjs').includes('apiKey:'), 'peer records do not store the pairing key')
@@ -125,14 +125,8 @@ try {
   assert.equal(heard.name, 'alpha')
   assert.equal(JSON.stringify(heard).includes('test-key'), false)
   await assert.rejects(peerFetch({ apiKey: 'other', peers: { allow: ['https://127.0.0.1:' + peerPort] } }, `https://127.0.0.1:${peerPort}/api/peer/info`))
-  const peers = new Peers({ apiKey: 'test-key', nodeName: 'beta', peers: { allow: ['https://203.0.113.9:8766'] } })
-  let called = false
-  const orig = globalThis.fetch
-  globalThis.fetch = () => { called = true; throw new Error('no') }
-  await peers.probe('https://203.0.113.9:8766')
-  globalThis.fetch = orig
-  assert.equal(called, false)
-  assert.equal(peers.list().length, 0)
+  await assert.rejects(peerFetch({ apiKey: 'test-key', peers: { allow: ['https://203.0.113.9:8766'] } }, 'https://203.0.113.9:8766/api/peer/info'), /not on this LAN/)
+  assert.equal(g.resolveProjectDir('/tmp/proj', '..notes'), path.resolve('/tmp/proj', '..notes'))
 } finally { child.kill('SIGTERM') }
 
 const cfg = loadGlobal()

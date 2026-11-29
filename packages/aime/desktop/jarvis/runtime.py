@@ -124,7 +124,7 @@ class Runtime(QObject):
         if path == 'features.mini' and not j['features']['mini'] and self.mini: self.mini.hide()
         if path == 'features.vision':
             if self.shell: self.shell.b_eye.setVisible(bool(j['features']['vision']))
-            if j['features']['vision']: self.eyes_ctl().on_vision_toggle(True)
+            self.eyes_ctl().on_vision_toggle(bool(j['features']['vision']))
         if path == 'features.control' and self.shell: self.shell.ctl_dot.setVisible(bool(j['features']['control']))
         if path.startswith('voice.') or path in ('features.wake',):
             if self.voice and self.voice.running(): self.voice.configure(self.voice_cfg())

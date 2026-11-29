@@ -1,7 +1,7 @@
 """JARVIS settings live under the "jarvis" key of ~/.config/aime/config.json (read-modify-write, mode 0600). The daemon ignores them."""
 import copy, json, os
 
-CONFIG = os.path.join(os.environ.get('AIME_CONFIG_DIR') or os.path.join(os.path.expanduser('~'), '.config', 'aime'), 'config.json')
+CONFIG = os.path.join(os.environ.get('AIME_CONFIG_DIR') or os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'aime'), 'config.json')
 DEFAULTS = {
     'enabled': False,                                   # master switch: everything below is inert while this is False
     'features': {'theme': True, 'orb': True, 'mini': True, 'captions': True, 'voice': False, 'wake': False, 'vision': False, 'control': False},

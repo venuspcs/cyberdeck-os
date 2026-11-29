@@ -180,7 +180,9 @@ class Main(QMainWindow):
         self.build_tray()
         t0 = self.state.get('tab', 0); t0 = PAGE_KEYS.index(t0) if t0 in PAGE_KEYS else t0 if isinstance(t0, int) else 0
         self.tabs.setCurrentIndex(min(t0, self.tabs.count() - 1)); self.tabs.currentChanged.connect(lambda i: self.save())
-        if read_cfg().get('jarvis', {}).get('enabled'): self.set_jarvis(True, persist=False, goto=self.state.get('tab'))
+        try: jarvis_on = bool(read_cfg().get('jarvis', {}).get('enabled'))
+        except Exception: jarvis_on = False
+        if jarvis_on: self.set_jarvis(True, persist=False, goto=self.state.get('tab'))
         self.render()
         self.timer = QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(2000); QTimer.singleShot(100, self.poll)
         if os.environ.get('AIME_GUI_SCRIPT'): QTimer.singleShot(2500, lambda: self.run_script(json.loads(os.environ['AIME_GUI_SCRIPT'])))   # test hook: drive the UI
@@ -381,7 +383,10 @@ class Main(QMainWindow):
         self.pj_open.clicked.connect(lambda: subprocess.Popen(['xdg-open', self.proj_dir(self.pj_name.text())]))
         self.pj_save.clicked.connect(self.save_project)
 
-    def proj_dir(self, n): return os.path.join(read_cfg().get('projectsRoot') or os.path.expanduser('~/AIME-Projects'), n)
+    def proj_dir(self, n):
+        try: root = read_cfg().get('projectsRoot')
+        except Exception: root = None
+        return os.path.join(root or os.path.expanduser('~/AIME-Projects'), n)
 
     def pick_project(self, i):
         if i < 0 or i >= len(self.projects): return

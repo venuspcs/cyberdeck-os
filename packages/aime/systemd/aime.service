@@ -4,7 +4,7 @@ After=network-online.target
 
 [Service]
 ExecStart=/usr/bin/node %h/.local/opt/aime/src/server.mjs
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:%h/.local/bin
 Restart=on-failure
 # Privilege policy: no setuid/sudo/pkexec can ever gain privileges from inside this service or the agents it spawns.
 NoNewPrivileges=yes
