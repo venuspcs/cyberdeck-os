@@ -68,11 +68,7 @@ add_modeset() {
 		"$1"
 	sed -i \
 		-e '/^[[:space:]]*#/b' \
-		-e '/nomodeset/b' \
-		-e '/cyberdeck.session=x11/b' \
-		-e '/nvidia-drm.modeset=1/b' \
-		-e '/^[[:space:]]*linux[[:space:]]/ s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
-		-e '/^[[:space:]]*append[[:space:]]/ s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
+		-e '/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/s/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1//g' \
 		"$1"
 }
 # dash has no read -d. Paths here have no spaces.

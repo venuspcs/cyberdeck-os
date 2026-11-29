@@ -17,7 +17,7 @@ if ! grep -q 'Harrow' /etc/issue 2>/dev/null; then
 fi
 
 grub=/etc/default/grub
-params='modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau nvidia-drm.modeset=1 nvidia-drm.fbdev=1'
+params='modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau'
 if [ -f "${grub}" ]; then
 	if grep -q '^GRUB_DEFAULT=' "${grub}"; then
 		sed -i 's/^GRUB_DEFAULT=.*/GRUB_DEFAULT=0/' "${grub}"
@@ -64,16 +64,6 @@ fi
 if [ "${nvidia}" = 1 ]; then
 	if [ -x /usr/sbin/cyberdeck-gpu ]; then
 		/usr/sbin/cyberdeck-gpu || true
-	fi
-	# simpledrm binds the EFI framebuffer as card0 before any module
-	# in the initramfs can load. Keep it off on NVIDIA so nvidia-drm
-	# (fbdev=1, loaded from the initramfs) is the console.
-	if [ -f "${grub}" ] && ! grep -q 'initcall_blacklist=simpledrm_platform_driver_init' "${grub}" /etc/default/grub.d/* 2>/dev/null; then
-		if grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "${grub}"; then
-			sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 initcall_blacklist=simpledrm_platform_driver_init"/' "${grub}"
-		else
-			echo 'GRUB_CMDLINE_LINUX_DEFAULT="quiet initcall_blacklist=simpledrm_platform_driver_init"' >>"${grub}"
-		fi
 	fi
 fi
 if [ "${nvidia}" = 1 ] && [ -f /boot/grub/grub.cfg ]; then

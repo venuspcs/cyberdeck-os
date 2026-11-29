@@ -28,10 +28,6 @@ if [ -z "${found}" ]; then
 	exit 0
 fi
 
-if [ -f /etc/modprobe.d/zz-cyberdeck-nvidia.conf ]; then
-	mkdir -p "${DESTDIR}/etc/modprobe.d"
-	cp /etc/modprobe.d/zz-cyberdeck-nvidia.conf "${DESTDIR}/etc/modprobe.d/zz-cyberdeck-nvidia.conf"
-fi
 echo "cyberdeck: adding NVIDIA modules to initrd for ${kver}" >&2
 for mod in nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm; do
 	if ! manual_add_modules "${mod}"; then

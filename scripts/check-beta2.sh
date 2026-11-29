@@ -27,10 +27,15 @@ check "$ROOT/branding/image/xorg-nvidia.conf" "Driver \"nvidia\""
 check "$ROOT/firstboot/cyberdeck-gpu" "10-nvidia.conf"
 check "$ROOT/firstboot/cyberdeck-gpu" "BusID"
 check "$ROOT/installer/initramfs-hook-cyberdeck-nvidia" "nvidia-current-drm"
-check "$ROOT/branding/image/zz-cyberdeck-nvidia.conf" "modeset=1"
-check "$ROOT/branding/image/zz-cyberdeck-nvidia.conf" "fbdev=1"
-check "$ROOT/branding/image/grub-cyberdeck.cfg" "nvidia-drm.modeset=1"
-check "$ROOT/installer/cyberdeck-installed-fix" "initcall_blacklist=simpledrm_platform_driver_init"
+if grep -q 'initcall_blacklist=simpledrm' "$ROOT/installer/cyberdeck-installed-fix" "$ROOT/branding/image/grub-cyberdeck.cfg"; then
+	echo "simpledrm initcall blacklist is back; that blanked the 3060 Ti" >&2
+	fail=1
+fi
+if grep -q 'nvidia-drm.modeset=1' "$ROOT/branding/image/grub-cyberdeck.cfg" "$ROOT/branding/image/zz-cyberdeck-nvidia.conf" 2>/dev/null; then
+	echo "modeset=1 is forced again; the 3060 Ti froze on that" >&2
+	fail=1
+fi
+check "$ROOT/firstboot/cyberdeck-gpu" "DisplayServer"
 check "$ROOT/installer/cyberdeck-installed-fix" "GRUB_CMDLINE_LINUX_DEFAULT"
 check "$ROOT/installer/cyberdeck-installed-fix" "6\\.12"
 check "$ROOT/installer/calamares/modules/partition.conf" "noEncrypt: true"
