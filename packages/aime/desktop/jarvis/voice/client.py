@@ -66,8 +66,12 @@ class VoiceClient(QObject):
                      f' after {e.get("secs", "?")} s, speech detected={e.get("detected")}, noise floor={e.get("floor")}, via {e.get("source", "")}')
                 if t: self.transcript.emit(t, e.get('source', ''))
                 else: self.empty.emit(e.get('reason') or 'no-speech')
-            elif k == 'state': self.state.emit(e.get('v', ''))
-            elif k == 'mic': self.mic.emit(bool(e.get('on')))
+            elif k == 'state':
+                if e.get('v') == 'listening': _log('listen', e.get('source') or 'ptt')
+                self.state.emit(e.get('v', ''))
+            elif k == 'mic':
+                if e.get('on'): _log('mic', e.get('via') or 'open')
+                self.mic.emit(bool(e.get('on')))
             elif k == 'speaking': self.speaking.emit(bool(e.get('on')))
             elif k == 'wake': self.wake.emit(e.get('text', ''))
             elif k == 'barge_in': self.barge.emit()

@@ -268,7 +268,7 @@ class Runtime(QObject):
     def voice_cfg(self):
         v = self.j['voice']; f = self.j['features']
         return dict(voice=v['voice'], speed=v['speed'], volume=v['volume'], bargeIn=v['bargeIn'], wake=bool(f['wake']), wakeEngine=v['wakeEngine'], wakeSpelling=v['wakeSpelling'],
-                    wakeThreshold=v['wakeThreshold'], micDevice=v['micDevice'], sttModel=v['sttModel'] if v['sttModel'] in vdeps.installed_stt() else (vdeps.installed_stt() or ['base.en'])[0])
+                    wakeThreshold=v['wakeThreshold'], micDevice=v['micDevice'], micGain=v.get('micGain', 'auto'), sttModel=v['sttModel'] if v['sttModel'] in vdeps.installed_stt() else (vdeps.installed_stt() or ['base.en'])[0])
 
     def set_voice_feature(self, on):
         """Settings toggle. Turning voice on the first time asks before downloading anything."""

@@ -34,6 +34,21 @@ Pick one pairing key and put the same key on both machines. Do not send it in ch
 
 In the peers list you should see the other machine and its models. A job set to run on that machine is sent over port 8766, runs there with that machine's own models, and the result comes back the same way.
 
+## Talk key on KDE
+
+Meta+Space starts listening. Press it again to stop. Ctrl+Alt+T (unless you changed it) opens the text box. The wake word is on unless you turn it off: say "Amy". A very loud microphone is turned down automatically. Settings → Voice → Microphone gain has a "Hot mic" step if it is still too loud.
+
+Quit AIME completely after installing this build (`flatpak kill io.github.venuspcs.AIME`), then start it again. If the talk key still only opens the text box, an older AIME left a KWin script loaded. Remove it and log out of Plasma once:
+
+```sh
+rm -rf ~/.local/share/kwin/scripts/aime ~/.local/share/kwin/scripts/aime-hotkeys
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript aime-hotkeys
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript aime-hotkey-talk
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript aime-hotkey-type
+```
+
+In `~/.config/kwinrc`, under `[Plugins]`, set any `aime` line to `false`. Log out and back in, then start AIME.
+
 ## Root
 
 AIME never keeps root. If an agent asks for an administrator command, the window shows the exact command. Approving it asks for your password that one time. The next request asks again.

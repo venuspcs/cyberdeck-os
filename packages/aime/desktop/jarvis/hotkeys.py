@@ -6,15 +6,16 @@ from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QKeySequence
 from PyQt6.QtDBus import QDBusConnection
 from . import kwin
+from .hotkey_script import LEGACY_SCRIPT, shortcut_scripts
 
-SERVICE = 'io.github.venuspcs.AIME'; PATH = '/Voice'; SCRIPT = 'aime-hotkeys'
+SERVICE = 'io.github.venuspcs.AIME'; PATH = '/Voice'
 
 
 class Hotkeys(QObject):
     talk = pyqtSignal(); textbox = pyqtSignal()
 
     def __init__(self, parent=None):
-        super().__init__(parent); self.registered = False; self.loaded = False
+        super().__init__(parent); self.registered = False; self.loaded = False; self.script_names = []
 
     @pyqtSlot()
     def toggleListen(self): self.talk.emit()
@@ -26,10 +27,13 @@ class Hotkeys(QObject):
         bus = QDBusConnection.sessionBus()
         if not self.registered and bus.isConnected():
             bus.registerService(SERVICE); self.registered = bus.registerObject(PATH, self, QDBusConnection.RegisterOption.ExportAllSlots)
-        js = ''
-        for title, seq, method in (('AIME: talk', talk_seq, 'toggleListen'), ('AIME: type to AIME', text_seq, 'showTextBox')):
-            if seq: js += f'registerShortcut({title!r}, {title!r}, {seq!r}, function () {{ callDBus({SERVICE!r}, {PATH!r}, "", {method!r}); }});\n'
-        self.loaded = kwin.load_script(SCRIPT, js) if js else False
+        scripts = shortcut_scripts(talk_seq, text_seq)
+        kwin.unload_script(LEGACY_SCRIPT)
+        for name, _js in scripts: kwin.unload_script(name)
+        self.script_names = []
+        for name, js in scripts:
+            if kwin.load_script(name, js): self.script_names.append(name)
+        self.loaded = bool(self.script_names)
         self.conflicts = []
         if self.loaded:      # registerShortcut only sets a *default*; KDE keeps the key it stored earlier, so set the active key explicitly
             for title, seq, _ in (('AIME: talk', talk_seq, ''), ('AIME: type to AIME', text_seq, '')):
@@ -38,7 +42,8 @@ class Hotkeys(QObject):
         return self.loaded
 
     def stop(self):
-        if self.loaded: kwin.unload_script(SCRIPT); self.loaded = False
+        for name in list(self.script_names) + [LEGACY_SCRIPT]: kwin.unload_script(name)
+        self.script_names = []; self.loaded = False
         if self.registered:
             bus = QDBusConnection.sessionBus(); bus.unregisterObject(PATH); bus.unregisterService(SERVICE); self.registered = False
 

@@ -23,7 +23,7 @@ finish-args:
   - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.kde.KWin               # optional: mini window keep-above and global hotkeys on KDE
   - --talk-name=org.kde.kglobalaccel
-  - --own-name=io.github.venuspcs.AIME
+  - --own-name=io.github.venuspcs.AIME     # session bus name the KWin hotkey scripts call
   - --env=AIME_FLATPAK=1
   - --env=AIME_BUNDLED_NODE_MODULES=/app/lib/aime/node_modules
 build-options:
