@@ -1,0 +1,17 @@
+#!/bin/sh
+# Put the nouveau blacklist in the initramfs so it applies before the
+# root filesystem is mounted. The proprietary NVIDIA module otherwise
+# finds the GPU already bound to nouveau.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+	prereqs) prereqs; exit 0 ;;
+esac
+
+if [ ! -f /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf ]; then
+	exit 0
+fi
+mkdir -p "${DESTDIR}/etc/modprobe.d"
+cp /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf \
+	"${DESTDIR}/etc/modprobe.d/cyberdeck-blacklist-nouveau.conf"
+exit 0

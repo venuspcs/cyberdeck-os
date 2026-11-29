@@ -66,21 +66,11 @@ cat > /etc/modprobe.d/cyberdeck-nvidia.conf <<'EOF'
 options nvidia-drm modeset=1 fbdev=1
 EOF
 
-# The NVIDIA packages blacklist nouveau for every kernel. A kernel
-# without nvidia.ko then has no DRM driver and SDDM freezes. Put
-# nouveau back on those kernels only.
-kver=$(uname -r)
-found=0
-if [ -n "$(find "/lib/modules/${kver}" \( -name 'nvidia.ko' -o -name 'nvidia.ko.*' -o -name 'nvidia-current.ko' -o -name 'nvidia-current.ko.*' \) -print -quit 2>/dev/null)" ]; then
-	found=1
-fi
-if [ "${nvidia}" = 1 ] && [ "${found}" = 0 ]; then
-	rm -f /etc/modprobe.d/nvidia-blacklists-nouveau.conf \
-		/etc/modprobe.d/nvidia-installer-disable-nouveau.conf \
-		/etc/modprobe.d/blacklist-nouveau.conf \
-		/usr/lib/modprobe.d/nvidia-blacklists-nouveau.conf \
-		/usr/lib/modprobe.d/nvidia.conf
-fi
+# Never let nouveau bind an NVIDIA GPU. This does not name amdgpu or i915.
+cat > /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf <<'EOF'
+blacklist nouveau
+options nouveau modeset=0
+EOF
 
 # Installed NVIDIA machines should boot the kernel the module was
 # built for. Do this once. A failed DKMS build must not loop reboot.
@@ -95,7 +85,7 @@ if [ "${nvidia}" = 1 ] && [ ! -d /run/live ] && [ ! -f /var/lib/cyberdeck/gpu-gr
 		if [ -n "${entry}" ]; then
 			printf 'GRUB_DEFAULT="%s"\n' "${entry}"
 		fi
-		echo 'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX nvidia-drm.modeset=1 nvidia-drm.fbdev=1"'
+		echo 'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau nvidia-drm.modeset=1 nvidia-drm.fbdev=1"'
 	} > /etc/default/grub.d/99-cyberdeck-nvidia.cfg
 	if command -v update-grub >/dev/null 2>&1; then
 		update-grub || true

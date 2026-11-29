@@ -24,6 +24,7 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/usr/bin \
 	config/includes.chroot_after_packages/usr/lib/live/config \
 	config/includes.chroot_after_packages/usr/lib/cyberdeck \
+	config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks \
 	config/includes.chroot_after_packages/usr/share/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/applications \
 	config/includes.chroot_after_packages/etc/xdg/autostart \
@@ -76,6 +77,7 @@ cp "${ROOT}/installer/cyberdeck-snapper-setup" config/includes.chroot_after_pack
 cp "${ROOT}/installer/cyberdeck-snap-pre" config/includes.chroot_after_packages/usr/sbin/cyberdeck-snap-pre
 cp "${ROOT}/installer/cyberdeck-nvidia-enable" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-enable
 cp "${ROOT}/installer/cyberdeck-apt-finalize" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apt-finalize
+install -m 0755 "${ROOT}/installer/initramfs-hook-cyberdeck-nouveau" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nouveau
 cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/sbin/cyberdeck-gpu
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome

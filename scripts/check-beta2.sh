@@ -25,7 +25,15 @@ check "$ROOT/packages/amd64/ci.list.chroot" "firmware-amd-graphics"
 check "$ROOT/packages/amd64/ci.list.chroot" "intel-media-va-driver"
 check "$ROOT/branding/image/cyberdeck-hardware.pref" "linux-headers-"
 check "$ROOT/firstboot/cyberdeck-gpu" "plasmax11"
+check "$ROOT/branding/image/cyberdeck-blacklist-nouveau.conf" "blacklist nouveau"
+check "$ROOT/branding/image/cyberdeck-blacklist-nouveau.conf" "options nouveau modeset=0"
+check "$ROOT/build/amd64/config/hooks/normal/0800-cyberdeck-bootmenu.hook.binary" "modprobe.blacklist=nouveau rd.driver.blacklist=nouveau"
 check "$ROOT/build/amd64/config/hooks/normal/0800-cyberdeck-bootmenu.hook.binary" "Safe graphics"
+check "$ROOT/firstboot/cyberdeck-gpu" "blacklist nouveau"
+if grep -q 'rm -f /etc/modprobe.d/blacklist-nouveau.conf' "$ROOT/firstboot/cyberdeck-gpu"; then
+	echo "cyberdeck-gpu still removes the nouveau blacklist" >&2
+	fail=1
+fi
 check "$ROOT/build/amd64/config/hooks/normal/0800-cyberdeck-bootmenu.hook.binary" "efi_gop"
 check "$ROOT/docs/ROADMAP.md" "Pi V3D"
 check "$ROOT/docs/ROADMAP.md" "Panfrost"

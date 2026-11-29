@@ -55,9 +55,21 @@ fi
 # GRUB writes "linux<TAB>path". Isolinux writes "linux path". Match both,
 # and skip comments. A commented example line also contains "linux " and
 # must not be treated as a menu entry.
+# Safe graphics (nomodeset) is left alone here. It still gets the
+# initramfs nouveau blacklist, and it boots with nomodeset.
 add_modeset() {
 	sed -i \
 		-e '/^[[:space:]]*#/b' \
+		-e '/nomodeset/b' \
+		-e '/cyberdeck.session=x11/b' \
+		-e '/modprobe.blacklist=nouveau/b' \
+		-e '/^[[:space:]]*linux[[:space:]]/ s/$/ modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau/' \
+		-e '/^[[:space:]]*append[[:space:]]/ s/$/ modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau/' \
+		"$1"
+	sed -i \
+		-e '/^[[:space:]]*#/b' \
+		-e '/nomodeset/b' \
+		-e '/cyberdeck.session=x11/b' \
 		-e '/nvidia-drm.modeset=1/b' \
 		-e '/^[[:space:]]*linux[[:space:]]/ s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
 		-e '/^[[:space:]]*append[[:space:]]/ s/$/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' \
@@ -82,7 +94,10 @@ if [ -f boot/grub/grub.cfg ]; then
 	linux_line=$(grep -m1 '^[[:space:]]*linux[[:space:]]' boot/grub/grub.cfg | grep -v '^[[:space:]]*#' || true)
 	initrd_line=$(grep -m1 '^[[:space:]]*initrd[[:space:]]' boot/grub/grub.cfg | grep -v '^[[:space:]]*#' || true)
 	if [ -n "${linux_line}" ] && [ -n "${initrd_line}" ] && ! grep -q 'Safe graphics' boot/grub/grub.cfg; then
-		safe_linux=$(printf '%s\n' "${linux_line}" | sed -e 's/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1//g' -e 's/$/ nomodeset cyberdeck.session=x11/')
+		safe_linux=$(printf '%s\n' "${linux_line}" | sed \
+			-e 's/ nvidia-drm.modeset=1 nvidia-drm.fbdev=1//g' \
+			-e 's/ modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau//g' \
+			-e 's/$/ nomodeset cyberdeck.session=x11/')
 		cat >> boot/grub/grub.cfg <<EOF
 
 menuentry "Safe graphics (nomodeset, X11) — user cyberdeck, password cyberdeck" {
@@ -99,7 +114,7 @@ if [ -f isolinux/live.cfg ] && ! grep -q 'cyberdeck.session=x11' isolinux/live.c
 
 label safe
 	menu label Safe graphics (nomodeset, X11)
-	linux /live/vmlinuz
+	linux /live/vmlinuz nomodeset
 	initrd /live/initrd.img
 	append boot=live components username=cyberdeck hostname=cyberdeck nomodeset cyberdeck.session=x11 console=tty0 console=ttyS0,115200
 EOF
