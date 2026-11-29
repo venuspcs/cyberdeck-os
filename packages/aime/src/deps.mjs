@@ -1,6 +1,6 @@
 // Dependency detection + consent-gated first-run installer.
 // Inside Flatpak, host programs are reached with `flatpak-spawn --host` (needs --talk-name=org.freedesktop.Flatpak).
-import fs from 'node:fs'; import path from 'node:path'; import { execFile } from 'node:child_process'; import { promisify } from 'node:util'
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFile } from 'node:child_process'; import { promisify } from 'node:util'
 const run = promisify(execFile)
 export const IN_FLATPAK = fs.existsSync('/.flatpak-info')
 export const IS_WINDOWS = process.platform === 'win32'
@@ -8,6 +8,12 @@ const BUNDLED = process.env.AIME_BUNDLED_NODE_MODULES || '/app/lib/aime/node_mod
 
 const PRIV = /^(sudo|pkexec|su|doas|sudoedit)$/
 const baseName = s => String(s).split('/').pop()
+// System directories stay first on PATH. dsh and rea are still the copies installed for this user.
+function userTool(cmd) {
+  if (String(cmd).includes('/') || (cmd !== 'dsh' && cmd !== 'rea')) return cmd
+  const installed = path.join(os.homedir(), '.local', 'bin', cmd)
+  return fs.existsSync(installed) ? installed : cmd
+}
 export function hostCmd(cmd, args = []) {
   // The agent never gets a host sudo/pkexec, including via flatpak-spawn --host.
   if (PRIV.test(baseName(cmd)) || args.some(a => PRIV.test(baseName(a)))) throw new Error('host privilege tools are not available to the agent')
@@ -17,7 +23,7 @@ export function hostCmd(cmd, args = []) {
     if (bundled && fs.existsSync(bundled)) return [bundled, args]
     return ['flatpak-spawn', ['--host', cmd, ...args]]
   }
-  return [cmd, args]
+  return [userTool(cmd), args]
 }
 
 async function has(cmd, args = ['--version']) {

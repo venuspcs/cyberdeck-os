@@ -1,6 +1,6 @@
 # AIME Beta 2 — install and pair two machines
 
-Beta, for testing only. AIME on each machine keeps its window and API on `127.0.0.1:8765`. That address is not reachable from the network. The only network port is **TCP 8766**, and it speaks TLS. It listens when a pairing key is set and peer mode is turned on. The allowlist then decides which machine on your subnet may connect. There is no UDP discovery. Ollama stays on each machine; a job that runs on the other machine goes through port 8766.
+Beta, for testing only. AIME on each machine keeps its window and API on `127.0.0.1:8765`. That address is not reachable from the network. The only network port is **TCP 8766**, and it speaks TLS. It listens only when a pairing key is set, peer mode is turned on, and the allowlist has at least one entry. The allowlist then decides which machine on your subnet may connect. There is no UDP discovery. Ollama stays on each machine; a job that runs on the other machine goes through port 8766.
 
 Flatpak's network permission cannot be limited to one port. The app itself only listens on the loopback API and on TCP 8766.
 

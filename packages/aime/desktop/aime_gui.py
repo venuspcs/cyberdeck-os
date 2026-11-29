@@ -380,13 +380,18 @@ class Main(QMainWindow):
         f.addRow(btns); h.addWidget(right, 2); self.tabs.addTab(w, 'Projects')
         self.pl.currentRowChanged.connect(self.pick_project); self.pj_new.clicked.connect(self.new_project)
         self.pj_use.clicked.connect(lambda: (self.c_proj.setCurrentText(self.pj_name.text()), self.goto('chat')))
-        self.pj_open.clicked.connect(lambda: subprocess.Popen(['xdg-open', self.proj_dir(self.pj_name.text())]))
+        self.pj_open.clicked.connect(self.open_project_folder)
         self.pj_save.clicked.connect(self.save_project)
 
     def proj_dir(self, n):
-        try: root = read_cfg().get('projectsRoot')
-        except Exception: root = None
+        root = read_cfg().get('projectsRoot')
         return os.path.join(root or os.path.expanduser('~/AIME-Projects'), n)
+
+    def open_project_folder(self):
+        try: folder = self.proj_dir(self.pj_name.text())
+        except Exception:
+            self.statusBar().showMessage('Config file is unreadable. Not opening a project folder.'); return
+        subprocess.Popen(['xdg-open', folder])
 
     def pick_project(self, i):
         if i < 0 or i >= len(self.projects): return
