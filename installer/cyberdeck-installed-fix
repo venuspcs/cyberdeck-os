@@ -17,7 +17,7 @@ if ! grep -q 'Harrow' /etc/issue 2>/dev/null; then
 fi
 
 grub=/etc/default/grub
-params='modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau'
+params='modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau nvidia-drm.modeset=1 nvidia-drm.fbdev=1'
 if [ -f "${grub}" ]; then
 	if grep -q '^GRUB_DEFAULT=' "${grub}"; then
 		sed -i 's/^GRUB_DEFAULT=.*/GRUB_DEFAULT=0/' "${grub}"
@@ -64,6 +64,11 @@ fi
 if [ "${nvidia}" = 1 ]; then
 	if [ -x /usr/sbin/cyberdeck-gpu ]; then
 		/usr/sbin/cyberdeck-gpu || true
+	fi
+	# Plymouth (the splash word) is not on the working live command line.
+	# Drop it on NVIDIA. Leave modeset=1 fbdev=1 in place.
+	if [ -f "${grub}" ]; then
+		sed -i '/^GRUB_CMDLINE_LINUX_DEFAULT=/s/ splash//g' "${grub}"
 	fi
 fi
 if [ "${nvidia}" = 1 ] && [ -f /boot/grub/grub.cfg ]; then

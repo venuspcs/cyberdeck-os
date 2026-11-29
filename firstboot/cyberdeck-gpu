@@ -97,11 +97,14 @@ EOF
 	fi
 fi
 
-# Do not force nvidia-drm modeset=1 or fbdev=1 here. On the 3060 Ti
-# that option, once it was inside the initramfs, froze the machine at
-# a cursor. Debian's modeset=0 still lets the X11 driver run. Wayland
-# stays off the default until modeset is actually Y.
-rm -f /etc/modprobe.d/cyberdeck-nvidia.conf /etc/modprobe.d/zz-cyberdeck-nvidia.conf
+# modeset=1 fbdev=1 matches the working live USB. Do not also put the
+# NVIDIA modules in the initramfs; that early load is what froze the Rig.
+rm -f /etc/modprobe.d/cyberdeck-nvidia.conf
+cat > /etc/modprobe.d/zz-cyberdeck-nvidia.conf <<'EOF'
+options nvidia-drm modeset=1 fbdev=1
+options nvidia_drm modeset=1 fbdev=1
+options nvidia-current-drm modeset=1 fbdev=1
+EOF
 
 # Never let nouveau bind an NVIDIA GPU. This does not name amdgpu or i915.
 cat > /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf <<'EOF'

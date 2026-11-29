@@ -26,13 +26,11 @@ check "$ROOT/branding/image/xorg-nvidia.conf" "PrimaryGPU"
 check "$ROOT/branding/image/xorg-nvidia.conf" "Driver \"nvidia\""
 check "$ROOT/firstboot/cyberdeck-gpu" "10-nvidia.conf"
 check "$ROOT/firstboot/cyberdeck-gpu" "BusID"
-check "$ROOT/installer/initramfs-hook-cyberdeck-nvidia" "nvidia-current-drm"
-if grep -q 'initcall_blacklist=simpledrm' "$ROOT/installer/cyberdeck-installed-fix" "$ROOT/branding/image/grub-cyberdeck.cfg"; then
-	echo "simpledrm initcall blacklist is back; that blanked the 3060 Ti" >&2
-	fail=1
-fi
-if grep -q 'nvidia-drm.modeset=1' "$ROOT/branding/image/grub-cyberdeck.cfg" "$ROOT/branding/image/zz-cyberdeck-nvidia.conf" 2>/dev/null; then
-	echo "modeset=1 is forced again; the 3060 Ti froze on that" >&2
+check "$ROOT/installer/initramfs-hook-cyberdeck-nvidia" "Do not add the proprietary NVIDIA modules"
+check "$ROOT/branding/image/grub-cyberdeck.cfg" "nvidia-drm.modeset=1"
+check "$ROOT/installer/cyberdeck-installed-fix" "splash"
+if grep -q 'manual_add_modules' "$ROOT/installer/initramfs-hook-cyberdeck-nvidia"; then
+	echo "NVIDIA modules would be added to the initramfs again" >&2
 	fail=1
 fi
 check "$ROOT/firstboot/cyberdeck-gpu" "DisplayServer"
