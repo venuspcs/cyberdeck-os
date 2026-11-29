@@ -48,7 +48,7 @@ modules:
     build-options:
       build-args: [--share=network]
     build-commands:
-      - pip3 install --no-cache-dir --prefix=/app 'PyQt6==6.8.*' 'PyQt6-Qt6==6.8.*'
+      - pip3 install --no-cache-dir --prefix=/app 'PyQt6==6.8.*' 'PyQt6-Qt6==6.8.*' 'PyQt6-WebEngine==6.8.*' 'PyQt6-WebEngine-Qt6==6.8.*'
   - name: aime
     buildsystem: simple
     build-options:

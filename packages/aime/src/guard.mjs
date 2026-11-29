@@ -109,6 +109,17 @@ export function originAllowed(origin, hostHeader) {
   return u.host === hostHeader
 }
 // Browser pages on another origin cannot drive the loopback API. Non-browser clients send no Origin.
+// The OAuth redirect is a top-level navigation from X, so the browser marks it cross-site.
+// It is only the loopback callback, and the handler accepts it solely with a state value AIME just minted.
+export function localGate(req) {
+  if (req.method === 'GET' && req.path === '/api/x/oauth/callback') {
+    if (!isLoopback(req.remoteAddress)) return { ok: false, status: 403, error: 'forbidden' }
+    if (!hostAllowed(req.host)) return { ok: false, status: 403, error: 'forbidden host' }
+    return { ok: true }
+  }
+  return requestAllowed(req)
+}
+
 export function requestAllowed(req) {
   const remote = req.remoteAddress || ''
   if (!isLoopback(remote)) return { ok: false, status: 403, error: 'forbidden' }

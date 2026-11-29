@@ -13,7 +13,7 @@ from .pages import MemoryPage, ModelsPage
 from .text import speakable, spoken_summary, STOP_WORDS
 from .voice import deps as vdeps
 
-ORDER = [('chat', 'HOME'), ('projects', 'PROJECTS'), ('jobs', 'JOBS'), ('models', 'MODELS'), ('peers', 'PEERS'), ('memory', 'MEMORY'), ('settings', 'SETTINGS')]
+ORDER = [('chat', 'HOME'), ('projects', 'PROJECTS'), ('jobs', 'JOBS'), ('models', 'MODELS'), ('peers', 'PEERS'), ('x', 'X'), ('memory', 'MEMORY'), ('settings', 'SETTINGS')]
 
 
 class Shell(QWidget):

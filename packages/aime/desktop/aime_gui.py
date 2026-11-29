@@ -22,7 +22,7 @@ CONFIG = os.path.join(config_dir(), 'config.json')
 def in_flatpak():
     return os.path.exists('/.flatpak-info') or os.environ.get('AIME_FLATPAK') == '1'
 AUTO = '🧭 auto (router picks per task)'
-PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'settings']   # normal tab order; JARVIS Mode adds Models and Memory
+PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'x', 'settings']   # normal tab order; JARVIS Mode adds Models and Memory
 
 
 # ---------------------------------------------------------------- plumbing
@@ -174,7 +174,7 @@ class Main(QMainWindow):
         self.state = load_state(); self.turns = [t for t in self.state.get('turns', []) if isinstance(t, dict) and 'text' in t][-60:]
         self.tabs = QTabWidget(); self.setCentralWidget(self.tabs)
         self.tray = None; self.jv = None
-        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_settings()
+        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_x(); self.build_settings()
         self.page_defs = [(k, self.tabs.tabText(i), self.tabs.widget(i)) for i, k in enumerate(PAGE_KEYS)]
         self.statusBar().showMessage('starting…')
         self.build_tray()
@@ -443,8 +443,13 @@ class Main(QMainWindow):
     # ---- peers
     def build_peers(self):
         w = QWidget(); v = QVBoxLayout(w); self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load']); v.addWidget(self.pt)
-        v.addWidget(QLabel('LAN peers are found automatically (multicast). Jobs can run on a peer; its models appear in the model list as peer:<name>/…'))
+        v.addWidget(QLabel('Peers are the machines on the allowlist. A job can run on one of them; its models appear as peer:<name>/…'))
         self.tabs.addTab(w, 'Peers')
+
+    def build_x(self):
+        from xpage import XPage
+        self.xpage = XPage(API, config_dir(), bg, http)
+        self.tabs.addTab(self.xpage, 'X')
 
     # ---- settings
     def build_settings(self):
