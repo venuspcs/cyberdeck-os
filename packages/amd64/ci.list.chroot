@@ -78,6 +78,7 @@ intel-media-va-driver
 xserver-xorg
 xserver-xorg-input-libinput
 kwin-x11
+xterm
 python3-tk
 inotify-tools
 ocean-sound-theme

@@ -34,6 +34,14 @@ install -m 0644 "$B/multiwan.conf" /etc/cyberdeck/multiwan.conf
 install -m 0644 "$B/99-cyberdeck-multiwan.conf" /etc/sysctl.d/99-cyberdeck-multiwan.conf
 install -m 0644 "$B/mt7921e.conf" /etc/modprobe.d/mt7921e.conf
 install -m 0644 "$B/cyberdeck-blacklist-nouveau.conf" /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf
+install -d -m 0755 /etc/X11/xorg.conf.d /usr/share/xsessions /usr/share/wayland-sessions
+install -m 0644 "$B/xorg-nvidia.conf" /etc/X11/xorg.conf.d/10-cyberdeck-nvidia.conf
+install -m 0644 "$B/xsessions/cyberdeck.desktop" /usr/share/xsessions/cyberdeck.desktop
+install -m 0644 "$B/xsessions/cyberdeck-safe.desktop" /usr/share/xsessions/cyberdeck-safe.desktop
+install -m 0644 "$B/wayland-sessions/cyberdeck-wayland.desktop" /usr/share/wayland-sessions/cyberdeck-wayland.desktop
+printf '%s\n' '%sudo ALL=(root) NOPASSWD: /usr/sbin/cyberdeck-session-fallback' \
+	>/etc/sudoers.d/cyberdeck-session
+chmod 440 /etc/sudoers.d/cyberdeck-session
 install -d -m 0755 /etc/xdg /etc/skel/.config /etc/cyberdeck
 install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
@@ -190,7 +198,7 @@ if [ "${1:-}" = "--packages" ]; then
 	fi
 	stock_hdr=$(printf '%s' "${stock_pkg}" | sed 's/^linux-image-/linux-headers-/')
 	apt-get install -y "${stock_pkg}" "${stock_hdr}"
-	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 firmware-misc-nonfree; then
+	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 libgl1-nvidia-glvnd-glx xserver-xorg-video-nvidia firmware-misc-nonfree; then
 		:
 	else
 		apt-get -f install -y || true

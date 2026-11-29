@@ -79,6 +79,9 @@ cp "${ROOT}/installer/cyberdeck-nvidia-enable" config/includes.chroot_after_pack
 cp "${ROOT}/installer/cyberdeck-apt-finalize" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apt-finalize
 install -m 0755 "${ROOT}/installer/initramfs-hook-cyberdeck-nouveau" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nouveau
 cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/sbin/cyberdeck-gpu
+install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-plasma-session
+install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session
+install -m 0755 "${ROOT}/installer/cyberdeck-session-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-session-fallback
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
 cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel

@@ -1,0 +1,25 @@
+#!/bin/sh
+# SDDM Wayland session for AMD and Intel. If Plasma Wayland exits
+# with an error, the next login is the X11 session, once.
+log="${HOME}/cyberdeck-session.log"
+touch "$log" 2>/dev/null || log=/tmp/cyberdeck-session.log
+{
+	echo "==== $(date -Is) wayland uid=$(id -u) ===="
+} >>"$log" 2>/dev/null || true
+
+if command -v startplasma-wayland >/dev/null 2>&1; then
+	startplasma-wayland >>"$log" 2>&1
+	status=$?
+	if [ "$status" -eq 0 ]; then
+		exit 0
+	fi
+	echo "startplasma-wayland exited ${status}" >>"$log"
+else
+	status=1
+	echo "startplasma-wayland is not installed" >>"$log"
+fi
+
+if [ -x /usr/sbin/cyberdeck-session-fallback ]; then
+	sudo -n /usr/sbin/cyberdeck-session-fallback x11 >>"$log" 2>&1 || true
+fi
+exit "$status"

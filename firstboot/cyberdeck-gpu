@@ -28,29 +28,42 @@ for cand in plasmax11 plasma-x11; do
 	fi
 done
 
+display_server=""
 if [ "${force_x11}" = 1 ] || [ "${nvidia}" = 1 ]; then
-	if [ -n "${x11_session}" ]; then
+	# cyberdeck.desktop runs startplasma-x11 and, if that exits,
+	# a terminal. plasmax11 is the stock file if our wrapper is absent.
+	if [ -f /usr/share/xsessions/cyberdeck.desktop ]; then
+		session=cyberdeck
+	elif [ -n "${x11_session}" ]; then
 		session="${x11_session}"
 	else
 		echo "cyberdeck-gpu: X11 session package is missing; leaving ${session}." >&2
 	fi
+	display_server=x11
+elif [ -f /usr/share/wayland-sessions/cyberdeck-wayland.desktop ]; then
+	session=cyberdeck-wayland
 fi
 
-mkdir -p /etc/sddm.conf.d /var/lib/sddm /etc/modprobe.d
+mkdir -p /etc/sddm.conf.d /var/lib/sddm /etc/modprobe.d /run/cyberdeck
+printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
+	"${session}" "${display_server}" "${nvidia}" >/run/cyberdeck/gpu.env
 
 # Later file name wins when SDDM merges drop-ins.
-cat > /etc/sddm.conf.d/zzz-cyberdeck-gpu.conf <<EOF
-[General]
-Numlock=on
-
-[Users]
-MaximumUid=65000
-HideUsers=user
-RememberLastUser=true
-
-[Autologin]
-Session=${session}
-EOF
+{
+	echo "[General]"
+	echo "Numlock=on"
+	if [ -n "${display_server}" ]; then
+		echo "DisplayServer=${display_server}"
+	fi
+	echo
+	echo "[Users]"
+	echo "MaximumUid=65000"
+	echo "HideUsers=user"
+	echo "RememberLastUser=true"
+	echo
+	echo "[Autologin]"
+	echo "Session=${session}"
+} >/etc/sddm.conf.d/zzz-cyberdeck-gpu.conf
 
 # Installed greeter has no autologin user. Remember X11 so the
 # session button opens on it. Wayland stays in the list.
