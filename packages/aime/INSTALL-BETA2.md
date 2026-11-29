@@ -37,3 +37,11 @@ In the peers list you should see the other machine and its models. A job set to 
 ## Root
 
 AIME never keeps root. If an agent asks for an administrator command, the window shows the exact command. Approving it asks for your password that one time. The next request asks again.
+
+## X accounts (Version 1)
+
+Create one app in the X developer console. Register this redirect URI for it: `http://127.0.0.1:8765/api/x/oauth/callback` (change the port if you changed AIME's loopback port). In the X tab, save the app's client id. If the app has a client secret, save that too. Both stay in an encrypted file in the AIME config directory on that machine. They are not in the Flatpak.
+
+Each person connects their own account. AIME stores that account's token encrypted and separate from every other account, and sends it only to the official API. Set a spend cap before a paid call. The tab shows the estimated price and refuses a call that would pass the cap. A plain post is $0.015, a post that contains a URL is $0.20, a block, mute, or DM is $0.015, a post read is $0.005, and a user or follower read is $0.010.
+
+Browser mode is a different path, for one account you sign into yourself in the embedded window. It does not use the API. Automating the X website is against X's rules and can lock that account. AIME stops on a login, a code, a captcha, or a warning. Warning posts stay drafts until you click Publish, unless you turn on auto-post. The API path is the supported one.

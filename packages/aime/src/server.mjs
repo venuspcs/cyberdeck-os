@@ -5,7 +5,8 @@ import os from 'node:os'; import { execFileSync } from 'node:child_process'; imp
 import http from 'node:http'
 import { loadGlobal, loadProject, initProject } from './config.mjs'
 import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
-import { resolveProjectDir, readJsonBody, requestAllowed, peerPortEnabled, peerPathAllowed, peerHostAllowed, LOCAL_HOST } from './guard.mjs'
+import { resolveProjectDir, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, LOCAL_HOST } from './guard.mjs'
+import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch } from './peerlink.mjs'
 import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
@@ -13,6 +14,7 @@ import * as catalog from './catalog.mjs'; import { post } from './http.mjs'; imp
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const cfg = loadGlobal()
+const x = createService({ port: cfg.listen.port })
 fs.mkdirSync(cfg.projectsRoot, { recursive: true })
 const jobs = new Map()
 // A crash must never take running work or open streams with it: log and keep serving.
@@ -36,7 +38,7 @@ const peers = new Peers(cfg)
 router = new Router(cfg, peers)
 
 const ollamaBase = () => cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, '')
-const selfInfo = async () => ({ ...M.memInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '0.1.0', defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', defaultProvider: 'ollama', platform: process.platform,
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
 // ---------- projects ----------
@@ -455,7 +457,7 @@ async function handle(req, res, surface) {
       if (!peerHostAllowed(cfg, req.socket.remoteAddress)) return send(res, 403, { error: 'forbidden' })
       if (!peerPathAllowed(p)) return send(res, 404, { error: 'not found' })
     } else {
-      const gate = requestAllowed({ remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
+      const gate = localGate({ method: req.method, path: p, remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
       if (!gate.ok) return send(res, gate.status, { error: gate.error })
       if (req.method === 'OPTIONS') return send(res, 403, { error: 'forbidden origin' })
     }
@@ -471,6 +473,7 @@ async function handle(req, res, surface) {
       return proxyWithRepair(ep, b.model, b, res)
     }
     if (surface !== 'peer' && !authed(req)) return send(res, 401, { error: 'unauthorized' })
+    if (surface !== 'peer' && (p === '/api/x' || p.startsWith('/api/x/'))) return handleX(x, req, res, url, () => body(req), send, cfg.listen.port)
     if (p === '/v1/models') return send(res, 200, await v1Models())
     if (p === '/v1/chat/completions' && req.method === 'POST') {
       const b = await body(req)
