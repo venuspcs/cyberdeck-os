@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=AIME - Offline AI Agent
+Comment=Open the AIME download page in the browser
+Exec=/usr/bin/cyberdeck-aime-open
+Icon=/usr/share/icons/hicolor/48x48/apps/io.github.venuspcs.AIME.png
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=true
