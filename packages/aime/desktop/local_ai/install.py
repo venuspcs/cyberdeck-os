@@ -87,6 +87,44 @@ def migrate_shadowed_host_data(log=None, in_sandbox=None, app_dir=None, host_dir
     return True
 
 
+def needs_host_config_copy(in_sandbox, sandbox_has_config, host_has_config):
+    """Copy the host config once, and only when this install has no config.json yet."""
+    return bool(in_sandbox and host_has_config and not sandbox_has_config)
+
+
+def app_config_dir():
+    return os.environ.get('AIME_CONFIG_DIR') or os.path.join(
+        os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config'), 'aime')
+
+
+def migrate_shadowed_host_config(log=None, in_sandbox=None, app_dir=None, host_dir=None, host_exists=None, copy_tree=None):
+    """Copy host ~/.config/aime into the sandbox config dir when config.json is missing.
+
+    Does not mount that host directory over the sandbox. A mount would hide this
+    install's own settings, including a storage folder saved after the copy.
+    """
+    in_sandbox = in_flatpak() if in_sandbox is None else in_sandbox
+    if not in_sandbox:
+        return False
+    app_dir = app_dir or app_config_dir()
+    if os.path.isfile(os.path.join(app_dir, 'config.json')):
+        return False
+    if host_dir is None:
+        try:
+            from .hardware import host_home
+            home = host_home()
+        except Exception:
+            home = ''
+        host_dir = os.path.join(home, '.config', 'aime') if str(home).startswith('/') else ''
+    host_config = os.path.join(host_dir, 'config.json') if host_dir else ''
+    exists = host_exists or _host_file_exists
+    if not needs_host_config_copy(in_sandbox, False, bool(host_config) and exists(host_config)):
+        return False
+    _log(log, 'Copying settings from the previous host config folder into this app.')
+    (copy_tree or _copy_host_tree)(host_dir, app_dir)
+    return True
+
+
 def save_state(state):
     tools_dir()
     path = _state_file()

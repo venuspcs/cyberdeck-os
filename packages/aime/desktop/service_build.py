@@ -1,0 +1,137 @@
+"""Restart a stale local AIME backend after a Flatpak update.
+
+The new GUI and the new server share one build id. A process left over from the
+previous install keeps serving the old code on port 8765 until something stops it.
+"""
+from __future__ import annotations
+import os, signal, time
+
+
+def local_build():
+    env = (os.environ.get('AIME_BUILD') or '').strip()
+    if env:
+        return env
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'BUILD')
+    try:
+        return open(here).read().strip()
+    except OSError:
+        return ''
+
+
+def remote_build(status):
+    if not isinstance(status, dict):
+        return ''
+    self_info = status.get('self') if isinstance(status.get('self'), dict) else {}
+    return str(self_info.get('build') or status.get('build') or '').strip()
+
+
+def needs_restart(local, remote):
+    """True when this install has an id and the running server is a different one, or an older one with no id."""
+    local = (local or '').strip()
+    if not local:
+        return False
+    return local != (remote or '').strip()
+
+
+def inodes_for_port(tcp_text, port):
+    """Socket inodes listening on port, from /proc/net/tcp or tcp6 text."""
+    want = f'{int(port):04X}'
+    found = []
+    for line in (tcp_text or '').splitlines():
+        parts = line.split()
+        if len(parts) < 10 or parts[0] == 'sl':
+            continue
+        _addr, _sep, hexport = parts[1].rpartition(':')
+        if hexport.upper() == want:
+            found.append(parts[9])
+    return found
+
+
+def pid_is_backend(cmdline):
+    text = cmdline or ''
+    return 'server.mjs' in text or text.endswith(' aime') or '/aime' in text and 'server' in text
+
+
+def stop_listeners(port, *, proc_root='/proc', cmdline_of=None, kill=None, wait=None):
+    """SIGTERM, then SIGKILL, for AIME backends listening on port. Returns the pids signaled."""
+    inodes = set()
+    for name in ('tcp', 'tcp6'):
+        try:
+            text = open(os.path.join(proc_root, 'net', name)).read()
+        except OSError:
+            continue
+        inodes.update(inodes_for_port(text, port))
+    if not inodes:
+        return []
+    pids = []
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        entries = []
+    for pid in entries:
+        if not pid.isdigit():
+            continue
+        fd_dir = os.path.join(proc_root, pid, 'fd')
+        try:
+            fds = os.listdir(fd_dir)
+        except OSError:
+            continue
+        hit = False
+        for fd in fds:
+            try:
+                target = os.readlink(os.path.join(fd_dir, fd))
+            except OSError:
+                continue
+            if target.startswith('socket:[') and target[8:-1] in inodes:
+                hit = True
+                break
+        if not hit:
+            continue
+        cmd = cmdline_of(pid) if cmdline_of else _cmdline(proc_root, pid)
+        if pid_is_backend(cmd):
+            pids.append(int(pid))
+    killer = kill or _kill
+    pause = wait or time.sleep
+    for pid in pids:
+        killer(pid, signal.SIGTERM)
+    if pids:
+        pause(0.4)
+        for pid in pids:
+            if _alive(proc_root, pid):
+                killer(pid, signal.SIGKILL)
+    return pids
+
+
+def _cmdline(proc_root, pid):
+    try:
+        raw = open(os.path.join(proc_root, pid, 'cmdline'), 'rb').read()
+    except OSError:
+        return ''
+    return raw.replace(b'\0', b' ').decode('utf-8', 'replace')
+
+
+def _alive(proc_root, pid):
+    return os.path.isdir(os.path.join(proc_root, str(pid)))
+
+
+def _kill(pid, sig):
+    try:
+        os.kill(pid, sig)
+    except OSError:
+        pass
+
+
+def ensure_matching_backend(local, fetch_status, stop, start, sleep=None):
+    """Stop a stale backend and start this install. Returns 'kept', 'started', or 'restarted'."""
+    pause = sleep or time.sleep
+    try:
+        status = fetch_status()
+    except Exception:
+        status = None
+    if status is not None and not needs_restart(local, remote_build(status)):
+        return 'kept'
+    if status is not None:
+        stop()
+        pause(0.2)
+    start()
+    return 'restarted' if status is not None else 'started'
