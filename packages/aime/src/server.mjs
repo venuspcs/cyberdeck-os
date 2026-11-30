@@ -13,6 +13,7 @@ import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracked } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
 import { planWork, fallbackToLocal } from './balance.mjs'
+import * as H from './hardware.mjs'
 import { buildId } from './buildid.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -41,11 +42,38 @@ const peers = new Peers(cfg)
 router = new Router(cfg, peers)
 
 const ollamaBase = () => cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, '')
+let hardware = null
+let thermalHistory = []
+let thermalPause = false
+let thermalParallel = null
+let hardwareCheck = null
+function loadHardware() {
+  let cached = null
+  try { cached = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'hardware-profile.json'), 'utf8')) } catch { cached = null }
+  let profile = null
+  try { profile = H.readMachine() } catch { profile = null }
+  if (!profile) profile = cached || { capturedAt: Date.now(), cpu: {}, ram: {}, swap: {}, gpus: [], temps: {} }
+  let marker = ''
+  try { marker = fs.readFileSync(path.join(DATA_DIR, 'hardware-check.active'), 'utf8').trim() } catch { marker = '' }
+  if (marker) {
+    const unsafe = H.unsafeAfterCrash(marker)
+    profile = { ...profile, uncleanTier: unsafe.uncleanTier, limits: unsafe.limits, unsafe: true }
+  } else if (cached?.limits) {
+    profile = { ...profile, limits: profile.limits || cached.limits, uncleanTier: profile.uncleanTier || cached.uncleanTier || null }
+  }
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(path.join(DATA_DIR, 'hardware-profile.json'), JSON.stringify(profile)) } catch { /* the profile still lives in memory */ }
+  hardware = profile
+  return profile
+}
+function hardwarePublic() {
+  const profile = hardware || loadHardware()
+  return { cpu: profile.cpu, ram: profile.ram, swap: profile.swap, gpus: profile.gpus, temps: profile.temps, limits: profile.limits || null, uncleanTier: profile.uncleanTier || null, text: H.profileText(profile), pause: thermalPause }
+}
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
 const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
-  cpuThreads: os.cpus().length, tokensPerSec: cachedTps(),
+  cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
 // ---------- projects ----------
@@ -205,15 +233,17 @@ async function makePlan(job, project, task, routed, excluded, excl) {
 
 function machineList() {
   const mem = M.memInfo(), swap = M.swapInfo()
-  const local = { name: cfg.nodeName, local: true, gpuKind: mem.gpuKind, vramFreeGB: mem.vramFreeGB, gttFreeGB: mem.gttFreeGB, ramFreeGB: mem.ramAvailGB, swap, cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), load: loadAvg(), busy: running() > 0, reclaimGB: 0 }
-  const rest = peers.list().map(p => ({ name: p.name, local: false, gpuKind: p.gpuKind || 'none', vramFreeGB: p.vramFreeGB, gttFreeGB: p.gttFreeGB, ramFreeGB: p.ramAvailGB, swap: p.swap, cpuThreads: p.cpuThreads, tokensPerSec: p.tokensPerSec, load: p.load, busy: !!p.busy, reclaimGB: p.reclaimGB }))
+  const hw = hardware || {}
+  const gpu = hw.gpus?.[0] || {}
+  const local = { name: cfg.nodeName, local: true, gpuKind: mem.gpuKind, vramFreeGB: mem.vramFreeGB, vramTotalGB: mem.vramTotalGB, gttFreeGB: mem.gttFreeGB, ramFreeGB: mem.ramAvailGB, swap, cpuThreads: hw.cpu?.threads || os.cpus().length, tokensPerSec: cachedTps(), load: loadAvg(), busy: running() > 0, reclaimGB: 0, gpuModel: gpu.model || '', powerLimitW: gpu.powerLimitW || 0, pcie: gpu.pcie || '', cpuTempC: hw.temps?.cpuC || 0, gpuTempC: hw.temps?.gpuC || 0, limits: hw.limits || null }
+  const rest = peers.list().map(p => ({ name: p.name, local: false, gpuKind: p.gpuKind || 'none', vramFreeGB: p.vramFreeGB, vramTotalGB: p.vramTotalGB, gttFreeGB: p.gttFreeGB, ramFreeGB: p.ramAvailGB, swap: p.swap, cpuThreads: p.cpuThreads, tokensPerSec: p.tokensPerSec, load: p.load, busy: !!p.busy, reclaimGB: p.reclaimGB, limits: p.limits || p.hardware?.limits || null, powerLimitW: p.powerLimitW || 0, gpuTempC: p.gpuTempC || 0, cpuTempC: p.cpuTempC || 0, gpuModel: p.gpuModel || '' }))
   return [local, ...rest]
 }
 async function admitLocalModel(modelName) {
   const bare = String(modelName || '').split('/').pop()
   const tags = await router.localModels().catch(() => [])
   const found = tags.find(m => m.model === bare)
-  const decision = M.loadDecision({ model: bare, sizeGB: found?.size ? found.size / 1e9 : 0, paramsB: M.paramsB(found || { model: bare }), mem: M.memInfo(), loaded: await M.loadedModels(ollamaBase()), swap: M.swapInfo() })
+  const decision = M.loadDecision({ model: bare, sizeGB: found?.size ? found.size / 1e9 : 0, paramsB: M.paramsB(found || { model: bare }), mem: M.memInfo(), loaded: await M.loadedModels(ollamaBase()), swap: M.swapInfo(), limits: hardware?.limits || null })
   if (!decision.ok) return { ok: false, status: 409, error: `Refusing to load ${bare}: ${decision.why}` }
   if (decision.unload.length) await M.unloadOthers(ollamaBase(), bare)
   return { ok: true }
@@ -370,6 +400,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
     job.model = { provider: plan.chain[0].provider, model: plan.chain[0].model }
     const chain = plan.chain
     try { execFileSync('/usr/bin/sudo', ['-k'], { timeout: 3000, stdio: 'ignore' }) } catch {}   // drop any cached sudo credential before an agent runs
+    if (thermalPause) emit(job, { type: 'warn', text: 'GPU or CPU stayed hot for more than 10 seconds. Extra steps stay paused and only one model runs.' })
     job.status = 'running'; emit(job, { type: 'route', text: '▶️ Starting the job…' })
     let attempt = task, best = null
     for (let i = 0; i < chain.length; i++) {
@@ -436,10 +467,19 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
     }
     if (job.status === 'cancelled') return
     if (best) {
-      await Promise.all((job.steps || []).filter(s => s.weight === 'light').map(async s => {
-        const note = await runLightStep(s, task)
-        emit(job, { type: 'route', text: note ? `${s.label}: ${note}` : `${s.label} on ${s.node}` })
-      }))
+      const lights = (job.steps || []).filter(s => s.weight === 'light')
+      if (thermalPause) emit(job, { type: 'warn', text: 'New steps are paused until the CPU and GPU cool down.' })
+      else if (thermalParallel === 1) {
+        for (const s of lights) {
+          const note = await runLightStep(s, task)
+          emit(job, { type: 'route', text: note ? `${s.label}: ${note}` : `${s.label} on ${s.node}` })
+        }
+      } else {
+        await Promise.all(lights.map(async s => {
+          const note = await runLightStep(s, task)
+          emit(job, { type: 'route', text: note ? `${s.label}: ${note}` : `${s.label} on ${s.node}` })
+        }))
+      }
       job.status = 'done'; job.complete = best.complete; job.result = best.result
     } else job.status = 'error'
     } catch (e) {
@@ -651,6 +691,8 @@ async function handle(req, res, surface) {
       return router.proxyChat(b, res, { admit: model => admitLocalModel(model), signal: ctrl.signal })
     }
     if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list(), deps: surface === 'peer' ? undefined : await deps.check(cfg) })
+    if (p === '/api/hardware' && req.method === 'GET') return send(res, 200, hardwarePublic())
+    if (p === '/api/hardware/check' && req.method === 'POST') return send(res, 200, startHardwareCheck())
     if (p === '/api/unload' && req.method === 'POST') { const b = await body(req); return send(res, 200, { unloaded: await M.unloadOthers(ollamaBase(), b.keep) }) }
     if (p === '/api/ctx-variant' && req.method === 'POST') { const b = await body(req); return send(res, 200, { variant: await M.ensureCtxVariant(ollamaBase(), b.model) }) }
     if (p === '/api/route' && req.method === 'POST') { const b = await body(req); const { cls, d } = await routeFor(b.task || '', M_isConv(b.task)); return send(res, 200, { class: cls, pick: d.pick && { provider: d.pick.provider, model: d.pick.model, node: d.pick.node, strength: d.pick.strength }, why: d.why, line: M.describe(d, cls), stronger: (d.stronger || []).map(c => c.model), skipped: (d.skipped || []).map(x => ({ model: x.c.model, why: x.fit.why })), candidates: (d.ranked || []).map(c => ({ model: c.model, node: c.node, strength: c.strength, caps: c.caps, fit: c.fit.why })) }) }
@@ -773,7 +815,55 @@ function applyPeerSetup(b) {
   writePeerConfig()
   reopenPeer()
 }
+function sensorReading() {
+  const profile = hardware || {}
+  const gpu = profile.gpus?.[0] || {}
+  return { cpuC: profile.temps?.cpuC, gpuC: profile.temps?.gpuC ?? gpu.tempC, powerW: gpu.powerLimitW, smClock: gpu.smClock, throttling: !!gpu.throttling, xid: false, verifyOk: true }
+}
+function startHardwareCheck() {
+  if (hardwareCheck) return { started: false, reason: 'A hardware check is already running.' }
+  const log = H.openLog(path.join(DATA_DIR, 'hardware-check.log'))
+  const marker = path.join(DATA_DIR, 'hardware-check.active')
+  fs.mkdirSync(DATA_DIR, { recursive: true })
+  fs.writeFileSync(marker, H.CHECK_TIERS[0].id)
+  let state = H.openCheck(Date.now())
+  hardwareCheck = setInterval(() => {
+    try { hardware = { ...(hardware || {}), ...H.readMachine(), limits: hardware?.limits || null, uncleanTier: hardware?.uncleanTier || null } } catch { /* keep the last profile */ }
+    const tier = H.CHECK_TIERS[state.tierIndex]
+    const reading = sensorReading()
+    if (tier?.id === 'ram' && !state.ramVerified) {
+      reading.verifyOk = H.allocateAndVerify()
+      state = { ...state, ramVerified: true }
+    }
+    if (tier?.id?.startsWith('gpu') && !(hardware?.gpus || []).length) reading.skip = true
+    const next = H.stepCheck(state, reading, Date.now())
+    log.write(next.line)
+    fs.writeFileSync(marker, tier?.id || 'done')
+    state = next
+    if (!next.done) return
+    clearInterval(hardwareCheck)
+    hardwareCheck = null
+    try { fs.unlinkSync(marker) } catch { /* already gone */ }
+    const limits = next.aborted ? H.unsafeAfterCrash(next.aborted.tier).limits : next.limits
+    hardware = { ...(hardware || {}), limits, uncleanTier: next.aborted ? next.aborted.tier : null }
+    try { fs.writeFileSync(path.join(DATA_DIR, 'hardware-profile.json'), JSON.stringify(hardware)) } catch { /* profile remains in memory */ }
+    log.close()
+  }, 2000)
+  return { started: true }
+}
 reopenPeer()
+try { loadHardware() } catch { hardware = null }
+setInterval(() => {
+  if (![...jobs.values()].some(j => j.status === 'running')) return
+  let fresh = null
+  try { fresh = H.readMachine() } catch { fresh = null }
+  if (fresh) hardware = { ...(hardware || {}), temps: fresh.temps, gpus: fresh.gpus }
+  const temps = hardware?.temps || {}
+  const guard = H.thermalGuard(thermalHistory, { t: Date.now(), cpuC: temps.cpuC, gpuC: temps.gpuC })
+  thermalHistory = guard.history
+  thermalPause = guard.pause
+  thermalParallel = guard.parallelism
+}, 2000).unref()
 server.listen(cfg.listen.port, LOCAL_HOST, () => {
   console.log(`AIME ${cfg.nodeName} local http://${LOCAL_HOST}:${cfg.listen.port}  (GUI at /, OpenAI API at /v1)`)
   if (peerSrv) console.log(`AIME peer port ${cfg.peer.port}/tcp (TLS, LAN allowlist only)`)

@@ -739,6 +739,9 @@ class Main(QMainWindow):
         button('X Money: send via [handle removed] on X', '[link removed]')
         button('Cash App', '[payment link removed]')
         button('Venmo', '[payment link removed]')
+        self.about_hw = QLabel('Hardware profile loads when the service is up.')
+        self.about_hw.setWordWrap(True)
+        v.addWidget(self.about_hw)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')
 
@@ -773,6 +776,14 @@ class Main(QMainWindow):
         self.s_balance.setChecked(True)
         bnote = QLabel('Heavy steps go to the machine with the most free VRAM and the highest score. Summaries, tests, lint, and small models go to a less powerful machine. A CPU-only machine with no swap stays at one 4B-class model. Turn this off to keep every step on this computer.')
         bnote.setWordWrap(True); bv.addWidget(self.s_balance); bv.addWidget(bnote); v.addWidget(bal)
+        hw = QGroupBox('Hardware')
+        hv = QVBoxLayout(hw)
+        self.hw_text = QLabel('The service reads the CPU, RAM, swap, and GPU on startup. No password is used.')
+        self.hw_text.setWordWrap(True)
+        self.hw_btn = QPushButton('Hardware check')
+        self.hw_btn.setToolTip('Opt-in. Steps through CPU, a checked RAM sample, then the smallest installed model at larger contexts. It stops if a sensor gets too hot.')
+        self.hw_btn.clicked.connect(self.start_hardware_check)
+        hv.addWidget(self.hw_text); hv.addWidget(self.hw_btn); v.addWidget(hw)
         self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True); v.addWidget(self.s_info, 1)
         rp = QGroupBox('Remember administrator password (optional, off by default)')
         rpv = QVBoxLayout(rp)
@@ -1031,6 +1042,10 @@ class Main(QMainWindow):
         active = [j for j in self.jobs if j['status'] in ('running', 'pending')]
         if self.jv and self.jv.shell:
             self.jv.set_busy(bool(active) or bool(self.streams)); self.jv.models_page.refresh(); self.jv.memory_page.refresh()
+        hw_text = ((me.get('hardware') or {}).get('text')) or ''
+        if hw_text:
+            if hasattr(self, 'hw_text'): self.hw_text.setText(hw_text)
+            if hasattr(self, 'about_hw'): self.about_hw.setText(hw_text)
         self.statusBar().showMessage(f"● aime.service up · {me.get('name')} · free RAM {me.get('ramAvailGB')} GB · {len(active)} active job(s) · {len(st.get('peers', []))} peer(s)")
         hint = any(j.get('zramHint') for j in self.jobs)
         self.zram_bar.setVisible(bool(hint))
@@ -1141,6 +1156,14 @@ class Main(QMainWindow):
             self.statusBar().showMessage('Asked to quit: ' + names, 8000)
             if self.tray: self.tray.showMessage('AIME', 'Asked to quit: ' + names)
         bg(lambda: freemem.close_apps(apps), finish)
+
+    def start_hardware_check(self):
+        if QMessageBox.question(self, 'AIME', 'Run the hardware check? It takes several minutes, loads the smallest installed model, and stops if the CPU or GPU gets too hot. Nothing needs a password.') != QMessageBox.StandardButton.Yes:
+            return
+        def done(res, err):
+            if err: self.statusBar().showMessage(str(err)[:200], 8000); return
+            self.statusBar().showMessage('Hardware check started. Temperatures are written to the AIME data folder.', 8000)
+        bg(lambda: http('POST', '/api/hardware/check', {}), done)
 
     def open_zram(self):
         import zramhint
