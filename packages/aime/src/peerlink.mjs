@@ -26,11 +26,11 @@ function read(res) {
   return once
 }
 
-export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 8000 } = {}) {
+export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 8000, listed = true } = {}) {
   const u = new URL(url)
   const origin = `${u.protocol}//${u.hostname}:${u.port || PEER_PORT}`
   if (!cfg.apiKey) return Promise.reject(new Error('pairing key required'))
-  if (!peerAllowed(cfg, origin)) return Promise.reject(new Error('peer not allowlisted'))
+  if (listed && !peerAllowed(cfg, origin)) return Promise.reject(new Error('peer not allowlisted'))
   if (!sourceAllowed(u.hostname === 'localhost' ? '127.0.0.1' : u.hostname)) return Promise.reject(new Error('peer address is not on this LAN'))
   const payload = body == null ? null : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
   const headers = peerHeaders(cfg, payload ? { 'content-length': String(payload.length) } : {})

@@ -3,11 +3,12 @@
 import fs from 'node:fs'; import path from 'node:path'; import { randomUUID } from 'node:crypto'
 import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 import http from 'node:http'
-import { loadGlobal, loadProject, initProject } from './config.mjs'
+import { loadGlobal, loadProject, initProject, CONFIG_DIR } from './config.mjs'
 import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
-import { resolveProjectDir, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, LOCAL_HOST } from './guard.mjs'
+import { resolveProjectDir, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch } from './peerlink.mjs'
+import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
 import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
@@ -521,6 +522,24 @@ async function handle(req, res, surface) {
       return send(res, 200, { ok: decide(j, v) })
     }
     const m = p.match(/^\/api\/jobs\/([\w-]+)$/); if (m) { const j = jobs.get(m[1]); if (!j) return send(res, 404, { error: 'no such job' }); const { subs, proc, _decide, files, ...pub } = j; return send(res, 200, { ...pub, files: files ? [...files] : [] }) }
+    if (surface === 'local' && p === '/api/peers/setup' && req.method === 'GET') return send(res, 200, peerSetupView())
+    if (surface === 'local' && p === '/api/peers/setup' && req.method === 'POST') {
+      try { applyPeerSetup(await body(req)) } catch (e) { return send(res, 400, { error: e.message }) }
+      return send(res, 200, peerSetupView())
+    }
+    if (surface === 'local' && p === '/api/peers/test' && req.method === 'POST') {
+      const b = await body(req)
+      let url
+      try { url = parsePeerInput(b.url || b.address || '') } catch (e) { return send(res, 400, { error: e.message }) }
+      const key = b.apiKey || cfg.apiKey
+      if (!key) return send(res, 400, { error: 'enter the pairing code first' })
+      try {
+        const r = await peerFetch({ ...cfg, apiKey: key }, url + '/api/peer/info', { timeout: 4000, listed: false })
+        const info = await r.json()
+        return send(res, 200, { ok: !!r.ok, url, name: info?.name || '', fingerprint: keyFingerprint(key) })
+      } catch (e) { return send(res, 200, { ok: false, url, error: e.message || 'no answer' }) }
+    }
+    if (surface === 'local' && p === '/api/peers/scan' && req.method === 'POST') return send(res, 200, { found: await scanLan(1200) })
     send(res, 404, { error: 'not found' })
   } catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message }); else res.end() }
 }
@@ -528,12 +547,69 @@ async function handle(req, res, surface) {
 const server = http.createServer((req, res) => handle(req, res, 'local'))
 server.requestTimeout = 0; server.timeout = 0; server.keepAliveTimeout = 120000; server.headersTimeout = 65000   // long jobs: never time out a response
 server.on('error', e => { console.error(e); process.exit(1) })
-const peerSrv = peerPortEnabled(cfg) ? listenPeer(cfg, (req, res) => handle(req, res, 'peer')) : null
-peerSrv?.on('error', e => { console.error(e); process.exit(1) })
+let peerSrv = null
+let beacon = null
+function peerSetupView() {
+  return {
+    enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT, hasKey: !!cfg.apiKey,
+    code: cfg.apiKey || '', fingerprint: keyFingerprint(cfg.apiKey),
+    allow: peerAllowlist(cfg).map(url => ({ url, name: (cfg.peers?.names || {})[url] || '' })),
+    hint: 'The window stays on 127.0.0.1. LAN access is off until you turn it on here and on the other machine. Both sides enter the same pairing code and add each other. Nothing connects before that. Allow TCP 8766 and UDP 8767 from the local network only. Do not open them to the internet.'
+  }
+}
+function writePeerConfig() {
+  const file = path.join(CONFIG_DIR, 'config.json')
+  let cur = {}
+  try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); if (!cur || typeof cur !== 'object' || Array.isArray(cur)) cur = {} } catch { cur = {} }
+  cur.apiKey = cfg.apiKey || ''
+  cur.peer = { ...(cur.peer || {}), enabled: !!cfg.peer?.enabled, port: PEER_PORT }
+  cur.peers = { ...(cur.peers || {}), allow: peerAllowlist(cfg), names: cfg.peers?.names || {} }
+  fs.mkdirSync(CONFIG_DIR, { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(cur, null, 2), { mode: 0o600 })
+  try { fs.chmodSync(file, 0o600) } catch { /* the mode flag is enough on a normal disk */ }
+}
+function reopenPeer() {
+  try { peerSrv?.close() } catch { /* already closed */ }
+  peerSrv = null
+  if (peerPortEnabled(cfg)) {
+    peerSrv = listenPeer(cfg, (req, res) => handle(req, res, 'peer'))
+    peerSrv.on('error', e => console.error('peer port', e.message))
+  }
+  const wantBeacon = !!(cfg.peer?.enabled && cfg.apiKey)
+  if (wantBeacon && !beacon) { try { beacon = startBeacon(() => cfg) } catch (e) { console.error('discovery', e.message) } }
+  if (!wantBeacon && beacon) { try { beacon.close() } catch { /* ignore */ } beacon = null }
+}
+function applyPeerSetup(b) {
+  const allow = []
+  const names = { ...(cfg.peers?.names || {}) }
+  const seed = Array.isArray(b.allow) ? b.allow : peerAllowlist(cfg)
+  for (const item of seed) allow.push(parsePeerInput(typeof item === 'string' ? item : item?.url))
+  if (b.names && typeof b.names === 'object') for (const [k, v] of Object.entries(b.names)) names[parsePeerInput(k)] = String(v || '').slice(0, 80)
+  if (b.remove) {
+    const url = parsePeerInput(b.remove)
+    const i = allow.indexOf(url); if (i >= 0) allow.splice(i, 1); delete names[url]
+  }
+  if (b.add) {
+    const url = parsePeerInput(b.add.url || b.add.address || b.add)
+    if (!allow.includes(url)) allow.push(url)
+    if (b.add.name) names[url] = String(b.add.name).slice(0, 80)
+  }
+  for (const k of Object.keys(names)) if (!allow.includes(k)) delete names[k]
+  const enabled = b.enabled == null ? !!cfg.peer?.enabled : !!b.enabled
+  const apiKey = b.apiKey != null ? String(b.apiKey) : (cfg.apiKey || '')
+  if (b.apiKey != null && apiKey && apiKey.length < 4) throw new Error('pairing code is too short')
+  if (enabled && !apiKey) throw new Error('set a pairing code before opening the LAN port')
+  cfg.apiKey = apiKey
+  cfg.peer = { ...(cfg.peer || {}), enabled, port: PEER_PORT }
+  cfg.peers = { ...(cfg.peers || {}), allow, names }
+  writePeerConfig()
+  reopenPeer()
+}
+reopenPeer()
 server.listen(cfg.listen.port, LOCAL_HOST, () => {
   console.log(`AIME ${cfg.nodeName} local http://${LOCAL_HOST}:${cfg.listen.port}  (GUI at /, OpenAI API at /v1)`)
   if (peerSrv) console.log(`AIME peer port ${cfg.peer.port}/tcp (TLS, LAN allowlist only)`)
   peers.start()
 })
-const stop = () => { for (const j of jobs.values()) if (isActive(j)) saveJob(j); peers.stop(); server.close(); peerSrv?.close(); process.exit(0) }
+const stop = () => { for (const j of jobs.values()) if (isActive(j)) saveJob(j); peers.stop(); server.close(); peerSrv?.close(); try { beacon?.close() } catch { /* ignore */ }; process.exit(0) }
 process.on('SIGINT', stop); process.on('SIGTERM', stop)

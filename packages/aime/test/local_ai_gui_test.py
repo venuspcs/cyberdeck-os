@@ -128,7 +128,8 @@ ok(qwen_row < row, 'installed tools are grouped after tools that are not install
 inst.save_state({'yue2-studio': {'id': 'yue2-studio', 'kind': 'yue2', 'path': art + '.missing', 'version': '5.0.0'}})
 w4 = LocalAiPage()
 row = next(i for i, t in enumerate(w4.tools) if t['id'] == 'yue2-studio')
-ok('Installed' not in (w4.table.item(row, 1).text() or ''), 'a recorded install with no file is not marked installed')
+ok('Installed' not in (w4.table.item(row, 1).text() or '') or 'not found' in (w4.table.item(row, 1).text() or ''), 'a recorded install with no file is not marked installed')
+ok('Listed as installed, not found' in (w4.table.item(row, 1).text() or ''), 'a failed verify says the row was listed, not found')
 inst.save_state({'yue2-studio': {'id': 'yue2-studio', 'kind': 'yue2', 'path': art, 'version': '1.0.0'}})
 w5 = LocalAiPage()
 row = next(i for i, t in enumerate(w5.tools) if t['id'] == 'yue2-studio')
@@ -136,6 +137,85 @@ text = w5.table.item(row, 1).text()
 box = row_checkbox(w5.table.cellWidget(row, 0))
 ok('Installed' in text and 'Update available' in text, f'an older install offers an update in words ({text})')
 ok(box.isEnabled() and box.text() == 'Update' and not box.isChecked(), 'Update is an enabled, unticked control')
+
+# Real window startup: JARVIS moves pages into a stack. Other pages must not stay visible,
+# and badges must be applied from installed.json plus the local Ollama tags.
+import json, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from PyQt6.QtWidgets import QLabel
+class Tags(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        body = json.dumps({'models': [
+            {'name': 'qwen3:8b'}, {'name': 'qwen3:4b:latest'},
+            {'name': 'llama3.2:3b'}, {'name': 'qwen3.8:27b-q4_K_M'},
+        ]}).encode()
+        self.send_response(200); self.send_header('content-length', str(len(body))); self.end_headers(); self.wfile.write(body)
+srv = ThreadingHTTPServer(('127.0.0.1', 0), Tags)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+inst.OLLAMA = f'127.0.0.1:{srv.server_port}'
+tools_root = os.path.join(td, 'data', 'aime', 'tools')
+os.makedirs(os.path.join(tools_root, 'hermes'), exist_ok=True)
+yue_app = os.path.join(tools_root, 'YuE2-Studio-5.0.0-linux-x86_64.AppImage')
+open(yue_app, 'wb').write(b'app')
+marker = os.path.join(tools_root, 'yue2-light-accepted.json')
+open(marker, 'w').write('{}')
+hermes = os.path.join(tools_root, 'hermes', 'run-hermes-local.sh')
+open(hermes, 'w').write('#!/bin/sh\n')
+inst.save_state({
+    'ollama-qwen3-8b': {'id': 'ollama-qwen3-8b', 'kind': 'ollama-model', 'model': 'qwen3:8b'},
+    'ollama-qwen3-4b': {'id': 'ollama-qwen3-4b', 'kind': 'ollama-model', 'model': 'qwen3:4b'},
+    'ollama-llama32-3b': {'id': 'ollama-llama32-3b', 'kind': 'ollama-model', 'model': 'llama3.2:3b'},
+    'ollama-qwen38-27b': {'id': 'ollama-qwen38-27b', 'kind': 'ollama-model', 'model': 'qwen3.8:27b-q4_K_M'},
+    'piper-default-voice': {'id': 'piper-default-voice', 'kind': 'piper-voice'},
+    'yue2-studio': {'id': 'yue2-studio', 'kind': 'yue2', 'path': yue_app, 'version': '5.0.0'},
+    'yue2-light-weights': {'id': 'yue2-light-weights', 'kind': 'yue2-weights', 'marker': marker},
+    'hermes-local': {'id': 'hermes-local', 'kind': 'hermes', 'path': hermes},
+})
+import aime_gui
+aime_gui.DISP = aime_gui.Dispatcher()
+main = aime_gui.Main(); main.show(); main.timer.stop()
+def pump(n=20):
+    for _ in range(n): app.processEvents()
+pump()
+main.tabs.setCurrentWidget(main.tools_page); pump()
+ok(not main.pj_model.isVisible() and not main.pj_excl.isVisible(), 'tabbed Local AI hides the Projects form')
+main.set_jarvis(True, persist=False, goto='tools'); pump(30)
+host = main.tools_page
+ok(host.isVisible(), 'Local AI is the visible page after startup')
+
+def covers(widget, page):
+    if not widget.isVisible() or widget is page or page.isAncestorOf(widget):
+        return False
+    wr = widget.rect(); wr.moveTopLeft(widget.mapToGlobal(wr.topLeft()))
+    pr = page.rect(); pr.moveTopLeft(page.mapToGlobal(pr.topLeft()))
+    return wr.intersects(pr) and widget.width() > 4 and widget.height() > 4
+
+hit = [lab.text() for lab in main.findChildren(QLabel) if lab.text() in ('Project', 'Model', 'Run on', 'Exclude') and covers(lab, host)]
+ok(not hit, f'Local AI page has no overlapping foreign labels ({hit})')
+ok(not main.pj_model.isVisible() and not main.pj_run.isVisible() and not main.c_model.isVisible(), 'Projects and chat controls stay hidden on Local AI')
+
+def row_of(tid):
+    i = next(i for i, t in enumerate(host.tools) if t['id'] == tid)
+    return host.table.item(i, 1).text(), row_checkbox(host.table.cellWidget(i, 0))
+
+for tid in ('ollama-qwen3-8b', 'ollama-qwen3-4b', 'ollama-llama32-3b', 'ollama-qwen38-27b', 'yue2-studio', 'yue2-light-weights', 'hermes-local'):
+    text, box = row_of(tid)
+    ok('✓' in text and 'Installed' in text and 'not found' not in text, f'{tid} is badged after the real window starts ({text})')
+    ok(box is not None and not box.isEnabled() and not box.isChecked(), f'{tid} checkbox is off')
+text, box = row_of('piper-default-voice')
+ok('Listed as installed, not found' in text and box.isEnabled(), f'piper with no voice file is listed, not dropped ({text})')
+ok(main.b_add_peer.text() == 'Add peer…' and main.b_scan.text() == 'Scan network', 'Peers page can add and scan')
+ok(main.p_lan.isChecked() is False, 'LAN access is off until the user turns it on')
+for key in list(main.jv.shell.keys):
+    main.jv.shell.select(key); pump(6)
+    page = main.jv.shell.stack.currentWidget()
+    leaked = []
+    for w in (main.pj_model, main.pj_excl, main.pt, main.tools_page.table, main.c_model):
+        if w is page or page.isAncestorOf(w): continue
+        if covers(w, page): leaked.append(type(w).__name__)
+    ok(not leaked, f'{key} hides widgets from other pages ({leaked})')
+srv.shutdown()
 
 print('PASS local_ai_gui' if not fails else 'FAIL local_ai_gui')
 sys.exit(1 if fails else 0)

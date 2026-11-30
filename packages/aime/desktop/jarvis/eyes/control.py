@@ -59,12 +59,34 @@ def ydotool_socket():
     return None
 
 
+def in_flatpak():
+    return os.environ.get('AIME_FLATPAK') == '1' or os.path.exists('/.flatpak-info')
+
+def host_which(name):
+    """Find a tool on the host. The Flatpak sandbox does not see /usr/bin/xdotool."""
+    if name not in ('xdotool', 'ydotool'): return ''
+    if not in_flatpak(): return shutil.which(name) or ''
+    spawn = shutil.which('flatpak-spawn') or '/usr/bin/flatpak-spawn'
+    try:
+        p = subprocess.run([spawn, '--host', '--', 'sh', '-c', 'command -v ' + name], capture_output=True, text=True, timeout=4)
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    if p.returncode != 0: return ''
+    lines = [ln.strip() for ln in (p.stdout or '').splitlines() if ln.strip()]
+    return lines[-1] if lines else ''
+
+def host_argv(argv):
+    if in_flatpak():
+        spawn = shutil.which('flatpak-spawn') or '/usr/bin/flatpak-spawn'
+        return [spawn, '--host', '--', *argv]
+    return list(argv)
+
 def backend():
     """(name, note). AIME_CONTROL_FAKE=<file> records actions instead of performing them (tests)."""
     if os.environ.get('AIME_CONTROL_FAKE'): return 'test-recorder', 'records actions to a file'
     if os.geteuid() == 0: return '', 'refused: AIME never controls the computer as root'
-    if shutil.which('ydotool') and ydotool_socket(): return 'ydotool', 'works in every window, Wayland included (typing, keys, clicks, scrolling)'
-    if shutil.which('xdotool') and os.environ.get('DISPLAY'):
+    if host_which('ydotool') and ydotool_socket(): return 'ydotool', 'works in every window, Wayland included (typing, keys, clicks, scrolling)'
+    if host_which('xdotool') and os.environ.get('DISPLAY'):
         return 'xdotool', 'X11 and XWayland apps only: native Wayland windows cannot be controlled this way (scripts/setup-wayland-control.sh adds ydotool for that)'
     return '', 'no input tool available (install xdotool for X11, or run scripts/setup-wayland-control.sh for Wayland)'
 
@@ -111,7 +133,7 @@ def perform(a):
     try:
         env = dict(os.environ); sock = ydotool_socket() if b == 'ydotool' else None
         if sock: env['YDOTOOL_SOCKET'] = sock
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=20, env=env)
+        r = subprocess.run(host_argv(argv), capture_output=True, text=True, timeout=20, env=env)
         return r.returncode == 0, (r.stderr.strip() or 'done')[:200]
     except Exception as e: return False, str(e)[:200]
 
