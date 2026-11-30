@@ -1,14 +1,14 @@
 // The pairing secret is generated here. A short human code is rejected.
 import crypto from 'node:crypto'
 
-export const MIN_PAIRING_CHARS = 32
+export const MIN_PAIRING_CHARS = 64
 
 export function newPairingSecret() {
-  return crypto.randomBytes(16).toString('hex')
+  return crypto.randomBytes(32).toString('hex')
 }
 
 export function pairingAcceptable(code) {
-  return typeof code === 'string' && code.length >= MIN_PAIRING_CHARS && !/\s/.test(code)
+  return typeof code === 'string' && /^[0-9a-f]{64}$/.test(code)
 }
 
 // Not a prefix of SHA-256(code). Offline cracking of a broadcast needs the secret itself.

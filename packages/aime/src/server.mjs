@@ -5,7 +5,7 @@ import os from 'node:os'; import { execFileSync } from 'node:child_process'; imp
 import http from 'node:http'
 import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
 import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
-import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT } from './guard.mjs'
+import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT, readOnlyJob } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch } from './peerlink.mjs'
 import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
@@ -17,7 +17,9 @@ import * as H from './hardware.mjs'
 import { buildId } from './buildid.mjs'
 import { loadSessionToken, bearerMatches, newJobToken } from './apitoken.mjs'
 import { appendAudit, splitRootRequests } from './rootqueue.mjs'
-import { pairingAcceptable } from './pairing.mjs'
+import { pairingAcceptable, newPairingSecret } from './pairing.mjs'
+import { socketPath, pairingSecretPath } from './apitoken.mjs'
+import { xWriteBlocked } from './xgate.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const cfg = loadGlobal()
@@ -288,11 +290,16 @@ async function runLightStep(step, taskText) {
   }
 }
 
-async function startJob({ project: name, task, model, runOn, repo, exclude = [], clientId, balance, steps, assignment } = {}) {
+async function startJob({ project: name, task, model, runOn, repo, exclude = [], clientId, balance, steps, assignment, readOnly } = {}) {
   const prior = existingClientJob(jobs.values(), clientId)
   if (prior) return prior
   const dir = projectDir(name)
-  if (!fs.existsSync(dir)) { if (repo) execFileSync('git', ['clone', '--', safeRepoUrl(repo), dir]); else initProject(dir, asModel(model, cfg.defaultModel) || cfg.defaultModel) }
+  if (!fs.existsSync(dir)) {
+    if (repo) {
+      execFileSync('git', ['clone', '--', safeRepoUrl(repo), dir])
+      fs.rmSync(path.join(dir, '.aime'), { recursive: true, force: true })
+    } else initProject(dir, asModel(model, cfg.defaultModel) || cfg.defaultModel)
+  }
   const project = loadProject(dir, cfg)
   const explicit = model ? asModel(model, null) : null
   project.model = asModel(explicit || project.model, cfg.defaultModel) || { provider: 'auto', model: 'auto' }
@@ -302,7 +309,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
   project.model = self(project.model); project.fallbacks = (project.fallbacks || []).map(f => self(asModel(f, null))).filter(Boolean)
   const excl = [...new Set([...(cfg.router.exclude || []), ...(project.exclude || []), ...exclude, ...sessionExclude])]; sessionExclude = []
   const excluded = excludeMatcher(excl)
-  const job = { id: randomUUID(), project: name, task, model: project.model, node: cfg.nodeName, status: 'pending', events: [], started: Date.now(), exclude: excl, clientId: clientId || null, steps: Array.isArray(steps) ? steps : null, assignment: assignment || '' }
+  const job = { id: randomUUID(), project: name, task, model: project.model, node: cfg.nodeName, status: 'pending', events: [], started: Date.now(), exclude: excl, clientId: clientId || null, steps: Array.isArray(steps) ? steps : null, assignment: assignment || '', readOnly: readOnlyJob(name, readOnly) }
   jobs.set(job.id, job)
   let routed = null
   if (project.auto && !explicit) routed = await routeFor(task, false, excluded)
@@ -436,7 +443,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
         const modelId = ep.viaPeer ? `ollama/${useId}` : useId
         const pb = m.paramsB ?? parseFloat((String(m.model).match(/(\d+(?:\.\d+)?)\s*b\b/i) || [])[1]) ?? NaN
         const noSub = !(pb >= (cfg.dsh.subagentMinParamsB ?? 14))      // small local models must not spawn subagents (they loop and exhaust RAM)
-        const admin = isAdminTask(task)                                  // system / security tasks: read-only sandbox, never escalate
+        const admin = job.readOnly === true || isAdminTask(task)
         if (!jobTokens.has(job.id)) jobTokens.set(job.id, newJobToken())
         const dopts = { permissionMode: admin ? 'read-only' : undefined, admin, jobId: job.id, jobToken: jobTokens.get(job.id), onChild: p => { job.proc = p } }
         if (admin) emit(job, { type: 'route', text: '🔒 System task: read-only mode, no sudo/pkexec, no password prompts' })
@@ -539,7 +546,7 @@ function bearerOk(header, key) {
   if (got.length !== want.length) return false
   return timingSafeEqual(got, want)
 }
-const authed = req => bearerMatches(req.headers.authorization, sessionToken) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken)
+const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken)
 
 async function v1Models() {
   const all = await router.allModels()
@@ -716,7 +723,10 @@ async function handle(req, res, surface) {
     }
     const rootPost = surface !== 'peer' && p === '/api/root-requests' && req.method === 'POST'
     if (surface !== 'peer' && !authed(req) && !rootPost) return send(res, 401, { error: 'unauthorized' })
-    if (surface !== 'peer' && (p === '/api/x' || p.startsWith('/api/x/'))) return handleX(x, req, res, url, () => body(req), send, cfg.listen.port)
+    if (surface !== 'peer' && (p === '/api/x' || p.startsWith('/api/x/'))) {
+      if (xWriteBlocked(req.method, p, req.headers)) return send(res, 403, { error: 'confirm this in the AIME window' })
+      return handleX(x, req, res, url, () => body(req), send, cfg.listen.port)
+    }
     if (p === '/v1/models') return send(res, 200, await v1Models())
     if (p === '/v1/chat/completions' && req.method === 'POST') {
       const b = await body(req)
@@ -874,9 +884,15 @@ function applyPeerSetup(b) {
   }
   for (const k of Object.keys(names)) if (!allow.includes(k)) delete names[k]
   const enabled = b.enabled == null ? !!cfg.peer?.enabled : !!b.enabled
-  const apiKey = b.apiKey != null ? String(b.apiKey) : (cfg.apiKey || '')
-  if (b.apiKey != null && apiKey && !pairingAcceptable(apiKey)) throw new Error('pairing secret must be at least 32 characters and is generated by AIME')
-  if (enabled && !apiKey) throw new Error('set a pairing code before opening the LAN port')
+  if (b.apiKey != null) throw new Error('AIME generates the pairing secret')
+  let apiKey = cfg.apiKey || ''
+  if (b.generate) {
+    apiKey = newPairingSecret()
+    const file = pairingSecretPath()
+    fs.writeFileSync(file, apiKey + '\n', { mode: 0o600 })
+    try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ }
+  }
+  if (enabled && !pairingAcceptable(apiKey)) throw new Error('AIME generates the pairing secret')
   cfg.apiKey = apiKey
   cfg.peer = { ...(cfg.peer || {}), enabled, port: cfg.peer?.port || PEER_PORT }
   cfg.peers = { ...(cfg.peers || {}), allow, names }
@@ -937,5 +953,9 @@ server.listen(cfg.listen.port, LOCAL_HOST, () => {
   if (peerSrv) console.log(`AIME peer port ${cfg.peer.port}/tcp (TLS, LAN allowlist only)`)
   peers.start()
 })
+const sockPath = socketPath()
+try { fs.unlinkSync(sockPath) } catch { /* first start */ }
+const localSock = http.createServer((req, res) => handle(req, res, 'local'))
+localSock.listen(sockPath, () => { try { fs.chmodSync(sockPath, 0o600) } catch { /* mode flag */ } })
 const stop = () => { for (const j of jobs.values()) if (isActive(j)) saveJob(j); peers.stop(); server.close(); peerSrv?.close(); try { beacon?.close() } catch { /* ignore */ }; process.exit(0) }
 process.on('SIGINT', stop); process.on('SIGTERM', stop)

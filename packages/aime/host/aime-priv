@@ -145,6 +145,10 @@ verb=$1
 shift
 
 case "$verb" in
+	hooks)
+		if [ "${AIME_PRIV_TEST:-}" = 1 ]; then echo hooks-on; else echo hooks-off; fi
+		exit 0
+		;;
 	update-flatpak)
 		exec /usr/bin/flatpak update -y --noninteractive --system io.github.venuspcs.AIME
 		;;
@@ -210,7 +214,10 @@ EOF
 		fi
 		mgr=$(manager)
 		if [ "${AIME_PRIV_TEST:-}" = 1 ]; then
-			echo "would-ollama $mgr"
+			case "$mgr" in
+				apt|none) echo "would-ollama apt https://github.com/ollama/ollama/releases/download/v0.9.6/ollama-linux-amd64.tgz e6cf44273391ad14835e556627a77f0e80bd18f3cdddca38ef5be215710e1871" ;;
+				*) echo "would-ollama $mgr" ;;
+			esac
 			exit 0
 		fi
 		case "$mgr" in
@@ -291,6 +298,13 @@ EOF
 		refuse_network "$full"
 		uid=${PKEXEC_UID:-${SUDO_UID:-}}
 		[ -n "$uid" ] || { echo "aime-priv: no invoking user" >&2; exit 3; }
+		user=$(id -nu "$uid" 2>/dev/null || true)
+		home=$(getent passwd "$uid" 2>/dev/null | cut -d: -f6)
+		[ -n "$home" ] || { echo "aime-priv: no home for the invoking user" >&2; exit 3; }
+		case "$full" in
+			"$home"/*|/media/"$user"/*|/run/media/"$user"/*|/mnt/*) ;;
+			*) echo "aime-priv: refusing a path outside this user's folders" >&2; exit 3 ;;
+		esac
 		if [ -e "$full" ]; then
 			[ -d "$full" ] && [ ! -L "$full" ] || { echo "aime-priv: not a directory" >&2; exit 3; }
 			[ -z "$(ls -A "$full")" ] || { echo "aime-priv: directory is not empty; refusing to take ownership" >&2; exit 3; }

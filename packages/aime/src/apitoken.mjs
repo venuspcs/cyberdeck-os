@@ -17,6 +17,14 @@ export function tokenPath() {
   return path.join(runtimeDir(), 'api-token')
 }
 
+export function socketPath() {
+  return path.join(runtimeDir(), 'api.sock')
+}
+
+export function pairingSecretPath() {
+  return path.join(runtimeDir(), 'pairing-secret')
+}
+
 export function loadSessionToken() {
   const file = tokenPath()
   try {

@@ -57,6 +57,11 @@ def remembered_sudo_argv(argv, helper=HELPER):
     return ['/usr/bin/sudo', '-S', '-p', '', '-k', '--', *argv]
 
 
+def flatpak_host_argv(argv):
+    """The real host spawn binary, not the agent guard that sits earlier on PATH."""
+    return ['/usr/bin/flatpak-spawn', '--host', *argv]
+
+
 def clear_sudo_timestamp_argv():
     """Remove the timestamp a successful sudo would otherwise leave behind."""
     return ['/usr/bin/sudo', '-K']

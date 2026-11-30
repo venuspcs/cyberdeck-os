@@ -1,6 +1,7 @@
 // Pure checks for the local API and the one LAN peer port. No sockets here.
 import os from 'node:os'
 import path from 'node:path'
+import { pairingAcceptable } from './pairing.mjs'
 
 export const LOCAL_HOST = '127.0.0.1'
 export const PEER_PORT = 8766
@@ -75,8 +76,12 @@ export function peerHostAllowed(cfg, ip) {
   if (isLoopback(ip)) return hosts.some(h => h === '127.0.0.1' || h === 'localhost' || h === '::1')
   return hosts.includes(ipv4(ip))
 }
+export function readOnlyJob(name, flag) {
+  return flag === true || (flag !== false && (!name || name === 'scratch'))
+}
+
 export function peerPortEnabled(cfg) {
-  return !!(cfg.apiKey && cfg.peer?.enabled === true && peerAllowlist(cfg).length > 0)
+  return !!(pairingAcceptable(cfg.apiKey) && cfg.peer?.enabled === true && peerAllowlist(cfg).length > 0)
 }
 
 // A peer address the user typed. Private LAN IPs only. Never a public host.
@@ -149,6 +154,7 @@ export function localGate(req) {
 
 export function requestAllowed(req) {
   const remote = req.remoteAddress || ''
+  if (!remote) return { ok: true }
   if (!isLoopback(remote)) return { ok: false, status: 403, error: 'forbidden' }
   if (!hostAllowed(req.host)) return { ok: false, status: 403, error: 'forbidden host' }
   if (!originAllowed(req.origin, req.host)) return { ok: false, status: 403, error: 'forbidden origin' }

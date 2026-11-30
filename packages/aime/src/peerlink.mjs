@@ -1,14 +1,24 @@
 // The one network port: TLS with a pre-shared pairing key. The key is never written on the wire.
 import https from 'node:https'
-import { createHash } from 'node:crypto'
+import { hkdfSync } from 'node:crypto'
 import { PEER_PORT, peerAllowed, sourceAllowed } from './guard.mjs'
 
 export const PSK_CIPHERS = 'ECDHE-PSK-CHACHA20-POLY1305:ECDHE-PSK-AES256-CBC-SHA384'
 const IDENTITY = 'aime'
 
 export function pskFromKey(key) {
-  if (!key) throw new Error('pairing key required')
-  return createHash('sha256').update(String(key)).digest()
+  const raw = String(key || '')
+  if (!/^[0-9a-f]{64}$/.test(raw)) throw new Error('pairing key required')
+  const buf = Buffer.from(raw, 'hex')
+  return Buffer.from(hkdfSync('sha256', buf.subarray(0, 16), buf.subarray(16), 'aime-psk', 32))
+}
+
+const handshakeFails = new Map()
+export function handshakeAllowed(ip, fails = handshakeFails) {
+  return (fails.get(ip) || 0) < 8
+}
+export function noteHandshakeFailure(ip, fails = handshakeFails) {
+  fails.set(ip, (fails.get(ip) || 0) + 1)
 }
 
 // Headers for a peer call. The pairing key must not appear here; TLS-PSK carries it.
@@ -61,9 +71,11 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
 export function listenPeer(cfg, handler) {
   const server = https.createServer({
     ciphers: PSK_CIPHERS,
-    pskCallback(_socket, identity) {
-      if (!cfg.apiKey || identity !== IDENTITY) return null
-      return pskFromKey(cfg.apiKey)
+    pskCallback(socket, identity) {
+      const ip = socket?.remoteAddress || ''
+      if (!handshakeAllowed(ip)) return null
+      if (!cfg.apiKey || identity !== IDENTITY) { noteHandshakeFailure(ip); return null }
+      try { return pskFromKey(cfg.apiKey) } catch { noteHandshakeFailure(ip); return null }
     }
   }, handler)
   server.on('connection', sock => { if (!sourceAllowed(sock.remoteAddress)) sock.destroy() })

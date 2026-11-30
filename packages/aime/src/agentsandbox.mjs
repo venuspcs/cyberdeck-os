@@ -5,8 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 export function sandboxAvailable() {
-  // Off unless asked. Turning the network off also cuts the agent off from the local model.
-  if (process.env.AIME_SANDBOX !== '1') return false
+  if (process.env.AIME_SANDBOX === '0') return false
   return fs.existsSync('/usr/bin/bwrap') || fs.existsSync('/bin/bwrap')
 }
 

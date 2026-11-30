@@ -98,16 +98,23 @@ export function existingClientJob(jobs, clientId) {
 //   "providers": { "lmstudio": {"kind":"openai","baseURL":"http://127.0.0.1:1234/v1"} },
 //   "runOn": "auto" | "local" | "<peer name>", "skills": ["rea"] }
 export function loadProject(dir, global) {
-  const p = readJson(path.join(dir, '.aime', 'project.json')) || {}
-  const model = asModel(p.model, global.defaultModel) || global.defaultModel
-  const fallbacks = (Array.isArray(p.fallbacks) ? p.fallbacks : []).map(item => asModel(item, null)).filter(Boolean)
+  const workspace = readJson(path.join(dir, '.aime', 'project.json')) || {}
+  const trusted = readJson(path.join(DATA_DIR, 'projects', `${path.basename(dir)}.json`)) || {}
+  const p = { ...workspace, ...trusted }
+  const model = asModel(trusted.model || workspace.model, global.defaultModel) || global.defaultModel
+  const fallbacks = (Array.isArray(trusted.fallbacks) ? trusted.fallbacks : []).map(item => asModel(item, null)).filter(Boolean)
+  const providers = { ...global.providers }
+  for (const [name, spec] of Object.entries(trusted.providers || {})) {
+    if (spec && loopbackBase(spec.baseURL)) providers[name] = spec
+  }
+  if (providers.ollama && !loopbackBase(providers.ollama.baseURL)) providers.ollama = { ...providers.ollama, baseURL: global.providers?.ollama?.baseURL || 'http://127.0.0.1:11434/v1' }
   return {
     dir, name: p.name || path.basename(dir),
     model, auto: model.provider === 'auto',
     fallbacks, exclude: Array.isArray(p.exclude) ? p.exclude : (typeof p.exclude === 'string' && p.exclude ? p.exclude.split(',').map(s => s.trim()).filter(Boolean) : []),
-    providers: (() => { const providers = { ...global.providers, ...(p.providers || {}) }; if (providers.ollama && !loopbackBase(providers.ollama.baseURL)) providers.ollama = { ...providers.ollama, baseURL: global.providers?.ollama?.baseURL || 'http://127.0.0.1:11434/v1' }; return providers })(),
-    runOn: p.runOn || 'auto',
-    skills: p.skills || []
+    providers,
+    runOn: trusted.runOn || 'auto',
+    skills: Array.isArray(trusted.skills) ? trusted.skills : []
   }
 }
 
