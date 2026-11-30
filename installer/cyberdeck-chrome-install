@@ -10,8 +10,16 @@ if ! curl -fsS --max-time 20 -o /dev/null https://dl.google.com/linux/chrome/deb
 	exit 0
 fi
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
+# shellcheck disable=SC1091
+. /usr/lib/cyberdeck/apt-source.sh
+cyberdeck_clear_duplicate_sources_list
+cyberdeck_chrome_apt_source
+if ! apt-get update; then
+	echo "cyberdeck-chrome-install: apt-get update failed" >&2
+	exit 1
+fi
 apt-get install -y google-chrome-stable
+cyberdeck_chrome_apt_source
 update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/google-chrome-stable 300 || true
 update-alternatives --set x-www-browser /usr/bin/google-chrome-stable || true
 # Brave stays installed for offline use. Chrome becomes the default once it is here.

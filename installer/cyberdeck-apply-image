@@ -45,6 +45,18 @@ install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
 install -m 0644 "$B/conky.conf" /etc/cyberdeck/conky.conf
 install -m 0644 "$B/cyberdeck-lan-firewall.service" /etc/systemd/system/cyberdeck-lan-firewall.service
+if [ -f "$B/meshtasticd.service.d/cyberdeck.conf" ]; then
+	install -D -m 0644 "$B/meshtasticd.service.d/cyberdeck.conf" \
+		/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
+fi
+if [ -f "$B/clamav-freshclam.service.d/cyberdeck.conf" ]; then
+	install -D -m 0644 "$B/clamav-freshclam.service.d/cyberdeck.conf" \
+		/etc/systemd/system/clamav-freshclam.service.d/cyberdeck.conf
+fi
+if [ -f "$B/udev/80-cyberdeck-meshtastic.rules" ]; then
+	install -m 0644 "$B/udev/80-cyberdeck-meshtastic.rules" \
+		/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
+fi
 rm -f /etc/apt/sources.list.d/cyberdeck-backports.list \
 	/etc/apt/sources.list.d/backports.list \
 	/etc/apt/preferences.d/cyberdeck-kernel \
@@ -193,8 +205,11 @@ if [ "${1:-}" = "--packages" ]; then
 	apt-get install -y --allow-downgrades firmware-mediatek
 	# 6.12 from trixie and trixie-security. Backports kernels are pinned
 	# to -1 so 7.3 is not installed. 550 does not build on 7.3.
-	apt-get remove -y 'linux-image-7.*' 'linux-headers-7.*' 'linux-kbuild-7.*' || true
+	apt-get purge -y 'linux-image-7.*' 'linux-headers-7.*' 'linux-kbuild-7.*' || true
 	apt-get install -y linux-image-amd64 linux-headers-amd64
+	if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
+		/usr/sbin/cyberdeck-kernel-boot-clean
+	fi
 	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 libgl1-nvidia-glvnd-glx xserver-xorg-video-nvidia firmware-misc-nonfree; then
 		:
 	else
@@ -242,23 +257,31 @@ if [ "${1:-}" = "--packages" ]; then
 	rm -f /etc/cyberdeck/uname.txt /etc/cyberdeck/kernel.txt \
 		/usr/share/initramfs-tools/hooks/cyberdeck-nvidia \
 		/etc/sudoers.d/cyberdeck-session
+	if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
+		/usr/sbin/cyberdeck-kernel-boot-clean
+	fi
 	if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
 		echo "7.x headers are installed. DKMS would fail on 7.3." >&2
 		exit 1
 	fi
-	# Brave is the offline browser. Chrome is fetched on first boot.
+	left=$(find /boot -maxdepth 1 \( -name 'vmlinuz-*' -o -name 'config-*' -o -name 'System.map-*' -o -name 'initrd.img-*' \) ! -name '*-6.12*' -print)
+	if [ -n "${left}" ]; then
+		echo "kernel files outside 6.12 remain in /boot:" >&2
+		printf '%s\n' "${left}" >&2
+		exit 1
+	fi
+	# Brave is the offline browser. One source file only: a second
+	# brave.sources with a different Signed-By breaks every apt run.
+	# shellcheck disable=SC1091
+	. /usr/lib/cyberdeck/apt-source.sh
+	cyberdeck_clear_duplicate_sources_list
 	if ! dpkg -s brave-browser >/dev/null 2>&1; then
-		curl -fsSL -o /usr/share/keyrings/brave-browser-archive-keyring.gpg \
-			https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
-		cat > /etc/apt/sources.list.d/brave-browser.sources <<'EOF'
-Types: deb
-URIs: https://brave-browser-apt-release.s3.brave.com/
-Suites: stable
-Components: main
-Signed-By: /usr/share/keyrings/brave-browser-archive-keyring.gpg
-EOF
+		cyberdeck_brave_apt_source
 		apt-get update
 		apt-get install -y brave-browser
+		cyberdeck_brave_apt_source
+	else
+		cyberdeck_brave_apt_source
 	fi
 	if [ -x /usr/bin/brave-browser ]; then
 		update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/brave-browser 200 || true
@@ -271,7 +294,16 @@ EOF
 			-e 's/The installation is complete\./Remove the USB drive, then restart./g' \
 			"${qml}" || true
 	done
-	systemctl enable docker.service || true
+	# dockerd and the firewall oneshot were on the path to the desktop.
+	# The socket unit starts dockerd on the first client, after login.
+	if systemctl cat docker.socket >/dev/null 2>&1; then
+		systemctl disable docker.service || true
+		systemctl enable docker.socket || true
+	else
+		systemctl enable docker.service || true
+	fi
+	# No radio: do not start meshtasticd from multi-user.target.
+	systemctl disable meshtasticd.service || true
 	if command -v flatpak >/dev/null 2>&1; then
 		flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	fi

@@ -1,7 +1,7 @@
 [Unit]
 Description=Keep Nomad admin bound to localhost
 Wants=docker.service
-After=docker.service
+After=docker.service graphical.target
 RequiresMountsFor=/library
 
 [Service]

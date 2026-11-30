@@ -13,67 +13,17 @@ if ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
 	exit 0
 fi
 export DEBIAN_FRONTEND=noninteractive
+# shellcheck disable=SC1091
+. /usr/lib/cyberdeck/apt-source.sh
+cyberdeck_extra_apt_sources
 
-add_key() {
-	url="$1"
-	dest="$2"
-	if [ -s "$dest" ]; then
-		return 0
-	fi
-	tmp=$(mktemp)
-	if curl -fsSL "$url" | gpg --dearmor >"$tmp"; then
-		install -m 0644 "$tmp" "$dest"
-	fi
-	rm -f "$tmp"
-}
-
-write_src() {
-	path="$1"
-	body="$2"
-	printf '%s\n' "$body" > "$path"
-}
-
-add_key https://downloads.cursor.com/keys/anysphere.asc /etc/apt/keyrings/grok-bot.gpg
-write_src /etc/apt/sources.list.d/grok-bot.sources "Types: deb
-URIs: https://downloads.cursor.com/aptrepo
-Suites: grok-bot
-Components: main
-Architectures: amd64
-Signed-By: /etc/apt/keyrings/grok-bot.gpg"
-
-add_key https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg /etc/apt/keyrings/brave-browser.gpg
-write_src /etc/apt/sources.list.d/brave.sources "Types: deb
-URIs: https://brave-browser-apt-release.s3.brave.com/
-Suites: stable
-Components: main
-Architectures: amd64
-Signed-By: /etc/apt/keyrings/brave-browser.gpg"
-
-add_key https://updates.signal.org/desktop/apt/keys.asc /etc/apt/keyrings/signal-desktop.gpg
-write_src /etc/apt/sources.list.d/signal.sources "Types: deb
-URIs: https://updates.signal.org/desktop/apt
-Suites: xenial
-Components: main
-Architectures: amd64
-Signed-By: /etc/apt/keyrings/signal-desktop.gpg"
-
-add_key https://packages.microsoft.com/keys/microsoft.asc /etc/apt/keyrings/microsoft.gpg
-write_src /etc/apt/sources.list.d/vscode.sources "Types: deb
-URIs: https://packages.microsoft.com/repos/code
-Suites: stable
-Components: main
-Architectures: amd64
-Signed-By: /etc/apt/keyrings/microsoft.gpg"
-
-add_key https://www.virtualbox.org/download/oracle_vbox_2016.asc /etc/apt/keyrings/virtualbox.gpg
-write_src /etc/apt/sources.list.d/virtualbox.sources "Types: deb
-URIs: https://download.virtualbox.org/virtualbox/debian
-Suites: trixie
-Components: contrib
-Architectures: amd64
-Signed-By: /etc/apt/keyrings/virtualbox.gpg"
-
-cyberdeck_apt update || true
+# One update for every third-party repo. A conflict here used to fail
+# each package in the loop with the same Signed-By error.
+if ! cyberdeck_apt update; then
+	echo "apt-get update failed. Extras did not install anything."
+	echo "An apt source is duplicated or the mirror could not be reached. Run Install Extras again after that is fixed."
+	cyberdeck_finish ERROR "apt-get update failed"
+fi
 for pkg in gimp krita kdenlive audacity obs-studio calibre kicad arduino platformio kdegames grok-bot brave-browser signal-desktop code virtualbox-7.2; do
 	if cyberdeck_apt install -y "$pkg"; then
 		echo "installed $pkg"
@@ -81,6 +31,9 @@ for pkg in gimp krita kdenlive audacity obs-studio calibre kicad arduino platfor
 		echo "skipped $pkg"
 	fi
 done
+# Package postinst scripts add their own source files. Collapse them
+# back to the single file written above before the next apt run.
+cyberdeck_extra_apt_sources
 echo "VirtualBox needs its kernel module signed when Secure Boot is on. This image expects Secure Boot off."
 
 if command -v flatpak >/dev/null 2>&1; then

@@ -77,6 +77,7 @@ libgl1-mesa-dri
 intel-media-va-driver
 xserver-xorg
 xserver-xorg-input-libinput
+x11-xserver-utils
 kwin-x11
 xterm
 python3-tk

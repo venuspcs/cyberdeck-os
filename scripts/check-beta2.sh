@@ -82,6 +82,40 @@ if "noEncrypt: true" not in bios:
     raise SystemExit("biosboot entry is not noEncrypt")
 print("biosboot noEncrypt ok")
 PY
+check "$ROOT/firstboot/cyberdeck-apt-source.sh" "cyberdeck_ensure_apt_source"
+check "$ROOT/firstboot/cyberdeck-apt-source.sh" "brave-browser-archive-keyring.gpg"
+check "$ROOT/firstboot/cyberdeck-extras" "apt-get update failed"
+check "$ROOT/firstboot/cyberdeck-extras" "cyberdeck_extra_apt_sources"
+check "$ROOT/installer/cyberdeck-chrome-install" "cyberdeck_chrome_apt_source"
+check "$ROOT/installer/cyberdeck-apply-image" "cyberdeck_brave_apt_source"
+check "$ROOT/installer/cyberdeck-apply-image" "cyberdeck-kernel-boot-clean"
+check "$ROOT/installer/cyberdeck-installed-fix" "cyberdeck-kernel-boot-clean"
+check "$ROOT/installer/cyberdeck-installed-fix" "vmlinuz-6"
+check "$ROOT/branding/image/meshtasticd.service.d/cyberdeck.conf" "ConditionPathExistsGlob"
+check "$ROOT/branding/image/udev/80-cyberdeck-meshtastic.rules" "meshtasticd.service"
+check "$ROOT/branding/image/clamav-freshclam.service.d/cyberdeck.conf" "network-online.target"
+check "$ROOT/installer/cyberdeck-freshclam" "no default route"
+check "$ROOT/branding/image/cyberdeck-lan-firewall.service" "graphical.target"
+check "$ROOT/build/amd64/auto/config" "9100-cyberdeck-glx-auto"
+check "$ROOT/build/amd64/auto/config" "update-alternatives --auto glx"
+check "$ROOT/installer/cyberdeck-session-fallback" "must be root"
+check "$ROOT/firstboot/cyberdeck-display-refresh" "display-refresh-applied"
+check "$ROOT/branding/image/cyberdeck-hardware.pref" "Pin-Priority: -1"
+if grep -q 'Wants=docker' "$ROOT/branding/image/cyberdeck-lan-firewall.service"; then
+	echo "firewall unit still pulls docker onto the boot path" >&2
+	fail=1
+fi
+if grep -Rns 'NOPASSWD' "$ROOT/installer" "$ROOT/branding" "$ROOT/firstboot" "$ROOT/build/amd64/auto" 2>/dev/null | grep -q 'session-fallback'; then
+	echo "passwordless sudo for cyberdeck-session-fallback" >&2
+	fail=1
+fi
+if grep -q '/etc/apt/sources.list.d/brave.sources' "$ROOT/firstboot/cyberdeck-extras" "$ROOT/firstboot/cyberdeck-apt-source.sh"; then
+	echo "a second brave.sources file is still written" >&2
+	fail=1
+fi
+if ! "$ROOT/firstboot/cyberdeck-display-refresh" --self-test; then
+	fail=1
+fi
 if [ "$fail" -ne 0 ]; then
 	exit 1
 fi

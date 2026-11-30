@@ -86,6 +86,20 @@ cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/s
 install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-plasma-session
 install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session
 install -m 0755 "${ROOT}/installer/cyberdeck-session-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-session-fallback
+install -m 0755 "${ROOT}/installer/cyberdeck-kernel-boot-clean" config/includes.chroot_after_packages/usr/sbin/cyberdeck-kernel-boot-clean
+install -m 0755 "${ROOT}/installer/cyberdeck-freshclam" config/includes.chroot_after_packages/usr/sbin/cyberdeck-freshclam
+install -m 0755 "${ROOT}/firstboot/cyberdeck-display-refresh" config/includes.chroot_after_packages/usr/bin/cyberdeck-display-refresh
+cp "${ROOT}/firstboot/cyberdeck-display-refresh.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-display-refresh.desktop
+cp "${ROOT}/firstboot/cyberdeck-apt-source.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/apt-source.sh
+mkdir -p config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d \
+	config/includes.chroot_after_packages/etc/systemd/system/clamav-freshclam.service.d \
+	config/includes.chroot_after_packages/etc/udev/rules.d
+cp "${ROOT}/branding/image/meshtasticd.service.d/cyberdeck.conf" \
+	config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
+cp "${ROOT}/branding/image/clamav-freshclam.service.d/cyberdeck.conf" \
+	config/includes.chroot_after_packages/etc/systemd/system/clamav-freshclam.service.d/cyberdeck.conf
+cp "${ROOT}/branding/image/udev/80-cyberdeck-meshtastic.rules" \
+	config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
 cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
@@ -211,5 +225,35 @@ for cfg in config/bootloaders/isolinux/isolinux.cfg config/bootloaders/syslinux/
 	fi
 done
 find config/bootloaders -name stdmenu.cfg -print0 | xargs -0 -r sed -i 's/^menu vshift .*/menu vshift 16/'
+
+# live-build's 5020 hook runs after the image hook and forces
+# `update-alternatives --set glx /usr/lib/mesa-diverted`, which drops
+# every NVIDIA Xorg slave. Neutralize it, then put glx back on auto.
+for hook in 5020-update-glx-alternative.hook.chroot 5040-update-nvidia-alternative.hook.chroot; do
+	rm -f "config/hooks/normal/${hook}"
+	printf '%s\n' '#!/bin/sh' 'exit 0' > "config/hooks/normal/${hook}"
+	chmod 755 "config/hooks/normal/${hook}"
+done
+cat > config/hooks/normal/9100-cyberdeck-glx-auto.hook.chroot << 'EOF'
+#!/bin/sh
+set -eu
+if [ ! -e /usr/lib/nvidia/current ]; then
+	exit 0
+fi
+update-alternatives --auto glx || true
+update-alternatives --auto nvidia || true
+status=$(update-alternatives --query glx 2>/dev/null | awk '/^Status:/ {print $2; exit}')
+value=$(update-alternatives --query glx 2>/dev/null | awk '/^Value:/ {print $2; exit}')
+if [ "${status}" != auto ] || [ "${value}" != /usr/lib/nvidia ]; then
+	echo "glx alternative is ${status:-missing} -> ${value:-missing}, want auto -> /usr/lib/nvidia" >&2
+	exit 1
+fi
+if [ ! -e /usr/lib/xorg/modules/drivers/nvidia_drv.so ]; then
+	echo "nvidia_drv.so is missing after update-alternatives --auto glx" >&2
+	exit 1
+fi
+echo "glx alternative is auto -> /usr/lib/nvidia"
+EOF
+chmod 755 config/hooks/normal/9100-cyberdeck-glx-auto.hook.chroot
 
 echo "Cyberdeck OS live-build config ready (profile ${PROFILE})."

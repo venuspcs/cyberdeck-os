@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Cyberdeck display refresh
+Comment=First login only: highest refresh at the preferred resolution
+Exec=/usr/bin/cyberdeck-display-refresh
+Terminal=false
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+X-KDE-StartupNotify=false
+NoDisplay=true

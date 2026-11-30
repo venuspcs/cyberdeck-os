@@ -1,8 +1,21 @@
 #!/bin/sh
 # Switch SDDM to X11, or to a terminal, after Plasma exits.
-# Called with sudo from the session scripts. A stamp stops a loop.
+# Root only. There is no passwordless sudoers rule for this command.
+# The only accepted arguments are x11 and safe. The environment is not used.
 set -u
-mode="${1:-x11}"
+if [ "$(id -u)" -ne 0 ]; then
+	echo "cyberdeck-session-fallback: must be root" >&2
+	exit 1
+fi
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV
+mode=x11
+case "${1:-}" in
+	x11|'') mode=x11 ;;
+	safe) mode=safe ;;
+	*) mode=x11 ;;
+esac
 stamp=/run/cyberdeck-session-level
 level=0
 if [ -f "$stamp" ]; then
@@ -19,6 +32,9 @@ user_name=""
 for conf in /etc/sddm.conf.d/zzz-cyberdeck-live.conf /etc/sddm.conf.d/zz-cyberdeck-live.conf; do
 	if [ -f "$conf" ]; then
 		user_name=$(awk -F= '/^User=/{print $2; exit}' "$conf")
+		case "${user_name}" in
+			''|*[!A-Za-z0-9._-]*) user_name="" ;;
+		esac
 		[ -n "$user_name" ] && break
 	fi
 done
@@ -45,6 +61,6 @@ mkdir -p /etc/sddm.conf.d
 	echo "Relogin=false"
 } >/etc/sddm.conf.d/zzz-cyberdeck-fallback.conf
 
-systemd-run --on-active=1s --unit=cyberdeck-sddm-restart /bin/systemctl restart sddm >/dev/null 2>&1 || \
-	systemctl restart sddm || true
+/usr/bin/systemd-run --on-active=1s --unit=cyberdeck-sddm-restart /bin/systemctl restart sddm >/dev/null 2>&1 || \
+	/bin/systemctl restart sddm || true
 exit 0

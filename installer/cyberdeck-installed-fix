@@ -16,6 +16,16 @@ if ! grep -q 'Harrow' /etc/issue 2>/dev/null; then
 	printf '%s\n' "${banner}" >/etc/issue
 fi
 
+# Live passwordless sudo and the session helper must not survive install.
+rm -f /etc/sudoers.d/cyberdeck-session \
+	/etc/sudoers.d/10-installer \
+	/etc/sudoers.d/cyberdeck-live
+
+# vmlinuz/config copies in /boot are not always owned by the kernel package.
+if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
+	/usr/sbin/cyberdeck-kernel-boot-clean
+fi
+
 grub=/etc/default/grub
 params='modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau nvidia-drm.modeset=1 nvidia-drm.fbdev=1'
 if [ -f "${grub}" ]; then
@@ -68,10 +78,19 @@ if [ "${nvidia}" = 1 ]; then
 	if [ -x /usr/sbin/cyberdeck-gpu ]; then
 		/usr/sbin/cyberdeck-gpu || true
 	fi
-	# Plymouth (the splash word) is not on the working live command line.
-	# Drop it on NVIDIA. Leave modeset=1 fbdev=1 in place.
+	# quiet splash is not on the working live command line. Drop both
+	# on NVIDIA. Leave modeset=1 fbdev=1 and the nouveau blacklist.
 	if [ -f "${grub}" ]; then
-		sed -i '/^GRUB_CMDLINE_LINUX_DEFAULT=/s/ splash//g' "${grub}"
+		sed -i '/^GRUB_CMDLINE_LINUX_DEFAULT=/{
+			s/"quiet /"/
+			s/"quiet"/"/
+			s/ quiet / /g
+			s/ quiet"/"/
+			s/"splash /"/
+			s/"splash"/"/
+			s/ splash / /g
+			s/ splash"/"/
+		}' "${grub}"
 	fi
 	rm -f /etc/default/grub.d/zz-cyberdeck-default.cfg
 	acct=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)
@@ -86,6 +105,34 @@ EOF
 	fi
 	if command -v update-grub >/dev/null 2>&1; then
 		update-grub
+	fi
+	# Entry 0 is the 6.12 kernel when no newer file is left in /boot.
+	# If one is, point GRUB at the 6.12 normal entry. zz- sorts after
+	# cyberdeck.cfg, which sets GRUB_DEFAULT=0.
+	if [ -f /boot/grub/grub.cfg ]; then
+		pick=$(awk '
+			/^menuentry / {
+				idx++
+				title = $0
+				recovery = (title ~ /recovery/)
+				linux = ""
+				next
+			}
+			/^[[:space:]]*linux[[:space:]]/ && !recovery {
+				linux = $0
+			}
+			/^}/ && !recovery && linux ~ /vmlinuz-6\.12/ && pick == "" {
+				pick = idx - 1
+			}
+			END { if (pick != "") print pick }
+		' /boot/grub/grub.cfg)
+		if [ -n "${pick}" ] && [ "${pick}" != 0 ]; then
+			printf '%s\n' "GRUB_DEFAULT=${pick}" > /etc/default/grub.d/zz-cyberdeck-default.cfg
+			echo "cyberdeck-installed-fix: GRUB default is 6.12 menu entry ${pick}"
+			if command -v update-grub >/dev/null 2>&1; then
+				update-grub
+			fi
+		fi
 	fi
 fi
 exit 0

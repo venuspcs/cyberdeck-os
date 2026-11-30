@@ -1,0 +1,5 @@
+# Start meshtasticd when a USB serial device appears, including one that
+# was already plugged in at boot. Do not start it from multi-user.target:
+# a machine with no radio would otherwise fail the unit.
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyUSB[0-9]*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="meshtasticd.service"
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="meshtasticd.service"
