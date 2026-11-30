@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stamp this commit into the bundle
-        run: printf '%s\n' "${{ github.sha }}" > packages/aime/BUILD
+        run: printf '%s\n' "$(git rev-parse --short=7 HEAD)" > packages/aime/BUILD
       - name: Install Freedesktop 25.08 runtime, SDK, and Node 24
         run: |
           set -eu

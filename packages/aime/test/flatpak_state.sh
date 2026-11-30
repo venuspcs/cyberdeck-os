@@ -58,6 +58,13 @@ if "/.var/app/" + app + "/config" not in cfg or text != "app-config":
     raise SystemExit("host config shadowed the app config: " + cfg + " " + text)
 print("PASS flatpak state")
 '
+echo 'checking build id'
+build_id=$(flatpak run --user --command=cat "$APP" /app/lib/aime/BUILD | tr -d '[:space:]')
+printf '%s\n' "$build_id"
+printf '%s\n' "$build_id" | grep -Eq '^[0-9a-f]{7}$' || {
+  echo 'BUILD is missing from the bundle or is not a short commit' >&2
+  exit 1
+}
 echo 'checking bundled dsh and rea'
 # The bin scripts use env node. The Flatpak command does not inherit aime-launch's PATH,
 # so point node at the SDK copy the build installed under /app/node.
