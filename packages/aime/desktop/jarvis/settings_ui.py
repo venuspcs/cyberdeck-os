@@ -22,7 +22,12 @@ def mic_devices():
 
 
 def voices():
-    return sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(VOICE_DIR, '*.onnx')))
+    try:
+        from local_ai.storage import source_map
+        folder = source_map()['voices']
+    except Exception:
+        folder = VOICE_DIR
+    return sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(folder, '*.onnx')))
 
 
 

@@ -58,3 +58,6 @@ if "/.var/app/" + app + "/config" not in cfg or text != "app-config":
     raise SystemExit("host config shadowed the app config: " + cfg + " " + text)
 print("PASS flatpak state")
 '
+echo 'checking bundled dsh and rea'
+flatpak run --user --command=/app/lib/aime/node_modules/.bin/dsh "$APP" --version
+flatpak run --user --command=/app/lib/aime/node_modules/.bin/rea "$APP" --version || flatpak run --user --command=/app/lib/aime/node_modules/.bin/rea "$APP" --help

@@ -4,7 +4,19 @@ CLI:  deps.py status | plan | install [--yes] [--voice NAME] [--stt NAME]...   (
 import hashlib, json, os, shutil, subprocess, sys, urllib.request
 
 DATA = os.environ.get('AIME_VOICE_DIR') or os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'aime')
-ROOT = os.path.join(DATA, 'voice'); VENV = os.path.join(ROOT, 'venv'); PY = os.path.join(VENV, 'bin', 'python'); WHISPER = os.path.join(ROOT, 'whisper'); VOICES = os.path.join(DATA, 'voices')
+ROOT = os.path.join(DATA, 'voice'); VENV = os.path.join(ROOT, 'venv'); PY = os.path.join(VENV, 'bin', 'python'); WHISPER = os.path.join(ROOT, 'whisper')
+
+def voices_dir():
+    """Piper voices follow Local AI storage. A chosen folder keeps them next to the tools, not only in the app data dir."""
+    if os.environ.get('AIME_VOICE_DIR'):
+        return os.path.join(os.environ['AIME_VOICE_DIR'], 'voices')
+    try:
+        from local_ai.storage import source_map
+        return source_map()['voices']
+    except Exception:
+        return os.path.join(DATA, 'voices')
+
+VOICES = voices_dir()
 HF = 'https://huggingface.co'
 PIP = ['piper-tts', 'pywhispercpp', 'numpy', 'tqdm', 'requests', 'scipy', 'scikit-learn']
 STT = {'tiny.en': dict(url=f'{HF}/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin', sha1='c78c86eb1a8faa21b369bcd33207cc90d64ae9df', mb=75),
@@ -21,7 +33,9 @@ def libs_ok():
 
 
 def installed_stt(): return [n for n in STT if os.path.exists(os.path.join(WHISPER, f'ggml-{n}.bin'))]
-def installed_voices(): return sorted(f[:-5] for f in os.listdir(VOICES) if f.endswith('.onnx')) if os.path.isdir(VOICES) else []
+def installed_voices():
+    folder = voices_dir()
+    return sorted(f[:-5] for f in os.listdir(folder) if f.endswith('.onnx')) if os.path.isdir(folder) else []
 
 
 def status():
@@ -68,7 +82,7 @@ def install(steps, log=print):
         elif k.startswith('stt:'):
             n = k[4:]; _download(STT[n]['url'], os.path.join(WHISPER, f'ggml-{n}.bin'), log, STT[n]['sha1'])
         elif k.startswith('voice:'):
-            n = k[6:]; b = VOICE_CATALOG[n]['base']; _download(b + '.onnx.json', os.path.join(VOICES, n + '.onnx.json'), log); _download(b + '.onnx', os.path.join(VOICES, n + '.onnx'), log)
+            n = k[6:]; b = VOICE_CATALOG[n]['base']; folder = voices_dir(); os.makedirs(folder, exist_ok=True); _download(b + '.onnx.json', os.path.join(folder, n + '.onnx.json'), log); _download(b + '.onnx', os.path.join(folder, n + '.onnx'), log)
         log('  done')
 
 

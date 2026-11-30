@@ -8,7 +8,7 @@ allowlisted helper. Chat, the coding agent, and agent root dialogs never use a r
 import atexit, json, os, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
 from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QAction, QFont, QIcon, QTextCursor
+from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (QApplication, QGroupBox, QScrollArea, QSizePolicy, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
                              QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
@@ -25,10 +25,15 @@ CONFIG = os.path.join(config_dir(), 'config.json')
 def in_flatpak():
     return os.path.exists('/.flatpak-info') or os.environ.get('AIME_FLATPAK') == '1'
 AUTO = '🧭 auto (router picks per task)'
-PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'x', 'tools', 'settings']   # normal tab order; JARVIS Mode adds Models and Memory
+PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'x', 'tools', 'settings', 'about']   # normal tab order; JARVIS Mode adds Models and Memory
 
 
 # ---------------------------------------------------------------- plumbing
+def open_external(url):
+    """Open a link with xdg-open so Flatpak uses the OpenURI portal. No network request is made here."""
+    subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def http(method, path, body=None, timeout=5):
     req = urllib.request.Request(API + path, method=method, data=None if body is None else json.dumps(body).encode(), headers={'content-type': 'application/json'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -278,7 +283,8 @@ class Main(QMainWindow):
         self.state = load_state(); self.turns = [t for t in self.state.get('turns', []) if isinstance(t, dict) and 'text' in t][-60:]
         self.tabs = QTabWidget(); self.setCentralWidget(self.tabs)
         self.tray = None; self.jv = None
-        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_x(); self.build_tools(); self.build_settings()
+        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_x(); self.build_tools(); self.build_settings(); self.build_about()
+        self._mem_offered = set()
         self.page_defs = [(k, self.tabs.tabText(i), self.tabs.widget(i)) for i, k in enumerate(PAGE_KEYS)]
         self.statusBar().showMessage('starting…')
         self.build_tray()
@@ -361,6 +367,10 @@ class Main(QMainWindow):
         self.c_newproj = QPushButton('New project…'); top.addWidget(self.c_newproj); top.addStretch(1)
         self.c_clear = QPushButton('Clear'); top.addWidget(self.c_clear); v.addLayout(top)
         self.banner = QPushButton(); self.banner.setVisible(False); self.banner.setStyleSheet('QPushButton { background: #5a3b00; color: #ffd27a; padding: 6px; border: 1px solid #b07400; }'); self.banner.clicked.connect(self.review_root); v.addWidget(self.banner)
+        self.zram_bar = QFrame(); zb = QHBoxLayout(self.zram_bar); zb.setContentsMargins(8, 4, 8, 4)
+        self.zram_label = QLabel('No zram or swap is on. A large model is more likely to be killed.'); self.zram_label.setWordWrap(True)
+        self.zram_btn = QPushButton('Compressed memory'); self.zram_btn.clicked.connect(self.open_zram)
+        zb.addWidget(self.zram_label, 1); zb.addWidget(self.zram_btn); self.zram_bar.setVisible(False); v.addWidget(self.zram_bar)
         self.view = QTextBrowser(); self.view.setOpenExternalLinks(True); v.addWidget(self.view, 1)
         self.planbar = QFrame(); self.planbar.setFrameShape(QFrame.Shape.StyledPanel); pb = QHBoxLayout(self.planbar); pb.setContentsMargins(8, 4, 8, 4)
         self.p_label = QLabel('No active job'); pb.addWidget(self.p_label, 1)
@@ -368,8 +378,9 @@ class Main(QMainWindow):
         self.p_which.setPlaceholderText('Suggested model'); self.p_which.setToolTip('Suggested model to download'); self.p_which.setMinimumContentsLength(8); self.p_which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.p_which.setMinimumWidth(0); self.p_which.setVisible(False)
         self.p_excl = QLineEdit(); self.p_excl.setPlaceholderText('Exclude…'); self.p_excl.setToolTip('Model names to leave out of this job'); self.p_excl.setMinimumWidth(0)
         self.b_ex = QPushButton('Exclude'); self.b_ex.setToolTip('Leave this model out of the current job')
-        self.b_stop = QPushButton('⏹ STOP'); self.b_status = QPushButton('Status')
-        for x in (self.b_go, self.b_dl, self.p_which, self.p_excl, self.b_ex, self.b_status, self.b_stop): pb.addWidget(x)
+        self.b_stop = QPushButton('⏹ STOP'); self.b_status = QPushButton('Status'); self.b_mem = QPushButton('Free memory'); self.b_mem.setVisible(False)
+        self.b_mem.clicked.connect(self.free_memory_clicked)
+        for x in (self.b_go, self.b_dl, self.p_which, self.p_excl, self.b_ex, self.b_mem, self.b_status, self.b_stop): pb.addWidget(x)
         v.addWidget(self.planbar)
         row = QHBoxLayout(); self.inp = QPlainTextEdit(); self.inp.setMaximumHeight(84); self.inp.setPlaceholderText('Ask something or describe a coding task…  (Ctrl+Enter to send)')
         row.addWidget(self.inp, 1); self.b_send = QPushButton('Send'); self.b_send.setMinimumHeight(60); row.addWidget(self.b_send); v.addLayout(row)
@@ -560,7 +571,14 @@ class Main(QMainWindow):
         note.setWordWrap(True); v.addWidget(note)
         self.p_lan = QCheckBox('Let paired machines on this network connect (off by default)')
         self.p_lan.toggled.connect(self.lan_toggled); v.addWidget(self.p_lan)
-        self.p_code = QLabel('Pairing code: not set'); self.p_code.setWordWrap(True); v.addWidget(self.p_code)
+        code_row = QHBoxLayout()
+        self.p_code = QLabel('Pairing code: not set'); self.p_code.setWordWrap(True)
+        self._pairing_code = ''
+        self._pairing_shown = False
+        self.b_show_code = QPushButton('Show')
+        self.b_show_code.clicked.connect(self.toggle_pairing_code)
+        code_row.addWidget(self.p_code, 1); code_row.addWidget(self.b_show_code)
+        v.addLayout(code_row)
         row = QHBoxLayout()
         self.b_add_peer = QPushButton('Add peer…'); self.b_scan = QPushButton('Scan network'); self.b_code = QPushButton('Set pairing code…')
         self.b_add_peer.clicked.connect(lambda: self.peer_dialog()); self.b_scan.clicked.connect(self.scan_peers); self.b_code.clicked.connect(self.set_pairing_code)
@@ -574,13 +592,29 @@ class Main(QMainWindow):
         self.tabs.addTab(w, 'Peers')
         QTimer.singleShot(0, self.refresh_peers)
 
+    def _paint_pairing_code(self, fingerprint=''):
+        code = self._pairing_code
+        shown = code if (code and self._pairing_shown) else ('••••••' if code else 'not set')
+        extra = f'  (fingerprint {fingerprint})' if fingerprint else ''
+        self.p_code.setText('Pairing code: ' + shown + extra)
+        self.b_show_code.setText('Hide' if self._pairing_shown and code else 'Show')
+        self.b_show_code.setEnabled(bool(code))
+
+    def toggle_pairing_code(self):
+        self._pairing_shown = not self._pairing_shown
+        fp = ''
+        text = self.p_code.text()
+        if 'fingerprint' in text:
+            fp = text.split('fingerprint', 1)[-1].strip(' )')
+        self._paint_pairing_code(fp)
+
     def refresh_peers(self):
         def paint(setup):
             self.p_lan.blockSignals(True); self.p_lan.setChecked(bool(setup.get('enabled'))); self.p_lan.blockSignals(False)
             if hasattr(self, 's_lan'):
                 self.s_lan.blockSignals(True); self.s_lan.setChecked(bool(setup.get('enabled'))); self.s_lan.blockSignals(False)
-            code = setup.get('code') or ''
-            self.p_code.setText('Pairing code: ' + (code if code else 'not set') + (f'  (fingerprint {setup.get("fingerprint")})' if setup.get('fingerprint') else ''))
+            self._pairing_code = setup.get('code') or ''
+            self._paint_pairing_code(setup.get('fingerprint') or '')
             while self.peer_rows.count():
                 item = self.peer_rows.takeAt(0)
                 if item.widget(): item.widget().deleteLater()
@@ -684,6 +718,30 @@ class Main(QMainWindow):
         self.tools_page = LocalAiPage(self)
         self.tabs.addTab(self.tools_page, 'Local AI')
 
+    def build_about(self):
+        from service_build import local_build
+        w = QWidget(); v = QVBoxLayout(w)
+        icon = os.path.join(HERE, '..', 'assets', 'icons', 'hicolor', '128x128', 'apps', APP_ID + '.png')
+        if os.path.isfile(icon):
+            logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
+        title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
+        build = local_build()
+        ver = QLabel('Version 1.0.0' + (f'  ({build})' if build else ''))
+        ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
+        lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
+        def button(text, url):
+            b = QPushButton(text); b.clicked.connect(lambda _=False, u=url: open_external(u)); v.addWidget(b)
+        button('Source code', 'https://github.com/venuspcs/cyberdeck-os')
+        button('GitHub Sponsors', 'https://github.com/sponsors/venuspcs')
+        note = QLabel('AIME is free. Donations are appreciated and help a disabled Navy vet keep building.')
+        note.setWordWrap(True); v.addWidget(note)
+        v.addWidget(QLabel('Support Veteran Prepper'))
+        button('X Money: send via [handle removed] on X', '[link removed]')
+        button('Cash App', '[payment link removed]')
+        button('Venmo', '[payment link removed]')
+        v.addStretch(1)
+        self.tabs.addTab(w, 'About')
+
     # ---- settings
     def build_settings(self):
 
@@ -703,12 +761,22 @@ class Main(QMainWindow):
         for text, fn in (('Save && restart service', self.save_settings), ('Start service', lambda: self.svc('start')), ('Restart service', lambda: self.svc('restart')), ('View log', self.show_log), ('Check dependencies', self.check_deps)):
             b = QPushButton(text.replace('&&', '&')); b.clicked.connect(fn); row.addWidget(b)
         row.addStretch(1); v.addLayout(row)
+        mem = QGroupBox('Free up memory for big models')
+        mv = QVBoxLayout(mem)
+        self.s_mem = QCheckBox('Before a model that will not fit, offer to close my largest apps (off by default)')
+        self.s_mem_mode = QComboBox(); self.s_mem_mode.addItem('Ask first', 'ask'); self.s_mem_mode.addItem('Automatic', 'auto')
+        note = QLabel('AIME unloads its other models first. It then asks those apps to quit (it never force-kills them, never touches another user, and never uses sudo). If that is still not enough, the model is not loaded.')
+        note.setWordWrap(True); mv.addWidget(self.s_mem); mv.addWidget(self.s_mem_mode); mv.addWidget(note); v.addWidget(mem)
         self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True); v.addWidget(self.s_info, 1)
         rp = QGroupBox('Remember administrator password (optional, off by default)')
         rpv = QVBoxLayout(rp)
         warn = QLabel('While this is on, a password you enter for AIME install, update, or repair is kept in this app\'s memory only, for a limited time. Anything that compromised AIME could use it to run those same allowlisted install/update/repair steps as root. It is never written to AIME\'s config, never logged, and never sent over the network. The coding agent and chat cannot use it. The password is forgotten when the timer ends, when a job finishes (if you chose that), when you press Forget, when you turn this off, and when AIME exits, crashes, or the machine reboots.')
         warn.setWordWrap(True)
         rpv.addWidget(warn)
+        if not helper_present():
+            missing = QLabel('The install helper /usr/libexec/aime/aime-priv is not on this computer, so a remembered password cannot be used. Cyberdeck OS is what installs that helper. Until it is there, install and update still ask for your password each time they need it.')
+            missing.setWordWrap(True)
+            rpv.addWidget(missing)
         self.s_remember = QCheckBox('Remember my password for install, update, and repair only')
         self.s_remember.setChecked(False)
         rpv.addWidget(self.s_remember)
@@ -755,6 +823,11 @@ class Main(QMainWindow):
         ex = r.get('exclude') or []
         if isinstance(ex, str): ex = [x.strip() for x in ex.split(',') if x.strip()]
         self.s_excl.setText(', '.join(ex)); self.s_win.setValue(c.get('streamWindowSec', 270))
+        mf = c.get('memoryFree') or {}
+        if hasattr(self, 's_mem'):
+            self.s_mem.setChecked(bool(mf.get('enabled')))
+            ix = self.s_mem_mode.findData(mf.get('mode') or 'ask')
+            self.s_mem_mode.setCurrentIndex(ix if ix >= 0 else 0)
         priv = c.get('privileges') or {}
         self.s_remember.blockSignals(True)
         self.s_remember.setChecked(bool(priv.get('rememberPassword')))
@@ -771,6 +844,7 @@ class Main(QMainWindow):
         c.setdefault('plan', {}).update({'delaySec': self.s_delay.value(), 'askOnSuggestions': self.s_ask.isChecked()}); c.setdefault('catalog', {})['enabled'] = self.s_cat.isChecked()
         r = c.setdefault('router', {}); r['maxParamsB'] = self.s_max.value() or None; r['marginGB'] = self.s_margin.value(); r['exclude'] = [x.strip() for x in self.s_excl.text().split(',') if x.strip()]
         c['streamWindowSec'] = self.s_win.value()
+        c['memoryFree'] = {'enabled': bool(self.s_mem.isChecked()), 'mode': self.s_mem_mode.currentData() or 'ask'}
         priv = c.setdefault('privileges', {})
         priv['rememberPassword'] = bool(self.s_remember.isChecked())
         priv['rememberFor'] = self.s_remember_for.currentData() or '15m'
@@ -832,11 +906,37 @@ class Main(QMainWindow):
 
     def svc(self, what):
         if in_flatpak():
-            self.statusBar().showMessage('The Flatpak starts AIME itself. These buttons do not call systemctl.'); return
+            if what in ('restart', 'start'):
+                active = [j for j in getattr(self, 'jobs', []) if j.get('status') in ('running', 'pending')]
+                if active:
+                    QMessageBox.warning(self, 'AIME', 'A job is still running. Restart after it finishes so it is not stopped.')
+                    return
+                import service_build
+                service_build.stop_listeners(int(os.environ.get('AIME_PORT', '8765')))
+                _start_backend()
+                self.statusBar().showMessage('Restarted the AIME service from this install.', 5000)
+                QTimer.singleShot(800, self.poll)
+                return
+            self.statusBar().showMessage('The Flatpak starts AIME itself. Stop is not used here.'); return
         def go(): subprocess.run(['systemctl', '--user', what, 'aime'], capture_output=True, timeout=20); time.sleep(1.5)
         bg(go, lambda r, e: (self.statusBar().showMessage(f'service {what} done', 4000), self.poll()))
 
     def show_log(self):
+        def flatpak_log():
+            home = os.path.expanduser('~')
+            cands = []
+            if os.environ.get('XDG_STATE_HOME'):
+                cands.append(os.path.join(os.environ['XDG_STATE_HOME'], 'aime.log'))
+            cands.append(os.path.join(home, '.var', 'app', APP_ID, '.local', 'state', 'aime.log'))
+            cands.append(os.path.join(home, '.local', 'state', 'aime.log'))
+            for path in cands:
+                if os.path.isfile(path):
+                    lines = open(path, errors='replace').read().splitlines()
+                    return '\n'.join(lines[-80:]) or '(log is empty)'
+            return 'No AIME log yet at ' + cands[0]
+        if in_flatpak():
+            self.s_info.setPlainText(flatpak_log())
+            return
         def done(res, err): self.s_info.setPlainText(res or str(err))
         bg(lambda: subprocess.run(['journalctl', '--user', '-u', 'aime', '-n', '80', '--no-pager'], capture_output=True, text=True, timeout=10).stdout, done)
 
@@ -900,7 +1000,7 @@ class Main(QMainWindow):
         self._tried = False
         st = res['status']; self.status = st; me = st.get('self', {})
         self.jobs = res.get('jobs') or []; self.projects = res.get('projects') or []; self.models = res.get('models') or []
-        names = [f"{m['provider']}/{m['model']}" for m in self.models if '-aime:' not in m['model']]
+        names = [f"{m['provider']}/{m['model']}" for m in self.models if '-aime:' not in m['model'] and not m.get('visionOnly')]
         if names != getattr(self, '_names', None):
             self._names = names
             for cb in (self.pj_model,): cb.clear(); cb.addItems([AUTO] + names)
@@ -921,6 +1021,12 @@ class Main(QMainWindow):
         if self.jv and self.jv.shell:
             self.jv.set_busy(bool(active) or bool(self.streams)); self.jv.models_page.refresh(); self.jv.memory_page.refresh()
         self.statusBar().showMessage(f"● aime.service up · {me.get('name')} · free RAM {me.get('ramAvailGB')} GB · {len(active)} active job(s) · {len(st.get('peers', []))} peer(s)")
+        hint = any(j.get('zramHint') for j in self.jobs)
+        self.zram_bar.setVisible(bool(hint))
+        if hint:
+            import zramhint
+            self.zram_btn.setText('Compressed memory' if zramhint.on_os() else 'Show the zram command')
+        self._offer_memory(self.jobs)
         pending = {r['id']: r for r in res.get('root') or []}
         for rid, r in pending.items():
             if rid not in self.shown_root: self.shown_root.add(rid); self.notify('AIME needs your approval', f"An agent asked to run as root: {r.get('command', '')[:120]}\nOpen AIME to review it. Nothing runs without your password.")
@@ -952,6 +1058,82 @@ class Main(QMainWindow):
             elif run: self.p_label.setText(f"▶ Job {run['id'][:8]} running on {run.get('node')} ({(run.get('model') or {}).get('model', '')})")
             else: self.p_label.setText('No active job')
         self.p_which.setVisible(bool(aw and self.p_which.count()))
+        mcfg = {}
+        try: mcfg = read_cfg().get('memoryFree') or {}
+        except Exception: mcfg = {}
+        self.b_mem.setVisible(bool(mcfg.get('enabled') and pend and pend.get('memory') and (mcfg.get('mode') or 'ask') != 'auto'))
+
+    def _memory_cfg(self):
+        try: return read_cfg().get('memoryFree') or {}
+        except Exception: return {}
+
+    def _offer_memory(self, jobs):
+        cfg = self._memory_cfg()
+        if not cfg.get('enabled') or (cfg.get('mode') or 'ask') != 'auto':
+            return
+        for job in jobs or []:
+            if not job.get('memory') or job.get('id') in self._mem_offered:
+                continue
+            self._mem_offered.add(job.get('id'))
+            self._free_for_job(job, 'auto')
+
+    def free_memory_clicked(self):
+        cfg = self._memory_cfg()
+        if not cfg.get('enabled'):
+            return
+        job = next((j for j in self.jobs if j.get('memory')), None)
+        if job:
+            self._free_for_job(job, cfg.get('mode') or 'ask')
+
+    def _free_for_job(self, job, mode):
+        import freemem
+        try: http('POST', '/api/unload', {'keep': ''})
+        except Exception: pass
+        apps = freemem.list_apps()
+        mem = job.get('memory') or {}
+        need = int(float(mem.get('needGB') or 0) * 1024 ** 3)
+        have = max(int(float(mem.get('haveGB') or 0) * 1024 ** 3), freemem.mem_available_bytes())
+        picked = freemem.plan(apps, need, have)['apps']
+        shown = apps[:8]
+        if mode == 'auto':
+            self._close_and_tell(picked)
+            return
+        d = QDialog(self); d.setWindowTitle('Free up memory'); v = QVBoxLayout(d)
+        note = QLabel('These are your apps using the most memory. AIME already unloaded its other models. Checked apps will be asked to quit. Nothing is force-closed.')
+        note.setWordWrap(True); v.addWidget(note)
+        want = {a['name'] for a in picked}
+        boxes = []
+        for app in shown:
+            gb = app['rss'] / (1024 ** 3)
+            box = QCheckBox(f"{app['name']}  (frees {gb:.1f} GB)")
+            box.setChecked(app['name'] in want); boxes.append((box, app)); v.addWidget(box)
+        if not shown:
+            v.addWidget(QLabel('No other apps of yours are using enough memory to close.'))
+        buttons = QHBoxLayout(); go = QPushButton('Close checked'); cancel = QPushButton('Leave them open')
+        buttons.addWidget(go); buttons.addWidget(cancel); v.addLayout(buttons)
+        chosen = []
+        def accept():
+            chosen.extend(app for box, app in boxes if box.isChecked()); d.accept()
+        go.clicked.connect(accept); cancel.clicked.connect(d.reject)
+        if d.exec():
+            self._close_and_tell(chosen)
+
+    def _close_and_tell(self, apps):
+        import freemem
+        if not apps:
+            self.statusBar().showMessage('No apps were closed. If the model still does not fit, pick a smaller one.', 8000)
+            return
+        def finish(closed, err):
+            if err:
+                self.statusBar().showMessage('Could not ask those apps to quit.', 8000); return
+            names = ', '.join(c['name'] for c in (closed or [])) or 'nothing'
+            self.statusBar().showMessage('Asked to quit: ' + names, 8000)
+            if self.tray: self.tray.showMessage('AIME', 'Asked to quit: ' + names)
+        bg(lambda: freemem.close_apps(apps), finish)
+
+    def open_zram(self):
+        import zramhint
+        zramhint.open_settings(self)
 
     def review_root(self):
         if self.root_open or not self.root_waiting: return

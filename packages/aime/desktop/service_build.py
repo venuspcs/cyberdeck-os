@@ -121,8 +121,17 @@ def _kill(pid, sig):
         pass
 
 
+def backend_busy(status):
+    self_info = (status or {}).get('self') if isinstance(status, dict) else {}
+    try:
+        return int((self_info or {}).get('busy') or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
 def ensure_matching_backend(local, fetch_status, stop, start, sleep=None):
-    """Stop a stale backend and start this install. Returns 'kept', 'started', or 'restarted'."""
+    """Stop a stale backend and start this install. Returns 'kept', 'started', 'waiting', or 'restarted'.
+    A running job is left alone."""
     pause = sleep or time.sleep
     try:
         status = fetch_status()
@@ -130,6 +139,8 @@ def ensure_matching_backend(local, fetch_status, stop, start, sleep=None):
         status = None
     if status is not None and not needs_restart(local, remote_build(status)):
         return 'kept'
+    if status is not None and backend_busy(status):
+        return 'waiting'
     if status is not None:
         stop()
         pause(0.2)

@@ -40,13 +40,13 @@ const peers = new Peers(cfg)
 router = new Router(cfg, peers)
 
 const ollamaBase = () => cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, '')
-const selfInfo = async () => ({ ...M.memInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
 // ---------- projects ----------
 const projectDir = name => resolveProjectDir(cfg.projectsRoot, name)
 function listProjects() {
-  return fs.readdirSync(cfg.projectsRoot, { withFileTypes: true }).filter(d => d.isDirectory())
+  return fs.readdirSync(cfg.projectsRoot, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('.'))
     .map(d => { const p = loadProject(path.join(cfg.projectsRoot, d.name), cfg); return { name: d.name, model: p.model, runOn: p.runOn, fallbacks: p.fallbacks } })
 }
 
@@ -120,14 +120,41 @@ async function pullModel(job, model) {
   emit(job, { type: 'route', text: `✅ **${model}** installed` }); return true
 }
 
+// Smallest installed local model that fits with 2 GB left for the desktop.
+async function smallerInstalled(notModel) {
+  const cands = await M.candidates(cfg, router, peers)
+  const desktop = { ...(cfg.router || {}), marginGB: 2 }
+  const ok = cands.filter(c => c.model !== notModel && !c.remote).map(c => ({ ...c, fit: M.fits(c, desktop) })).filter(c => c.fit.ok)
+  ok.sort((a, b) => (a.sizeGB || 99) - (b.sizeGB || 99))
+  return ok[0] || null
+}
+
 // The plan shown before every agent job: suggested downloads first, then the installed models that will run.
 async function makePlan(job, project, task, routed, excluded, excl) {
   const lines = [`📋 **Model plan** for job ${job.id.slice(0, 8)}`]
   if (!routed) {
     const all = await router.allModels(); const chain = [project.model, ...project.fallbacks]
+    const mem = M.memInfo(), loaded = await M.loadedModels(ollamaBase())
+    const nodeMem = { ...mem, reclaimGB: loaded.reduce((a, m) => a + m.sizeGB, 0) }
+    const desktop = { ...(cfg.router || {}), marginGB: 2 }
     lines[0] += ' — project override (auto-routing off)'
-    chain.forEach((m, i) => lines.push(`${i + 1}. ${i ? '↩️ fallback' : 'primary'}: **${m.model}** on ${nodeOf(m)}${m.provider.startsWith('peer:') ? ' (LAN peer)' : ''} — ${all.some(a => a.provider === m.provider && a.model === m.model) ? '✅ installed' : '⚠️ not found'}; set in .aime/project.json`))
-    return { chain: chain.map(m => ({ ...m, node: nodeOf(m) })), suggestions: [], ask: false, lines }
+    const sized = chain.map(m => {
+      const found = all.find(a => a.provider === m.provider && a.model === m.model)
+      const sizeGB = found?.size ? found.size / 1e9 : 0
+      const fit = sizeGB ? M.fits({ sizeGB, nodeMem }, desktop) : { ok: true, why: 'size unknown' }
+      return { ...m, node: nodeOf(m), sizeGB, fit, installed: !!found }
+    })
+    sized.forEach((m, i) => lines.push(`${i + 1}. ${i ? '↩️ fallback' : 'primary'}: **${m.model}** on ${m.node}${m.provider.startsWith('peer:') ? ' (LAN peer)' : ''} — ${m.installed ? '✅ installed' : '⚠️ not found'} — ${m.fit.ok ? m.fit.why : '⚠️ ' + m.fit.why}`))
+    const tight = sized.filter(m => m.installed && m.fit && !m.fit.ok)
+    const ask = tight.length > 0
+    const swap = M.swapInfo()
+    const primary = sized.find(m => m.installed) || sized[0]
+    const zramHint = M.zramHintFor({ sizeGB: primary?.sizeGB || 0, fitOk: primary ? primary.fit.ok : false, swap })
+    if (zramHint) lines.push('💡 No zram or swap is on. A large model is more likely to be killed.')
+    if (ask) lines.push(`⏸️ **${tight[0].model}** does not fit in free memory (${tight[0].fit.why}). Other models are unloaded first. Reply **go** after freeing memory. If it still does not fit, it will not load. **STOP** cancels.`)
+    const askText = ask ? `⏸️ **${tight[0].model}** does not fit (${tight[0].fit.why}). Reply **go** after freeing memory. If it still does not fit, AIME will not load it and will name a smaller model. **STOP** cancels.` : ''
+    const memory = tight.length ? { model: tight[0].model, sizeGB: tight[0].sizeGB, needGB: tight[0].fit.need, haveGB: +(nodeMem.ramAvailGB + (nodeMem.reclaimGB || 0)).toFixed(1) } : null
+    return { chain: sized.map(m => ({ provider: m.provider, model: m.model, node: m.node })), suggestions: [], ask, askText, lines, zramHint, memory }
   }
   const { cls, cands, d } = routed
   lines[0] += ` — ${cls.type} task${cls.hard ? ' (hard)' : ''}`
@@ -160,7 +187,11 @@ async function makePlan(job, project, task, routed, excluded, excl) {
   const pullable = suggestions.filter(s => s.fits.find(f => f.node === cfg.nodeName)?.ok)
   const ask = pullable.length > 0 && (cfg.plan?.askOnSuggestions ?? true)
   const askText = ask ? `⏸️ Waiting for you. Reply **\`go\`** to run with the installed models${chain.length ? '' : ' (none fit right now)'}, **\`download ${suggestions.indexOf(pullable[0]) + 1}\`** (or \`download ok\`) to download ${pullable[0].model} (~${pullable[0].sizeGB} GB) first, \`exclude <model>\` to drop a model, or **STOP** to cancel.` : ''
-  return { chain: chain.map(c => ({ provider: c.provider, model: c.model, node: c.node, strength: c.strength, paramsB: c.paramsB })), suggestions, ask, askText, lines }
+  const swap = M.swapInfo()
+  const lead = chain[0]
+  const zramHint = M.zramHintFor({ sizeGB: lead?.sizeGB || (d.skipped?.[0]?.c.sizeGB || 0), fitOk: lead ? true : false, swap })
+  if (zramHint) lines.push('💡 No zram or swap is on. A large model is more likely to be killed.')
+  return { chain: chain.map(c => ({ provider: c.provider, model: c.model, node: c.node, strength: c.strength, paramsB: c.paramsB })), suggestions, ask, askText, lines, zramHint, memory: null }
 }
 
 async function startJob({ project: name, task, model, runOn, repo, exclude = [] }) {
@@ -204,9 +235,16 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
   }
 
   let plan = await makePlan(job, project, task, routed, excluded, excl)
+  job.zramHint = !!plan.zramHint
+  job.memory = plan.memory || null
   for (const l of plan.lines) emit(job, { type: 'route', text: l })
   const canPull = pl => pl.suggestions.some(s => s.fits.find(f => f.node === cfg.nodeName)?.ok)
-  if (!plan.chain.length && !canPull(plan)) { job.status = 'error'; job.result = 'No installed model fits in the free memory right now. Close some apps (or unload models) and try again.'; return job }
+  if (!plan.chain.length && !canPull(plan)) {
+    job.status = 'error'
+    const alt = await smallerInstalled(null)
+    job.result = 'No installed model fits in the free memory right now. Close some apps (or unload models) and try again.' + (alt ? ` A smaller model that fits is **${alt.model}**.` : '')
+    return job
+  }
   if (plan.chain[0]) job.model = { provider: plan.chain[0].provider, model: plan.chain[0].model }
   ;(async () => {
     // ----- gate: the user sees the plan first and can STOP / exclude / approve a download -----
@@ -227,6 +265,8 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
           try { await pullModel(job, s.model) } catch (e) { if (job.status === 'cancelled') return; emit(job, { type: 'warn', text: `download failed: ${e.message}; continuing with installed models` }) }
           job.consent = false
           routed = await routeFor(task, false, excluded); plan = await makePlan(job, project, task, routed, excluded, excl)
+          job.zramHint = !!plan.zramHint
+          job.memory = plan.memory || null
           for (const l of plan.lines) emit(job, { type: 'route', text: l })
           ask = false; continue
         }
@@ -238,6 +278,20 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
       break
     }
     if (!plan.chain.length) { job.status = 'error'; job.result = 'No installed model fits in the free memory right now.'; return }
+    if (plan.memory) {
+      const unloaded = await M.unloadOthers(ollamaBase(), '').catch(() => [])
+      if (unloaded.length) emit(job, { type: 'route', text: `🧹 Unloaded ${unloaded.join(', ')} before loading ${plan.memory.model}` })
+      const memNow = M.memInfo(), loadedNow = await M.loadedModels(ollamaBase())
+      const nodeMem = { ...memNow, reclaimGB: loadedNow.reduce((a, m) => a + m.sizeGB, 0) }
+      const fit = M.fits({ sizeGB: plan.memory.sizeGB, nodeMem }, { ...(cfg.router || {}), marginGB: 2 })
+      if (!fit.ok) {
+        const alt = await smallerInstalled(plan.memory.model)
+        job.status = 'error'
+        job.result = `**${plan.memory.model}** still does not fit (${fit.why}).` + (alt ? ` A smaller model that fits is **${alt.model}**.` : ' No smaller installed model fits either.')
+        emit(job, { type: 'error', text: job.result })
+        return
+      }
+    }
     job.model = { provider: plan.chain[0].provider, model: plan.chain[0].model }
     const chain = plan.chain
     try { execFileSync('/usr/bin/sudo', ['-k'], { timeout: 3000, stdio: 'ignore' }) } catch {}   // drop any cached sudo credential before an agent runs
@@ -286,6 +340,17 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
         }
         if (out.code === 0) {
           const clean = t => (t || '').replace(/\s*TASK COMPLETE\W*$/i, '').trim()
+          const coding = !M_isConv(task)
+          if (coding && files.size === 0 && out.sessionId) {
+            emit(job, { type: 'warn', text: 'The model finished without writing a file. Asking it to try again.' })
+            out = await runDsh(cfg, project, patch, 'You have not written any file. Use the write tool now, then end with TASK COMPLETE.', onEv, {}, out.sessionId, dopts)
+            if (job.status === 'cancelled') return
+          }
+          if (coding && files.size === 0) {
+            job.status = 'error'; job.complete = false
+            job.result = 'The model finished without writing any files. Nothing was saved. Try again or pick another model.'
+            return
+          }
           const complete = isComplete(out.final) || !out.toolCalls
           best = { result: clean(out.final) || clean(job.lastText) || '', complete }
           if (!complete && routed && i < chain.length - 1) continue        // escalate to a stronger model

@@ -58,7 +58,7 @@ export function isolatedEnv(project) {
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin, { recursive: true })      // sudo/pkexec/su shims: agents never escalate
   const shim = fileURLToPath(new URL('./rootshim.mjs', import.meta.url))
   for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nexec "${process.execPath}" "${shim}" ${n} "$@"\n`, { mode: 0o755 })
-  fs.writeFileSync(path.join(bin, 'flatpak-spawn'), '#!/bin/sh\nfor a in "$@"; do b=${a##*/}; case "$b" in sudo|pkexec|su|doas|sudoedit) echo "AIME blocked a host privilege command." >&2; exit 126;; esac; done\nif [ -x /usr/bin/flatpak-spawn ]; then exec /usr/bin/flatpak-spawn "$@"; fi\necho "flatpak-spawn is not available" >&2\nexit 127\n', { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'flatpak-spawn'), AGENT_SPAWN_SHIM, { mode: 0o755 })
   const real = os.homedir(), env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
   if (project.skills?.includes('rea')) {
     const link = path.join(home, '.agents'); try { fs.rmSync(link, { force: true }); fs.symlinkSync(path.join(real, '.agents'), link) } catch {}
@@ -67,9 +67,37 @@ export function isolatedEnv(project) {
   return env
 }
 
+export const AGENT_SPAWN_SHIM = `#!/bin/sh
+# The agent cannot reach the host. flatpak-spawn --host is refused, including inside sh -c.
+# There is no allowlisted host command for the agent.
+for a in "$@"; do
+  b=\${a##*/}
+  case "\$b" in
+    sudo|pkexec|su|doas|sudoedit)
+      echo "AIME blocked a host privilege command." >&2
+      exit 126
+      ;;
+  esac
+  case "\$a" in
+    *flatpak-spawn*|*--host*|*' sudo '*|*' pkexec '*|sudo\\ *|pkexec\\ *)
+      echo "AIME blocked a host command in the agent shell." >&2
+      exit 126
+      ;;
+  esac
+done
+if [ "\${1:-}" = "--host" ]; then
+  echo "AIME does not let the agent run commands on the host." >&2
+  exit 126
+fi
+echo "AIME does not let the agent run flatpak-spawn." >&2
+exit 126
+`
+
 export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, sessionId = null, opts = {}) {
   const args = ['--profile', cfg.dsh.profile, '--patch', patchFile, '--json', '--permission-mode', opts.permissionMode || cfg.dsh.permissionMode, '--approval-policy', 'never', ...(sessionId ? ['--session-id', sessionId] : []), sessionId ? task : wrapTask(task, project, opts.admin)]
-  const [cmd, argv] = hostCmd(cfg.dsh.bin, args)
+  let cmd, argv
+  try { [cmd, argv] = hostCmd(cfg.dsh.bin, args) }
+  catch (e) { return Promise.resolve({ code: 127, final: e.message, toolCalls: 0 }) }
   return new Promise(resolve => {
     const env = { ...process.env, AIME_LLM_KEY: process.env.AIME_LLM_KEY || 'ollama', ...isolatedEnv(project), ...extraEnv }
     env.AIME_API = `http://127.0.0.1:${cfg.listen.port}`; if (opts.jobId) env.AIME_JOB_ID = opts.jobId

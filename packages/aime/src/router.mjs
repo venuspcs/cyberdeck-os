@@ -12,7 +12,7 @@ export class Router {
         if (p.kind === 'ollama') {
           const base = p.baseURL.replace(/\/v1\/?$/, '')
           const r = await fetch(base + '/api/tags', { signal: AbortSignal.timeout(3000) })
-          for (const m of (await r.json()).models || []) out.push({ provider: id, model: m.name, size: m.size, params: m.details?.parameter_size, tools: (m.capabilities || []).includes('tools'), capabilities: m.capabilities })
+          for (const m of (await r.json()).models || []) out.push({ provider: id, model: m.name, size: m.size, params: m.details?.parameter_size, tools: (m.capabilities || []).includes('tools'), capabilities: m.capabilities, visionOnly: /moondream|\bllava\b|bakllava|minicpm-v/i.test(m.name) || ((m.capabilities || []).includes('vision') && !(m.capabilities || []).includes('completion')) })
         } else {
           const r = await fetch(p.baseURL.replace(/\/$/, '') + '/models', { headers: auth(p), signal: AbortSignal.timeout(3000) })
           for (const m of (await r.json()).data || []) out.push({ provider: id, model: m.id })

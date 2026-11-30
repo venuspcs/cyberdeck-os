@@ -25,5 +25,13 @@ if [ "${1:-}" = "--autostart" ]; then
 	fi
 fi
 
+seen="${XDG_CONFIG_HOME:-$HOME/.config}/cyberdeck/zram.seen"
+if [ ! -e "$seen" ] && [ -x /usr/bin/cyberdeck-zram ]; then
+	echo "Compressed memory (zram) is on at 50% of RAM. You can turn it off or pick 25% or 75%. The change asks for your password."
+	/usr/bin/cyberdeck-zram || true
+	mkdir -p "$(dirname "$seen")"
+	touch "$seen"
+fi
+
 echo "Opening the Project Nomad installer."
 exec /usr/sbin/cyberdeck-nomad-setup

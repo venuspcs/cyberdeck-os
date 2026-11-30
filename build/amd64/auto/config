@@ -26,6 +26,8 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/usr/lib/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/applications \
+	config/includes.chroot_after_packages/usr/libexec/cyberdeck \
+	config/includes.chroot_after_packages/usr/share/polkit-1/actions \
 	config/includes.chroot_after_packages/etc/xdg/autostart \
 	config/includes.chroot_after_packages/etc/calamares/branding/cyberdeck \
 	config/includes.chroot_after_packages/etc/calamares/modules \
@@ -78,6 +80,11 @@ cp "${ROOT}/installer/cyberdeck-nvidia-enable" config/includes.chroot_after_pack
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
 cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
+cp "${ROOT}/firstboot/cyberdeck-zram" config/includes.chroot_after_packages/usr/bin/cyberdeck-zram
+cp "${ROOT}/firstboot/cyberdeck-zram.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-zram.desktop
+install -m 0755 "${ROOT}/firstboot/cyberdeck-zram-apply" config/includes.chroot_after_packages/usr/libexec/cyberdeck/zram-apply
+cp "${ROOT}/firstboot/org.cyberdeck.zram.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.zram.policy
+cp "${ROOT}/firstboot/zram-generator.conf" config/includes.chroot_after_packages/etc/systemd/zram-generator.conf
 cp "${ROOT}/firstboot/nomad-compose.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-compose.yml.in
 cp "${ROOT}/firstboot/live-sddm-autologin" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm
 cp "${ROOT}/installer/calamares/settings.conf" config/includes.chroot_after_packages/etc/calamares/settings.conf

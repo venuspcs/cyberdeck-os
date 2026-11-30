@@ -5,6 +5,30 @@
 import { randomUUID } from 'node:crypto'
 import { post } from './http.mjs'
 
+export function extractJsonValues(text) {
+  const out = []
+  const s = String(text || '')
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== '{') continue
+    let depth = 0, inStr = false, esc = false
+    for (let j = i; j < s.length; j++) {
+      const c = s[j]
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue }
+      if (c === '"') inStr = true
+      else if (c === '{') depth++
+      else if (c === '}') {
+        depth--
+        if (depth === 0) {
+          try { out.push(JSON.parse(s.slice(i, j + 1))) } catch { /* not a tool call */ }
+          i = j
+          break
+        }
+      }
+    }
+  }
+  return out
+}
+
 function candidates(text) {
   const out = []; const t = text.trim()
   const fenced = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1])
@@ -12,6 +36,7 @@ function candidates(text) {
   for (const c of [...tagged, ...fenced, t]) {
     try { const j = JSON.parse(c.trim()); out.push(...(Array.isArray(j) ? j : [j])); if (out.length) break } catch { /* try next */ }
   }
+  if (!out.length) out.push(...extractJsonValues(t))
   return out
 }
 
