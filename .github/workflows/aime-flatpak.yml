@@ -47,3 +47,14 @@ jobs:
         run: bash packages/aime/test/flatpak_state.sh AIME-beta2-x86_64.flatpak
       - name: Record bundle checksum
         run: sha256sum AIME-beta2-x86_64.flatpak
+  aime-priv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the host helper package
+        run: bash packages/aime/host/build-deb.sh 1.0.0 "${RUNNER_TEMP}/aime-priv_1.0.0_all.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aime-priv
+          path: ${{ runner.temp }}/aime-priv_1.0.0_all.deb
+          if-no-files-found: error

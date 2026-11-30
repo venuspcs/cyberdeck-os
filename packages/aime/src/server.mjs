@@ -3,7 +3,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { randomUUID } from 'node:crypto'
 import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 import http from 'node:http'
-import { loadGlobal, loadProject, initProject, CONFIG_DIR } from './config.mjs'
+import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
 import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
 import { resolveProjectDir, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
@@ -11,7 +11,8 @@ import { listenPeer, peerFetch } from './peerlink.mjs'
 import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
 import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
-import * as catalog from './catalog.mjs'; import { post } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
+import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracked } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
+import { planWork, fallbackToLocal } from './balance.mjs'
 import { buildId } from './buildid.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -40,7 +41,11 @@ const peers = new Peers(cfg)
 router = new Router(cfg, peers)
 
 const ollamaBase = () => cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, '')
+function cachedTps() {
+  try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
+}
 const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+  cpuThreads: os.cpus().length, tokensPerSec: cachedTps(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
 // ---------- projects ----------
@@ -95,8 +100,12 @@ async function cancelJob(job, why = 'stopped by user') {
   job.status = 'cancelled'; job.awaiting = null; job.result = `Job cancelled (${why}).`
   emit(job, { type: 'route', text: `🛑 Job ${job.id.slice(0, 8)} cancelled: ${why}` })
   decide(job, 'cancel')
+  try { job.ollamaAbort?.abort() } catch {}
+  abortTracked()
   if (job.proc) { try { execFileSync('pkill', ['-TERM', '-P', String(job.proc.pid)]) } catch {} try { job.proc.kill('SIGTERM') } catch {} setTimeout(() => { try { job.proc.kill('SIGKILL') } catch {} }, 3000).unref() }
-  if (job.remoteId) { const peer = peers.get(job.node); if (peer) try { await peerFetch(cfg, `${peer.url}/api/jobs/${job.remoteId}/stop`, { method: 'POST', timeout: 3000 }) } catch {} }
+  if (job.remoteId) { const peer = peers.get(job.node); if (peer) try { await peerFetch(cfg, `${peer.url}/api/jobs/${job.remoteId}/stop`, { method: 'POST', timeout: 10000 }) } catch {} }
+  const localModel = job.model?.model && !String(job.model?.provider || '').startsWith('peer:')
+  if (localModel) await M.releaseModel(ollamaBase(), job.model.model)
   if (was === 'running' && ![...jobs.values()].some(j => j !== job && isActive(j))) await M.unloadOthers(ollamaBase(), '').catch(() => {})
   saveJob(job); return true
 }
@@ -194,32 +203,84 @@ async function makePlan(job, project, task, routed, excluded, excl) {
   return { chain: chain.map(c => ({ provider: c.provider, model: c.model, node: c.node, strength: c.strength, paramsB: c.paramsB })), suggestions, ask, askText, lines, zramHint, memory: null }
 }
 
-async function startJob({ project: name, task, model, runOn, repo, exclude = [] }) {
+function machineList() {
+  const mem = M.memInfo(), swap = M.swapInfo()
+  const local = { name: cfg.nodeName, local: true, gpuKind: mem.gpuKind, vramFreeGB: mem.vramFreeGB, gttFreeGB: mem.gttFreeGB, ramFreeGB: mem.ramAvailGB, swap, cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), load: loadAvg(), busy: running() > 0, reclaimGB: 0 }
+  const rest = peers.list().map(p => ({ name: p.name, local: false, gpuKind: p.gpuKind || 'none', vramFreeGB: p.vramFreeGB, gttFreeGB: p.gttFreeGB, ramFreeGB: p.ramAvailGB, swap: p.swap, cpuThreads: p.cpuThreads, tokensPerSec: p.tokensPerSec, load: p.load, busy: !!p.busy, reclaimGB: p.reclaimGB }))
+  return [local, ...rest]
+}
+async function admitLocalModel(modelName) {
+  const bare = String(modelName || '').split('/').pop()
+  const tags = await router.localModels().catch(() => [])
+  const found = tags.find(m => m.model === bare)
+  const decision = M.loadDecision({ model: bare, sizeGB: found?.size ? found.size / 1e9 : 0, paramsB: M.paramsB(found || { model: bare }), mem: M.memInfo(), loaded: await M.loadedModels(ollamaBase()), swap: M.swapInfo() })
+  if (!decision.ok) return { ok: false, status: 409, error: `Refusing to load ${bare}: ${decision.why}` }
+  if (decision.unload.length) await M.unloadOthers(ollamaBase(), bare)
+  return { ok: true }
+}
+function bindAbort(req, res) {
+  const ctrl = trackAbort()
+  req.on('close', () => { if (!res.writableEnded) ctrl.abort() })
+  const job = [...jobs.values()].find(j => j.status === 'running')
+  if (job) job.ollamaAbort = ctrl
+  return ctrl
+}
+async function runLightStep(step, taskText) {
+  const prompt = `${step.label}. ${String(taskText || '').slice(0, 800)}`
+  const body = { model: 'ollama/llama3.2:3b', messages: [{ role: 'user', content: prompt }], stream: false }
+  if (!step.node || step.node === cfg.nodeName) {
+    const gate = await admitLocalModel('llama3.2:3b')
+    if (!gate.ok) return gate.error
+    await post(ollamaBase() + '/v1/chat/completions', {}, body).catch(() => {})
+    return ''
+  }
+  const peer = peers.get(step.node)
+  if (!peer) return 'peer offline'
+  try {
+    await peerFetch(cfg, peer.url + '/v1/chat/completions', { method: 'POST', body, timeout: 30000 })
+    return ''
+  } catch {
+    const fb = fallbackToLocal(step, machineList())
+    const gate = await admitLocalModel('llama3.2:3b')
+    if (!gate.ok) return `peer timed out; ${gate.error}`
+    await post(ollamaBase() + '/v1/chat/completions', {}, body).catch(() => {})
+    return `peer timed out; ran on ${fb.node}`
+  }
+}
+
+async function startJob({ project: name, task, model, runOn, repo, exclude = [], clientId, balance, steps, assignment } = {}) {
+  const prior = existingClientJob(jobs.values(), clientId)
+  if (prior) return prior
   const dir = projectDir(name)
-  if (!fs.existsSync(dir)) { if (repo) execFileSync('git', ['clone', repo, dir]); else initProject(dir, model || cfg.defaultModel) }
+  if (!fs.existsSync(dir)) { if (repo) execFileSync('git', ['clone', repo, dir]); else initProject(dir, asModel(model, cfg.defaultModel) || cfg.defaultModel) }
   const project = loadProject(dir, cfg)
-  if (model) project.model = typeof model === 'string' ? router.parse(model) : model
+  const explicit = model ? asModel(model, null) : null
+  project.model = asModel(explicit || project.model, cfg.defaultModel) || { provider: 'auto', model: 'auto' }
   if (runOn) project.runOn = runOn
   // a model hosted on this node may arrive as "peer:<me>" after a hand-off
-  const self = m => m.provider === `peer:${cfg.nodeName}` ? { ...m, provider: 'ollama' } : m
-  project.model = self(project.model); project.fallbacks = project.fallbacks.map(self)
+  const self = m => m && m.provider === `peer:${cfg.nodeName}` ? { ...m, provider: 'ollama' } : m
+  project.model = self(project.model); project.fallbacks = (project.fallbacks || []).map(f => self(asModel(f, null))).filter(Boolean)
   const excl = [...new Set([...(cfg.router.exclude || []), ...(project.exclude || []), ...exclude, ...sessionExclude])]; sessionExclude = []
   const excluded = excludeMatcher(excl)
-  const job = { id: randomUUID(), project: name, task, model: project.model, node: cfg.nodeName, status: 'pending', events: [], started: Date.now(), exclude: excl }
+  const job = { id: randomUUID(), project: name, task, model: project.model, node: cfg.nodeName, status: 'pending', events: [], started: Date.now(), exclude: excl, clientId: clientId || null, steps: Array.isArray(steps) ? steps : null, assignment: assignment || '' }
   jobs.set(job.id, job)
   let routed = null
-  if (project.auto && !model) routed = await routeFor(task, false, excluded)
+  if (project.auto && !explicit) routed = await routeFor(task, false, excluded)
   const target = routed && ['auto', 'local'].includes(project.runOn) ? null : pickNode(project)
   if (target && target !== cfg.nodeName) {             // hand off to a peer (it shows its own plan and pause; we mirror its events)
     const peer = peers.get(target)
     if (!peer) { job.status = 'error'; job.result = `peer ${target} offline`; return job }
     job.node = target
+    const sent = (project.auto && !explicit) ? undefined : handoffModel(project.model, cfg.nodeName)
     let remote
     try {
-      const r = await peerFetch(cfg, peer.url + '/api/jobs', { method: 'POST', body: { project: name, task, model: project.auto && !model ? undefined : project.model, runOn: 'local', repo, exclude: excl } })
+      const r = await peerFetch(cfg, peer.url + '/api/jobs', { method: 'POST', timeout: 30000, body: { project: name, task, model: sent, runOn: 'local', repo, exclude: excl, clientId: job.id, balance: false } })
       remote = r.ok ? await r.json() : null
     } catch { remote = null }
-    if (!remote?.id) { job.status = 'error'; job.result = `peer ${target} did not accept the job`; return job }
+    if (!remote?.id) {
+      try { await peerFetch(cfg, `${peer.url}/api/jobs/client/${job.id}/stop`, { method: 'POST', timeout: 10000 }) } catch {}
+      job.status = 'error'; job.result = `peer ${target} did not accept the job`; return job
+    }
     job.remoteId = remote.id
     const poll = setInterval(async () => {
       try {
@@ -234,7 +295,20 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
     return job
   }
 
-  let plan = await makePlan(job, project, task, routed, excluded, excl)
+  let plan
+  try { plan = await makePlan(job, project, task, routed, excluded, excl) }
+  catch (e) { job.status = 'error'; job.result = e.message || String(e); return job }
+  const balancing = balance !== false && cfg.balance?.enabled !== false && peers.list().length >= 1 && (!project.runOn || project.runOn === 'auto')
+  const balancePlan = balancing ? planWork(task, machineList()) : null
+  if (balancePlan) {
+    job.steps = balancePlan.steps
+    job.assignment = balancePlan.assignment
+    const code = balancePlan.steps.find(s => s.kind === 'code') || balancePlan.steps.find(s => s.weight === 'heavy')
+    if (code && code.node !== cfg.nodeName && plan.chain[0]) plan.chain[0] = { ...plan.chain[0], provider: `peer:${code.node}`, node: code.node }
+    plan.lines.push('**Machines**')
+    for (const line of balancePlan.lines) plan.lines.push(line)
+    if (!plan.ask) { plan.ask = true; plan.askText = '⏸️ Machine plan is above. Reply **go** to run it, or **STOP** to cancel.' }
+  }
   job.zramHint = !!plan.zramHint
   job.memory = plan.memory || null
   for (const l of plan.lines) emit(job, { type: 'route', text: l })
@@ -247,6 +321,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
   }
   if (plan.chain[0]) job.model = { provider: plan.chain[0].provider, model: plan.chain[0].model }
   ;(async () => {
+    try {
     // ----- gate: the user sees the plan first and can STOP / exclude / approve a download -----
     const delay = cfg.plan?.delaySec ?? 10
     let ask = plan.ask
@@ -354,14 +429,22 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [] 
           const complete = isComplete(out.final) || !out.toolCalls
           best = { result: clean(out.final) || clean(job.lastText) || '', complete }
           if (!complete && routed && i < chain.length - 1) continue        // escalate to a stronger model
-          job.status = 'done'; job.complete = complete; job.result = best.result
-          return
+          break
         }
         job.events.push({ type: 'warn', text: `exit ${out.code}, trying next model` }); job.result = out.final
       } catch (e) { if (job.status === 'cancelled') return; job.events.push({ type: 'error', text: e.message }) }
     }
     if (job.status === 'cancelled') return
-    if (best) { job.status = 'done'; job.complete = best.complete; job.result = best.result } else job.status = 'error'
+    if (best) {
+      await Promise.all((job.steps || []).filter(s => s.weight === 'light').map(async s => {
+        const note = await runLightStep(s, task)
+        emit(job, { type: 'route', text: note ? `${s.label}: ${note}` : `${s.label} on ${s.node}` })
+      }))
+      job.status = 'done'; job.complete = best.complete; job.result = best.result
+    } else job.status = 'error'
+    } catch (e) {
+      if (job.status !== 'cancelled') { job.status = 'error'; job.result = e.message || String(e); emit(job, { type: 'error', text: job.result }) }
+    }
   })()
   return job
 }
@@ -550,7 +633,13 @@ async function handle(req, res, surface) {
       if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return send(res, 403, { error: 'loopback only' })
       const proj = loadProject(projectDir(decodeURIComponent(lm[1])), cfg), provider = decodeURIComponent(lm[2]), b = await body(req)
       const ep = router.endpoint(provider, proj.providers)
-      return proxyWithRepair(ep, b.model, b, res)
+      const ctrl = bindAbort(req, res)
+      if (!ep.viaPeer) {
+        const gate = await admitLocalModel(b.model)
+        if (!gate.ok) return send(res, gate.status || 409, { error: { message: gate.error } })
+      }
+      const transport = router.transportFor(ep)
+      return proxyWithRepair(ep, b.model, b, res, { transport, signal: ctrl.signal })
     }
     if (surface !== 'peer' && !authed(req)) return send(res, 401, { error: 'unauthorized' })
     if (surface !== 'peer' && (p === '/api/x' || p.startsWith('/api/x/'))) return handleX(x, req, res, url, () => body(req), send, cfg.listen.port)
@@ -558,7 +647,8 @@ async function handle(req, res, surface) {
     if (p === '/v1/chat/completions' && req.method === 'POST') {
       const b = await body(req)
       if (String(b.model).startsWith('aime-agent/')) return agentCompletion(b, res)
-      return router.proxyChat(b, res)
+      const ctrl = bindAbort(req, res)
+      return router.proxyChat(b, res, { admit: model => admitLocalModel(model), signal: ctrl.signal })
     }
     if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list(), deps: surface === 'peer' ? undefined : await deps.check(cfg) })
     if (p === '/api/unload' && req.method === 'POST') { const b = await body(req); return send(res, 200, { unloaded: await M.unloadOthers(ollamaBase(), b.keep) }) }
@@ -570,7 +660,13 @@ async function handle(req, res, surface) {
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, listProjects())
     if (p === '/api/projects' && req.method === 'POST') {
       const b = await body(req); const dir = projectDir(b.name); initProject(dir, b.model || cfg.defaultModel)
-      if (b.model || b.runOn || b.fallbacks) { const f = path.join(dir, '.aime', 'project.json'); const j = JSON.parse(fs.readFileSync(f)); Object.assign(j, Object.fromEntries(Object.entries({ model: b.model, runOn: b.runOn, fallbacks: b.fallbacks }).filter(([, v]) => v))); fs.writeFileSync(f, JSON.stringify(j, null, 2)) }
+      if (b.model || b.runOn || b.fallbacks) {
+        const f = path.join(dir, '.aime', 'project.json'); const j = JSON.parse(fs.readFileSync(f))
+        const model = b.model ? asModel(b.model, cfg.defaultModel) : undefined
+        const fallbacks = Array.isArray(b.fallbacks) ? b.fallbacks.map(item => asModel(item, null)).filter(Boolean) : undefined
+        Object.assign(j, Object.fromEntries(Object.entries({ model, runOn: b.runOn, fallbacks }).filter(([, v]) => v)))
+        fs.writeFileSync(f, JSON.stringify(j, null, 2))
+      }
       return send(res, 200, loadProject(dir, cfg))
     }
     if (p === '/api/jobs' && req.method === 'POST') { const j = await startJob(await body(req)); return send(res, 200, { id: j.id, node: j.node, status: j.status }) }
@@ -579,6 +675,12 @@ async function handle(req, res, surface) {
     if (p === '/api/root-requests') return send(res, 200, [...rootRequests.values()].filter(r => url.searchParams.get('all') || r.status === 'pending'))
     const rr = p.match(/^\/api\/root-requests\/(\w+)\/result$/)
     if (rr && req.method === 'POST') { const r = rootRequests.get(rr[1]); if (!r) return send(res, 404, { error: 'no such request' }); const bd = await body(req); r.status = ['approved-ran', 'denied', 'failed'].includes(bd.status) ? bd.status : 'denied'; r.exit = bd.exit; r.output = String(bd.output || '').slice(0, 2000); r.finished = Date.now(); const j = jobs.get(r.job); if (j) emit(j, { type: 'route', text: `🔐 Root request \`${r.command}\`: ${r.status}` }); return send(res, 200, r) }
+    const cst = p.match(/^\/api\/jobs\/client\/([\w-]+)\/stop$/)
+    if (cst && req.method === 'POST') {
+      const j = existingClientJob(jobs.values(), cst[1])
+      if (!j) return send(res, 200, { stopped: false })
+      return send(res, 200, { stopped: await cancelJob(j, 'sender gave up') })
+    }
     const ms = p.match(/^\/api\/jobs\/([\w-]+)\/(stop|decide)$/)
     if (ms && req.method === 'POST') {
       const j = jobs.get(ms[1]); if (!j) return send(res, 404, { error: 'no such job' })

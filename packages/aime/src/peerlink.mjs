@@ -26,7 +26,7 @@ function read(res) {
   return once
 }
 
-export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 8000, listed = true } = {}) {
+export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 8000, listed = true, signal = null } = {}) {
   const u = new URL(url)
   const origin = `${u.protocol}//${u.hostname}:${u.port || PEER_PORT}`
   if (!cfg.apiKey) return Promise.reject(new Error('pairing key required'))
@@ -42,6 +42,7 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
   }
   if (!/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) && u.hostname !== 'localhost') opts.servername = u.hostname
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); return }
     const req = https.request(opts, res => {
       const text = read(res)
       resolve({
@@ -50,6 +51,7 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
       })
     })
     req.on('error', reject)
+    if (signal) signal.addEventListener('abort', () => { req.destroy(); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })) }, { once: true })
     if (timeout > 0) req.on('timeout', () => { req.destroy(); reject(new Error('peer timeout. The other machine must allow TCP 8766 and UDP 8767 from this LAN only. Example: sudo ufw allow 8766/tcp and sudo ufw allow 8767/udp. Do not open them to the internet.')) })
     if (payload) req.write(payload)
     req.end()

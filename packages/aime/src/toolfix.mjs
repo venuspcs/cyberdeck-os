@@ -50,11 +50,15 @@ export function repairToolCalls(message, tools) {
   return { ...message, content: '', tool_calls: calls.map(c => ({ id: 'call_' + randomUUID().slice(0, 8), type: 'function', function: { name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args) } })) }
 }
 
-export async function proxyWithRepair(ep, upstreamModel, body, res) {
+export async function proxyWithRepair(ep, upstreamModel, body, res, opts = {}) {
   const wantStream = !!body.stream
+  const sendUpstream = opts.transport || post
   let r
-  try { r = await post(ep.baseURL + '/chat/completions', ep.headers, { ...body, model: upstreamModel, stream: false, stream_options: undefined }) }
-  catch (e) { res.writeHead(502, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { message: `model endpoint unreachable: ${e.message}` } })) }
+  try { r = await sendUpstream(ep.baseURL + '/chat/completions', ep.headers, { ...body, model: upstreamModel, stream: false, stream_options: undefined }, opts.signal) }
+  catch (e) {
+    if (res.headersSent || res.writableEnded) return
+    res.writeHead(502, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { message: `model endpoint unreachable: ${e.message}` } }))
+  }
   if (!r.ok) { res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(await r.text()) }
   const j = await r.json(); const ch = j.choices?.[0]; if (!ch) { res.writeHead(502); return res.end(JSON.stringify(j)) }
   const msg = repairToolCalls(ch.message, body.tools); const repaired = msg !== ch.message

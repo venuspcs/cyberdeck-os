@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { capabilityScore, machineFits, planWork, fallbackToLocal } from '../src/balance.mjs'
+import { asModel, handoffModel } from '../src/config.mjs'
+import { loadDecision } from '../src/models.mjs'
+import { Router } from '../src/router.mjs'
+
+const rig = { name: 'desktop', gpuKind: 'nvidia', gpuName: 'RTX 3060 Ti', vramFreeGB: 8, ramFreeGB: 32, swap: true, cpuThreads: 16, tokensPerSec: 80, load: 0.1, busy: false, local: false }
+const laptop = { name: 'laptop', gpuKind: 'apu', gttFreeGB: 4, vramFreeGB: 0, ramFreeGB: 23, swap: false, zram: false, cpuThreads: 16, tokensPerSec: 15, load: 0.2, busy: false, local: true }
+assert.ok(capabilityScore(rig) > capabilityScore(laptop), 'the 8 GB desktop outranks the APU laptop')
+
+const plan = planWork('Implement the settings page and write the code that saves it.', [rig, laptop])
+const by = Object.fromEntries(plan.steps.map(s => [s.kind, s]))
+assert.equal(by.plan.node, 'desktop', by.plan.why)
+assert.equal(by.code.node, 'desktop', by.code.why)
+assert.equal(by.test.node, 'laptop', by.test.why)
+assert.notEqual(by.summary.node, 'laptop', 'a capped machine keeps one model, so the summary is not a second load')
+assert.match(plan.lines.join('\n'), /desktop/)
+assert.match(plan.assignment, /desktop: code/)
+assert.match(plan.assignment, /laptop: test/)
+
+const cpu = { name: 'cpu', gpuKind: 'none', ramFreeGB: 64, swap: false, local: true, cpuThreads: 8 }
+assert.equal(machineFits(cpu, { paramsB: 8, sizeGB: 5, context: 16000 }).ok, false)
+assert.equal(machineFits(cpu, { paramsB: 3, sizeGB: 2, context: 4000 }).ok, true)
+const heavy = planWork('Implement a large feature and write the code.', [cpu, rig])
+assert.equal(heavy.steps.find(s => s.kind === 'code').node, 'desktop')
+
+const moved = fallbackToLocal(by.code, [rig, laptop])
+assert.equal(moved.node, 'laptop')
+assert.match(moved.why, /timed out/)
+
+assert.deepEqual(asModel('qwen3:8b'), { provider: 'ollama', model: 'qwen3:8b' })
+assert.deepEqual(asModel({ provider: 'ollama', model: 'qwen3:8b' }), { provider: 'ollama', model: 'qwen3:8b' })
+assert.deepEqual(handoffModel({ provider: 'ollama', model: 'qwen3:8b' }, 'desktop'), { provider: 'peer:desktop', model: 'qwen3:8b' })
+assert.deepEqual(handoffModel({ provider: 'peer:laptop', model: 'qwen3:8b' }, 'desktop'), { provider: 'peer:laptop', model: 'qwen3:8b' })
+
+const refused = loadDecision({ model: 'qwen3:8b', sizeGB: 5, paramsB: 8, mem: { gpuKind: 'none', ramAvailGB: 20, vramFreeGB: 0 }, loaded: [], swap: { present: false } })
+assert.equal(refused.ok, false)
+assert.match(refused.why, /4B/)
+const okSmall = loadDecision({ model: 'llama3.2:3b', sizeGB: 2, paramsB: 3, mem: { gpuKind: 'none', ramAvailGB: 20, vramFreeGB: 0 }, loaded: [{ name: 'other', sizeGB: 4 }], swap: { present: false } })
+assert.equal(okSmall.ok, true)
+assert.deepEqual(okSmall.unload, ['other'])
+
+const router = new Router(
+  { apiKey: '', peers: { allow: [] }, defaultModel: { provider: 'ollama', model: 'x' } },
+  { get: () => ({ url: `https://${['10', '0', '0', '8'].join('.')}:8766`, defaultProvider: 'ollama' }) },
+)
+const ep = router.endpoint('peer:desktop')
+assert.equal(ep.viaPeer, true)
+await assert.rejects(() => router.transportFor(ep)(ep.baseURL + '/chat/completions', {}, { model: 'ollama/qwen3:8b' }), /pairing key/)
+assert.equal(router.transportFor({ viaPeer: false }), null)
+console.log('PASS balance')

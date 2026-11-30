@@ -116,22 +116,26 @@ export function amdPoolFreeBytes(vramTotal = 0, vramUsed = 0, gttTotal = 0, gttU
   return Math.max(vram, gtt)
 }
 
-function readAmdVramBytes() {
-  let best = 0
+function readAmdVram() {
+  let free = 0, gttFree = 0, present = false, discrete = false
   let cards = []
-  try { cards = fs.readdirSync('/sys/class/drm').filter(n => /^card\d+$/.test(n)) } catch { return 0 }
+  try { cards = fs.readdirSync('/sys/class/drm').filter(n => /^card\d+$/.test(n)) } catch { return { free: 0, gttFree: 0, present: false, discrete: false } }
   const read = p => { try { return Number(fs.readFileSync(p, 'utf8')) } catch { return 0 } }
   for (const card of cards) {
     const dev = `/sys/class/drm/${card}/device`
-    best = Math.max(best, amdPoolFreeBytes(read(`${dev}/mem_info_vram_total`), read(`${dev}/mem_info_vram_used`), read(`${dev}/mem_info_gtt_total`), read(`${dev}/mem_info_gtt_used`)))
+    const total = read(`${dev}/mem_info_vram_total`), gtt = read(`${dev}/mem_info_gtt_total`)
+    if (total > 0) { present = true; discrete = true }
+    else if (gtt > 0) present = true
+    free = Math.max(free, amdPoolFreeBytes(total, read(`${dev}/mem_info_vram_used`), 0, 0))
+    gttFree = Math.max(gttFree, Math.max(0, gtt - read(`${dev}/mem_info_gtt_used`)))
   }
-  return best
+  return { free, gttFree, present, discrete }
 }
 
 export function memInfo() {
   let avail = 0, total = 0
   try { const t = fs.readFileSync('/proc/meminfo', 'utf8'); avail = +t.match(/MemAvailable:\s+(\d+)/)[1] / 1048576; total = +t.match(/MemTotal:\s+(\d+)/)[1] / 1048576 } catch { /* non-linux */ }
-  let vramFree = 0
+  let vramFree = 0, gpuKind = 'none'
   let ran = null
   try {
     // Inside Flatpak the host GPU tool is not on PATH, and its flags must not be parsed by flatpak-spawn.
@@ -143,18 +147,41 @@ export function memInfo() {
       if (more.length) nums = more
       ran = { cmd: ran.cmd + ' || ' + again.cmd, code: more.length ? again.code : ran.code, stdout: (ran.stdout || again.stdout), stderr: [ran.stderr, again.stderr].filter(Boolean).join(' | ') }
     }
-    if (nums.length) vramFree = Math.max(...nums) / 1024
+    if (nums.length) { vramFree = Math.max(...nums) / 1024; gpuKind = 'nvidia' }
   } catch (e) {
     ran = { cmd: 'nvidia-smi ' + NVIDIA_QUERY.join(' '), code: 'error', stdout: '', stderr: String(e.message || e) }
   }
-  if (!vramFree) {
-    const amd = readAmdVramBytes()
-    if (amd) vramFree = amd / (1024 ** 3)
-  }
+  const amd = readAmdVram()
+  if (gpuKind === 'none' && amd.discrete) gpuKind = 'amd'
+  else if (gpuKind === 'none' && amd.present) gpuKind = 'apu'
+  if (!vramFree && amd.free) vramFree = amd.free / (1024 ** 3)
+  const gttFreeGB = +(amd.gttFree / (1024 ** 3)).toFixed(1)
   const miss = !vramFree
   const line = `vram: flatpak=${inFlatpak() ? 1 : 0} cmd=${ran ? ran.cmd : 'nvidia-smi'} exit=${ran ? ran.code : 'error'} stderr=${(ran && ran.stderr || '-').slice(0, 300)} stdout=${(ran && ran.stdout || '-').trim().slice(0, 200)} vramFreeGB=${vramFree.toFixed(1)}`
   vramLog(line, { miss })
-  return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1) }
+  return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1), gttFreeGB, gpu: gpuKind !== 'none', gpuKind }
+}
+export function cpuOnlyNoSwap(mem, swap) {
+  if (swap?.present || swap?.zram) return false
+  if (mem?.gpuKind === 'nvidia' || mem?.gpuKind === 'amd') return false
+  if (mem?.gpuKind === 'apu' || mem?.gpuKind === 'none') return true
+  return !mem?.gpu
+}
+export function withinCpuClass(paramsB, sizeGB) {
+  if (paramsB > 4.5) return false
+  if (!paramsB && sizeGB > 3.5) return false
+  return true
+}
+// Decide whether a local load is allowed. Others are unloaded only when the decision is yes.
+export function loadDecision({ model, sizeGB = 0, paramsB = 0, mem, loaded = [], swap, marginGB = 2 }) {
+  if (cpuOnlyNoSwap(mem, swap) && !withinCpuClass(paramsB, sizeGB)) {
+    return { ok: false, unload: [], why: `${model} is above 4B. This machine is CPU-only with no swap, so only one 4B-class model is loaded.` }
+  }
+  const others = loaded.filter(m => m.name !== model)
+  const reclaimGB = others.reduce((a, m) => a + (m.sizeGB || 0), 0)
+  const fit = sizeGB ? fits({ sizeGB, nodeMem: { ...mem, reclaimGB } }, { marginGB }) : { ok: true, why: 'size unknown' }
+  if (!fit.ok) return { ok: false, unload: [], why: `${model} does not fit (${fit.why}). Other loaded models were counted as freeable, and it still does not fit.` }
+  return { ok: true, unload: others.map(m => m.name), why: fit.why }
 }
 // /proc/swaps lists zram and disk swap. Either one is enough; AIME never turns swap on.
 export function swapInfo(text) {
@@ -173,6 +200,12 @@ export function zramHintFor({ sizeGB = 0, fitOk = true, swap } = {}) {
 }
 export async function loadedModels(ollamaBase) {
   try { const r = await (await fetch(ollamaBase + '/api/ps', { signal: AbortSignal.timeout(2000) })).json(); return (r.models || []).map(m => ({ name: m.name, sizeGB: m.size / 1e9 })) } catch { return [] }
+}
+export async function releaseModel(ollamaBase, name) {
+  if (!name) return
+  try {
+    await fetch(ollamaBase + '/api/generate', { method: 'POST', body: JSON.stringify({ model: name, keep_alive: 0 }), signal: AbortSignal.timeout(5000) })
+  } catch { /* the request is already gone */ }
 }
 export async function unloadOthers(ollamaBase, keep) {
   const out = []
@@ -194,11 +227,12 @@ export async function candidates(cfg, router, peers) {
   const rc = cfg.router || {}; const out = []; const excl = new Set(userTable().exclude || [])
   const local = (await router.localModels()).filter(m => !m.provider.startsWith('peer:'))
   const mem = memInfo(); const loaded = await loadedModels(cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, ''))
+  const cpuCap = cpuOnlyNoSwap(mem, swapInfo()) ? Math.min(rc.maxParamsB || 4.5, 4.5) : rc.maxParamsB
   const reclaimGB = loaded.reduce((a, m) => a + m.sizeGB, 0)         // loaded models get unloaded before a switch
   const add = (m, node, nodeMem, viaPeer) => {
     if (EMBED.test(m.model) || AIME_VARIANT.test(m.model) || excl.has(m.model) || isVisionOnly(m)) return
     if (m.capabilities && !m.capabilities.includes('completion') && !m.capabilities.includes('tools')) return
-    const pr = profile(m); if (rc.maxParamsB && pr.paramsB > rc.maxParamsB && !viaPeer) return
+    const pr = profile(m); if (cpuCap && pr.paramsB > cpuCap && !viaPeer) return
     out.push({ provider: m.provider, model: m.model, node, sizeGB: m.size ? m.size / 1e9 : 0, ...pr, nodeMem, remote: !!viaPeer })
   }
   for (const m of local) add(m, cfg.nodeName, { ...mem, reclaimGB }, false)

@@ -16,6 +16,7 @@ export const DEFAULTS = {
   defaultModel: { provider: 'auto', model: 'auto' },   // 'auto' = AIME's model router; a project's own "model" always wins
   router: { marginGB: 3, kvGB: 1.5, maxParamsB: null, localBonus: 1.0, exclude: [] }, // exclude: persistent model-name substrings the router never uses
   plan: { delaySec: 10, askOnSuggestions: true, consentTimeoutMin: 30 }, // model plan shown before every job; pause lets the user STOP
+  balance: { enabled: true },           // split work across paired machines when two or more are online
   catalog: { enabled: true, ttlHours: 24, maxSuggestions: 3, betterFactor: 1.25, newDays: 90 }, // better/newer model check (Ollama library, cached)
   peers: {
     allow: []                        // manual https://<lan-address>:8766 entries. No UDP discovery.
@@ -61,6 +62,36 @@ export function loadGlobal() {
   return cfg
 }
 
+// A model is always { provider, model }. A plain string is the local Ollama tag.
+export function asModel(value, fallback = null) {
+  if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.provider === 'string' && typeof value.model === 'string' && value.provider && value.model) {
+    return { provider: value.provider, model: value.model }
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const text = value.trim()
+    const i = text.indexOf('/')
+    if (i <= 0) return { provider: 'ollama', model: text }
+    const provider = text.slice(0, i), model = text.slice(i + 1)
+    if (!provider || !model) return fallback
+    return { provider, model }
+  }
+  return fallback
+}
+
+// A hand-off keeps the sender's copy. The receiver must not treat it as its own local model.
+export function handoffModel(model, nodeName) {
+  const m = asModel(model, null)
+  if (!m || m.provider === 'auto') return undefined
+  if (m.provider.startsWith('peer:')) return m
+  return { provider: `peer:${nodeName}`, model: m.model }
+}
+
+export function existingClientJob(jobs, clientId) {
+  if (!clientId) return null
+  for (const job of jobs) if (job && job.clientId === clientId) return job
+  return null
+}
+
 // Per-project file: <project>/.aime/project.json
 // { "name": "...", "model": {"provider":"ollama","model":"qwen3-coder:30b"},
 //   "fallbacks": [{"provider":"peer:desktop-pc","model":"qwen3-coder:30b"}],
@@ -68,10 +99,12 @@ export function loadGlobal() {
 //   "runOn": "auto" | "local" | "<peer name>", "skills": ["rea"] }
 export function loadProject(dir, global) {
   const p = readJson(path.join(dir, '.aime', 'project.json')) || {}
+  const model = asModel(p.model, global.defaultModel) || global.defaultModel
+  const fallbacks = (Array.isArray(p.fallbacks) ? p.fallbacks : []).map(item => asModel(item, null)).filter(Boolean)
   return {
     dir, name: p.name || path.basename(dir),
-    model: p.model || global.defaultModel, auto: (p.model || global.defaultModel).provider === 'auto',
-    fallbacks: p.fallbacks || [], exclude: Array.isArray(p.exclude) ? p.exclude : (typeof p.exclude === 'string' && p.exclude ? p.exclude.split(',').map(s => s.trim()).filter(Boolean) : []),
+    model, auto: model.provider === 'auto',
+    fallbacks, exclude: Array.isArray(p.exclude) ? p.exclude : (typeof p.exclude === 'string' && p.exclude ? p.exclude.split(',').map(s => s.trim()).filter(Boolean) : []),
     providers: (() => { const providers = { ...global.providers, ...(p.providers || {}) }; if (providers.ollama && !loopbackBase(providers.ollama.baseURL)) providers.ollama = { ...providers.ollama, baseURL: global.providers?.ollama?.baseURL || 'http://127.0.0.1:11434/v1' }; return providers })(),
     runOn: p.runOn || 'auto',
     skills: p.skills || []
@@ -81,6 +114,7 @@ export function loadProject(dir, global) {
 export function initProject(dir, model) {
   fs.mkdirSync(path.join(dir, '.aime'), { recursive: true })
   const f = path.join(dir, '.aime', 'project.json')
-  if (!fs.existsSync(f)) fs.writeFileSync(f, JSON.stringify({ name: path.basename(dir), ...(model && model.provider !== 'auto' ? { model } : {}), runOn: 'auto', fallbacks: [] }, null, 2))
+  const m = asModel(model, null)
+  if (!fs.existsSync(f)) fs.writeFileSync(f, JSON.stringify({ name: path.basename(dir), ...(m && m.provider !== 'auto' ? { model: m } : {}), runOn: 'auto', fallbacks: [] }, null, 2))
   return f
 }
