@@ -43,7 +43,7 @@ if [ -z "${code}" ] || [ -z "${vars}" ] || [ -z "${seccode}" ]; then
 fi
 
 accel=tcg
-if [ -e /dev/kvm ]; then accel=kvm; fi
+if [ -w /dev/kvm ]; then accel=kvm; fi
 logdir=$(mktemp -d)
 fail=0
 
