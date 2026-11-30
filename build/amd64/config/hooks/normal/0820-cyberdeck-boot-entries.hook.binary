@@ -42,7 +42,7 @@ grub-mkimage -O i386-efi -o EFI/boot/bootia32.efi -p /boot/grub \
 	part_gpt part_msdos fat ext2 iso9660 \
 	normal configfile linux boot chain \
 	search search_fs_file search_label search_fs_uuid \
-	efi_gop efi_uga all_video gfxterm gzio
+	efi_gop all_video gfxterm gzio
 if [ -f boot/grub/efi.img ]; then
 	mmd -i boot/grub/efi.img ::/EFI ::/EFI/boot 2>/dev/null || true
 	mcopy -o -i boot/grub/efi.img EFI/boot/bootia32.efi ::/EFI/boot/bootia32.efi
