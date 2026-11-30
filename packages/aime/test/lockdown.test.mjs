@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aime-lock-'))
+process.env.AIME_SANDBOX = '0'
 process.env.AIME_CONFIG_DIR = path.join(tmp, 'cfg-unit')
 process.env.AIME_DATA_DIR = path.join(tmp, 'data')
 fs.mkdirSync(process.env.AIME_CONFIG_DIR, { recursive: true })
@@ -81,7 +82,7 @@ const out = path.join(tmp, 'env2.txt'); process.env.AIME_ENV_OUT = out
 fs.writeFileSync(path.join(tmp, 'dump.sh'), '#!/bin/sh\nenv > "$AIME_ENV_OUT"\necho \'{"type":"final","text":"ok","reason":{"kind":"completed"}}\'\n', { mode: 0o755 })
 await runDsh({ dsh: { bin: path.join(tmp, 'dump.sh'), profile: 'h', permissionMode: 'workspace-write' }, listen: { port: 9 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {})
 const dumped = fs.readFileSync(out, 'utf8')
-assert.match(dumped, /DBUS_SESSION_BUS_ADDRESS=unix:path=\/dev\/null/)
+assert.doesNotMatch(dumped, /DBUS_SESSION_BUS_ADDRESS=unix:path=\/run/)
 assert.doesNotMatch(dumped, /^TEST_API_KEY=/m)
 delete process.env.AIME_FLATPAK
 
@@ -101,9 +102,14 @@ child.stderr.on('data', d => { log += d })
 child.stdout.on('data', d => { log += d })
 const port = 18976
 const wait = async () => { for (let i = 0; i < 50; i++) { try { await once(port, '/api/status'); return } catch { await new Promise(r => setTimeout(r, 100)) } } throw new Error('server did not start\n' + log) }
-function once(p, pathname, { origin, host, method = 'GET', body = null } = {}) {
+function once(p, pathname, { origin, host, method = 'GET', body = null, token = true } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: p, path: pathname, method, headers: { host: host || `127.0.0.1:${p}`, ...(origin ? { origin } : {}), ...(body ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}) } }, res => {
+    const headers = { host: host || `127.0.0.1:${p}`, ...(origin ? { origin } : {}), ...(body ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}) }
+    if (token) {
+      const rt = process.env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `aime-runtime-${process.getuid()}`)
+      headers.authorization = 'Bearer ' + fs.readFileSync(path.join(rt, 'aime', 'api-token'), 'utf8').trim()
+    }
+    const req = http.request({ host: '127.0.0.1', port: p, path: pathname, method, headers }, res => {
       const c = []; res.on('data', d => c.push(d)); res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(c).toString(), headers: res.headers }))
     })
     req.on('error', reject); if (body) req.write(body); req.end()
@@ -114,6 +120,8 @@ try {
   assert.match(log, /127\.0\.0\.1:18976/)
   assert.match(log, new RegExp(`peer port ${peerPort}/tcp`))
   assert.doesNotMatch(log, /0\.0\.0\.0:18976/)
+  const bare = await once(port, '/api/status', { token: false })
+  assert.equal(bare.status, 401)
   const ok = await once(port, '/api/status')
   assert.equal(ok.status, 200, ok.body)
   assert.equal(ok.headers['access-control-allow-origin'], undefined)

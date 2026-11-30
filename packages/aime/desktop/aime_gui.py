@@ -7,6 +7,7 @@ An opt-in Settings switch can remember the password in RAM only, with a timer, a
 allowlisted helper. Chat, the coding agent, and agent root dialogs never use a remembered password."""
 import atexit, json, os, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
 from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name
+from promptgate import allow_prompt, append_audit, note_root_requests, purpose_for_helper, purpose_for_request
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
@@ -34,8 +35,21 @@ def open_external(url):
     subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def session_token():
+    run = os.environ.get('XDG_RUNTIME_DIR') or os.path.join('/tmp', 'aime-runtime-%s' % os.getuid())
+    try:
+        with open(os.path.join(run, 'aime', 'api-token'), encoding='utf-8') as fh:
+            return fh.read().strip()
+    except OSError:
+        return ''
+
+
 def http(method, path, body=None, timeout=5):
-    req = urllib.request.Request(API + path, method=method, data=None if body is None else json.dumps(body).encode(), headers={'content-type': 'application/json'})
+    headers = {'content-type': 'application/json'}
+    tok = session_token()
+    if tok:
+        headers['authorization'] = 'Bearer ' + tok
+    req = urllib.request.Request(API + path, method=method, data=None if body is None else json.dumps(body).encode(), headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read() or b'null')
 
@@ -145,14 +159,33 @@ def helper_present():
             return False
     return os.path.isfile(HELPER) and os.access(HELPER, os.X_OK)
 
-def run_privileged(argv, *, allow_remembered=False):
-    """The ONLY place this app can use root: one approved command.
+def confirm_purpose(purpose):
+    """Show the feature, the exact action, and the reason before any password dialog."""
+    box = QMessageBox()
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle('AIME — ' + str(purpose.get('feature') or 'Confirm'))
+    box.setText('<b>%s</b><br><br>Action: <code>%s</code><br><br>%s' % (
+        purpose.get('feature') or '',
+        str(purpose.get('action') or '').replace('<', '&lt;'),
+        purpose.get('why') or '',
+    ))
+    box.setInformativeText('Continue only if you want the system password dialog for this action. Cancel does not ask for a password.')
+    box.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+    box.button(QMessageBox.StandardButton.Ok).setText('Continue to password prompt')
+    return box.exec() == QMessageBox.StandardButton.Ok
 
-    Agent/chat requests always take the interactive polkit prompt (password every time).
-    A remembered password, if the user turned that on, is used only when allow_remembered
-    is set, the allowlisted helper is present, and argv is that helper. The secret is never
-    logged or put on the network. If the helper is not installed, the stored password is not used.
-    """
+
+def run_privileged(argv, *, allow_remembered=False, user_action=False, purpose=None, confirmed=False):
+    """Ask for a password only after a direct user action, and only for a named action."""
+    if not allow_prompt(user_action, purpose):
+        append_audit('blocked', (purpose or {}).get('feature') or 'unknown', ' '.join(map(str, argv)), 'No direct user action.', 'denied')
+        return 126, 'AIME does not ask for a password unless you asked for this step.'
+    if not confirmed and not confirm_purpose(purpose):
+        append_audit(purpose.get('source') or 'user', purpose['feature'], purpose['action'], purpose['why'], 'denied')
+        return 126, 'Cancelled before the password prompt.'
+    # One approved command. A remembered password is only for the allowlisted helper,
+    # and only after the same user action and the same named prompt.
     import privsession
     from trustexe import clear_sudo_timestamp_argv, remembered_sudo_argv, zero_buffer
     if allow_remembered and helper_argv(argv) and helper_present():
@@ -166,11 +199,15 @@ def run_privileged(argv, *, allow_remembered=False):
             drop_cmd = clear_sudo_timestamp_argv()
             try:
                 if in_flatpak():
-                    sudo_cmd = ['flatpak-spawn', '--host', *sudo_cmd]
-                    drop_cmd = ['flatpak-spawn', '--host', *drop_cmd]
+                    sudo_cmd = ['/usr/bin/flatpak-spawn', '--host', *sudo_cmd]
+                    drop_cmd = ['/usr/bin/flatpak-spawn', '--host', *drop_cmd]
                 p = subprocess.run(sudo_cmd, input=bytes(payload), capture_output=True, timeout=300)
                 out = (p.stdout or b'') + (p.stderr or b'')
-                return p.returncode, out.decode('utf-8', 'replace')[-1500:]
+                code = p.returncode
+                outcome = 'denied' if code in (126, 127) else 'approved'
+                if purpose.get('source') != 'agent':
+                    append_audit(purpose.get('source') or 'user', purpose['feature'], purpose['action'], purpose['why'], outcome)
+                return code, out.decode('utf-8', 'replace')[-1500:]
             finally:
                 zero_buffer(secret)
                 zero_buffer(payload)
@@ -180,7 +217,11 @@ def run_privileged(argv, *, allow_remembered=False):
                     pass
     cmd = [os.environ.get('AIME_APPROVED_ROOT', '/app/libexec/aime/approved-root'), *argv] if in_flatpak() else ['/usr/bin/pkexec', *argv]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-    return p.returncode, (p.stdout + p.stderr)[-1500:]
+    code, out = p.returncode, (p.stdout + p.stderr)[-1500:]
+    outcome = 'denied' if code in (126, 127) else 'approved'
+    if purpose.get('source') != 'agent':
+        append_audit(purpose.get('source') or 'user', purpose['feature'], purpose['action'], purpose['why'], outcome)
+    return code, out
 
 
 def root_argv(req):
@@ -210,9 +251,21 @@ def load_state():
 
 def save_state(d):
     try:
-        os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        with open(STATE, 'w') as f: json.dump(d, f)
+        os.makedirs(os.path.dirname(STATE), mode=0o700, exist_ok=True)
+        fd = os.open(STATE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f: json.dump(d, f)
     except Exception: pass
+
+
+def harden_process():
+    """Stop core dumps and same-user ptrace. Python still cannot wipe every copy of a password."""
+    try:
+        import ctypes
+        import resource
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except Exception:
+        pass
 
 
 def table(cols, stretch=None):
@@ -259,9 +312,11 @@ class RootDialog(QDialog):
     def __init__(self, parent, req):
         super().__init__(parent); self.setWindowTitle('AIME - approve a root action?'); self.setMinimumWidth(560)
         argv = root_argv(req); self.argv = argv
+        purpose = purpose_for_request(req); self.purpose = purpose
         v = QVBoxLayout(self)
-        v.addWidget(QLabel(f"<b>An agent asked to run a command as root</b> (job {str(req.get('job'))[:8]}, project {req.get('project') or '?'})."))
-        cmd = QPlainTextEdit(' '.join(shlex.quote(x) for x in argv) if argv else req.get('command', '')); cmd.setReadOnly(True); cmd.setMaximumHeight(80)
+        v.addWidget(QLabel('<b>%s</b>' % purpose['feature']))
+        v.addWidget(QLabel(purpose['why']))
+        cmd = QPlainTextEdit(purpose['action'] if not argv else ' '.join(shlex.quote(x) for x in argv)); cmd.setReadOnly(True); cmd.setMaximumHeight(80)
         cmd.setFont(QFont('monospace')); v.addWidget(cmd)
         if argv: v.addWidget(QLabel('If you approve, <b>only this exact command</b> runs once, and your system will ask for your <b>administrator password now</b>.<br>Nothing is remembered: the next request asks again. AIME itself never holds root.'))
         else: v.addWidget(QLabel('This request uses options AIME will not interpret, so it can only be denied. Run it yourself in a terminal if you really want it.'))
@@ -300,7 +355,7 @@ class Main(QMainWindow):
         if jarvis_on: self.set_jarvis(True, persist=False, goto=self.state.get('tab'))
         self.render()
         self.timer = QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(2000); QTimer.singleShot(100, self.poll)
-        QTimer.singleShot(600, self.maybe_offer_setup)
+        QTimer.singleShot(600, self.maybe_offer_setup)  # status hint only; it does not open a dialog or a password prompt
         if os.environ.get('AIME_GUI_SCRIPT'): QTimer.singleShot(2500, lambda: self.run_script(json.loads(os.environ['AIME_GUI_SCRIPT'])))   # test hook: drive the UI
 
     def run_script(self, steps):
@@ -460,7 +515,7 @@ class Main(QMainWindow):
         self.tray = QSystemTrayIcon(self.windowIcon(), self); m = QMenu(); a = QAction('Show AIME', self); a.triggered.connect(self.user_show); m.addAction(a)
         q = QAction('Quit', self); q.triggered.connect(QApplication.quit); m.addAction(q); self.tray.setContextMenu(m)
         self.tray.activated.connect(lambda r: self.user_show() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
-        self.tray.messageClicked.connect(self.review_root); self.tray.setToolTip('AIME'); self.tray.show()
+        self.tray.messageClicked.connect(self.user_show); self.tray.setToolTip('AIME'); self.tray.show()
 
     def user_show(self):                      # only ever called from an explicit user action (tray click, menu, launching the app again)
         self.showNormal(); self.raise_(); self.activateWindow()
@@ -705,7 +760,7 @@ class Main(QMainWindow):
                 QMessageBox.warning(self, 'AIME', str(err)[:300] if err else 'Scan failed.'); return
             found = res.get('found') or []
             if not found:
-                QMessageBox.information(self, 'AIME', 'No other AIME computer answered. Turn on LAN access on the other machine and try again. Nothing was added.'); return
+                QMessageBox.information(self, 'AIME', 'No other AIME computer answered. On the other machine, open Peers and click Scan as well, with LAN access on. AIME only answers a scan while that window is open. Nothing was added.'); return
             d = QDialog(self); d.setWindowTitle('Machines on this network'); v = QVBoxLayout(d)
             note = QLabel('These machines announced themselves. Nothing is added until you click Add and enter the pairing code.'); note.setWordWrap(True); v.addWidget(note)
             for item in found:
@@ -1064,11 +1119,16 @@ class Main(QMainWindow):
             import zramhint
             self.zram_btn.setText('Compressed memory' if zramhint.on_os() else 'Show the zram command')
         self._offer_memory(self.jobs)
-        pending = {r['id']: r for r in res.get('root') or []}
+        def remember(**fields):
+            append_audit(fields.get('source'), fields.get('feature'), fields.get('action'), fields.get('why'), fields.get('outcome'))
+        pending_list = note_root_requests(res.get('root') or [], int(time.time() * 1000), remember)
+        pending = {r['id']: r for r in pending_list}
         for rid, r in pending.items():
-            if rid not in self.shown_root: self.shown_root.add(rid); self.notify('AIME needs your approval', f"An agent asked to run as root: {r.get('command', '')[:120]}\nOpen AIME to review it. Nothing runs without your password.")
+            if rid not in self.shown_root:
+                self.shown_root.add(rid)
+                self.notify('AIME has a request waiting', f"Job {str(r.get('job') or '')[:8]} filed: {r.get('command', '')[:120]}\nOpen the banner in AIME to review it. AIME will not ask for a password until you do.")
         self.root_waiting = pending; n = len(pending)
-        self.banner.setVisible(n > 0); self.banner.setText(f"🔐 {n} root request{'s' if n != 1 else ''} waiting for your approval - click to review (nothing runs without your password)")
+        self.banner.setVisible(n > 0); self.banner.setText(f"🔐 {n} root request{'s' if n != 1 else ''} in the queue - click to review (no password until you approve one)")
         if self.jv and self.jv.shell: self.jv.shell.set_badge('chat', ' 🔐' if n else '')
         else: self.tabs.setTabText(0, 'Chat 🔐' if n else 'Chat')
         if not self.reattached:                # reopening during a job: show it instead of an empty chat
@@ -1177,12 +1237,18 @@ class Main(QMainWindow):
         bg(lambda: http('POST', '/api/hardware/check', {}), done)
 
     def maybe_offer_setup(self):
+        """Mention setup. Do not open a window: that window can lead to a password prompt."""
         if os.environ.get('QT_QPA_PLATFORM') == 'offscreen' or os.environ.get('AIME_GUI_SCRIPT') or os.environ.get('AIME_SKIP_SETUP') == '1':
             return
         marker = os.path.join(os.path.dirname(CONFIG), 'setup-offered')
         if os.path.exists(marker):
             return
-        self.offer_setup()
+        try:
+            os.makedirs(os.path.dirname(marker), exist_ok=True)
+            open(marker, 'a').close()
+        except OSError:
+            pass
+        self.statusBar().showMessage('Setup is in Settings. AIME will not ask for a password until you open it.')
 
     def offer_setup(self):
         import setupflow
@@ -1195,16 +1261,25 @@ class Main(QMainWindow):
         setupflow.offer(self, self._run_setup_verb)
 
     def _run_setup_verb(self, verb):
-        from hosthelper import ensure_host_helper
+        from hosthelper import ensure_host_helper, install_purpose
         if verb == 'helper' or not helper_present():
             try:
-                if not ensure_host_helper(lambda argv: run_privileged(argv), present=helper_present, in_flatpak=in_flatpak()):
+                def run(argv):
+                    purpose = install_purpose(argv[2]) if len(argv) >= 3 and argv[0] == '/bin/sh' else purpose_for_helper('helper')
+                    return run_privileged(argv, user_action=True, purpose=purpose)
+                if not ensure_host_helper(run, present=helper_present, in_flatpak=in_flatpak()):
                     return 1, 'The host helper was not installed.'
             except Exception as exc:
                 return 1, str(exc)
             if verb == 'helper':
                 return 0, 'Host helper is installed.'
-        code, out = run_privileged([HELPER, verb], allow_remembered=True)
+        purpose = purpose_for_helper(verb, action=HELPER + ' ' + verb)
+        code, out = run_privileged([HELPER, verb], allow_remembered=True, user_action=True, purpose=purpose)
+        try:
+            import privsession
+            privsession.wipe_if_job_done()
+        except Exception:
+            pass
         return code, out
 
     def open_zram(self):
@@ -1219,7 +1294,10 @@ class Main(QMainWindow):
         d = RootDialog(self, req); ok = d.exec() == QDialog.DialogCode.Accepted
         def report(status, code=None, out=''):
             if req.get('id'): bg(lambda: http('POST', f"/api/root-requests/{req['id']}/result", {'status': status, 'exit': code, 'output': out}))
-        if not ok or not d.argv: report('denied'); self.root_open = False; return
+        if not ok or not d.argv:
+            report('denied')
+            self.root_open = False
+            return
         self.statusBar().showMessage('waiting for the password prompt…')
         def done(res, err):
             self.root_open = False
@@ -1227,7 +1305,7 @@ class Main(QMainWindow):
             code, out = res; report('approved-ran' if code == 0 else 'failed', code, out)
             self.turns.append({'role': 'assistant', 'text': f"🔐 Approved root command `{req.get('command', '')}` finished with exit code {code}.\n\n```\n{out or '(no output)'}\n```"}); self.render(); self.save()
             self.statusBar().showMessage(f'root command finished (exit {code})', 8000)
-        bg(lambda: run_privileged(d.argv), done)
+        bg(lambda: run_privileged(d.argv, user_action=True, purpose=d.purpose, confirmed=True), done)
 
 
 def main():
@@ -1266,4 +1344,5 @@ def main():
 
 
 if __name__ == '__main__':
+    harden_process()
     main()

@@ -95,15 +95,17 @@ export function parsePeerInput(text) {
   if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new Error('bad port')
   return `https://${ip}:${port}`
 }
-export function peerPathAllowed(p) {
-  return p === '/api/peer/info' || p === '/api/peer/hello' || p === '/api/unload' || p === '/api/ctx-variant' || p === '/v1/models' || p === '/v1/chat/completions' || p.startsWith('/api/jobs')
+export function peerPathAllowed(p, { remoteJobs = false } = {}) {
+  if (p === '/api/peer/info' || p === '/v1/models' || p === '/v1/chat/completions') return true
+  if (remoteJobs && (p === '/api/jobs' || p.startsWith('/api/jobs/'))) return true
+  return false
 }
 
 // git treats a leading dash as an option. Clone only a URL, after `--`.
 export function safeRepoUrl(repo) {
   const s = String(repo || '').trim()
   if (!s || /[\0\r\n]/.test(s) || s.startsWith('-') || s.includes(' --')) throw new Error('bad repository')
-  if (!/^(https:\/\/|http:\/\/|git:\/\/|ssh:\/\/)/.test(s)) throw new Error('bad repository')
+  if (!/^https:\/\//.test(s)) throw new Error('bad repository')
   return s
 }
 
