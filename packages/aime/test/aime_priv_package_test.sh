@@ -45,6 +45,20 @@ out=$(AIME_PRIV_TEST=1 AIME_PM=pacman "$host/aime-priv" install-prereqs podman)
 printf '%s\n' "$out" | grep -q 'would-install pacman podman'
 out=$(AIME_PRIV_TEST=1 AIME_PM=apt "$host/aime-priv" install-ollama)
 printf '%s\n' "$out" | grep -q 'would-ollama apt'
+if grep -q 'install.sh' "$host/aime-priv"; then
+	echo 'helper must not download a root script' >&2
+	exit 1
+fi
+link=$(mktemp -d)
+mkdir -p "$link/parent"
+ln -s /etc "$link/parent/gone"
+set +e
+AIME_PRIV_TEST=1 "$host/aime-priv" prepare-storage "$link/parent/gone" >/tmp/aime-priv-link.out 2>&1
+code=$?
+set -e
+test "$code" -eq 3
+grep -q 'refusing a symlink' /tmp/aime-priv-link.out
+rm -rf "$link"
 rm -f "$empty" "$busy"
 
 tmp=$(mktemp -d)

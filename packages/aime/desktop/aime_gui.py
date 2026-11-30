@@ -154,35 +154,40 @@ def run_privileged(argv, *, allow_remembered=False):
     logged or put on the network. If the helper is not installed, the stored password is not used.
     """
     import privsession
+    from trustexe import clear_sudo_timestamp_argv, remembered_sudo_argv, zero_buffer
     if allow_remembered and helper_argv(argv) and helper_present():
         secret = privsession.take_for_helper()
         if secret is not None:
+            payload = bytearray(secret)
+            payload.extend(b'\n')
+            # /usr/bin/sudo -S reads the password from stdin. -k ignores any
+            # cached ticket, and -K removes the ticket this command creates.
+            sudo_cmd = remembered_sudo_argv(argv, HELPER)
+            drop_cmd = clear_sudo_timestamp_argv()
             try:
-                # sudo -S is used only to feed the already-held password to the allowlisted helper.
-                # The agent never reaches this branch.
-                sudo_cmd = ['sudo', '-S', '-p', '', '--', *argv]
                 if in_flatpak():
                     sudo_cmd = ['flatpak-spawn', '--host', *sudo_cmd]
-                p = subprocess.run(sudo_cmd, input=secret + b'\n', capture_output=True, timeout=300)
+                    drop_cmd = ['flatpak-spawn', '--host', *drop_cmd]
+                p = subprocess.run(sudo_cmd, input=bytes(payload), capture_output=True, timeout=300)
                 out = (p.stdout or b'') + (p.stderr or b'')
                 return p.returncode, out.decode('utf-8', 'replace')[-1500:]
             finally:
-                secret = b''
-    cmd = [os.environ.get('AIME_APPROVED_ROOT', '/app/libexec/aime/approved-root'), *argv] if in_flatpak() else ['pkexec', *argv]
+                zero_buffer(secret)
+                zero_buffer(payload)
+                try:
+                    subprocess.run(drop_cmd, capture_output=True, timeout=10)
+                except Exception:
+                    pass
+    cmd = [os.environ.get('AIME_APPROVED_ROOT', '/app/libexec/aime/approved-root'), *argv] if in_flatpak() else ['/usr/bin/pkexec', *argv]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     return p.returncode, (p.stdout + p.stderr)[-1500:]
 
 
 def root_argv(req):
-    """Turn a filed sudo/pkexec request into an absolute argv; None if it uses options we will not interpret or the program is not found."""
+    """Turn a filed sudo/pkexec request into an absolute argv; None if it uses options we will not interpret or the program is not a system binary."""
+    from trustexe import resolve_root_argv
     if req.get('tool') in ('su', 'doas', 'sudoedit'): return None
-    a = list(req.get('argv') or [])
-    while a and a[0] in ('-n', '-S', '-E', '-H', '-b', '--'): a.pop(0)
-    if not a or a[0].startswith('-'): return None
-    exe = shutil.which(a[0])
-    if not exe: return None
-    a[0] = os.path.abspath(exe)
-    return a
+    return resolve_root_argv(req.get('argv') or [], shutil.which)
 
 
 def read_cfg():
@@ -970,7 +975,9 @@ class Main(QMainWindow):
             st, plan = res['status'], res['plan']
             self.s_info.setPlainText(json.dumps(st, indent=2) + '\n\nMissing / proposed steps:\n' + ('\n'.join(f"- {s['dep']}: {s['cmd']}" + ('   [needs root - approve below]' if s.get('root') else '') for s in plan) or '(nothing missing)'))
             for s in plan:
-                if s.get('root'): self.root_prompt({'id': None, 'tool': 'sh', 'argv': ['sh', '-c', s['cmd']], 'command': s['cmd'], 'job': None, 'project': 'dependency install'})
+                if s.get('root') and s.get('cmd') == 'install-ollama':
+                    code, out = self._run_setup_verb('install-ollama')
+                    self.s_info.appendPlainText('\n' + (out or ('installed' if code == 0 else 'install-ollama failed')))
         bg(lambda: http('GET', '/api/deps', timeout=15), done)
 
     # ---- polling

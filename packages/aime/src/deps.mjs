@@ -57,7 +57,7 @@ export function plan(status) {
   const steps = []
   if (!status.ollama.api) steps.push(IS_WINDOWS
     ? { dep: 'ollama', cmd: 'winget install --id Ollama.Ollama -e --accept-package-agreements' }
-    : { dep: 'ollama', root: true, cmd: 'curl -fsSL https://ollama.com/install.sh | sh', note: 'or: docker run -d --name ollama -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama' })
+    : { dep: 'ollama', root: true, cmd: 'install-ollama', note: 'The allowlisted helper installs the distro package when one exists. It does not download a root script.' })
   if (!status.dsh) steps.push({ dep: 'dsh', cmd: inFlatpak() ? 'missing from this Flatpak; reinstall AIME' : 'npm install -g --prefix ~/.local @deepseek-ai/dsh@0.2.2-rc.5' })
   if (!status.rea) steps.push({ dep: 'rea', cmd: inFlatpak() ? 'missing from this Flatpak; reinstall AIME' : 'npm install -g --prefix ~/.local rea-agents@6.10.1' })
   return steps
@@ -68,7 +68,7 @@ export function plan(status) {
 export const ROOT_RE = /(^|[\s;&|(`])(sudo|pkexec|su|doas|sudoedit)(\s|$)/
 export async function install(step, consent) {
   if (!consent) throw new Error('consent required')
-  if (step.root || ROOT_RE.test(step.cmd || '')) return { ok: false, needsRoot: true, cmd: step.cmd, note: 'This step needs root. AIME does not run it; approve it in the AIME app (password prompt) or run it yourself.' }
+  if (step.root || ROOT_RE.test(step.cmd || '') || /[;&|`$<>\n]/.test(step.cmd || '')) return { ok: false, needsRoot: true, cmd: step.cmd, note: 'This step needs root or a shell. AIME does not run it; approve the allowlisted helper in the app, or run it yourself.' }
   if (step.cmd.startsWith('(')) return { ok: true, skipped: true }
   const [c, a] = IS_WINDOWS ? ['powershell', ['-NoProfile', '-Command', step.cmd]] : hostCmd('sh', ['-c', step.cmd])
   const { stdout, stderr } = await run(c, a, { timeout: 15 * 60_000 })
