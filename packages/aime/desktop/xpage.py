@@ -100,7 +100,14 @@ class XPage(QWidget):
         self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setPlaceholderText('Activity log'); form.addWidget(self.log, 1)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(left); split.addWidget(scroll)
         self.stage = QVBoxLayout(); holder = QWidget(); holder.setLayout(self.stage); split.addWidget(holder)
-        self._mount_browser()
+        self._browser_mounted = False
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        # Chromium in a hidden tab sits at about one core even when the chat is idle.
+        if not self._browser_mounted:
+            self._browser_mounted = True
+            self._mount_browser()
 
     def _mount_browser(self):
         if os.environ.get('QT_QPA_PLATFORM') == 'offscreen' or os.environ.get('AIME_X_NO_BROWSER') == '1':

@@ -1,6 +1,9 @@
 """Glowing dot-matrix 3D orb. States: idle, thinking, speaking, listening. Drawn with QPainter (no GL, no extra deps).
 The animation timer only runs while the widget is visible and not minimised; reduced-motion draws a static orb."""
-import math, time, random
+import math, sys, time, random
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from idle_poll import orb_should_animate
 from PyQt6.QtCore import QPointF, QRectF, QTimer, Qt
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QWidget
@@ -33,7 +36,7 @@ class OrbWidget(QWidget):
     # ---- control
     def set_state(self, s):
         if s not in STATES or s == self.state: return
-        self.state = s; self.setToolTip(f'AIME: {s}'); self.update()
+        self.state = s; self.setToolTip(f'AIME: {s}'); self._sync_timer(); self.update()
 
     def set_level(self, x): self.level = None if x is None else max(0.0, min(1.0, x))
     def set_style(self, s): self.style = s; self.update()
@@ -44,7 +47,7 @@ class OrbWidget(QWidget):
 
     # ---- timer only while it can be seen
     def _sync_timer(self):
-        if self.isVisible() and not self.reduced and not self.window().isMinimized():
+        if orb_should_animate(self.state, self.reduced, self.isVisible(), self.window().isMinimized()):
             if not self.timer.isActive(): self.timer.start()
         else: self.timer.stop()
 
