@@ -48,4 +48,10 @@ if grep -q sudo "$apply"; then
 	echo 'the helper must not call sudo' >&2
 	exit 1
 fi
+ensure=$here/cyberdeck-zram-ensure
+CYBERDECK_ZRAM_TEST=1 CYBERDECK_ZRAM_CONF=$here/zram-generator.conf "$ensure" | grep -qx would-start
+printf '%s\n' '# Compressed memory (zram) is off.' > "$tmp/off.conf"
+CYBERDECK_ZRAM_TEST=1 CYBERDECK_ZRAM_CONF=$tmp/off.conf "$ensure" | grep -qx would-skip
+grep -q 'cyberdeck-zram-ensure.service' "$here/../build/amd64/auto/config"
+grep -q 'multi-user.target.wants/cyberdeck-zram-ensure.service' "$here/../build/amd64/auto/config"
 echo PASS zram apply
