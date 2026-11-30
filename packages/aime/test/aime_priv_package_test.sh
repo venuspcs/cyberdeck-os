@@ -20,8 +20,10 @@ if printf '%s\n' "$helper" "$install_sh" | grep -q 'NOPASSWD\|/etc/sudoers'; the
 	echo 'helper install must not add a sudoers rule' >&2
 	exit 1
 fi
-printf '%s\n' "$config" | grep -q 'usr/libexec/aime/aime-priv'
-printf '%s\n' "$config" | grep -q 'io.github.venuspcs.AIME.policy'
+if printf '%s\n' "$config" | grep -q 'packages/aime/host/aime-priv\|io.github.venuspcs.AIME.policy'; then
+	echo 'the OS image must not install the helper or its policy' >&2
+	exit 1
+fi
 printf '%s\n' "$helper" | grep -q 'update-flatpak'
 printf '%s\n' "$helper" | grep -q 'repair-flatpak'
 printf '%s\n' "$helper" | grep -q 'install-prereqs'

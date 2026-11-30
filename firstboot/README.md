@@ -6,7 +6,9 @@ The first-boot Project Nomad installer and the stubs around it.
 
 `cyberdeck-welcome` and `cyberdeck-control-panel` are stubs aside from compressed memory. Welcome prints the TODO for themes, Wi-Fi, and the password screen, offers the zram size once, then runs the Nomad installer. Calamares collects the account password. NetworkManager is on the image for Wi-Fi.
 
-`cyberdeck-zram` is the compressed-memory switch for every machine (laptop or desktop, any GPU). The image ships `systemd-zram-generator` with zram at 50% of RAM, zstd, swap priority 100, and starts that swap at boot. The switch can turn that off or pick 25% or 75%. The change goes through pkexec, so the administrator password is required. AIME does not change this itself.
+`cyberdeck-zram` is the compressed-memory switch for every machine (laptop or desktop, any GPU). The image ships `systemd-zram-generator` with zram at 50% of RAM, zstd, swap priority 100, and starts that swap at boot. The switch can turn that off or pick 25% or 75%. The change goes through pkexec, so the administrator password is required.
+
+AIME is not part of this image. There is no AIME package, helper, or first-boot installer. The live desktop and a new account's desktop have **AIME - Offline AI Agent**, which opens the address in `aime-url` in the browser.
 
 Nothing here is a finished Welcome app or Control Panel.
 

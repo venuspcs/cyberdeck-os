@@ -53,6 +53,10 @@ if [ -n "${home}" ]; then
 		cp /etc/skel/Desktop/Cyberdeck-OS-Manual.desktop "${home}/Desktop/Cyberdeck-OS-Manual.desktop"
 		chmod 755 "${home}/Desktop/Cyberdeck-OS-Manual.desktop"
 	fi
+	if [ -f /etc/skel/Desktop/AIME-Offline-AI-Agent.desktop ]; then
+		cp /etc/skel/Desktop/AIME-Offline-AI-Agent.desktop "${home}/Desktop/AIME-Offline-AI-Agent.desktop"
+		chmod 755 "${home}/Desktop/AIME-Offline-AI-Agent.desktop"
+	fi
 	if [ -f /usr/share/applications/calamares-install-debian.desktop ]; then
 		cp /usr/share/applications/calamares-install-debian.desktop "${home}/Desktop/Install-Cyberdeck-OS.desktop"
 		chmod 755 "${home}/Desktop/Install-Cyberdeck-OS.desktop"
