@@ -229,10 +229,24 @@ NOMAD_MYSQL_ROOT=${root_pass}
 EOF
 	chmod 600 "$cred"
 fi
-sed -e "s/__APP_KEY__/${app_key}/" \
-	-e "s/__DB_PASSWORD__/${db_pass}/" \
-	-e "s/__MYSQL_ROOT__/${root_pass}/" \
-	/usr/share/cyberdeck/nomad-compose.yml.in > /library/nomad/compose.yml
+ollama_helper=/usr/share/cyberdeck/nomad-ollama.sh
+if [ ! -f "$ollama_helper" ]; then
+	ollama_helper="$(cd "$(dirname "$0")" && pwd)/nomad-ollama.sh"
+fi
+# shellcheck source=nomad-ollama.sh
+. "$ollama_helper"
+use_host_ollama=0
+if ollama_port_busy; then
+	use_host_ollama=1
+	echo "Something is already listening on 127.0.0.1:11434."
+	echo "That is the host Ollama AIME uses. Nomad will not start nomad_ollama."
+	echo "Open WebUI and Nomad will use http://host.docker.internal:11434."
+	echo "AIME keeps using http://127.0.0.1:11434 and does not look for a second Ollama."
+else
+	echo "Port 11434 is free. Nomad will start its own Ollama on 127.0.0.1:11434."
+fi
+render_nomad_compose /usr/share/cyberdeck/nomad-compose.yml.in "$use_host_ollama" \
+	"$app_key" "$db_pass" "$root_pass" > /library/nomad/compose.yml
 cp /usr/share/cyberdeck/nomad-supply.yml.in /library/nomad/supply.yml
 chmod 600 /library/nomad/compose.yml /library/nomad/supply.yml
 if [ -x /usr/sbin/cyberdeck-nomad-gate ]; then
@@ -275,7 +289,12 @@ cat > /etc/cyberdeck/ollama.env <<'EOF'
 OLLAMA_HOST=127.0.0.1:11434
 EOF
 
-if ask_yes "Pull and start Nomad, Open WebUI, and Ollama now? This needs a network. Nomad admin is port 8080, Open WebUI is port 3000, Ollama listens on 127.0.0.1:11434."; then
+if [ "$use_host_ollama" = 1 ]; then
+	start_prompt="Pull and start Nomad and Open WebUI now? This needs a network. They will use the Ollama already on 127.0.0.1:11434. Nomad admin is port 8080. Open WebUI is port 3000."
+else
+	start_prompt="Pull and start Nomad, Open WebUI, and Ollama now? This needs a network. Nomad admin is port 8080, Open WebUI is port 3000, Ollama listens on 127.0.0.1:11434."
+fi
+if ask_yes "$start_prompt"; then
 	systemctl enable --now docker.service || true
 	if docker compose version >/dev/null 2>&1; then
 		compose() { docker compose "$@"; }
@@ -285,7 +304,15 @@ if ask_yes "Pull and start Nomad, Open WebUI, and Ollama now? This needs a netwo
 		echo "Docker Compose is not installed." >&2
 		exit 1
 	fi
+	# One service failing to bind a port must not stop the rest of the stack.
+	set +e
 	compose -f /library/nomad/compose.yml up -d
+	up_rc=$?
+	set -e
+	if [ "$up_rc" != 0 ]; then
+		echo "One Nomad service did not start. The others are still being started." >&2
+		compose -f /library/nomad/compose.yml up -d --no-deps admin mysql redis open-webui dozzle qdrant || true
+	fi
 	warn_text_model() {
 		case "$1" in
 			*-text-*)
@@ -296,8 +323,20 @@ if ask_yes "Pull and start Nomad, Open WebUI, and Ollama now? This needs a netwo
 		return 0
 	}
 	if warn_text_model "llama3.2:3b"; then
-		docker exec nomad_ollama ollama pull llama3.2:3b || echo "Could not pull llama3.2:3b yet." >&2
-		docker exec nomad_ollama ollama show llama3.2:3b || true
+		if [ "$use_host_ollama" = 1 ]; then
+			if command -v ollama >/dev/null 2>&1; then
+				OLLAMA_HOST=127.0.0.1:11434 ollama pull llama3.2:3b || echo "Could not pull llama3.2:3b on the host Ollama yet." >&2
+			else
+				curl -fsS --max-time 60 -H 'Content-Type: application/json' \
+					-d '{"name":"llama3.2:3b"}' http://127.0.0.1:11434/api/pull \
+					|| echo "Could not pull llama3.2:3b on the host Ollama yet." >&2
+			fi
+		elif docker ps --format '{{.Names}}' | grep -qx nomad_ollama; then
+			docker exec nomad_ollama ollama pull llama3.2:3b || echo "Could not pull llama3.2:3b yet." >&2
+			docker exec nomad_ollama ollama show llama3.2:3b || true
+		else
+			echo "nomad_ollama is not running, so llama3.2:3b was not pulled." >&2
+		fi
 	fi
 	echo "-------- Supply Depot --------"
 	echo "Pulling each image on its own. One failure does not cancel the rest."
