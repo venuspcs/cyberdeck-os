@@ -4,7 +4,8 @@
 
 - New **Local AI** tab: AIME looks at this machine’s GPU, VRAM, RAM, CPU, and free disk, then lists free local tools (including the open-source alternatives from the video) that can run here. You tick what you want, read each license, and accept before anything is downloaded. Pins use published SHA256 where we have them. Installs are per-user. Every service is bound to 127.0.0.1.
 - MiniMax H3 weights are **not** downloaded (the Community License does not allow use in the United States). Tailscale and Hermes Web Access are not offered. Voicebox, when offered, is the CUDA server tarball on NVIDIA machines only, bound to 127.0.0.1, with Piper remaining AIME’s default voice.
-- Optional **Remember administrator password** in Settings (off by default): keeps a password in memory only, for a 1 / 5 / 15 minute timer or until the install/update/repair job finishes, and only for the allowlisted host helper. Forget, turning it off, exit, crash, or reboot wipes it. Chat and the coding agent still ask every time.
+- New **Local AI** tab shows a green check and the word Installed when `installed.json` matches a file or a local Ollama model. The checkbox stays off. Reinstall and Update are labeled buttons, not color alone.
+- Install progress is also written to `~/.var/app/io.github.venuspcs.AIME/data/aime/logs/install.log` inside the Flatpak (one older file is kept). One tool failing does not cancel the rest of the batch.
 
 ---
 
