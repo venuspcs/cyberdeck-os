@@ -180,6 +180,11 @@ class LocalAiPage(QWidget):
         self.log.setMaximumHeight(160)
         self.log.setPlaceholderText('Install progress will appear here.')
         v.addWidget(self.log)
+        try:
+            from .install import migrate_shadowed_host_data
+            migrate_shadowed_host_data(log=self._say)
+        except Exception as e:
+            self._say('Could not copy the old host data folder: ' + str(e)[:200])
         self.refresh()
         QTimer.singleShot(0, self._resume_storage)
         # Apply badges again once the page is on screen. The first pass can run

@@ -4,7 +4,7 @@ Nothing in this list is installed unless the user selects it and accepts the lic
 MiniMax H3 weights are never offered. Tailscale and Hermes Web Access are not offered.
 """
 from __future__ import annotations
-from .hardware import fit
+from .hardware import fit, voicebox_variant
 
 # Official pins (retrieved 30 November 2026 from project SHA256SUMS / release sha files).
 YUE2_APPIMAGE = {
@@ -19,11 +19,14 @@ FREEVIDEO_APPIMAGE = {
     'bytes': 130451960,
     'version': '0.6.19',
 }
-VOICEBOX_CUDA = {
-    'url': 'https://github.com/jamiepine/voicebox/releases/download/v0.6.1/voicebox-server-cuda.tar.gz',
-    'sha256': 'd2aec33f2ca235cb398f4b49c72406c0f1a228d2551158ca9074bf23e860781b',
-    'bytes': 1045517107,  # published as 997.1 MB
+# Source archive of tag v0.6.1 (commit 336c6fc). The release file
+# voicebox-server-cuda.tar.gz is a Windows bundle, not an image we can load.
+VOICEBOX_SOURCE = {
+    'url': 'https://github.com/jamiepine/voicebox/archive/336c6fc8b2324cdeafd13cad33b9beb3ded7e242.tar.gz',
+    'sha256': 'af2f2b5a0dd6e8a48ca4f297918a0b6cda7ce591adf331a4d36064da45af062c',
+    'bytes': 49564071,
     'version': '0.6.1',
+    'commit': '336c6fc8b2324cdeafd13cad33b9beb3ded7e242',
 }
 
 YUE2_LICENSE = """YuE2 Studio itself is MIT-licensed. The YuE2-3B model weights are CC BY-NC 4.0
@@ -126,13 +129,13 @@ def _tools():
             'name': 'Voicebox + Chatterbox (Docker)',
             'kind': 'voicebox',
             'group': 'Speech',
-            'summary': 'Local voice cloning (the video’s ElevenLabs stand-in). Official Linux desktop builds were not in v0.6.1, so AIME uses the CUDA server tarball with rootless Podman/Docker, bound to 127.0.0.1:17493. Piper stays AIME’s default voice unless you switch it after install.',
+            'summary': 'Local voice cloning (the video’s ElevenLabs stand-in). AIME builds the Linux server from the v0.6.1 Dockerfile with rootless Podman or Docker, bound to 127.0.0.1:17493. NVIDIA uses the CUDA wheels, AMD uses the ROCm build, and other machines use the CPU build. The Windows CUDA tarball is not used. Piper stays AIME’s default voice unless you switch it after install.',
             'license': 'MIT (Voicebox). Chatterbox: see Resemble AI license, shown before download.',
-            'license_text': 'Voicebox is MIT-licensed (jamiepine/voicebox). Chatterbox is published by Resemble AI; accept its license before the weights download. The server will listen only on 127.0.0.1:17493. There is no official Linux desktop app in Voicebox 0.6.1; this path needs an NVIDIA GPU and Podman or Docker, as your user, with no root.',
-            'size_bytes': VOICEBOX_CUDA['bytes'],
-            'size_label': '~1.0 GB plus models',
-            'artifact': VOICEBOX_CUDA,
-            'fit': dict(need_nvidia=True, min_disk_bytes=3_000_000_000, tight_vram_mb=6000),
+            'license_text': 'Voicebox is MIT-licensed (jamiepine/voicebox). Chatterbox is published by Resemble AI; accept its license before the weights download. The server will listen only on 127.0.0.1:17493. There is no official Linux desktop app in v0.6.1. AIME builds the image as your user, with no root.',
+            'size_bytes': 4_000_000_000,
+            'size_label': 'source build, several GB',
+            'artifact': VOICEBOX_SOURCE,
+            'fit': dict(min_disk_bytes=8_000_000_000, tight_ram_mb=8000),
         },
         {
             'id': 'yue2-studio',
@@ -212,5 +215,14 @@ def offerings(hw):
         item['fit_status'] = status
         item['fit_reason'] = reason
         item.pop('fit', None)
+        if item['id'] == 'voicebox-chatterbox':
+            variant = voicebox_variant(hw)
+            item['voicebox_variant'] = variant
+            if variant == 'rocm':
+                item['fit_reason'] = 'AMD GPU: ROCm build. CUDA-only packages are not used. ' + item['fit_reason']
+            elif variant == 'cpu':
+                item['fit_reason'] = 'CPU build. CUDA-only packages are not used. ' + item['fit_reason']
+            else:
+                item['fit_reason'] = 'NVIDIA GPU: CUDA build. ' + item['fit_reason']
         out.append(item)
     return out

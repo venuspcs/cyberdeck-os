@@ -1,6 +1,6 @@
 """Per-user installer. Nothing is fetched unless the caller passed an accepted license for that tool."""
 from __future__ import annotations
-import hashlib, json, os, shutil, stat, subprocess, urllib.request
+import hashlib, json, os, re, shutil, stat, subprocess, tarfile, urllib.error, urllib.request
 from urllib.parse import urlparse
 
 OLLAMA = os.environ.get('OLLAMA_HOST', '127.0.0.1:11434')
@@ -26,6 +26,56 @@ def load_state():
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+def app_data_dir():
+    data = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share')
+    return os.path.join(data, 'aime')
+
+
+def needs_host_data_copy(in_sandbox, app_has_state, host_has_state):
+    """The old Flatpak mount stored installs in the host data dir. Copy once, and do not overwrite."""
+    return bool(in_sandbox and host_has_state and not app_has_state)
+
+
+def _host_file_exists(path):
+    code, _out, _err = _capture(host_argv(['test', '-f', path]), timeout=8)
+    return code == 0
+
+
+def _copy_host_tree(src, dest):
+    os.makedirs(dest, exist_ok=True)
+    proc = subprocess.Popen(host_argv(['tar', '-C', src, '-cf', '-', '.']), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    extract = subprocess.run(['tar', '-C', dest, '-xf', '-'], stdin=proc.stdout, capture_output=True)
+    if proc.stdout:
+        proc.stdout.close()
+    err = proc.stderr.read().decode('utf-8', 'replace') if proc.stderr else ''
+    code = proc.wait()
+    if code != 0 or extract.returncode != 0:
+        raise RuntimeError((err or extract.stderr.decode('utf-8', 'replace') or 'could not copy the old data folder')[-400:])
+
+
+def migrate_shadowed_host_data(log=None, in_sandbox=None, app_dir=None, host_dir=None, host_exists=None, copy_tree=None):
+    """Copy host ~/.local/share/aime into this app's data dir when the sandbox copy is empty."""
+    in_sandbox = in_flatpak() if in_sandbox is None else in_sandbox
+    if not in_sandbox:
+        return False
+    app_dir = app_dir or app_data_dir()
+    app_state = os.path.join(app_dir, 'tools', 'installed.json')
+    if host_dir is None:
+        try:
+            from .hardware import host_home
+            home = host_home()
+        except Exception:
+            home = ''
+        host_dir = os.path.join(home, '.local', 'share', 'aime') if home.startswith('/') else ''
+    host_state = os.path.join(host_dir, 'tools', 'installed.json') if host_dir else ''
+    exists = host_exists or (os.path.isfile if not in_sandbox else _host_file_exists)
+    if not needs_host_data_copy(in_sandbox, os.path.isfile(app_state), bool(host_state) and exists(host_state)):
+        return False
+    _log(log, 'Copying Local AI files from the previous host data folder into this app.')
+    (copy_tree or _copy_host_tree)(host_dir, app_dir)
+    return True
+
 
 def save_state(state):
     tools_dir()
@@ -56,29 +106,47 @@ def _norm_model(name):
         name = name[:-7]
     return name
 
+def _model_keys(model):
+    """(name, tag) pairs that count as this model, including the -aime context copy."""
+    text = _norm_model(model if isinstance(model, str) else '')
+    if not text:
+        return set()
+    body, _, tag = text.partition(':')
+    tag = tag or 'latest'
+    keys = {(body, tag)}
+    if body.endswith('-aime'):
+        keys.add((body[:-5], tag))
+    else:
+        keys.add((body + '-aime', tag))
+    return keys
+
+
 def _model_listed(model, names):
-    want = _norm_model(model)
+    """True when the local Ollama list contains this model, including an -aime context copy."""
+    want = _model_keys(model)
     if not want:
         return False
     for name in names or []:
-        got = _norm_model(name)
-        if not got:
-            continue
-        if got == want or got.startswith(want + '-') or want.startswith(got + '-'):
+        parent = ''
+        if isinstance(name, dict):
+            parent = name.get('parent') or name.get('parent_model') or ''
+            name = name.get('name') or ''
+        got = _model_keys(name)
+        if got & want or (parent and _model_keys(parent) & want):
             return True
-        # qwen3:8b matches qwen3:8b:latest (already stripped) and a tag-only :latest twin of the same name.
-        if got.split(':')[0] == want.split(':')[0] and (got.endswith(':' + want.split(':')[-1]) or want.endswith(':' + got.split(':')[-1])):
+        plain = _norm_model(name)
+        want_plain = _norm_model(model if isinstance(model, str) else '')
+        if plain and want_plain and (plain == want_plain or plain.startswith(want_plain + '-') or want_plain.startswith(plain + '-')):
             return True
     return False
 
 def _ollama_manifest(model, exists):
     from .storage import ollama_models_path
-    name, _, tag = (model or '').partition(':')
-    tag = tag or 'latest'
-    if not name:
-        return False
-    path = os.path.join(ollama_models_path(), 'manifests', 'registry.ollama.ai', 'library', name, tag)
-    return exists(path)
+    root = os.path.join(ollama_models_path(), 'manifests', 'registry.ollama.ai', 'library')
+    for name, tag in _model_keys(model):
+        if exists(os.path.join(root, name, tag)):
+            return True
+    return False
 
 def listed_ollama_models():
     """Model names from the local Ollama API, or None when it does not answer."""
@@ -88,7 +156,14 @@ def listed_ollama_models():
     try:
         with urllib.request.urlopen(host.rstrip('/') + '/api/tags', timeout=1.5) as r:
             data = json.loads(r.read().decode())
-        return [m.get('name') for m in data.get('models') or [] if m.get('name')]
+        out = []
+        for m in data.get('models') or []:
+            name = m.get('name')
+            if not name:
+                continue
+            parent = ((m.get('details') or {}).get('parent_model')) or m.get('parent') or ''
+            out.append({'name': name, 'parent': parent} if parent else name)
+        return out
     except (OSError, ValueError, TimeoutError):
         return None
 
@@ -111,13 +186,13 @@ def _cline_present(exists):
             text = open(path).read()
         except OSError:
             continue
-        if 'cline.ollamaBaseUrl' in text or 'saoudrizwan.cline' in text:
+        if 'cline.ollamaBaseUrl' in text or 'saoudrizwan.claude-dev' in text:
             return True
     for root in (os.path.join(home, '.vscode', 'extensions'), os.path.join(home, '.vscode-oss', 'extensions')):
         if not os.path.isdir(root):
             continue
         for name in os.listdir(root):
-            if name.startswith('saoudrizwan.cline'):
+            if name.startswith('saoudrizwan.claude-dev'):
                 return True
     return False
 
@@ -295,7 +370,7 @@ def host_argv(cmd):
     cmd = list(cmd)
     if in_flatpak():
         spawn = shutil.which('flatpak-spawn') or '/usr/bin/flatpak-spawn'
-        return [spawn, '--host', '--', *cmd]
+        return [spawn, '--host', '--env=LD_LIBRARY_PATH=', '--env=LD_PRELOAD=', '--', *cmd]
     return cmd
 
 def _capture(cmd, timeout=20):
@@ -353,6 +428,25 @@ def _run(cmd, log=None, env=None, cwd=None):
         raise RuntimeError((p.stderr or p.stdout or 'command failed')[-2000:])
     return p
 
+def ollama_failure_text(body):
+    """One line for the log and the window, including a container-DNS hint when that is the cause."""
+    msg = str(body or '').strip()
+    try:
+        parsed = json.loads(msg)
+        if isinstance(parsed, dict) and parsed.get('error'):
+            msg = str(parsed['error']).strip()
+    except (ValueError, TypeError):
+        pass
+    msg = ' '.join(msg.split())
+    low = msg.lower()
+    hint = ''
+    if '127.0.0.11' in msg or ('registry.ollama.ai' in msg and ('timeout' in low or 'no such host' in low)):
+        hint = ' Ollama is inside a container and could not resolve registry.ollama.ai (Docker DNS at 127.0.0.11 timed out). Fix that container’s DNS, or run Ollama on the host, then pull again.'
+    if not msg:
+        msg = 'the Ollama service returned an error with no message'
+    return f'Ollama pull failed: {msg}{hint}'
+
+
 def _ollama_pull(model, log=None):
     # Talk to the local Ollama HTTP API only. Never needs root.
     # The user service must already be pointed at the chosen folder, or the pull lands in the default store.
@@ -369,8 +463,30 @@ def _ollama_pull(model, log=None):
     body = json.dumps({'name': model, 'stream': False}).encode()
     req = urllib.request.Request(url, data=body, method='POST', headers={'content-type': 'application/json'})
     _log(log, f'Pulling Ollama model {model} from {host}')
-    with urllib.request.urlopen(req, timeout=3600) as r:
-        data = r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=3600) as r:
+            data = r.read()
+    except urllib.error.HTTPError as e:
+        raw = ''
+        try:
+            raw = e.read().decode('utf-8', 'replace')
+        except Exception:
+            raw = ''
+        text = ollama_failure_text(raw or f'HTTP {e.code}')
+        _log(log, text)
+        raise RuntimeError(text) from None
+    except urllib.error.URLError as e:
+        text = ollama_failure_text(str(getattr(e, 'reason', e)))
+        _log(log, text)
+        raise RuntimeError(text) from None
+    try:
+        parsed = json.loads(data.decode('utf-8', 'replace') or '{}')
+    except (ValueError, TypeError):
+        parsed = {}
+    if isinstance(parsed, dict) and parsed.get('error'):
+        text = ollama_failure_text(json.dumps(parsed))
+        _log(log, text)
+        raise RuntimeError(text)
     _log(log, 'Ollama pull finished.')
     return data
 
@@ -404,15 +520,61 @@ def container_load_argv(binary, archive):
     return [binary, 'load', '-i', archive]
 
 
+def voicebox_build_argv(binary, context, variant):
+    """Build the Linux image. The variant selects ROCm; CUDA and CPU use the upstream default wheels."""
+    torch = 'rocm' if variant == 'rocm' else 'cpu'
+    argv = [binary, 'build', '-t', 'localhost/voicebox-server:latest', '--build-arg', f'PYTORCH_VARIANT={torch}']
+    if variant == 'rocm':
+        argv += ['--build-arg', 'ROCM_VERSION=7.2']
+    argv.append(context)
+    return argv
+
+
+def voicebox_run_devices(variant):
+    if variant == 'rocm':
+        return ['--device', '/dev/kfd', '--device', '/dev/dri']
+    if variant == 'cuda':
+        return ['--device', 'nvidia.com/gpu=all']
+    return []
+
+
 def _install_voicebox(tool, log=None, priv=None, helper=None):
     engine = find_container()
     if not engine:
         raise ContainerMissing(
             'Podman or Docker is not installed, so Voicebox was skipped. '
             'Install Podman for a rootless setup and try this tool again.')
+    if engine['needs_root']:
+        raise RuntimeError(
+            'Docker is installed but this user cannot use it. '
+            'AIME will not build Voicebox as root and will not add you to the docker group. '
+            'Install rootless Podman and try again.')
+    variant = tool.get('voicebox_variant')
+    if variant not in ('cuda', 'rocm', 'cpu'):
+        from .hardware import probe, voicebox_variant
+        variant = voicebox_variant(probe())
     art = tool['artifact']
-    dest = os.path.join(tools_dir(), 'voicebox-server-cuda.tar.gz')
-    _download(art['url'], dest, art['sha256'], art.get('bytes'), log)
+    archive = os.path.join(tools_dir(), 'voicebox-v0.6.1-source.tar.gz')
+    _download(art['url'], archive, art['sha256'], art.get('bytes'), log)
+    src_root = os.path.join(tools_dir(), 'voicebox-src')
+    if os.path.isdir(src_root):
+        shutil.rmtree(src_root)
+    os.makedirs(src_root)
+    with tarfile.open(archive) as tf:
+        try:
+            tf.extractall(src_root, filter='data')
+        except TypeError:
+            tf.extractall(src_root)
+    context = ''
+    for name in os.listdir(src_root):
+        candidate = os.path.join(src_root, name)
+        if os.path.isfile(os.path.join(candidate, 'Dockerfile')):
+            context = candidate
+            break
+    if not context:
+        raise RuntimeError('The Voicebox source archive has no Dockerfile.')
+    _log(log, f'Building the Linux Voicebox image ({variant}). The Windows CUDA tarball is not used.')
+    _run(host_argv(voicebox_build_argv(engine['bin'], context, variant)), log)
     volume = ''
     try:
         from .storage import configured_root, container_path
@@ -422,40 +584,20 @@ def _install_voicebox(tool, log=None, priv=None, helper=None):
             volume = vdir
     except Exception:
         volume = ''
-    if engine['needs_root']:
-        # Docker is on the host but this user is not in the docker group.
-        # Do not add the user to that group (it is passwordless root). Ask each time.
-        if not priv or not helper:
-            raise RuntimeError(
-                'Docker is installed but this user cannot use it. '
-                'AIME will not add you to the docker group. Install Podman for a rootless setup, '
-                'or approve the Voicebox image load with your password.')
-        _log(log, 'Docker needs administrator access to load Voicebox. Asking through the password prompt.')
-        priv([helper, 'container', 'load', os.path.abspath(dest)])
-    else:
-        _run(host_argv(container_load_argv(engine['bin'], dest)), log)
-    unit_dir = os.path.join(os.path.expanduser('~'), '.config', 'containers', 'systemd') if engine['engine'] == 'podman' and not engine['needs_root'] else os.path.join(tools_dir(), 'voicebox')
-    os.makedirs(unit_dir, exist_ok=True)
     script = os.path.join(tools_dir(), 'run-voicebox.sh')
-    if engine['needs_root']:
-        body = (
-            '#!/bin/sh\nset -eu\n'
-            '# Docker is installed but this user cannot access the socket.\n'
-            '# Each start asks for your password. There is no passwordless sudo.\n'
-            'exec pkexec /usr/libexec/aime/aime-priv container run-voicebox\n'
-        )
-    else:
-        vol = f'-v {_sh_quote(volume)}:/data -e HF_HOME=/data/hf ' if volume else ''
-        body = (
-            '#!/bin/sh\nset -eu\n'
-            f'bin={_sh_quote(engine["bin"])}\n'
-            '# Voicebox / Chatterbox on loopback only. No WAN/LAN bind.\n'
-            f'exec "$bin" run --rm --name aime-voicebox -p 127.0.0.1:17493:17493 {vol}localhost/voicebox-server:latest "$@"\n'
-        )
+    vol = f'-v {_sh_quote(volume)}:/data -e HF_HOME=/data/hf ' if volume else ''
+    devices = ' '.join(voicebox_run_devices(variant))
+    device_bit = (devices + ' ') if devices else ''
+    body = (
+        '#!/bin/sh\nset -eu\n'
+        f'bin={_sh_quote(engine["bin"])}\n'
+        '# Voicebox / Chatterbox on loopback only. No WAN/LAN bind.\n'
+        f'exec "$bin" run --rm --name aime-voicebox {device_bit}-p 127.0.0.1:17493:17493 {vol}localhost/voicebox-server:latest "$@"\n'
+    )
     with open(script, 'w') as f:
         f.write(body)
     os.chmod(script, 0o700)
-    return {'path': dest, 'run': script, 'url': 'http://127.0.0.1:17493', 'engine': engine['engine'], 'needs_root': engine['needs_root']}
+    return {'path': context, 'run': script, 'url': 'http://127.0.0.1:17493', 'engine': engine['engine'], 'variant': variant, 'needs_root': False}
 
 def _install_hermes(tool, log=None):
     # Per-user wrapper that only talks to local Ollama. No cloud, no bridges.
@@ -557,13 +699,43 @@ def _write_editor_settings(path, model, log=None):
     _log(log, f'Wrote Cline localhost settings in {path}')
     return path
 
+CLINE_EXTENSION = 'saoudrizwan.claude-dev'
+_EXT_LINE = re.compile(r'^[A-Za-z0-9_-]+\.[A-Za-z0-9._-]+$')
+
+
+def extension_names(text):
+    """Extension ids from --list-extensions. Warning lines are ignored."""
+    return [ln.strip() for ln in str(text or '').splitlines() if _EXT_LINE.match(ln.strip())]
+
+
+def editor_install_succeeded(exit_code, listed, extension):
+    """A listed extension is success even when stderr has a deprecation warning.
+    If the list cannot be read, only a zero exit code counts."""
+    if listed is not None and extension.lower() in {n.lower() for n in listed}:
+        return True
+    return listed is None and exit_code == 0
+
+
 def _install_cline(tool, log=None, model=None, editor=None):
     editor = find_editor() if editor is None else editor
     if not editor:
         raise RuntimeError('VS Code or VSCodium is not installed on this computer. Install one, then retry Cline.')
     model = _safe_model(model)
-    ext = 'saoudrizwan.cline'
-    _run(host_argv([*editor['argv'], '--install-extension', ext, '--force']), log)
+    ext = CLINE_EXTENSION
+    cmd = host_argv([*editor['argv'], '--install-extension', ext, '--force'])
+    _log(log, '+ ' + ' '.join(cmd))
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, env=_child_env())
+    if proc.stdout:
+        _log(log, proc.stdout.strip()[-2000:])
+    if proc.stderr:
+        _log(log, proc.stderr.strip()[-2000:])
+    list_code, list_out, _list_err = _capture(host_argv([*editor['argv'], '--list-extensions']), timeout=60)
+    listed = extension_names(list_out) if list_code == 0 else None
+    if not editor_install_succeeded(proc.returncode, listed, ext):
+        detail = (proc.stderr or proc.stdout or 'command failed').strip().splitlines()
+        detail = detail[-1] if detail else 'command failed'
+        raise RuntimeError(f'Cline extension {ext} was not installed (exit {proc.returncode}): {detail}')
+    _log(log, f'Cline extension {ext} is installed.')
     home = _host_home()
     if editor.get('flatpak_id'):
         cfg_root = os.path.join(home, '.var', 'app', editor['flatpak_id'], 'config', editor['config'], 'User')

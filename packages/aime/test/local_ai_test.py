@@ -1,5 +1,5 @@
 """Local AI catalog, hardware fit, installer safety. No network, no downloads."""
-import hashlib, io, json, os, sys, tempfile, threading
+import hashlib, io, json, os, shutil, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
@@ -39,7 +39,9 @@ ok(fit(rig, min_vram_mb=22000, min_ram_mb=8000, min_disk_bytes=5*1024**3)[0] == 
 tools = offerings(rig)
 ids = [t['id'] for t in tools]
 ok('freevideo-app' in ids, 'FreeVideo app is offered on RTX 30+')
-ok('voicebox-chatterbox' in ids, 'Voicebox CUDA path is offered on NVIDIA')
+ok('voicebox-chatterbox' in ids, 'Voicebox is offered on NVIDIA')
+vb_nv = next(t for t in tools if t['id'] == 'voicebox-chatterbox')
+ok(vb_nv.get('voicebox_variant') == 'cuda' and 'voicebox-server-cuda.tar.gz' not in json.dumps(vb_nv), 'NVIDIA uses the CUDA image build, not the Windows tarball')
 textblob = json.dumps(tools).lower()
 ok('minimax' in textblob or 'h3' in textblob, 'H3 is mentioned so the user can see it is blocked')
 ok(not any('download' in (t.get('kind') or '') and 'h3' in t['id'] for t in tools), 'no H3 weight tool id')
@@ -56,8 +58,14 @@ lt = offerings(laptop)
 lt_ids = [t['id'] for t in lt]
 fv_lt = next(t for t in lt if t['id'] == 'freevideo-app')
 vb_lt = next(t for t in lt if t['id'] == 'voicebox-chatterbox')
-ok(fv_lt['fit_status'] == 'no', 'FreeVideo is a hard no on a CPU-only laptop')
-ok(vb_lt['fit_status'] == 'no', 'Voicebox CUDA tarball is a hard no without NVIDIA')
+ok(fv_lt['fit_status'] == 'no' and 'CUDA only' in fv_lt['fit_reason'], 'FreeVideo is flagged CUDA-only on a machine without NVIDIA')
+ok(vb_lt['fit_status'] != 'no' and vb_lt.get('voicebox_variant') == 'cpu', 'Voicebox stays available as a CPU build without NVIDIA')
+amd = dict(laptop, amd=True, nvidia=False, cpu_only=False, gpus=[{'vendor': 'AMD', 'name': 'Radeon'}])
+amd_tools = offerings(amd)
+vb_amd = next(t for t in amd_tools if t['id'] == 'voicebox-chatterbox')
+ok(vb_amd.get('voicebox_variant') == 'rocm' and vb_amd['fit_status'] != 'no' and 'CUDA-only' in vb_amd['fit_reason'], 'AMD uses the ROCm build and flags CUDA-only packages')
+fv_amd = next(t for t in amd_tools if t['id'] == 'freevideo-app')
+ok(fv_amd['fit_status'] == 'no' and 'CUDA only' in fv_amd['fit_reason'], 'FreeVideo stays flagged CUDA-only on AMD')
 ok('ollama-qwen3-8b' in lt_ids or 'ollama-qwen3-4b' in lt_ids or 'ollama-llama32-3b' in lt_ids, 'a small Ollama model is offered on the laptop')
 # 27B should be marked tight or no on 8 GB, still listed with a warning
 big = next(t for t in tools if t['id'] == 'ollama-qwen38-27b')
@@ -132,11 +140,16 @@ policy = open(os.path.join(root, 'host', 'io.github.venuspcs.AIME.policy')).read
 ok('auth_admin' in policy and 'allow_any>no' in policy, 'polkit action requires admin auth, never allow_any')
 ok('NOPASSWD' not in policy, 'polkit policy is not passwordless')
 ok('prepare-storage' in helper and 'container)' in helper, 'helper can prepare a folder and has a container verb')
-ok('voicebox-server-cuda.tar.gz' in helper and 'run-voicebox' in helper, 'root docker is limited to the Voicebox image')
+ok('Windows bundle' in helper and 'run-voicebox' in helper, 'the helper refuses the Windows Voicebox bundle and still has the run verb')
+ok('exec docker load' not in helper, 'the helper does not load the Windows bundle as an image')
 archive = os.path.join(td, 'voicebox-server-cuda.tar.gz')
 ok(inst.container_load_argv('podman', archive) == ['podman', 'load', '-i', archive], 'podman load uses -i and does not take a bare archive argument')
 ok(inst.container_load_argv('docker', archive) == ['docker', 'load', '-i', archive], 'docker load uses the same -i form')
-ok('docker load -i' in helper, 'the root helper also loads the image with -i')
+build = inst.voicebox_build_argv('podman', '/src', 'rocm')
+ok(build[:2] == ['podman', 'build'] and 'PYTORCH_VARIANT=rocm' in build and 'ROCM_VERSION=7.2' in build and build[-1] == '/src', 'AMD build uses the ROCm Dockerfile args')
+cpu_build = inst.voicebox_build_argv('podman', '/src', 'cpu')
+ok('PYTORCH_VARIANT=cpu' in cpu_build and 'ROCM_VERSION' not in cpu_build, 'the CPU build does not request ROCm')
+ok(inst.voicebox_run_devices('cuda') == ['--device', 'nvidia.com/gpu=all'] and inst.voicebox_run_devices('cpu') == [], 'only the CUDA run passes a GPU device')
 ok('NOPASSWD' not in helper, 'helper has no passwordless sudo')
 
 # one failed tool does not abort the rest, and each result is named
@@ -164,6 +177,26 @@ ok(mark['state'] == 'installed' and 'Installed' in mark['text'] and '5.0.0' in m
 mark = inst.mark_tool(yue, {'yue2-studio': {'kind': 'yue2', 'path': app + '.nope', 'version': '5.0.0'}}, exists=lambda path: False)
 ok(mark['state'] == 'missing' and mark['text'] == 'Listed as installed, not found' and mark['enable'], 'a missing file stays listed instead of looking uninstalled')
 ok(inst._model_listed('qwen3:8b', ['qwen3:8b:latest']), 'qwen3:8b matches the same tag with :latest')
+ok(inst._model_listed('llama3.2:3b', ['llama3.2-aime:3b']), 'an -aime context copy counts as the catalog model')
+ok(inst._model_listed('llama3.2:3b', [{'name': 'renamed:3b', 'parent': 'llama3.2:3b'}]), 'a model whose parent is the catalog model counts as installed')
+ok(not inst._model_listed('qwen3:8b', ['qwen3:4b']), 'a different tag is not the same model')
+text = inst.ollama_failure_text('{"error":"pull model manifest: lookup registry.ollama.ai on 127.0.0.11:53: i/o timeout"}')
+ok('registry.ollama.ai' in text and '127.0.0.11' in text and 'container' in text.lower() and '\n' not in text, 'an Ollama HTTP body is shown with a container DNS hint')
+ok(inst.CLINE_EXTENSION == 'saoudrizwan.claude-dev', 'Cline uses the published extension id')
+ok(inst.extension_names('DeprecationWarning: old flag\nsaoudrizwan.claude-dev\n') == ['saoudrizwan.claude-dev'], 'list-extensions ignores warning lines')
+ok(inst.editor_install_succeeded(1, ['saoudrizwan.claude-dev'], inst.CLINE_EXTENSION), 'a listed extension succeeds even when the installer exit is non-zero')
+ok(not inst.editor_install_succeeded(0, ['saoudrizwan.cline'], inst.CLINE_EXTENSION), 'the old extension id does not count as installed')
+app = os.path.join(td, 'appdata')
+host_data = os.path.join(td, 'hostdata')
+os.makedirs(os.path.join(host_data, 'tools'))
+json.dump({'cline': {'extension': 'saoudrizwan.claude-dev'}}, open(os.path.join(host_data, 'tools', 'installed.json'), 'w'))
+def copy_tree(src, dest):
+    shutil.copytree(src, dest, dirs_exist_ok=True)
+ok(inst.migrate_shadowed_host_data(in_sandbox=True, app_dir=app, host_dir=host_data, host_exists=os.path.isfile, copy_tree=copy_tree), 'an empty app data dir copies the old host install')
+ok(json.load(open(os.path.join(app, 'tools', 'installed.json')))['cline']['extension'] == 'saoudrizwan.claude-dev', 'the copied installed.json is the host one')
+json.dump({'cline': {'extension': 'kept'}}, open(os.path.join(app, 'tools', 'installed.json'), 'w'))
+ok(inst.migrate_shadowed_host_data(in_sandbox=True, app_dir=app, host_dir=host_data, host_exists=os.path.isfile, copy_tree=copy_tree) is False, 'a later launch does not overwrite the app copy')
+ok(json.load(open(os.path.join(app, 'tools', 'installed.json')))['cline']['extension'] == 'kept', 'the app copy stays after the first migration')
 mark = inst.mark_tool(yue, {'yue2-studio': {'kind': 'yue2', 'path': app, 'version': '1.0.0'}})
 ok(mark['state'] == 'update' and 'Update available' in mark['text'] and mark['enable'], 'an older version offers Update in words')
 qwen = next(t for t in tools if t['id'] == 'ollama-qwen3-4b')
