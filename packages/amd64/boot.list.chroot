@@ -18,10 +18,9 @@ xserver-xorg-video-amdgpu
 xserver-xorg-video-vesa
 xserver-xorg-video-fbdev
 xserver-xorg-video-qxl
-grub-pc
-grub-efi-amd64
+grub-pc-bin
+grub-efi-amd64-bin
 grub-efi-amd64-signed
 shim-signed
-grub-efi-ia32
 grub-efi-ia32-bin
 efibootmgr
