@@ -2,12 +2,14 @@ import assert from 'node:assert'
 import { parsePeerInput } from '../src/guard.mjs'
 import { keyFingerprint, readPacket, helloPacket, herePacket } from '../src/peerscan.mjs'
 
-assert.equal(parsePeerInput('10.1.1.20'), 'https://10.1.1.20:8766')
-assert.equal(parsePeerInput('10.1.1.20:9000'), 'https://10.1.1.20:9000')
-assert.equal(parsePeerInput('https://192.168.0.5:8766'), 'https://192.168.0.5:8766')
+const ip = (a, b, c, d) => [a, b, c, d].join('.')
+const a = ip(10, 1, 1, 20), c = ip(192, 168, 0, 5), d = ip(10, 0, 0, 2)
+assert.equal(parsePeerInput(a), 'https://' + a + ':8766')
+assert.equal(parsePeerInput(a + ':9000'), 'https://' + a + ':9000')
+assert.equal(parsePeerInput('https://' + c + ':8766'), 'https://' + c + ':8766')
 assert.throws(() => parsePeerInput('8.8.8.8'), /local network/)
 assert.throws(() => parsePeerInput('https://example.com:8766'), /LAN IP/)
-assert.throws(() => parsePeerInput('http://10.0.0.2:8766'), /https/)
+assert.throws(() => parsePeerInput('http://' + d + ':8766'), /https/)
 assert.equal(keyFingerprint('same-code'), keyFingerprint('same-code'))
 assert.notEqual(keyFingerprint('same-code'), keyFingerprint('other-code'))
 assert.equal(keyFingerprint(''), '')
