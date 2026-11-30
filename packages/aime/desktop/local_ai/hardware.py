@@ -40,12 +40,87 @@ def _cpu_model():
 def _cpus():
     return os.cpu_count() or 1
 
-def _disk_free_bytes(path):
+def _in_flatpak():
+    return os.environ.get('AIME_FLATPAK') == '1' or os.path.exists('/.flatpak-info')
+
+
+def _parse_df_avail(text):
+    """Available bytes from `df -B1 -P`. The fourth column is free space."""
+    lines = [ln for ln in (text or '').splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return None
+    parts = lines[-1].split()
+    if len(parts) >= 4 and parts[3].isdigit():
+        return int(parts[3])
+    nums = [p for p in parts if p.isdigit()]
+    if len(nums) >= 3:
+        return int(nums[2])
+    return None
+
+
+def _existing_dir(path):
+    path = path or os.path.expanduser('~')
+    if os.path.isdir(path):
+        return path
+    probe = path
+    while probe and not os.path.isdir(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    return probe or '/'
+
+
+def host_home(run=None):
+    """The user's home on the host. Inside Flatpak, sandbox statvfs is not that drive."""
+    if not _in_flatpak():
+        return os.path.expanduser('~')
+    if run is None:
+        code, out, _err = _host(['printenv', 'HOME'])
+    else:
+        code, out, _err = run(['printenv', 'HOME'])
+    if code == 0 and out:
+        home = out.strip().splitlines()[-1].strip()
+        if home.startswith('/'):
+            return home
+    return os.path.expanduser('~')
+
+
+def disk_free_bytes(path, run=None):
+    """Free bytes on the drive that holds path.
+
+    In the Flatpak sandbox, statvfs sees the sandbox home (often a small quota),
+    not the host btrfs volume. Ask the host with df for the real number.
+    """
+    path = _existing_dir(path)
+    if _in_flatpak():
+        argv = ['df', '-B1', '-P', path]
+        if run is None:
+            code, out, _err = _host(argv)
+        else:
+            code, out, _err = run(argv)
+        if code == 0:
+            n = _parse_df_avail(out)
+            if n is not None:
+                return n
+        home_argv = ['sh', '-c', 'df -B1 -P "$HOME"']
+        if run is None:
+            code, out, _err = _host(home_argv)
+        else:
+            code, out, _err = run(home_argv)
+        if code == 0:
+            n = _parse_df_avail(out)
+            if n is not None:
+                return n
     try:
         st = os.statvfs(path)
         return st.f_bavail * st.f_frsize
     except OSError:
         return 0
+
+
+def _disk_free_bytes(path):
+    return disk_free_bytes(path)
 
 # NVIDIA GeForce RTX 30/40/50 (Ampere or newer). Needed by FreeVideo.
 _RTX_30_PLUS = re.compile(r'\bRTX\s*(?:30[5-9]0|3[1-9]\d{2}|40\d{2}|50\d{2})\b', re.I)
@@ -77,7 +152,7 @@ def _nvidia():
     return gpus
 
 def probe():
-    home = os.path.expanduser('~')
+    home = host_home()
     gpus = _nvidia()
     ram_mb = _mem_kb() // 1024
     best_vram = max((g.get('vram_mb') or 0) for g in gpus) if gpus else 0

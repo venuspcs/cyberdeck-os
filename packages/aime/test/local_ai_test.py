@@ -131,6 +131,65 @@ ok('fuse3' in helper and 'podman' in helper, 'prereq allowlist includes fuse3 an
 policy = open(os.path.join(root, 'host', 'io.github.venuspcs.AIME.policy')).read()
 ok('auth_admin' in policy and 'allow_any>no' in policy, 'polkit action requires admin auth, never allow_any')
 ok('NOPASSWD' not in policy, 'polkit policy is not passwordless')
+ok('prepare-storage' in helper and 'container)' in helper, 'helper can prepare a folder and has a container verb')
+ok('voicebox-server-cuda.tar.gz' in helper and 'run-voicebox' in helper, 'root docker is limited to the Voicebox image')
+ok('NOPASSWD' not in helper, 'helper has no passwordless sudo')
+
+# one failed tool does not abort the rest, and each result is named
+real_one = inst.install_one
+def boom(tool, **k):
+    if tool['id'] == 'cline':
+        raise RuntimeError('VS Code or VSCodium is not installed on this computer')
+    return {'ok': True}
+inst.install_one = boom
+try:
+    notes = []
+    done = inst.install_selected(tools, ['ollama-qwen3-4b', 'cline'], ['ollama-qwen3-4b', 'cline'], log=notes.append)
+    ok('ollama-qwen3-4b' in done and 'cline' not in done, 'one failed tool does not abort the batch')
+    ok(any('not installed' in n and 'Cline' in n for n in notes), 'the failure is named per tool')
+    ok(any(n.startswith('Summary:') for n in notes), 'a summary line is written')
+finally:
+    inst.install_one = real_one
+
+# installed badge follows the file and the Ollama list, not the json alone
+app = os.path.join(td, 'YuE.AppImage')
+open(app, 'wb').write(b'x')
+yue = next(t for t in tools if t['id'] == 'yue2-studio')
+mark = inst.mark_tool(yue, {'yue2-studio': {'kind': 'yue2', 'path': app, 'version': '5.0.0'}})
+ok(mark['state'] == 'installed' and 'Installed' in mark['text'] and '5.0.0' in mark['text'] and not mark['enable'], 'a present AppImage is Installed and not offered again')
+mark = inst.mark_tool(yue, {'yue2-studio': {'kind': 'yue2', 'path': app + '.nope', 'version': '5.0.0'}})
+ok(mark['state'] == 'absent' and mark['enable'], 'a missing file is not marked installed')
+mark = inst.mark_tool(yue, {'yue2-studio': {'kind': 'yue2', 'path': app, 'version': '1.0.0'}})
+ok(mark['state'] == 'update' and 'Update available' in mark['text'] and mark['enable'], 'an older version offers Update in words')
+qwen = next(t for t in tools if t['id'] == 'ollama-qwen3-4b')
+mark = inst.mark_tool(qwen, {'ollama-qwen3-4b': {'kind': 'ollama-model', 'model': 'qwen3:4b'}}, models=['qwen3:4b'])
+ok(mark['state'] == 'installed' and 'Installed' in mark['text'], 'an Ollama model listed by the local API counts as installed')
+mark = inst.mark_tool(qwen, {'ollama-qwen3-4b': {'kind': 'ollama-model', 'model': 'qwen3:4b'}}, models=[], exists=lambda path: False)
+ok(mark['state'] == 'absent', 'a model the local API does not list is not marked installed')
+
+# host editor lookup and host disk free (sandbox statvfs is the wrong drive)
+ed = inst.find_editor(which=lambda name: '/usr/bin/code' if name == 'code' else '', flatpak_info=lambda app: False)
+ok(ed and ed['argv'] == ['/usr/bin/code'] and ed['config'] == 'Code', 'host VS Code is used when the sandbox PATH cannot see it')
+ed = inst.find_editor(which=lambda name: '', flatpak_info=lambda app: app == 'com.visualstudio.code')
+ok(ed and ed['flatpak_id'] == 'com.visualstudio.code', 'the VS Code Flatpak is accepted when no host binary exists')
+from local_ai.hardware import disk_free_bytes, _parse_df_avail
+sample = 'Filesystem 1B-blocks Used Available Use% Mounted on\n/dev/disk 2000000000000 1 1800000000000 1% /\n'
+ok(_parse_df_avail(sample) == 1800000000000, 'df available-bytes column is read')
+os.environ['AIME_FLATPAK'] = '1'
+try:
+    def host_df(argv):
+        if argv[:3] == ['df', '-B1', '-P']:
+            return 0, sample, ''
+        return 1, '', ''
+    got = disk_free_bytes('/tmp', run=host_df)
+    ok(got == 1800000000000, f'Flatpak free-space uses the host df number, not the sandbox ({got})')
+finally:
+    os.environ.pop('AIME_FLATPAK', None)
+
+logp = inst.install_log_path()
+inst.append_install_log('hello install')
+ok(os.path.isfile(logp) and 'hello install' in open(logp).read(), 'install progress is also written to the log file')
+ok(logp.endswith(os.path.join('aime', 'logs', 'install.log')), 'the log lives under aime/logs/install.log')
 
 print('PASS local_ai' if not fails else 'FAIL local_ai')
 sys.exit(1 if fails else 0)

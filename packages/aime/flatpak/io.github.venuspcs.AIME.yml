@@ -18,8 +18,13 @@ finish-args:
   - --device=dri
   - --filesystem=~/AIME-Projects:create   # agent workspace
   - --filesystem=xdg-config/aime:create   # same settings as a host install
+  - --filesystem=xdg-data/aime:create     # default Local AI downloads (tools, not the whole home)
   - --filesystem=xdg-config/kdeglobals:ro # KDE scale factor, read at startup. Xft.dpi on X11 needs no file.
-  - --talk-name=org.freedesktop.Flatpak   # host desktop tools only. Privilege commands are refused; root goes through the approval screen.
+  # Host podman, docker, and VS Code are reached with flatpak-spawn --host.
+  # This talk name is already the narrow permission for that. It is not root.
+  # A folder on another drive is chosen with the desktop file chooser, which grants
+  # that folder only. --filesystem=host is not used: it would expose the whole disk.
+  - --talk-name=org.freedesktop.Flatpak   # host binaries (podman, docker, code). Privilege commands are refused; root goes through the password prompt.
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.kde.KWin               # optional: mini window keep-above and global hotkeys on KDE

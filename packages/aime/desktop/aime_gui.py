@@ -94,7 +94,7 @@ def ensure_service():
 
 
 HELPER = os.environ.get('AIME_PRIV_HELPER', '/usr/libexec/aime/aime-priv')
-HELPER_VERBS = frozenset({'update-flatpak', 'repair-flatpak', 'install-prereqs'})
+HELPER_VERBS = frozenset({'update-flatpak', 'repair-flatpak', 'install-prereqs', 'prepare-storage', 'container'})
 
 def helper_argv(argv):
     """True only for the allowlisted AIME install/update/repair helper. Anything else is rejected."""

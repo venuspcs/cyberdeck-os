@@ -11,8 +11,33 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 usage() {
-	echo "usage: aime-priv update-flatpak|repair-flatpak|install-prereqs [pkg...]" >&2
+	echo "usage: aime-priv update-flatpak|repair-flatpak|install-prereqs [pkg...]|prepare-storage PATH|container load FILE|container run-voicebox" >&2
 	exit 2
+}
+
+# Longest mount point that contains path, then its filesystem type. Empty if /proc/mounts cannot be read.
+mount_fstype() {
+	awk -v path="$1" '
+	function unescape(s) { gsub(/\\040/, " ", s); gsub(/\\011/, "\t", s); return s }
+	BEGIN { bestlen = 0; best = "" }
+	{
+		mp = unescape($2)
+		if (index(path, mp) == 1 && (length(path) == length(mp) || substr(path, length(mp) + 1, 1) == "/")) {
+			if (length(mp) >= bestlen) { bestlen = length(mp); best = $3 }
+		}
+	}
+	END { print best }
+	' /proc/mounts 2>/dev/null || true
+}
+
+refuse_network() {
+	fs=$(mount_fstype "$1")
+	case "$fs" in
+	nfs|nfs4|cifs|smb3|smbfs|fuse.sshfs|fuse.rclone|davfs|fuse.davfs|afpfs|ncpfs|fuse.curlftpfs|glusterfs|ceph|9p|fuse.smb|fuse.cifs)
+		echo "aime-priv: refusing a network drive ($fs)" >&2
+		exit 3
+		;;
+	esac
 }
 
 [ $# -ge 1 ] || usage
@@ -42,6 +67,83 @@ case "$verb" in
 		done
 		[ $# -ge 1 ] || set -- fuse3 podman
 		exec /usr/bin/apt-get install -y --no-install-recommends "$@"
+		;;
+	prepare-storage)
+		# Create one folder the user asked for and give it to them. Not a general root shell.
+		[ $# -eq 1 ] || { echo "aime-priv: prepare-storage needs one absolute path" >&2; exit 2; }
+		path=$1
+		case "$path" in
+		/*) ;;
+		*) echo "aime-priv: storage path must be absolute" >&2; exit 3 ;;
+		esac
+		case "$path" in
+		*..*|*'
+'*) echo "aime-priv: refused path" >&2; exit 3 ;;
+		esac
+		case "$path" in
+		/|/bin|/bin/*|/boot|/boot/*|/dev|/dev/*|/etc|/etc/*|/lib|/lib/*|/lib64|/lib64/*|/proc|/proc/*|/root|/root/*|/sbin|/sbin/*|/sys|/sys/*|/usr|/usr/*|/var|/var/*)
+			echo "aime-priv: refused system path" >&2
+			exit 3
+			;;
+		/run|/run/*)
+			case "$path" in
+			/run/media/*) ;;
+			*) echo "aime-priv: refused system path" >&2; exit 3 ;;
+			esac
+			;;
+		esac
+		parent=$(dirname "$path")
+		[ -d "$parent" ] || { echo "aime-priv: parent is not a directory" >&2; exit 3; }
+		parent=$(readlink -f "$parent") || exit 3
+		base=$(basename "$path")
+		full="$parent/$base"
+		refuse_network "$full"
+		uid=${PKEXEC_UID:-${SUDO_UID:-}}
+		[ -n "$uid" ] || { echo "aime-priv: no invoking user" >&2; exit 3; }
+		if [ -e "$full" ]; then
+			[ -d "$full" ] && [ ! -L "$full" ] || { echo "aime-priv: not a directory" >&2; exit 3; }
+			[ -z "$(ls -A "$full")" ] || { echo "aime-priv: directory is not empty; refusing to take ownership" >&2; exit 3; }
+			chown "$uid:$uid" "$full"
+			chmod 0700 "$full"
+		else
+			mkdir -m 0700 "$full"
+			chown "$uid:$uid" "$full"
+		fi
+		echo "prepared $full"
+		;;
+	container)
+		# Only the Voicebox image this installer just checksummed, bound to loopback.
+		[ $# -ge 1 ] || usage
+		sub=$1
+		shift
+		case "$sub" in
+		load)
+			[ $# -eq 1 ] || { echo "aime-priv: container load needs one archive" >&2; exit 2; }
+			file=$1
+			case "$file" in
+			/*) ;;
+			*) echo "aime-priv: archive path must be absolute" >&2; exit 3 ;;
+			esac
+			case "$file" in
+			*..*|*'
+'*) echo "aime-priv: refused path" >&2; exit 3 ;;
+			esac
+			[ -f "$file" ] && [ ! -L "$file" ] || { echo "aime-priv: archive not found" >&2; exit 3; }
+			base=$(basename "$file")
+			[ "$base" = "voicebox-server-cuda.tar.gz" ] || { echo "aime-priv: archive is not the Voicebox image" >&2; exit 3; }
+			command -v docker >/dev/null 2>&1 || { echo "aime-priv: docker is not installed" >&2; exit 3; }
+			exec docker load -i "$file"
+			;;
+		run-voicebox)
+			[ $# -eq 0 ] || { echo "aime-priv: extra arguments are not allowed" >&2; exit 2; }
+			command -v docker >/dev/null 2>&1 || { echo "aime-priv: docker is not installed" >&2; exit 3; }
+			exec docker run --rm --name aime-voicebox -p 127.0.0.1:17493:17493 localhost/voicebox-server:latest
+			;;
+		*)
+			echo "aime-priv: container action not allowed: $sub" >&2
+			exit 2
+			;;
+		esac
 		;;
 	*)
 		echo "aime-priv: verb not allowed: $verb" >&2

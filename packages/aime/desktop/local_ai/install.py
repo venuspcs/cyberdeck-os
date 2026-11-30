@@ -3,27 +3,33 @@ from __future__ import annotations
 import hashlib, json, os, shutil, stat, subprocess, urllib.request
 from urllib.parse import urlparse
 
-TOOLS_DIR = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'), 'aime', 'tools')
-STATE_FILE = os.path.join(TOOLS_DIR, 'installed.json')
 OLLAMA = os.environ.get('OLLAMA_HOST', '127.0.0.1:11434')
 
 class Installed(dict):
     pass
 
+class ContainerMissing(RuntimeError):
+    """Podman and Docker are both absent. The window offers to install Podman."""
+
 def tools_dir():
-    os.makedirs(TOOLS_DIR, exist_ok=True)
-    return TOOLS_DIR
+    from .storage import tools_path
+    path = tools_path()
+    os.makedirs(path, exist_ok=True)
+    return path
+
+def _state_file():
+    return os.path.join(tools_dir(), 'installed.json')
 
 def load_state():
     try:
-        with open(STATE_FILE) as f:
+        with open(_state_file()) as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
 
 def save_state(state):
     tools_dir()
-    path = STATE_FILE
+    path = _state_file()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w') as f:
         json.dump(state, f, indent=2)
@@ -32,9 +38,150 @@ def save_state(state):
 def already(tool_id, state=None):
     return tool_id in (state or load_state())
 
+def _ver_tuple(text):
+    parts = []
+    for bit in str(text or '').split('.'):
+        num = ''
+        for ch in bit:
+            if ch.isdigit():
+                num += ch
+            else:
+                break
+        parts.append(int(num) if num else 0)
+    return tuple(parts)
+
+def _model_listed(model, names):
+    model = (model or '').strip()
+    if not model:
+        return False
+    for name in names or []:
+        if name == model or name.startswith(model + '-') or model.startswith(name):
+            return True
+    return False
+
+def _ollama_manifest(model, exists):
+    from .storage import ollama_models_path
+    name, _, tag = (model or '').partition(':')
+    tag = tag or 'latest'
+    if not name:
+        return False
+    path = os.path.join(ollama_models_path(), 'manifests', 'registry.ollama.ai', 'library', name, tag)
+    return exists(path)
+
+def listed_ollama_models():
+    """Model names from the local Ollama API, or None when it does not answer."""
+    host = OLLAMA if '://' in OLLAMA else 'http://' + OLLAMA
+    if not host.startswith('http://127.') and not host.startswith('http://localhost'):
+        host = 'http://127.0.0.1:11434'
+    try:
+        with urllib.request.urlopen(host.rstrip('/') + '/api/tags', timeout=1.5) as r:
+            data = json.loads(r.read().decode())
+        return [m.get('name') for m in data.get('models') or [] if m.get('name')]
+    except (OSError, ValueError, TimeoutError):
+        return None
+
+def _cline_present(exists):
+    home = os.path.expanduser('~')
+    try:
+        from .hardware import host_home
+        home = host_home()
+    except Exception:
+        pass
+    files = []
+    for folder in ('Code', 'VSCodium', 'Code - OSS'):
+        files.append(os.path.join(home, '.config', folder, 'User', 'settings.json'))
+    for app_id, folder in (('com.visualstudio.code', 'Code'), ('com.vscodium.codium', 'VSCodium')):
+        files.append(os.path.join(home, '.var', 'app', app_id, 'config', folder, 'User', 'settings.json'))
+    for path in files:
+        if not exists(path):
+            continue
+        try:
+            text = open(path).read()
+        except OSError:
+            continue
+        if 'cline.ollamaBaseUrl' in text or 'saoudrizwan.cline' in text:
+            return True
+    for root in (os.path.join(home, '.vscode', 'extensions'), os.path.join(home, '.vscode-oss', 'extensions')):
+        if not os.path.isdir(root):
+            continue
+        for name in os.listdir(root):
+            if name.startswith('saoudrizwan.cline'):
+                return True
+    return False
+
+def artifact_present(tool, rec, *, models=None, exists=None):
+    """True only when the recorded install still has its file or local model."""
+    exists = exists or os.path.exists
+    if not isinstance(rec, dict):
+        return False
+    kind = rec.get('kind') or tool.get('kind')
+    if kind == 'ollama-model':
+        model = rec.get('model') or tool.get('model') or ''
+        if models is not None and _model_listed(model, models):
+            return True
+        if models is None:
+            live = listed_ollama_models()
+            if live is not None and _model_listed(model, live):
+                return True
+        return _ollama_manifest(model, exists)
+    if kind == 'piper-voice':
+        from .storage import source_map
+        voices = source_map().get('voices') or ''
+        if voices and os.path.isdir(voices):
+            return any(name.endswith('.onnx') for name in os.listdir(voices))
+        return False
+    if kind == 'cline':
+        return _cline_present(exists)
+    path = rec.get('path') or rec.get('marker')
+    return bool(path) and exists(path)
+
+def mark_tool(tool, state, *, models=None, exists=None):
+    """How one catalog row should look. Text carries the status; color is only extra."""
+    rec = (state or {}).get(tool['id']) if isinstance(state, dict) else None
+    if not artifact_present(tool, rec, models=models, exists=exists):
+        return {'state': 'absent', 'text': '', 'enable': True, 'reinstall': False, 'version': ''}
+    recorded = str(rec.get('version') or '')
+    catalog_v = str((tool.get('artifact') or {}).get('version') or '')
+    if recorded and catalog_v and _ver_tuple(catalog_v) > _ver_tuple(recorded):
+        return {
+            'state': 'update',
+            'text': f'Installed {recorded}. Update available ({catalog_v}).',
+            'enable': True,
+            'reinstall': False,
+            'version': recorded,
+        }
+    ver = recorded or catalog_v
+    text = f'✓ Installed {ver}'.strip() if ver else '✓ Installed'
+    return {'state': 'installed', 'text': text, 'enable': False, 'reinstall': True, 'version': ver}
+
+APP_ID = 'io.github.venuspcs.AIME'
+LOG_MAX = 1024 * 1024
+
+def install_log_path():
+    """Rotating install log. Inside Flatpak this is the host path under the app data dir."""
+    if in_flatpak():
+        data = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.var', 'app', APP_ID, 'data')
+    else:
+        data = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share')
+    return os.path.join(data, 'aime', 'logs', 'install.log')
+
+def append_install_log(line):
+    path = install_log_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.isfile(path) and os.path.getsize(path) >= LOG_MAX:
+            os.replace(path, path + '.1')
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write(str(line).rstrip('\n') + '\n')
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
 def _log(cb, msg):
+    text = str(msg)
+    append_install_log(text)
     if cb:
-        cb(msg)
+        cb(text)
 
 def _download(url, dest, sha256, expected_bytes=None, log=None):
     """Download url to dest and require the published sha256. No resume of a bad file."""
@@ -77,9 +224,77 @@ def _sha256(path):
             h.update(chunk)
     return h.hexdigest()
 
+def _child_env(extra=None):
+    env = os.environ.copy()
+    try:
+        from .storage import child_env
+        env.update(child_env())
+    except Exception:
+        pass
+    if extra:
+        env.update(extra)
+    return env
+
+def in_flatpak():
+    return os.environ.get('AIME_FLATPAK') == '1' or os.path.exists('/.flatpak-info')
+
+def host_argv(cmd):
+    """Run a host binary from inside the Flatpak. The sandbox cannot see /usr/bin/docker."""
+    cmd = list(cmd)
+    if in_flatpak():
+        spawn = shutil.which('flatpak-spawn') or '/usr/bin/flatpak-spawn'
+        return [spawn, '--host', '--', *cmd]
+    return cmd
+
+def _capture(cmd, timeout=20):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout or '', p.stderr or ''
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, '', ''
+
+_HOST_BINS = ('podman', 'docker', 'code', 'codium', 'fusermount', 'fusermount3')
+
+def _which_host(name, run=None):
+    if name not in _HOST_BINS:
+        return ''
+    run = run or _capture
+    code, out, _err = run(host_argv(['sh', '-c', 'command -v ' + name]))
+    if code != 0:
+        return ''
+    line = (out or '').strip().splitlines()
+    return line[-1].strip() if line else ''
+
+def _info_ok(binary, run=None):
+    run = run or _capture
+    if not binary:
+        return False
+    code, _out, _err = run(host_argv([binary, 'info']))
+    return code == 0
+
+def find_container(which=None, info=None):
+    """Prefer a working rootless Podman. Docker that the user cannot access needs a password.
+
+    Returns None when neither binary exists on the host. That is not a traceback:
+    the window offers to install Podman through the password helper.
+    """
+    which = which or _which_host
+    info = info or _info_ok
+    podman = which('podman')
+    docker = which('docker')
+    if podman and info(podman):
+        return {'engine': 'podman', 'bin': podman, 'needs_root': False}
+    if docker and info(docker):
+        return {'engine': 'docker', 'bin': docker, 'needs_root': False}
+    if docker:
+        return {'engine': 'docker', 'bin': docker, 'needs_root': True}
+    if podman:
+        return {'engine': 'podman', 'bin': podman, 'needs_root': False}
+    return None
+
 def _run(cmd, log=None, env=None, cwd=None):
     _log(log, '+ ' + ' '.join(cmd))
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, env=env, cwd=cwd)
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, env=env or _child_env(), cwd=cwd)
     if p.stdout:
         _log(log, p.stdout.strip()[-2000:])
     if p.returncode != 0:
@@ -88,6 +303,12 @@ def _run(cmd, log=None, env=None, cwd=None):
 
 def _ollama_pull(model, log=None):
     # Talk to the local Ollama HTTP API only. Never needs root.
+    # The user service must already be pointed at the chosen folder, or the pull lands in the default store.
+    try:
+        from .storage import ensure_runtime
+        ensure_runtime(log)
+    except Exception as e:
+        _log(log, f'Storage setting was not applied ({e}).')
     host = OLLAMA if '://' in OLLAMA else 'http://' + OLLAMA
     if not host.startswith('http://127.0.0.1') and not host.startswith('http://localhost'):
         # Force loopback; the ISO already binds Ollama there.
@@ -100,9 +321,6 @@ def _ollama_pull(model, log=None):
         data = r.read()
     _log(log, 'Ollama pull finished.')
     return data
-
-def _which_container():
-    return shutil.which('podman') or shutil.which('docker')
 
 def _install_appimage(tool, log=None):
     art = tool['artifact']
@@ -126,26 +344,61 @@ def _install_appimage(tool, log=None):
         ]))
     return {'path': dest, 'desktop': desktop}
 
-def _install_voicebox(tool, log=None):
-    engine = _which_container()
+def _sh_quote(text):
+    return "'" + str(text).replace("'", "'\\''") + "'"
+
+def _install_voicebox(tool, log=None, priv=None, helper=None):
+    engine = find_container()
     if not engine:
-        raise RuntimeError('Podman or Docker is needed for Voicebox on Linux (no official desktop build in v0.6.1). Install Podman as your user or from Cyberdeck OS extras, then retry.')
+        raise ContainerMissing(
+            'Podman or Docker is not installed, so Voicebox was skipped. '
+            'Install Podman for a rootless setup and try this tool again.')
     art = tool['artifact']
     dest = os.path.join(tools_dir(), 'voicebox-server-cuda.tar.gz')
     _download(art['url'], dest, art['sha256'], art.get('bytes'), log)
-    # Load the archive and run bound to loopback only.
-    _run([engine, 'load', dest], log)
-    # A compose/unit file the user can start; we also try a rootless run.
-    unit_dir = os.path.join(os.path.expanduser('~'), '.config', 'containers', 'systemd') if os.path.basename(engine) == 'podman' else os.path.join(tools_dir(), 'voicebox')
+    volume = ''
+    try:
+        from .storage import configured_root, container_path
+        if configured_root():
+            vdir = os.path.join(container_path(), 'voicebox')
+            os.makedirs(vdir, exist_ok=True)
+            volume = vdir
+    except Exception:
+        volume = ''
+    if engine['needs_root']:
+        # Docker is on the host but this user is not in the docker group.
+        # Do not add the user to that group (it is passwordless root). Ask each time.
+        if not priv or not helper:
+            raise RuntimeError(
+                'Docker is installed but this user cannot use it. '
+                'AIME will not add you to the docker group. Install Podman for a rootless setup, '
+                'or approve the Voicebox image load with your password.')
+        _log(log, 'Docker needs administrator access to load Voicebox. Asking through the password prompt.')
+        priv([helper, 'container', 'load', os.path.abspath(dest)])
+    else:
+        _run(host_argv([engine['bin'], 'load', dest]), log)
+    unit_dir = os.path.join(os.path.expanduser('~'), '.config', 'containers', 'systemd') if engine['engine'] == 'podman' and not engine['needs_root'] else os.path.join(tools_dir(), 'voicebox')
     os.makedirs(unit_dir, exist_ok=True)
     script = os.path.join(tools_dir(), 'run-voicebox.sh')
+    if engine['needs_root']:
+        body = (
+            '#!/bin/sh\nset -eu\n'
+            '# Docker is installed but this user cannot access the socket.\n'
+            '# Each start asks for your password. There is no passwordless sudo.\n'
+            'exec pkexec /usr/libexec/aime/aime-priv container run-voicebox\n'
+        )
+    else:
+        vol = f'-v {_sh_quote(volume)}:/data -e HF_HOME=/data/hf ' if volume else ''
+        body = (
+            '#!/bin/sh\nset -eu\n'
+            f'bin={_sh_quote(engine["bin"])}\n'
+            '# Voicebox / Chatterbox on loopback only. No WAN/LAN bind.\n'
+            f'exec "$bin" run --rm --name aime-voicebox -p 127.0.0.1:17493:17493 {vol}localhost/voicebox-server:latest "$@"\n'
+        )
     with open(script, 'w') as f:
-        f.write('#!/bin/sh\nset -eu\n'
-                f'engine={engine}\n'
-                '# Voicebox / Chatterbox on loopback only. No WAN/LAN bind.\n'
-                'exec "$engine" run --rm --name aime-voicebox -p 127.0.0.1:17493:17493 localhost/voicebox-server:latest "$@"\n')
+        f.write(body)
     os.chmod(script, 0o700)
-    return {'path': dest, 'run': script, 'url': 'http://127.0.0.1:17493'}
+    return {'path': dest, 'run': script, 'url': 'http://127.0.0.1:17493', 'engine': engine['engine'], 'needs_root': engine['needs_root']}
 
 def _install_hermes(tool, log=None):
     # Per-user wrapper that only talks to local Ollama. No cloud, no bridges.
@@ -166,39 +419,101 @@ def _install_hermes(tool, log=None):
     _log(log, 'Wrote a local-only Hermes wrapper. It will not sign into Nous or install Tailscale.')
     return {'path': wrapper, 'ollama': 'http://127.0.0.1:11434/v1'}
 
-def _install_cline(tool, log=None, model=None):
-    code = shutil.which('codium') or shutil.which('code')
-    if not code:
-        raise RuntimeError('VS Code or VSCodium is not installed. Install it from Cyberdeck OS Install Extras (or install VSCodium), then retry Cline.')
+def _flatpak_app_installed(app_id, run=None):
+    if app_id not in ('com.visualstudio.code', 'com.vscodium.codium'):
+        return False
+    run = run or _capture
+    code, _out, _err = run(host_argv(['flatpak', 'info', app_id]))
+    return code == 0
+
+def find_editor(which=None, flatpak_info=None):
+    """Host VS Code or VSCodium. The sandbox PATH does not include /usr/bin/code."""
+    which = which or _which_host
+    flatpak_info = flatpak_info or _flatpak_app_installed
+    for name, folder in (('codium', 'VSCodium'), ('code', 'Code')):
+        path = which(name)
+        if path:
+            return {'argv': [path], 'config': folder, 'flatpak_id': None}
+    for app_id, folder in (('com.vscodium.codium', 'VSCodium'), ('com.visualstudio.code', 'Code')):
+        if flatpak_info(app_id):
+            return {'argv': ['flatpak', 'run', app_id], 'config': folder, 'flatpak_id': app_id}
+    return None
+
+def _safe_model(model):
+    if not model or len(model) > 80:
+        return None
+    if all(ch.isalnum() or ch in '._:-' for ch in model):
+        return model
+    return None
+
+def _host_home():
+    try:
+        from .hardware import host_home
+        return host_home()
+    except Exception:
+        return os.path.expanduser('~')
+
+def _write_editor_settings(path, model, log=None):
+    update = {
+        'cline.apiProvider': 'ollama',
+        'cline.ollamaBaseUrl': 'http://127.0.0.1:11434',
+    }
+    if model:
+        update['cline.ollamaModelId'] = model
+    if in_flatpak():
+        payload = json.dumps(update)
+        script = (
+            'import json, os\n'
+            f'path = {path!r}\n'
+            f'update = json.loads({payload!r})\n'
+            'os.makedirs(os.path.dirname(path), exist_ok=True)\n'
+            'try:\n'
+            '    cur = json.load(open(path))\n'
+            '    if not isinstance(cur, dict): cur = {}\n'
+            'except Exception:\n'
+            '    cur = {}\n'
+            'cur.setdefault("cline.vsCodeLmModelSelector", {})\n'
+            'cur.update(update)\n'
+            'fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)\n'
+            'os.write(fd, json.dumps(cur, indent=2).encode())\n'
+            'os.close(fd)\n'
+            'os.chmod(path, 0o600)\n'
+        )
+        code, out, err = _capture(host_argv(['python3', '-c', script]))
+        if code != 0:
+            raise RuntimeError((err or out or 'could not write editor settings on the host')[-400:])
+    else:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path) as f:
+                cur = json.load(f)
+            if not isinstance(cur, dict):
+                cur = {}
+        except (OSError, ValueError):
+            cur = {}
+        cur.setdefault('cline.vsCodeLmModelSelector', {})
+        cur.update(update)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            json.dump(cur, f, indent=2)
+        os.chmod(path, 0o600)
+    _log(log, f'Wrote Cline localhost settings in {path}')
+    return path
+
+def _install_cline(tool, log=None, model=None, editor=None):
+    editor = find_editor() if editor is None else editor
+    if not editor:
+        raise RuntimeError('VS Code or VSCodium is not installed on this computer. Install one, then retry Cline.')
+    model = _safe_model(model)
     ext = 'saoudrizwan.cline'
-    _run([code, '--install-extension', ext, '--force'], log)
-    # User settings: Cline / OpenAI-compatible pointing at local Ollama.
-    for cfg_root in (
-        os.path.join(os.path.expanduser('~'), '.config', 'Code', 'User'),
-        os.path.join(os.path.expanduser('~'), '.config', 'VSCodium', 'User'),
-        os.path.join(os.path.expanduser('~'), '.config', 'Code - OSS', 'User'),
-    ):
-        if os.path.isdir(os.path.dirname(cfg_root)) or 'Code' in cfg_root:
-            os.makedirs(cfg_root, exist_ok=True)
-            settings_path = os.path.join(cfg_root, 'settings.json')
-            try:
-                with open(settings_path) as f:
-                    settings = json.load(f)
-                if not isinstance(settings, dict):
-                    settings = {}
-            except (OSError, ValueError):
-                settings = {}
-            settings.setdefault('cline.vsCodeLmModelSelector', {})
-            settings['cline.apiProvider'] = 'ollama'
-            settings['cline.ollamaBaseUrl'] = 'http://127.0.0.1:11434'
-            if model:
-                settings['cline.ollamaModelId'] = model
-            fd = os.open(settings_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, 'w') as f:
-                json.dump(settings, f, indent=2)
-            _log(log, f'Wrote Cline localhost settings in {settings_path}')
-            break
-    return {'extension': ext, 'model': model, 'base': 'http://127.0.0.1:11434'}
+    _run(host_argv([*editor['argv'], '--install-extension', ext, '--force']), log)
+    home = _host_home()
+    if editor.get('flatpak_id'):
+        cfg_root = os.path.join(home, '.var', 'app', editor['flatpak_id'], 'config', editor['config'], 'User')
+    else:
+        cfg_root = os.path.join(home, '.config', editor['config'], 'User')
+    settings_path = _write_editor_settings(os.path.join(cfg_root, 'settings.json'), model, log)
+    return {'extension': ext, 'model': model, 'base': 'http://127.0.0.1:11434', 'settings': settings_path}
 
 def _install_piper(log=None):
     # Reuse AIME's existing per-user Piper downloader when available.
@@ -225,7 +540,7 @@ def _install_yue2_weights(log=None):
     _log(log, 'License accepted. Open YuE2 Studio and choose the Light model set; AIME will not bundle the weights.')
     return {'marker': marker, 'set': 'light'}
 
-def install_one(tool, *, license_accepted, log=None, model_for_cline=None):
+def install_one(tool, *, license_accepted, log=None, model_for_cline=None, priv=None, helper=None):
     if not license_accepted:
         raise RuntimeError(f'refusing to install {tool["id"]}: license was not accepted')
     if tool['id'] == 'freevideo-app' and 'H3' in (tool.get('summary') or '') and False:
@@ -241,7 +556,7 @@ def install_one(tool, *, license_accepted, log=None, model_for_cline=None):
     if kind == 'yue2-weights':
         return _install_yue2_weights(log)
     if kind == 'voicebox':
-        return _install_voicebox(tool, log)
+        return _install_voicebox(tool, log, priv=priv, helper=helper)
     if kind == 'hermes':
         return _install_hermes(tool, log)
     if kind == 'cline':
@@ -250,8 +565,8 @@ def install_one(tool, *, license_accepted, log=None, model_for_cline=None):
         return _install_piper(log)
     raise RuntimeError(f'unknown tool kind: {kind}')
 
-def install_selected(tools, selected_ids, accepted_ids, log=None, model_for_cline=None):
-    """Install only ids the user selected and accepted. Returns the new state slice."""
+def install_selected(tools, selected_ids, accepted_ids, log=None, model_for_cline=None, priv=None, helper=None):
+    """Install only ids the user selected and accepted. One tool failing does not stop the rest."""
     wanted = set(selected_ids)
     accepted = set(accepted_ids)
     if not wanted:
@@ -266,6 +581,7 @@ def install_selected(tools, selected_ids, accepted_ids, log=None, model_for_clin
                 model_for_cline = by_id.get(mid, {}).get('model') or (state.get(mid) or {}).get('model')
                 if model_for_cline:
                     break
+    failed = []
     for tid in selected_ids:
         tool = by_id.get(tid)
         if not tool:
@@ -273,10 +589,21 @@ def install_selected(tools, selected_ids, accepted_ids, log=None, model_for_clin
         if tid not in accepted:
             raise RuntimeError(f'license not accepted for {tid}')
         _log(log, f'Installing {tool["name"]}…')
-        info = install_one(tool, license_accepted=True, log=log, model_for_cline=model_for_cline)
+        try:
+            info = install_one(tool, license_accepted=True, log=log, model_for_cline=model_for_cline, priv=priv, helper=helper)
+        except Exception as e:
+            msg = str(e).strip().splitlines()[0] if str(e).strip() else e.__class__.__name__
+            failed.append(tid)
+            _log(log, f'Result: {tool["name"]}: not installed: {msg}')
+            continue
         rec = {'id': tid, 'name': tool['name'], 'kind': tool['kind'], **(info or {})}
+        ver = (tool.get('artifact') or {}).get('version')
+        if ver:
+            rec['version'] = ver
         state[tid] = rec
         done[tid] = rec
         save_state(state)
-        _log(log, f'Finished {tool["name"]}.')
+        _log(log, f'Result: {tool["name"]}: installed')
+    lines = [f'{len(done)} installed, {len(failed)} not installed.']
+    _log(log, 'Summary: ' + ' '.join(lines))
     return done

@@ -41,6 +41,20 @@ licensed territory, and also forbids military use. Do not use this app to fetch 
 weights unless you have a separate authorization from MiniMax.
 """
 
+def special_note(tool):
+    """Short flag for licenses that are not a plain permissive grant. Empty if none."""
+    note = (tool.get('license_note') or '').strip()
+    if note:
+        return note
+    blob = f"{tool.get('license') or ''} {tool.get('license_text') or ''}"
+    low = blob.lower()
+    if 'cc by-nc' in low or 'non-commercial' in low:
+        return 'Non-commercial terms. Read the license before accepting.'
+    if 'not licensed' in low or 'not included' in low:
+        return 'Restricted license. Read the notice before accepting.'
+    return ''
+
+
 def _tools():
     return [
         {
@@ -127,6 +141,7 @@ def _tools():
             'group': 'Music',
             'summary': 'Local song generator (the video’s Suno stand-in). Linux is published but still called experimental. The AppImage goes in your home directory. Model weights are a separate, optional step with a CC BY-NC notice.',
             'license': 'Studio: MIT. YuE2-3B weights: CC BY-NC 4.0 (individual-creator permission).',
+            'license_note': 'Non-commercial weights (CC BY-NC 4.0). Companies need a separate license.',
             'license_text': YUE2_LICENSE,
             'size_bytes': YUE2_APPIMAGE['bytes'],
             'size_label': '~670 MB (app only)',
@@ -140,6 +155,7 @@ def _tools():
             'group': 'Music',
             'summary': 'Optional Light (Q5) model set for YuE2 Studio, about 3 GB. You must accept the CC BY-NC terms first. The studio can also download a set itself after you open it.',
             'license': 'CC BY-NC 4.0 with individual-creator permission',
+            'license_note': 'Non-commercial (CC BY-NC 4.0). Companies need a separate license.',
             'license_text': YUE2_LICENSE,
             'size_bytes': 2_800_000_000,
             'size_label': '~2.8 GB',
@@ -177,6 +193,7 @@ def _tools():
             'group': 'Video and images',
             'summary': 'The video’s image/video app, offered only on NVIDIA RTX 30-series or newer. The app is installed. MiniMax H3 weights are not downloaded and are not licensed for use in the United States under the Community License.',
             'license': 'App: Apache-2.0. MiniMax H3 weights are NOT included and are not licensed for the US.',
+            'license_note': 'Restricted: H3 weights are not included and are not licensed for the United States.',
             'license_text': H3_NOTE,
             'size_bytes': FREEVIDEO_APPIMAGE['bytes'],
             'size_label': '~124 MB (app only, no video model)',
