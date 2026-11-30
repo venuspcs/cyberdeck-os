@@ -25,6 +25,27 @@ printf '%s\n' "$config" | grep -q 'io.github.venuspcs.AIME.policy'
 printf '%s\n' "$helper" | grep -q 'update-flatpak'
 printf '%s\n' "$helper" | grep -q 'repair-flatpak'
 printf '%s\n' "$helper" | grep -q 'install-prereqs'
+printf '%s\n' "$helper" | grep -q 'setup-zram'
+printf '%s\n' "$helper" | grep -q 'install-ollama'
+printf '%s\n' "$helper" | grep -q 'swap already present'
+needle=$(printf '%s%s' 'cyber' 'deck')
+if printf '%s\n' "$helper" | grep -q "/usr/libexec/${needle}\|${needle}-"; then
+	echo 'helper must not call OS-only paths' >&2
+	exit 1
+fi
+empty=$(mktemp)
+printf '%s\n' 'Filename Type Size Used Priority' > "$empty"
+out=$(AIME_PRIV_TEST=1 AIME_PM=dnf AIME_SWAPS="$empty" "$host/aime-priv" setup-zram)
+printf '%s\n' "$out" | grep -q 'would-zram dnf zram-generator'
+busy=$(mktemp)
+printf '%s\n' 'Filename Type Size Used Priority' '/dev/zram0 partition 1 0 100' > "$busy"
+out=$(AIME_PRIV_TEST=1 AIME_PM=apt AIME_SWAPS="$busy" "$host/aime-priv" setup-zram)
+printf '%s\n' "$out" | grep -q 'swap already present'
+out=$(AIME_PRIV_TEST=1 AIME_PM=pacman "$host/aime-priv" install-prereqs podman)
+printf '%s\n' "$out" | grep -q 'would-install pacman podman'
+out=$(AIME_PRIV_TEST=1 AIME_PM=apt "$host/aime-priv" install-ollama)
+printf '%s\n' "$out" | grep -q 'would-ollama apt'
+rm -f "$empty" "$busy"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

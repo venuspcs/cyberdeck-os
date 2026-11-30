@@ -16,7 +16,9 @@ flatpak install --user AIME-beta2-x86_64.flatpak
 flatpak run io.github.venuspcs.AIME
 ```
 
-Ollama must already be running on that same machine, on the loopback address. AIME does not publish it.
+The first window offers **Set up this computer**. That works on Ubuntu, Debian, Fedora, Arch, Linux Mint, Zorin, Pop!_OS, and openSUSE, not only on Cyberdeck OS. It installs the host helper, offers compressed swap when the computer has none, and installs Ollama when it is missing. Your password is asked each time. If pkexec is missing, the window tells you the package for that distro and stops. AIME does not open firewall ports; it tells you to allow TCP 8766 and UDP 8767 from the LAN only if you turn pairing on.
+
+Ollama listens on 127.0.0.1:11434. AIME does not publish it. If it is already installed, setup leaves it.
 
 ## Pair them
 

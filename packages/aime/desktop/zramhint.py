@@ -1,8 +1,7 @@
 """Tell the user when a large model has no zram or swap.
 
-AIME never enables zram. On Cyberdeck OS the button opens the system toggle,
-which asks for the administrator password itself. On any other distro the
-button only shows that distro's install command.
+The setup window asks the allowlisted helper to turn compressed swap on.
+This module only shows the offer. If swap is already on, nothing is changed.
 """
 from __future__ import annotations
 import os, shutil, subprocess

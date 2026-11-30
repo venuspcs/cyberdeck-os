@@ -5,14 +5,111 @@
 # Every service this helper starts is bound to 127.0.0.1. No MiniMax H3 download.
 set -eu
 
-if [ "$(id -u)" -ne 0 ]; then
+if [ "${AIME_PRIV_TEST:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
 	echo "aime-priv must run as root (via pkexec, or via the remembered-password allowlist)." >&2
 	exit 1
 fi
 
 usage() {
-	echo "usage: aime-priv update-flatpak|repair-flatpak|install-prereqs [pkg...]|prepare-storage PATH|container load FILE|container run-voicebox" >&2
+	echo "usage: aime-priv update-flatpak|repair-flatpak|install-prereqs [pkg...]|prepare-storage PATH|container load FILE|container run-voicebox|setup-zram|install-ollama" >&2
 	exit 2
+}
+
+# apt, dnf, pacman, or zypper. AIME_PM overrides this in tests.
+manager() {
+	if [ -n "${AIME_PM:-}" ]; then
+		printf '%s\n' "$AIME_PM"
+		return
+	fi
+	if command -v apt-get >/dev/null 2>&1; then echo apt; return; fi
+	if command -v dnf >/dev/null 2>&1; then echo dnf; return; fi
+	if command -v pacman >/dev/null 2>&1; then echo pacman; return; fi
+	if command -v zypper >/dev/null 2>&1; then echo zypper; return; fi
+	echo none
+}
+
+pm_install() {
+	mgr=$(manager)
+	if [ "${AIME_PRIV_TEST:-}" = 1 ]; then
+		echo "would-install $mgr $*"
+		return 0
+	fi
+	case "$mgr" in
+		apt) apt-get install -y --no-install-recommends "$@" ;;
+		dnf) dnf install -y "$@" ;;
+		pacman) pacman -S --needed --noconfirm "$@" ;;
+		zypper) zypper --non-interactive install "$@" ;;
+		*) echo "aime-priv: no supported package manager (apt, dnf, pacman, zypper)" >&2; return 3 ;;
+	esac
+}
+
+# Logical names from the GUI. The real package name depends on the distro.
+map_prereq() {
+	logical=$1
+	mgr=$2
+	case "$mgr:$logical" in
+		apt:fuse3|dnf:fuse3|pacman:fuse3|zypper:fuse3) echo fuse3 ;;
+		apt:fuse|dnf:fuse|zypper:fuse) echo fuse ;;
+		pacman:fuse) echo fuse2 ;;
+		apt:podman|dnf:podman|pacman:podman|zypper:podman) echo podman ;;
+		apt:slirp4netns|dnf:slirp4netns|pacman:slirp4netns|zypper:slirp4netns) echo slirp4netns ;;
+		apt:uidmap) echo uidmap ;;
+		dnf:uidmap) echo shadow-utils ;;
+		pacman:uidmap|zypper:uidmap) echo shadow ;;
+		*) return 1 ;;
+	esac
+}
+
+swap_present() {
+	awk 'NR>1 && NF>0 { found=1 } END { exit found ? 0 : 1 }' "${AIME_SWAPS:-/proc/swaps}"
+}
+
+zram_package() {
+	case "$1" in
+		apt) echo systemd-zram-generator ;;
+		dnf|pacman|zypper) echo zram-generator ;;
+		*) return 1 ;;
+	esac
+}
+
+write_zram_fallback() {
+	install -d -m 0755 /usr/libexec/aime
+	cat > /usr/libexec/aime/aime-zram <<'EOF'
+#!/bin/sh
+set -eu
+if awk 'NR>1 && NF>0 { found=1 } END { exit found ? 0 : 1 }' /proc/swaps; then
+	exit 0
+fi
+modprobe zram || true
+if [ ! -b /dev/zram0 ] && [ -w /sys/class/zram-control/hot_add ]; then
+	echo 0 > /sys/class/zram-control/hot_add || true
+fi
+[ -b /dev/zram0 ] || exit 1
+mem_kb=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
+bytes=$((mem_kb * 1024 / 2))
+cur=$(cat /sys/block/zram0/disksize 2>/dev/null || echo 0)
+if [ "$cur" = 0 ]; then
+	echo zstd > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+	echo "$bytes" > /sys/block/zram0/disksize
+fi
+if ! blkid -o value -s TYPE /dev/zram0 2>/dev/null | grep -qx swap; then
+	mkswap /dev/zram0 >/dev/null
+fi
+swapon -p 100 /dev/zram0
+EOF
+	chmod 0755 /usr/libexec/aime/aime-zram
+	cat > /etc/systemd/system/aime-zram.service <<'EOF'
+[Unit]
+Description=AIME compressed swap
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aime/aime-zram
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+	systemctl daemon-reload || true
+	systemctl enable --now aime-zram.service
 }
 
 # Longest mount point that contains path, then its filesystem type. Empty if /proc/mounts cannot be read.
@@ -53,8 +150,11 @@ case "$verb" in
 		exec /usr/bin/flatpak repair --system
 		;;
 	install-prereqs)
-		# Exact package allowlist. Anything else is refused.
+		# Exact package allowlist. Anything else is refused. Names are mapped per distro.
 		allow="fuse3 fuse podman slirp4netns uidmap"
+		[ $# -ge 1 ] || set -- fuse3 podman
+		mgr=$(manager)
+		mapped=""
 		for p in "$@"; do
 			ok=0
 			for a in $allow; do
@@ -64,9 +164,75 @@ case "$verb" in
 				echo "aime-priv: package not on the allowlist: $p" >&2
 				exit 3
 			fi
+			one=$(map_prereq "$p" "$mgr") || { echo "aime-priv: no package mapping for $p on $mgr" >&2; exit 3; }
+			mapped="$mapped $one"
 		done
-		[ $# -ge 1 ] || set -- fuse3 podman
-		exec /usr/bin/apt-get install -y --no-install-recommends "$@"
+		# shellcheck disable=SC2086
+		pm_install $mapped
+		;;
+	setup-zram)
+		if swap_present; then
+			echo "swap already present"
+			exit 0
+		fi
+		mgr=$(manager)
+		pkg=$(zram_package "$mgr" || true)
+		if [ "${AIME_PRIV_TEST:-}" = 1 ]; then
+			echo "would-zram $mgr ${pkg:-none}"
+			echo "would-fallback"
+			exit 0
+		fi
+		if [ -n "$pkg" ]; then
+			pm_install "$pkg" || true
+			if [ ! -f /etc/systemd/zram-generator.conf ] || ! grep -q '^\[zram0\]' /etc/systemd/zram-generator.conf; then
+				cat > /etc/systemd/zram-generator.conf <<'EOF'
+[zram0]
+zram-size = ram / 2
+compression-algorithm = zstd
+swap-priority = 100
+EOF
+			fi
+			if systemctl start systemd-zram-setup@zram0.service; then
+				echo "zram is on"
+				exit 0
+			fi
+		fi
+		write_zram_fallback
+		echo "zram fallback is on"
+		;;
+	install-ollama)
+		if [ "${AIME_HAVE_OLLAMA:-}" = 1 ] || { [ "${AIME_PRIV_TEST:-}" != 1 ] && { command -v ollama >/dev/null 2>&1 || [ -x /usr/bin/ollama ] || [ -x /usr/local/bin/ollama ]; }; }; then
+			echo "ollama already installed"
+			exit 0
+		fi
+		mgr=$(manager)
+		if [ "${AIME_PRIV_TEST:-}" = 1 ]; then
+			echo "would-ollama $mgr"
+			exit 0
+		fi
+		case "$mgr" in
+			pacman) pm_install ollama ;;
+			dnf) dnf install -y ollama || true ;;
+			zypper) zypper --non-interactive install ollama || true ;;
+			apt|none) ;;
+		esac
+		if ! command -v ollama >/dev/null 2>&1 && [ ! -x /usr/bin/ollama ] && [ ! -x /usr/local/bin/ollama ]; then
+			command -v curl >/dev/null 2>&1 || { echo "aime-priv: curl is required to download Ollama" >&2; exit 3; }
+			tmp=$(mktemp)
+			curl -fsSL --proto '=https' --tlsv1.2 https://ollama.com/install.sh -o "$tmp"
+			sh "$tmp"
+			rm -f "$tmp"
+		fi
+		if [ -d /etc/systemd/system ] || mkdir -p /etc/systemd/system; then
+			mkdir -p /etc/systemd/system/ollama.service.d
+			cat > /etc/systemd/system/ollama.service.d/loopback.conf <<'EOF'
+[Service]
+Environment=OLLAMA_HOST=127.0.0.1:11434
+EOF
+			systemctl daemon-reload || true
+			systemctl enable --now ollama.service || true
+		fi
+		echo "ollama install finished"
 		;;
 	prepare-storage)
 		# Create one folder the user asked for and give it to them. Not a general root shell.

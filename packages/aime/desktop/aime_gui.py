@@ -124,7 +124,7 @@ def ensure_service():
 
 
 HELPER = os.environ.get('AIME_PRIV_HELPER', '/usr/libexec/aime/aime-priv')
-HELPER_VERBS = frozenset({'update-flatpak', 'repair-flatpak', 'install-prereqs', 'prepare-storage', 'container'})
+HELPER_VERBS = frozenset({'update-flatpak', 'repair-flatpak', 'install-prereqs', 'prepare-storage', 'container', 'setup-zram', 'install-ollama'})
 
 def helper_argv(argv):
     """True only for the allowlisted AIME install/update/repair helper. Anything else is rejected."""
@@ -295,6 +295,7 @@ class Main(QMainWindow):
         if jarvis_on: self.set_jarvis(True, persist=False, goto=self.state.get('tab'))
         self.render()
         self.timer = QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(2000); QTimer.singleShot(100, self.poll)
+        QTimer.singleShot(600, self.maybe_offer_setup)
         if os.environ.get('AIME_GUI_SCRIPT'): QTimer.singleShot(2500, lambda: self.run_script(json.loads(os.environ['AIME_GUI_SCRIPT'])))   # test hook: drive the UI
 
     def run_script(self, steps):
@@ -791,7 +792,7 @@ class Main(QMainWindow):
         warn.setWordWrap(True)
         rpv.addWidget(warn)
         if not helper_present():
-            missing = QLabel('The install helper /usr/libexec/aime/aime-priv is not on this computer, so a remembered password cannot be used. Cyberdeck OS installs that helper. On another distro, install the aime-priv package from the release, or run host/install-aime-priv.sh. Until it is there, install and update still ask for your password each time they need it.')
+            missing = QLabel('The install helper is not on this computer yet, so a remembered password cannot be used. Set up this computer copies it into place and asks for your password. Until it is there, install and update still ask for your password each time they need it.')
             missing.setWordWrap(True)
             rpv.addWidget(missing)
         self.s_remember = QCheckBox('Remember my password for install, update, and repair only')
@@ -815,6 +816,9 @@ class Main(QMainWindow):
         v.addWidget(rp)
         self.remember_timer = QTimer(self)
         self.remember_timer.timeout.connect(self.refresh_remember_label)
+        self.s_setup = QPushButton('Set up this computer')
+        self.s_setup.clicked.connect(self.offer_setup)
+        v.addWidget(self.s_setup)
         sec = QLabel('<b>Security:</b> AIME and its agents run as your user and never have root. If an agent needs root it can only <i>ask</i>; you see the exact command here and approve it with your password, each time. A remembered password is never used for those agent requests.')
         sec.setWordWrap(True)
         sec.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
@@ -1165,9 +1169,39 @@ class Main(QMainWindow):
             self.statusBar().showMessage('Hardware check started. Temperatures are written to the AIME data folder.', 8000)
         bg(lambda: http('POST', '/api/hardware/check', {}), done)
 
+    def maybe_offer_setup(self):
+        if os.environ.get('QT_QPA_PLATFORM') == 'offscreen' or os.environ.get('AIME_GUI_SCRIPT') or os.environ.get('AIME_SKIP_SETUP') == '1':
+            return
+        marker = os.path.join(os.path.dirname(CONFIG), 'setup-offered')
+        if os.path.exists(marker):
+            return
+        self.offer_setup()
+
+    def offer_setup(self):
+        import setupflow
+        folder = os.path.dirname(CONFIG)
+        try:
+            os.makedirs(folder, exist_ok=True)
+            open(os.path.join(folder, 'setup-offered'), 'a').close()
+        except OSError:
+            pass
+        setupflow.offer(self, self._run_setup_verb)
+
+    def _run_setup_verb(self, verb):
+        from hosthelper import ensure_host_helper
+        if verb == 'helper' or not helper_present():
+            try:
+                if not ensure_host_helper(lambda argv: run_privileged(argv), present=helper_present, in_flatpak=in_flatpak()):
+                    return 1, 'The host helper was not installed.'
+            except Exception as exc:
+                return 1, str(exc)
+            if verb == 'helper':
+                return 0, 'Host helper is installed.'
+        code, out = run_privileged([HELPER, verb], allow_remembered=True)
+        return code, out
+
     def open_zram(self):
-        import zramhint
-        zramhint.open_settings(self)
+        self.offer_setup()
 
     def review_root(self):
         if self.root_open or not self.root_waiting: return
