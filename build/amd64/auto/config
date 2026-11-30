@@ -162,6 +162,12 @@ cp "${ROOT}/firstboot/95-cyberdeck-docker-egress" config/includes.chroot_after_p
 mkdir -p config/includes.chroot_after_packages/etc/docker
 cp "${ROOT}/firstboot/docker-daemon.json" config/includes.chroot_after_packages/etc/docker/daemon.json
 cp "${ROOT}/firstboot/cyberdeck-docker-egress" config/includes.chroot_after_packages/usr/sbin/cyberdeck-docker-egress
+cp "${ROOT}/firstboot/cyberdeck-nomad-update-all" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-update-all
+cp "${ROOT}/firstboot/cyberdeck-nomad-update-ui" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-update-ui
+mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
+cp "${ROOT}/firstboot/cyberdeck-update-all.js" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-update-all.js
+cp "${ROOT}/firstboot/cyberdeck-nomad-update-ui.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-update-ui.service
+ln -sfn ../cyberdeck-nomad-update-ui.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-update-ui.service
 cp "${ROOT}/firstboot/cyberdeck-multiwan.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.service
 cp "${ROOT}/firstboot/cyberdeck-multiwan.timer" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.timer
 ln -sfn ../cyberdeck-multiwan.timer config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants/cyberdeck-multiwan.timer
