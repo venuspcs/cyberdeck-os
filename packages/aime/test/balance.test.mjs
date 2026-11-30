@@ -37,6 +37,21 @@ assert.equal(where.plan, 'desktop', ordered.steps.find(s => s.kind === 'plan').w
 assert.equal(where.code, 'desktop', ordered.steps.find(s => s.kind === 'code').why)
 assert.equal(where.test, 'laptop', ordered.steps.find(s => s.kind === 'test').why)
 
+// Scores in the same range as the retest: the higher card is about 800,
+// the other machine about 690, and the 8 GB card cannot hold the plan
+// model and the code model together. The code step still stays on the
+// higher score because those steps do not run at the same time.
+const scoredRig = { name: 'desktop', gpuKind: 'nvidia', vramFreeGB: 7.4, vramTotalGB: 8, ramFreeGB: 12, swap: true, cpuThreads: 8, tokensPerSec: 35, load: 0.1, busy: false, local: false, powerLimitW: 200 }
+const scoredOther = { name: 'laptop', gpuKind: 'amd', vramFreeGB: 6.4, vramTotalGB: 8, ramFreeGB: 18, swap: false, cpuThreads: 16, tokensPerSec: 20, load: 0.4, busy: false, local: true }
+const rigScore = capabilityScore(scoredRig)
+const otherScore = capabilityScore(scoredOther)
+assert.ok(rigScore > 800 && rigScore < 820, `higher score ${rigScore}`)
+assert.ok(otherScore > 680 && otherScore < 710, `lower score ${otherScore}`)
+assert.equal(vramHolds(8, [5, 5], 2).ok, false)
+const scored = planWork('Implement the settings page and write the code that saves it.', [scoredOther, scoredRig])
+assert.equal(scored.steps.find(s => s.kind === 'code').node, 'desktop', scored.steps.find(s => s.kind === 'code').why)
+assert.equal(scored.steps.find(s => s.kind === 'test').node, 'laptop')
+
 const moved = fallbackToLocal(by.code, [rig, laptop])
 assert.equal(moved.node, 'laptop')
 assert.match(moved.why, /timed out/)

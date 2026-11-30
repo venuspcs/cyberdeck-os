@@ -360,9 +360,18 @@ class LocalAiPage(QWidget):
 
     def _priv(self):
         try:
-            from aime_gui import HELPER, run_privileged
+            from aime_gui import HELPER, helper_present, in_flatpak, run_privileged
+            from hosthelper import ensure_host_helper
         except Exception:
             return None, None
+        if not helper_present():
+            try:
+                # Installing the helper itself always asks. Remembered passwords
+                # apply only to later allowlisted helper runs.
+                if not ensure_host_helper(lambda argv: run_privileged(argv), present=helper_present, in_flatpak=in_flatpak()):
+                    return None, None
+            except Exception:
+                return None, None
 
         def priv(argv):
             code, out = run_privileged(argv, allow_remembered=True)
