@@ -5,7 +5,8 @@ Security policy: this app runs as your user and never as root. The only privileg
 you explicitly approved, through an interactive pkexec prompt. By default the password is asked every time and nothing is cached.
 An opt-in Settings switch can remember the password in RAM only, with a timer, and only for AIME install/update/repair via the
 allowlisted helper. Chat, the coding agent, and agent root dialogs never use a remembered password."""
-import atexit, json, os, shlex, shutil, signal, subprocess, sys, threading, time, urllib.request, urllib.error
+import atexit, json, os, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
+from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
@@ -187,12 +188,36 @@ def table(cols, stretch=None):
     return t
 
 
-def fill(t, rows):
+def fill(t, rows, resize=True):
     sel = t.currentRow(); t.setRowCount(len(rows))
     for r, row in enumerate(rows):
         for c, v in enumerate(row): t.setItem(r, c, QTableWidgetItem(str(v)))
-    t.resizeColumnsToContents()
+    # Measuring every cell on a timer is most of the idle cost. Size once.
+    if resize: t.resizeColumnsToContents()
     if 0 <= sel < len(rows): t.selectRow(sel)
+
+
+def install_signal_wakeup(app):
+    """Let Python notice SIGINT without a timer that wakes the GUI twice a second."""
+    rsock, wsock = socket.socketpair()
+    rsock.setblocking(False)
+    wsock.setblocking(False)
+    signal.set_wakeup_fd(wsock.fileno())
+    from PyQt6.QtCore import QSocketNotifier
+    notifier = QSocketNotifier(rsock.fileno(), QSocketNotifier.Type.Read, app)
+
+    def drain(*_):
+        try:
+            while True:
+                chunk = rsock.recv(4096)
+                if not chunk:
+                    break
+        except (BlockingIOError, InterruptedError, OSError):
+            pass
+
+    notifier.activated.connect(drain)
+    app._signal_wakeup = (rsock, wsock, notifier)
+    return notifier
 
 
 # ---------------------------------------------------------------- root approval
@@ -546,7 +571,6 @@ class Main(QMainWindow):
         v.addWidget(rp)
         self.remember_timer = QTimer(self)
         self.remember_timer.timeout.connect(self.refresh_remember_label)
-        self.remember_timer.start(1000)
         sec = QLabel('<b>Security:</b> AIME and its agents run as your user and never have root. If an agent needs root it can only <i>ask</i>; you see the exact command here and approve it with your password, each time. A remembered password is never used for those agent requests.')
         sec.setWordWrap(True)
         sec.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
@@ -622,6 +646,10 @@ class Main(QMainWindow):
         if not self.s_remember.isChecked() and privsession.held():
             privsession.wipe()
         self.s_remember_left.setText(privsession.remaining_label())
+        if privsession.held():
+            if not self.remember_timer.isActive(): self.remember_timer.start(1000)
+        else:
+            self.remember_timer.stop()
 
     def remember_mode(self):
         return self.s_remember_for.currentData() or '15m'
@@ -661,6 +689,31 @@ class Main(QMainWindow):
         bg(lambda: http('GET', '/api/deps', timeout=15), done)
 
     # ---- polling
+    def _arm_poll(self, ms):
+        self._poll_ms = ms
+        if self.isMinimized() or not self.isVisible():
+            self.timer.stop()
+            return
+        if self.timer.interval() != ms:
+            self.timer.setInterval(ms)
+        if not self.timer.isActive():
+            self.timer.start(ms)
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        if hasattr(self, 'timer'):
+            self._arm_poll(getattr(self, '_poll_ms', 2000))
+
+    def hideEvent(self, ev):
+        super().hideEvent(ev)
+        if hasattr(self, 'timer'):
+            self.timer.stop()
+
+    def changeEvent(self, ev):
+        super().changeEvent(ev)
+        if ev.type() == QEvent.Type.WindowStateChange and hasattr(self, 'timer'):
+            self._arm_poll(getattr(self, '_poll_ms', 2000))
+
     def poll(self):
         if self.busy_poll: return
         self.busy_poll = True
@@ -674,6 +727,11 @@ class Main(QMainWindow):
 
     def on_poll(self, res, err):
         self.busy_poll = False
+        self._arm_poll(poll_interval_ms(poll_is_active(res, bool(self.streams))))
+        fp = poll_fingerprint(res)
+        if fp is not None and fp == getattr(self, '_poll_fp', None):
+            return
+        self._poll_fp = fp
         if err or not res or res.get('status') is None:
             self.statusBar().showMessage('⚠️ AIME service not reachable on ' + API)
             if not getattr(self, '_tried', False): self._tried = True; bg(ensure_service, lambda r, e: self.poll())
@@ -693,8 +751,10 @@ class Main(QMainWindow):
             self.pl.blockSignals(True); self.pl.clear(); self.pl.addItems(pn); self.pl.blockSignals(False)
             self.pj_run.clear(); self.pj_run.addItems(['auto', 'local'] + [p['name'] for p in st.get('peers', [])])
         self.sync_project_model()
-        fill(self.jt, [(j['id'][:8], j['project'], j['status'] + (' ⏸' if j.get('awaiting') else ''), j.get('node', ''), f"{(j.get('model') or {}).get('model', '')}", (j.get('task') or '')[:70]) for j in self.jobs])
-        fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), me.get('busy', 0), me.get('load', ''))] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), p.get('busy', 0), p.get('load', '')) for p in st.get('peers', [])])
+        resize = not getattr(self, '_tables_sized', False)
+        fill(self.jt, [(j['id'][:8], j['project'], j['status'] + (' ⏸' if j.get('awaiting') else ''), j.get('node', ''), f"{(j.get('model') or {}).get('model', '')}", (j.get('task') or '')[:70]) for j in self.jobs], resize)
+        fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), me.get('busy', 0), me.get('load', ''))] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), p.get('busy', 0), p.get('load', '')) for p in st.get('peers', [])], resize)
+        self._tables_sized = True
         self.update_planbar()
         active = [j for j in self.jobs if j['status'] in ('running', 'pending')]
         if self.jv and self.jv.shell:
@@ -776,7 +836,7 @@ def main():
             pass
     app.aboutToQuit.connect(shutdown); atexit.register(shutdown)
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(sig, lambda *_: app.quit())
-    tick = QTimer(); tick.start(500); tick.timeout.connect(lambda: None)   # lets Python run the signal handlers while Qt's loop is busy
+    install_signal_wakeup(app)
     if not os.environ.get('AIME_GUI_NOSINGLE'):
         srv = QLocalServer(); srv.listen(name); srv.newConnection.connect(lambda: (srv.nextPendingConnection(), w.user_show()))
     if '--minimized' in sys.argv: w.showMinimized()
