@@ -96,6 +96,8 @@ modules:
       - test -x /app/lib/aime/node_modules/.bin/rea
       - /app/lib/aime/node_modules/.bin/dsh --version
       - /app/lib/aime/node_modules/.bin/rea --version || /app/lib/aime/node_modules/.bin/rea --help
+      - install -Dm755 host/aime-priv /app/share/aime/aime-priv
+      - install -Dm644 host/io.github.venuspcs.AIME.policy /app/share/aime/io.github.venuspcs.AIME.policy
       - install -Dm755 flatpak/aime-launch.sh /app/bin/aime-launch
       - install -Dm755 flatpak/host-tool.sh /app/libexec/aime/host-tool
       - install -Dm755 flatpak/approved-root.sh /app/libexec/aime/approved-root
