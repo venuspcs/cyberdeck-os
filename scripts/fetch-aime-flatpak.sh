@@ -1,14 +1,14 @@
 #!/bin/sh
 # Download the newest successful AIME Flatpak from the aime-beta1 workflow
 # and check it against the checksum that workflow recorded.
-# The fixed build is commit cfa7136 (talk keys on X11, spoken "no model").
-# An older successful bundle is not accepted.
+# The display-scaling build is commit 14b96cc (kdeglobals dpi, talk keys,
+# spoken "no model"). An older successful bundle is not accepted.
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 DEST="${ROOT}/build/amd64/aime-flatpak"
 REPO="${AIME_REPO:-venuspcs/cyberdeck-os}"
-MIN_SHA="${AIME_MIN_SHA:-cfa7136632a0b5e87dbbb040b1872ee1718dad68}"
+MIN_SHA="${AIME_MIN_SHA:-14b96cc5c68335eccafefe5aa27c4cb892e42667}"
 WORKFLOW="${AIME_WORKFLOW:-aime-flatpak.yml}"
 
 parse_recorded_sha() {
