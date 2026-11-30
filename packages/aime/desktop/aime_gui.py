@@ -51,9 +51,8 @@ def http(method, path, body=None, timeout=5, confirm=False):
         headers['authorization'] = 'Bearer ' + tok
     if confirm:
         headers['x-aime-confirmed'] = 'yes'
-    req = urllib.request.Request(API + path, method=method, data=None if body is None else json.dumps(body).encode(), headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read() or b'null')
+    from localapi import request_json
+    return request_json(method, API + path, None if body is None else body, headers, timeout)
 
 
 class Dispatcher(QObject):          # run callbacks on the GUI thread
