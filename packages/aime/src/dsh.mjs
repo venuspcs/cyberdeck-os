@@ -5,6 +5,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'n
 import os from 'node:os'
 import { hostCmd } from './deps.mjs'
 import { sandboxAvailable, sandboxArgv, hiddenDirs } from './agentsandbox.mjs'
+import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
 
 export function dshPatchYaml(project, endpoint, modelId, opts = {}) {
@@ -59,6 +60,8 @@ export function isolatedEnv(project) {
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin, { recursive: true })      // sudo/pkexec/su shims: agents never escalate
   const shim = fileURLToPath(new URL('./rootshim.mjs', import.meta.url))
   for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nexec "${process.execPath}" "${shim}" ${n} "$@"\n`, { mode: 0o755 })
+  const policy = fileURLToPath(new URL('./commandpolicy.mjs', import.meta.url))
+  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\nif [ "$1" = "-c" ]; then "${process.execPath}" "${policy}" "$2" || exit 126; fi\nexec /bin/bash "$@"\n`, { mode: 0o755 })
   fs.writeFileSync(path.join(bin, 'flatpak-spawn'), AGENT_SPAWN_SHIM, { mode: 0o755 })
   const real = os.homedir(), env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
   if (project.skills?.includes('rea')) {
@@ -110,12 +113,17 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SUDO_ASKPASS', 'SSH_ASKPASS']) delete env[k]
     for (const k of Object.keys(env)) if (k !== 'AIME_LLM_KEY' && k !== 'AIME_JOB_TOKEN' && /(_KEY|_TOKEN|_SECRET|_PASSWORD|PASSWD)$/i.test(k)) delete env[k]
     if (process.env.AIME_FLATPAK === '1') env.PATH = `/app/node/bin:${env.PATH || ''}`
-    let spawnCmd = cmd, spawnArgs = argv
+    let spawnCmd = cmd, spawnArgs = argv, proxy = null
     if (sandboxAvailable()) {
-      const wrapped = sandboxArgv(cmd, argv, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir })
+      const sock = path.join(project.dir, '.aime', 'llm.sock')
+      fs.mkdirSync(path.dirname(sock), { recursive: true })
+      try { proxy = startUnixProxy(sock, cfg.listen.port) } catch { proxy = null }
+      const inner = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
+      const wrapped = sandboxArgv(inner[0], inner.slice(1), { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir })
       spawnCmd = wrapped[0]; spawnArgs = wrapped.slice(1)
     }
     const p = spawn(spawnCmd, spawnArgs, { cwd: project.dir, env }); opts.onChild?.(p)
+    if (proxy) p.on('close', () => { try { proxy.close() } catch { /* already closed */ } })
     let buf = '', final = '', lastText = '', reasonKind, sid = sessionId, toolCalls = 0
     p.stdout.on('data', d => {
       buf += d; let i

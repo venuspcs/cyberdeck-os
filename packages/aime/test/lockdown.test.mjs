@@ -45,7 +45,8 @@ assert.equal(g.peerAllowed({ peers: { allow: ['https://127.0.0.1:8766'] } }, 'ht
 assert.equal(g.peerAllowed({ peers: { allow: ['https://127.0.0.1:8766'] } }, 'https://127.0.0.1:8766'), true)
 assert.equal(g.peerPortEnabled({ apiKey: '', peer: { enabled: true }, peers: { allow: ['https://127.0.0.1:8766'] } }), false)
 assert.equal(g.peerPortEnabled({ apiKey: 'test-key', peer: { enabled: false }, peers: { allow: ['https://127.0.0.1:8766'] } }), false)
-assert.equal(g.peerPortEnabled({ apiKey: 'test-key', peer: { enabled: true }, peers: { allow: ['https://127.0.0.1:8766'] } }), true)
+assert.equal(g.peerPortEnabled({ apiKey: 'test-key', peer: { enabled: true }, peers: { allow: ['https://127.0.0.1:8766'] } }), false)
+assert.equal(g.peerPortEnabled({ apiKey: Buffer.alloc(32, 0x22).toString('hex'), peer: { enabled: true }, peers: { allow: ['https://127.0.0.1:8766'] } }), true)
 assert.throws(() => peerHeaders({ apiKey: 'test-key' }, { authorization: 'Bearer test-key' }), /pairing key/)
 assert(!rd('src/peers.mjs').includes('dgram'), 'no UDP discovery socket')
 assert(!rd('src/peers.mjs').includes('apiKey:'), 'peer records do not store the pairing key')
@@ -89,8 +90,9 @@ delete process.env.AIME_FLATPAK
 // Live daemon: loopback only, one TLS peer port, CSRF, body cap, pairing without sending the key.
 const cfgDir = path.join(tmp, 'live'); fs.mkdirSync(cfgDir)
 const peerPort = 18977
+const pairing = Buffer.alloc(32, 0x11).toString('hex')
 fs.writeFileSync(path.join(cfgDir, 'config.json'), JSON.stringify({
-  apiKey: 'test-key', nodeName: 'alpha', peer: { enabled: true, port: peerPort },
+  apiKey: pairing, nodeName: 'alpha', peer: { enabled: true, port: peerPort },
   peers: { allow: ['https://127.0.0.1:' + peerPort] },
   dsh: { bin: 'true' }, catalog: { enabled: false }, plan: { delaySec: 1 }
 }))
@@ -131,11 +133,11 @@ try {
   assert.equal(same.status, 200)
   const big = await once(port, '/api/jobs', { method: 'POST', body: '{"x":"' + 'a'.repeat(200) + '"}' })
   assert.equal(big.status, 413)
-  const info = await peerFetch({ apiKey: 'test-key', peers: { allow: ['https://127.0.0.1:' + peerPort] } }, `https://127.0.0.1:${peerPort}/api/peer/info`)
+  const info = await peerFetch({ apiKey: pairing, peers: { allow: ['https://127.0.0.1:' + peerPort] } }, `https://127.0.0.1:${peerPort}/api/peer/info`)
   assert.equal(info.ok, true)
   const heard = await info.json()
   assert.equal(heard.name, 'alpha')
-  assert.equal(JSON.stringify(heard).includes('test-key'), false)
+  assert.equal(JSON.stringify(heard).includes(pairing), false)
   await assert.rejects(peerFetch({ apiKey: 'other', peers: { allow: ['https://127.0.0.1:' + peerPort] } }, `https://127.0.0.1:${peerPort}/api/peer/info`))
   await assert.rejects(peerFetch({ apiKey: 'test-key', peers: { allow: ['https://203.0.113.9:8766'] } }, 'https://203.0.113.9:8766/api/peer/info'), /not on this LAN/)
   assert.equal(g.resolveProjectDir('/tmp/proj', '..notes'), path.resolve('/tmp/proj', '..notes'))

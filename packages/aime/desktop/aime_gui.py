@@ -44,11 +44,13 @@ def session_token():
         return ''
 
 
-def http(method, path, body=None, timeout=5):
+def http(method, path, body=None, timeout=5, confirm=False):
     headers = {'content-type': 'application/json'}
     tok = session_token()
     if tok:
         headers['authorization'] = 'Bearer ' + tok
+    if confirm:
+        headers['x-aime-confirmed'] = 'yes'
     req = urllib.request.Request(API + path, method=method, data=None if body is None else json.dumps(body).encode(), headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read() or b'null')
@@ -187,7 +189,7 @@ def run_privileged(argv, *, allow_remembered=False, user_action=False, purpose=N
     # One approved command. A remembered password is only for the allowlisted helper,
     # and only after the same user action and the same named prompt.
     import privsession
-    from trustexe import clear_sudo_timestamp_argv, remembered_sudo_argv, zero_buffer
+    from trustexe import clear_sudo_timestamp_argv, flatpak_host_argv, remembered_sudo_argv, zero_buffer
     if allow_remembered and helper_argv(argv) and helper_present():
         secret = privsession.take_for_helper()
         if secret is not None:
@@ -199,8 +201,8 @@ def run_privileged(argv, *, allow_remembered=False, user_action=False, purpose=N
             drop_cmd = clear_sudo_timestamp_argv()
             try:
                 if in_flatpak():
-                    sudo_cmd = ['/usr/bin/flatpak-spawn', '--host', *sudo_cmd]
-                    drop_cmd = ['/usr/bin/flatpak-spawn', '--host', *drop_cmd]
+                    sudo_cmd = flatpak_host_argv(sudo_cmd)
+                    drop_cmd = flatpak_host_argv(drop_cmd)
                 p = subprocess.run(sudo_cmd, input=bytes(payload), capture_output=True, timeout=300)
                 out = (p.stdout or b'') + (p.stderr or b'')
                 code = p.returncode
@@ -699,8 +701,14 @@ class Main(QMainWindow):
         self.apply_peer_setup({'enabled': bool(on)})
 
     def set_pairing_code(self):
-        code, ok = QInputDialog.getText(self, 'Pairing code', 'Type the same pairing code on both machines. It is not sent across the network; the link uses it only as a TLS key.', QLineEdit.EchoMode.Normal)
-        if ok and code.strip(): self.apply_peer_setup({'apiKey': code.strip()})
+        self.apply_peer_setup({'generate': True})
+        path = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or os.path.join('/tmp', 'aime-runtime-%s' % os.getuid()), 'aime', 'pairing-secret')
+        try:
+            secret = open(path, encoding='utf-8').read().strip()
+        except OSError:
+            secret = ''
+        if secret:
+            QMessageBox.information(self, 'Pairing secret', 'AIME generated this secret. Type it on the other machine. It is not sent over the network.\n\n' + secret)
 
     def apply_peer_setup(self, body):
         try:

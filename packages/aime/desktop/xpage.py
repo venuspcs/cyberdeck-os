@@ -34,9 +34,12 @@ EXTRACT_JS = r"""
 """
 
 
-def _api(base, method, path, body=None, timeout=30):
+def _api(base, method, path, body=None, timeout=30, confirm=False):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(base + path, data=data, method=method, headers={'content-type': 'application/json'})
+    headers = {'content-type': 'application/json'}
+    if confirm:
+        headers['x-aime-confirmed'] = 'yes'
+    req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or b'null')
@@ -189,15 +192,19 @@ class XPage(QWidget):
     def save_app(self):
         body = {'clientId': self.client.text().strip()}
         if self.secret.text(): body['clientSecret'] = self.secret.text()
+        if QMessageBox.question(self, 'X app credentials', 'Save this X app id and secret on this computer?') != QMessageBox.StandardButton.Yes:
+            return
         def done(res, err):
             self.secret.clear()
             self.log.appendPlainText(str(err) if err else 'App saved. The secret stays in the encrypted store.')
             self.refresh()
-        self.bg(lambda: self.request('POST', '/api/x/app', body), done)
+        self.bg(lambda: self.request('POST', '/api/x/app', body, confirm=True), done)
 
     def connect(self):
+        if QMessageBox.question(self, 'X spend cap', 'Set the spend cap to $%s and start the X sign-in?' % self.cap.value()) != QMessageBox.StandardButton.Yes:
+            return
         def go():
-            self.request('POST', '/api/x/spend', {'capUsd': self.cap.value()})
+            self.request('POST', '/api/x/spend', {'capUsd': self.cap.value()}, confirm=True)
             return self.request('POST', '/api/x/oauth/start', {})
         def done(res, err):
             if err or not isinstance(res, dict):
@@ -239,14 +246,16 @@ class XPage(QWidget):
             def done(out, e2):
                 self.log.appendPlainText(str(e2) if e2 else json.dumps(out)[:500])
                 self.refresh()
-            self.bg(lambda: self.request(method, path, None if method == 'GET' else body), done)
+            self.bg(lambda: self.request(method, path, None if method == 'GET' else body, confirm=True), done)
         self.bg(lambda: self.request('POST', '/api/x/estimate', quote), ask)
 
     def save_limits(self):
         parts = self.quiet.text().split('-')
         body = {'autoPost': self.auto.isChecked(), 'profileViewsPerDay': self.views.value(), 'blocksPerDay': self.blocks.value()}
         if len(parts) == 2: body['quietStart'], body['quietEnd'] = parts[0].strip(), parts[1].strip()
-        self.bg(lambda: self.request('POST', '/api/x/browser/settings', body), lambda res, err: self.log.appendPlainText(str(err) if err else 'Limits saved. Auto-post is ' + ('on.' if self.auto.isChecked() else 'off.')))
+        if QMessageBox.question(self, 'X browser limits', 'Save these X browser limits?') != QMessageBox.StandardButton.Yes:
+            return
+        self.bg(lambda: self.request('POST', '/api/x/browser/settings', body, confirm=True), lambda res, err: self.log.appendPlainText(str(err) if err else 'Limits saved. Auto-post is ' + ('on.' if self.auto.isChecked() else 'off.')))
 
     def start_scan(self):
         if self.view is None:
@@ -345,7 +354,7 @@ class XPage(QWidget):
             if err or not isinstance(res, dict):
                 self.log.appendPlainText(str(err or 'Not published.')); return
             self._compose(res.get('text') or '', bool(res.get('clickPost')))
-        self.bg(lambda: self.request('POST', '/api/x/browser/publish', {'draftId': draft.get('id'), 'confirm': True}), done)
+        self.bg(lambda: self.request('POST', '/api/x/browser/publish', {'draftId': draft.get('id'), 'confirm': True}, confirm=True), done)
 
     def _compose(self, text, click):
         if self.view is None:
