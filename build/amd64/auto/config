@@ -92,6 +92,7 @@ cp "${ROOT}/firstboot/zram-generator.conf" config/includes.chroot_after_packages
 cp "${ROOT}/firstboot/nomad-compose.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-compose.yml.in
 cp "${ROOT}/firstboot/nomad-ollama.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-ollama.sh
 cp "${ROOT}/firstboot/nomad-meshtastic.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-meshtastic.sh
+cp "${ROOT}/firstboot/nomad-supply.sh" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-supply-fix
 cp "${ROOT}/firstboot/live-sddm-autologin" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm
 cp "${ROOT}/installer/calamares/settings.conf" config/includes.chroot_after_packages/etc/calamares/settings.conf
 cp "${ROOT}/installer/calamares/modules/"*.conf config/includes.chroot_after_packages/etc/calamares/modules/
