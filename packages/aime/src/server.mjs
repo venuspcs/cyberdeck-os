@@ -66,7 +66,11 @@ function loadHardware() {
   return profile
 }
 function hardwarePublic() {
-  const profile = hardware || loadHardware()
+  let profile = hardware || loadHardware()
+  try {
+    profile = H.applyLiveSwap(profile, H.readSwap())
+    if (hardware) hardware = profile
+  } catch { /* keep the swap reading from startup */ }
   return { cpu: profile.cpu, ram: profile.ram, swap: profile.swap, gpus: profile.gpus, temps: profile.temps, limits: profile.limits || null, uncleanTier: profile.uncleanTier || null, text: H.profileText(profile), pause: thermalPause }
 }
 function cachedTps() {
@@ -334,7 +338,10 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
     job.steps = balancePlan.steps
     job.assignment = balancePlan.assignment
     const code = balancePlan.steps.find(s => s.kind === 'code') || balancePlan.steps.find(s => s.weight === 'heavy')
-    if (code && code.node !== cfg.nodeName && plan.chain[0]) plan.chain[0] = { ...plan.chain[0], provider: `peer:${code.node}`, node: code.node }
+    if (code && plan.chain[0]) {
+      plan.chain = M.primaryForCodeStep(plan.chain, code.node, cfg.nodeName, routed?.cands || [])
+      plan.lines = M.retargetPrimaryLine(plan.lines, plan.chain[0])
+    }
     plan.lines.push('**Machines**')
     for (const line of balancePlan.lines) plan.lines.push(line)
     if (!plan.ask) { plan.ask = true; plan.askText = '⏸️ Machine plan is above. Reply **go** to run it, or **STOP** to cancel.' }
@@ -857,7 +864,7 @@ setInterval(() => {
   if (![...jobs.values()].some(j => j.status === 'running')) return
   let fresh = null
   try { fresh = H.readMachine() } catch { fresh = null }
-  if (fresh) hardware = { ...(hardware || {}), temps: fresh.temps, gpus: fresh.gpus }
+  if (fresh) hardware = H.refreshVolatile(hardware, fresh)
   const temps = hardware?.temps || {}
   const guard = H.thermalGuard(thermalHistory, { t: Date.now(), cpuC: temps.cpuC, gpuC: temps.gpuC })
   thermalHistory = guard.history

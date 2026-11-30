@@ -254,6 +254,25 @@ export function readMachine() {
   })
 }
 
+export function readSwap() {
+  return swapFromProc(readText('/proc/swaps'))
+}
+
+export function applyLiveSwap(profile, swap) {
+  return { ...(profile || {}), swap: swap || { present: false, zram: false, totalGB: 0 } }
+}
+
+export function refreshVolatile(profile, fresh) {
+  if (!fresh) return profile || null
+  return {
+    ...(profile || {}),
+    temps: fresh.temps ?? profile?.temps,
+    gpus: fresh.gpus ?? profile?.gpus,
+    ram: fresh.ram ?? profile?.ram,
+    swap: fresh.swap ?? profile?.swap,
+  }
+}
+
 export function profileText(profile) {
   if (!profile) return 'Hardware profile has not been taken yet.'
   const gpu = profile.gpus?.[0]

@@ -320,6 +320,42 @@ export function choose(cands, cls, rc = {}, { preferNot = [], minStrength = 0 } 
   return { pick, why, stronger, skipped, ranked: ok }
 }
 
+// The heavy coding step and the model that writes the code have to name the same machine.
+// Choosing the smallest good-enough tag can land on a peer even when this machine has that model.
+export function primaryForCodeStep(chain, codeNode, localName, candidates = []) {
+  if (!Array.isArray(chain) || !chain[0] || !codeNode) return chain
+  const onNode = candidates.filter(c => c && c.node === codeNode)
+  const installed = codeNode === localName
+    ? onNode.filter(c => !c.remote && !String(c.provider || '').startsWith('peer:'))
+    : onNode
+  const same = installed.find(c => c.model === chain[0].model)
+  let pick = same || null
+  if (!pick && installed.length) {
+    const fitting = installed.filter(c => (c.fit ? c.fit.ok : fits(c).ok))
+    pick = choose(fitting.length ? fitting : installed, { type: 'code', hard: false }).pick || null
+  }
+  if (!pick) {
+    if (codeNode === localName) return chain
+    return [{ ...chain[0], provider: `peer:${codeNode}`, node: codeNode }, ...chain.slice(1)]
+  }
+  const remote = codeNode !== localName
+  const provider = remote ? `peer:${codeNode}` : (String(pick.provider || 'ollama').startsWith('peer:') ? 'ollama' : (pick.provider || 'ollama'))
+  return [{ ...chain[0], model: pick.model, provider, node: codeNode, strength: pick.strength ?? chain[0].strength }, ...chain.slice(1)]
+}
+
+export function retargetPrimaryLine(lines, entry) {
+  if (!entry?.model || !entry?.node || !Array.isArray(lines)) return lines
+  const remote = String(entry.provider || '').startsWith('peer:')
+  const where = `on ${entry.node}${remote ? ' (LAN peer)' : ''}`
+  let done = false
+  return lines.map(line => {
+    if (done || !/^\d+\. primary:/.test(line)) return line
+    done = true
+    const next = line.replace(/\*\*[^*]+\*\*/, `**${entry.model}**`)
+    return / on \S+/.test(next) ? next.replace(/ on \S+(?: \(LAN peer\))?/, ` ${where}`) : next
+  })
+}
+
 export function describe(d, cls) {
   if (!d.pick) return `🧭 Router: ${d.reason}${d.skipped?.length ? ' (' + d.skipped.map(s => `${s.c.model}: ${s.fit.why}`).join('; ') + ')' : ''}`
   const p = d.pick, sk = d.skipped?.length ? `; skipped ${d.skipped.map(s => `${s.c.model} (${s.fit.why})`).join(', ')}` : ''
