@@ -43,8 +43,17 @@ grub-mkimage -O i386-efi -o EFI/boot/bootia32.efi -p /boot/grub \
 	normal configfile linux boot chain \
 	search search_fs_file search_label search_fs_uuid \
 	efi_gop all_video gfxterm gzio
+# The live efi.img is only large enough for bootx64.efi. Rebuild it so bootia32.efi fits.
 if [ -f boot/grub/efi.img ]; then
-	mmd -i boot/grub/efi.img ::/EFI ::/EFI/boot 2>/dev/null || true
-	mcopy -o -i boot/grub/efi.img EFI/boot/bootia32.efi ::/EFI/boot/bootia32.efi
+	extract=$(mktemp -d)
+	mcopy -i boot/grub/efi.img -s ::/EFI "${extract}/" 2>/dev/null || true
+	mkdir -p "${extract}/EFI/boot"
+	cp -f EFI/boot/bootia32.efi "${extract}/EFI/boot/bootia32.efi"
+	new=$(mktemp)
+	dd if=/dev/zero of="${new}" bs=1M count=16 status=none
+	mkfs.vfat -n CYBERDECK "${new}" >/dev/null
+	mcopy -i "${new}" -s "${extract}/EFI" ::/
+	mv "${new}" boot/grub/efi.img
+	rm -rf "${extract}"
 fi
 test -s EFI/boot/bootia32.efi
