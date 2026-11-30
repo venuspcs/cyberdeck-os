@@ -18,6 +18,7 @@ finish-args:
   - --device=dri
   - --filesystem=~/AIME-Projects:create   # agent workspace
   - --filesystem=xdg-config/aime:create   # same settings as a host install
+  - --filesystem=xdg-config/kdeglobals:ro # KDE scale factor, read at startup. Xft.dpi on X11 needs no file.
   - --talk-name=org.freedesktop.Flatpak   # host desktop tools only. Privilege commands are refused; root goes through the approval screen.
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher

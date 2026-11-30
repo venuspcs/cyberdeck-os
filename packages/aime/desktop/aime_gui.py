@@ -604,6 +604,8 @@ class Main(QMainWindow):
 def main():
     global DISP
     if os.geteuid() == 0: print('AIME refuses to run as root.', file=sys.stderr); sys.exit(1)
+    import scale
+    scale.apply_desktop_scale()   # before QApplication, so a restart follows the current KDE scale
     app = QApplication(sys.argv); app.setApplicationName('AIME'); app.setDesktopFileName(APP_ID); DISP = Dispatcher()
     name = f'aime-gui-{os.getuid()}'
     if not os.environ.get('AIME_GUI_NOSINGLE'):          # one window only: launching again just shows the existing one (a user action)
