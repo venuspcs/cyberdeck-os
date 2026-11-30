@@ -584,7 +584,7 @@ class Main(QMainWindow):
         d = QDialog(self); d.setWindowTitle('Edit peer' if existing else 'Add peer'); d.setMinimumWidth(420)
         f = QFormLayout(d)
         name = QLineEdit(existing.get('name') if existing else ''); addr = QLineEdit(existing.get('url') if existing else '')
-        addr.setPlaceholderText('192.168.1.20 or 192.168.1.20:8766')
+        addr.setPlaceholderText('LAN IP, or LAN IP and port')
         code = QLineEdit(); code.setEchoMode(QLineEdit.EchoMode.Password); code.setPlaceholderText('same code as the other machine')
         f.addRow('Name', name); f.addRow('LAN address', addr); f.addRow('Pairing code', code)
         hint = QLabel('AIME checks the address is on a local network, then tries the link. The other machine must add this one too. Scan results are not saved until you add them here.')
