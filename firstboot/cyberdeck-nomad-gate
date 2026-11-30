@@ -22,6 +22,13 @@ prepare() {
 			-subj "/CN=cyberdeck-nomad" >/dev/null 2>&1
 		chmod 600 /etc/cyberdeck/nomad-gate/key.pem
 	fi
+	if [ ! -s /etc/cyberdeck/nomad-gate/session.key ]; then
+		old_umask=$(umask)
+		umask 077
+		openssl rand -out /etc/cyberdeck/nomad-gate/session.key 32
+		umask "$old_umask"
+		chmod 600 /etc/cyberdeck/nomad-gate/session.key
+	fi
 	# www-data in the shadow group can read every password hash. The root
 	# helper checks passwords, so the nginx worker does not need that group.
 	if id -nG www-data 2>/dev/null | tr ' ' '\n' | grep -qx shadow; then
@@ -98,7 +105,7 @@ status_cmd() {
 	echo "Nomad from the LAN: https://<this-computer>:8443"
 	echo "Open WebUI, here and on the LAN: https://127.0.0.1:3443 or https://<this-computer>:3443"
 	echo "That login is a Cyberdeck account in the sudo or cyberdeck-admin group."
-	echo "The browser asks for the Cyberdeck account password."
+	echo "The browser asks once. A cookie keeps that login for 7 days."
 	echo "Accept the self-signed certificate once. The password is not sent in cleartext."
 	if [ -f "$COMPOSE" ] && grep -q '127.0.0.1:8080:8080' "$COMPOSE"; then
 		echo "Admin container: localhost only"
@@ -132,7 +139,7 @@ case "${1:-status}" in
 		;;
 	*)
 		echo "Usage: cyberdeck-nomad-gate status|on|off" >&2
-		echo "on is the one-shot for an existing install: drop www-data from shadow, check passwords as root, and send Open WebUI's trusted headers." >&2
+		echo "on is the one-shot for an existing install: drop www-data from shadow, check the password once as root, and send Open WebUI's trusted headers from the session cookie." >&2
 		exit 1
 		;;
 esac
