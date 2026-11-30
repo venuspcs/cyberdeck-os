@@ -400,6 +400,8 @@ Open WebUI is https://127.0.0.1:3443 on this computer, and https://&lt;this-comp
 
 UEFI boots with GRUB. Legacy BIOS boots with Syslinux. The edit is the same idea on both, and it lasts for this boot only.
 
+The AMD64 menu also has **Live (safe graphics)**, which already adds `nomodeset`, and a failsafe entry. ARM64 and Raspberry Pi images do not use this menu.
+
 **UEFI (GRUB).** Highlight the Live system line and press `e`. Find the line that starts with `linux`. At the end of that line, add a space and `nomodeset`. Press Ctrl+X or F10 to boot.
 
 **Legacy BIOS (Syslinux).** Highlight the Live line and press Tab. The boot command appears at the bottom of the screen. At the end of that line, add a space and `nomodeset`. Press Enter to boot.

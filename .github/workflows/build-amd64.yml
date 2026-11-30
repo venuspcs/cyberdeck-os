@@ -7,9 +7,10 @@ on:
         description: Package profile
         type: choice
         options:
+          - lite
           - ci
           - full
-        default: full
+        default: lite
   push:
     paths:
       - "build/amd64/**"
@@ -21,14 +22,30 @@ on:
       - "dashboard/**"
       - ".github/workflows/build-amd64.yml"
 
-concurrency:
-  group: amd64-iso-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  profiles:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.set.outputs.list }}
+    steps:
+      - id: set
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo 'list=["${{ inputs.profile }}"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'list=["lite","full"]' >> "$GITHUB_OUTPUT"
+          fi
   iso:
+    needs: profiles
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    concurrency:
+      group: amd64-iso-${{ github.ref }}-${{ matrix.profile }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(needs.profiles.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -42,17 +59,26 @@ jobs:
       - name: Install Debian live-build
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-efi-amd64-bin grub-pc-bin isolinux syslinux-utils mtools
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-efi-amd64-bin grub-efi-ia32-bin grub-pc-bin isolinux syslinux-utils mtools qemu-system-x86 ovmf
           curl -fsSL -o /tmp/live-build.deb https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb
           sudo apt-get install -y /tmp/live-build.deb
           lb --version
 
+      - name: Check package lists
+        run: bash packages/amd64/profiles.test.sh
+
       - name: Build ISO
         env:
-          CYBERDECK_PROFILE: ${{ github.event.inputs.profile || 'full' }}
+          CYBERDECK_PROFILE: ${{ matrix.profile }}
         run: |
-          chmod +x scripts/build-amd64.sh build/amd64/auto/* build/amd64/config/hooks/normal/*.hook.chroot
+          chmod +x scripts/build-amd64.sh scripts/qemu-iso-boot.sh build/amd64/auto/* build/amd64/config/hooks/normal/*.hook.chroot build/amd64/config/hooks/normal/*.hook.binary
           sudo -E env CYBERDECK_PROFILE="${CYBERDECK_PROFILE}" scripts/build-amd64.sh "${CYBERDECK_PROFILE}"
+
+      - name: Boot ISO in QEMU
+        run: |
+          iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
+          sudo chmod 644 "${iso}"
+          scripts/qemu-iso-boot.sh "${iso}"
 
       - name: Checksum
         run: |
@@ -64,7 +90,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: cyberdeck-os-amd64-${{ github.event.inputs.profile || 'full' }}
+          name: cyberdeck-os-amd64-${{ matrix.profile }}
           path: |
             build/amd64/*.iso
             build/amd64/SHA256SUMS

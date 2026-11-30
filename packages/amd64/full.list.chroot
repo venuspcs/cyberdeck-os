@@ -13,15 +13,6 @@ gstreamer1.0-plugins-ugly
 libavcodec-extra
 libreoffice
 flatpak
-firmware-linux
-firmware-linux-nonfree
-firmware-iwlwifi
-firmware-atheros
-firmware-realtek
-firmware-amd-graphics
-firmware-misc-nonfree
-intel-microcode
-amd64-microcode
 mesa-vulkan-drivers
 nvidia-detect
 gqrx-sdr

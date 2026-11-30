@@ -1,0 +1,35 @@
+#!/bin/sh
+# Lite stays a repair live image. Full keeps its apps. Both AMD64 images
+# share the boot package list. ARM images are not part of this check.
+set -eu
+here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+root=$(CDPATH= cd -- "$here/../.." && pwd)
+lite=$(cat "$here/lite.list.chroot")
+full=$(cat "$here/full.list.chroot")
+boot=$(cat "$here/boot.list.chroot")
+cfg=$(cat "$root/build/amd64/auto/config")
+
+for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager iproute2 systemd-zram-generator calamares; do
+	printf '%s\n' "$lite" | grep -qx "$name"
+done
+if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|libreoffice|vlc|flatpak|podman)$'; then
+	echo 'lite list still has a removed package' >&2
+	exit 1
+fi
+printf '%s\n' "$full" | grep -qx libreoffice
+printf '%s\n' "$full" | grep -qx vlc
+printf '%s\n' "$boot" | grep -qx shim-signed
+printf '%s\n' "$boot" | grep -qx grub-efi-ia32-bin
+printf '%s\n' "$boot" | grep -qx xserver-xorg-video-vesa
+printf '%s\n' "$boot" | grep -qx firmware-linux-nonfree
+if printf '%s\n' "$boot" | grep -v '^#' | grep -E -q 'x86-64-v[23]'; then
+	echo 'boot list requests a v2 or v3 kernel' >&2
+	exit 1
+fi
+printf '%s\n' "$cfg" | grep -q 'uefi-secure-boot enable'
+printf '%s\n' "$cfg" | grep -q 'COMPRESSION=xz'
+printf '%s\n' "$cfg" | grep -q 'COMPRESSION=gzip'
+printf '%s\n' "$cfg" | grep -q 'nomodeset'
+grep -q bootia32.efi "$root/build/amd64/config/hooks/normal/0820-cyberdeck-boot-entries.hook.binary"
+grep -q 'not applied to ARM64' "$root/devices/README.md"
+echo PASS amd64 profiles

@@ -33,5 +33,10 @@ if [ ! -e "$seen" ] && [ -x /usr/bin/cyberdeck-zram ]; then
 	touch "$seen"
 fi
 
+if [ -f /etc/cyberdeck/no-nomad ] || [ ! -x /usr/sbin/cyberdeck-nomad-setup ]; then
+	echo "Project Nomad is not part of this image."
+	exit 0
+fi
+
 echo "Opening the Project Nomad installer."
 exec /usr/sbin/cyberdeck-nomad-setup
