@@ -45,7 +45,7 @@ for run in runs:
         text=True,
     ).strip()
     if status in ("identical", "ahead"):
-        print(f"{run[\"databaseId\"]} {sha} {run[\"url\"]}")
+        print("%s %s %s" % (run["databaseId"], sha, run["url"]))
         sys.exit(0)
 sys.exit(1)
 ' ) || {
@@ -88,4 +88,4 @@ fi
 printf '%s  %s\n' "${actual}" "AIME-beta2-x86_64.flatpak" > "${DEST}/SHA256SUMS"
 printf '%s\n' "${sha}" > "${DEST}/SOURCE-SHA"
 echo "AIME flatpak sha256 ${actual}"
-sha256sum -c "${DEST}/SHA256SUMS"
+( cd "${DEST}" && sha256sum -c SHA256SUMS )
