@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2154
 # Replace Debian's NVIDIA 550 driver on an already installed Cyberdeck OS.
 # Does not reinstall the OS. Does not change the login session until reboot.
 # sudo asks for your password. This script never installs passwordless sudo.
@@ -8,7 +9,7 @@ LOG=/var/log/cyberdeck-nvidia-update.log
 BACKUP=/var/lib/cyberdeck/nvidia-rollback
 
 script_dir() {
-	CDPATH= cd -- "$(dirname "$0")" && pwd
+	CDPATH='' cd -- "$(dirname "$0")" && pwd
 }
 
 load_lib() {

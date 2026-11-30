@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build the updater .deb and a tarball. Does not install a driver.
 set -eu
-ROOT="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-REPO="$(CDPATH= cd -- "${ROOT}/../.." && pwd)"
+ROOT="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
+REPO="$(CDPATH='' cd -- "${ROOT}/../.." && pwd)"
 VER=1.0.0
 NAME=cyberdeck-nvidia-update
 OUT="${1:-${REPO}/build/nvidia-update}"
@@ -58,7 +58,7 @@ if [ "$(id -u)" -ne 0 ]; then
 	echo "sudo asks for your password. This does not install passwordless sudo." >&2
 	exit 1
 fi
-here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 mkdir -p /usr/sbin /usr/bin /usr/lib/cyberdeck /usr/share/cyberdeck /usr/share/initramfs-tools/hooks /usr/share/doc/cyberdeck-nvidia-update
 cp -a "${here}/usr/sbin/." /usr/sbin/
 cp -a "${here}/usr/bin/." /usr/bin/

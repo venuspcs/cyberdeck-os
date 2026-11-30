@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2154
 # Pick a session and a kernel this GPU can actually start.
 # Live-config calls this on the ISO. cyberdeck-gpu.service calls it
 # on the installed system, before SDDM.
@@ -13,7 +14,7 @@ decide=""
 for cand in \
 	"${CYBERDECK_GPU_DECIDE:-}" \
 	/usr/lib/cyberdeck/cyberdeck-gpu-decide.sh \
-	"$(CDPATH= cd -- "$(dirname "$0")" && pwd)/cyberdeck-gpu-decide.sh"
+	"$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/cyberdeck-gpu-decide.sh"
 do
 	if [ -n "${cand}" ] && [ -f "${cand}" ]; then
 		decide=${cand}
@@ -168,6 +169,7 @@ if [ "${nvidia}" = 1 ]; then
 	else
 		nvmods="nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm"
 	fi
+	# shellcheck disable=SC2086
 	for mod in ${nvmods}; do
 		modprobe "${mod}" 2>/dev/null || true
 	done
@@ -179,6 +181,8 @@ if [ "${nvidia}" = 1 ]; then
 		sleep 0.5
 		i=$((i + 1))
 	done
+	# Module names are a fixed list built above, not a glob.
+	# shellcheck disable=SC2086
 	printf '%s\n' ${nvmods} > /etc/modules-load.d/nvidia.conf
 	# Suspend hooks. Not loaded from the initramfs.
 	for unit in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do

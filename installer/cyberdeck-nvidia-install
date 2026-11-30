@@ -5,7 +5,7 @@ set -eu
 
 for cand in \
 	/usr/lib/cyberdeck/nvidia-update.sh \
-	"$(CDPATH= cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/lib.sh"
+	"$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/lib.sh"
 do
 	if [ -f "${cand}" ]; then
 		# shellcheck disable=SC1090
@@ -19,12 +19,12 @@ if ! command -v cyberdeck_nv_load_env >/dev/null 2>&1; then
 fi
 
 cyberdeck_nv_load_env /usr/lib/cyberdeck/nvidia-driver.env \
-	|| cyberdeck_nv_load_env "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/nvidia-driver.env"
+	|| cyberdeck_nv_load_env "$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/nvidia-driver.env"
 
 key=""
 for cand in \
 	/usr/share/cyberdeck/cuda-archive-keyring.gpg \
-	"$(CDPATH= cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/cuda-archive-keyring.gpg"
+	"$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/cuda-archive-keyring.gpg"
 do
 	if [ -f "${cand}" ]; then
 		key=${cand}

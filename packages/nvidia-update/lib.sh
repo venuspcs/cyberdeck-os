@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2034
 # Shared helpers for the NVIDIA updater. Sourcing this file changes nothing.
 # Secure Boot: proceed when it is off, or when a DKMS MOK is already enrolled.
 # When Secure Boot is on and no MOK is enrolled, a terminal can enroll one.
@@ -32,7 +33,7 @@ cyberdeck_nv_load_env() {
 	if [ -z "${env_file}" ]; then
 		for cand in \
 			/usr/lib/cyberdeck/nvidia-driver.env \
-			"$(CDPATH= cd -- "$(dirname "$0")" && pwd)/nvidia-driver.env"
+			"$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/nvidia-driver.env"
 		do
 			if [ -f "${cand}" ]; then
 				env_file=${cand}

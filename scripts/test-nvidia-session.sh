@@ -1,7 +1,8 @@
 #!/bin/sh
+# shellcheck disable=SC2154
 # Session choice for cyberdeck-gpu. No root, no hardware.
 set -eu
-ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 DECIDE="${ROOT}/firstboot/cyberdeck-gpu-decide.sh"
 # shellcheck disable=SC1090
 . "${DECIDE}"

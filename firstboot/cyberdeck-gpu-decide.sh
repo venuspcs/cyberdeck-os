@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2034
 # Pure session decision for cyberdeck-gpu. No hardware, no files.
 # Source this file. It does not change the machine.
 #
