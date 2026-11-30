@@ -45,7 +45,28 @@ class Shell(QWidget):
             if w is None: continue
             self.keys.append(k); self.stack.addWidget(w); self.nav.addItem(label); self.nav.item(self.nav.count() - 1).setToolTip(f'{label.title()}  (Ctrl+{len(self.keys)})')
         self.nav.currentRowChanged.connect(lambda i: self.stack.setCurrentWidget(pages[self.keys[i]]) if i >= 0 else None)
+        self.stack.currentChanged.connect(self._clip_pages)
         self.nav.setCurrentRow(0)
+        self._clip_pages()
+
+    def _clip_pages(self, *_a):
+        """Only the current page may be visible. Anything else paints at the top-left of this page."""
+        cur = self.stack.currentWidget()
+        pages = {self.stack.widget(i) for i in range(self.stack.count())}
+        for w in pages:
+            if w is cur: w.show()
+            else: w.hide()
+        for child in self.stack.findChildren(QWidget):
+            if cur is not None and (child is cur or cur.isAncestorOf(child)): continue
+            if child.parentWidget() is self.stack: child.hide()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if not hasattr(self, 'nav'): return
+        side = 72 if self.height() < 720 else self.rt.j['orb']['size']
+        if self.orb._side != side: self.orb.set_side(side)
+        overflow = self.nav.verticalScrollBar().maximum() > 0
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn if overflow else Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
     def select(self, key):
         if key in self.keys: self.nav.setCurrentRow(self.keys.index(key))
@@ -72,7 +93,12 @@ class Runtime(QObject):
         for _ in range(m.tabs.count()): m.tabs.removeTab(0)
         self.models_page = ModelsPage(m); self.memory_page = MemoryPage(m); pages['models'] = self.models_page; pages['memory'] = self.memory_page
         self.shell = Shell(self, pages); m.takeCentralWidget(); m.setCentralWidget(self.shell); self.shell.show()
-        for w in pages.values(): w.show()
+        # QStackedWidget hides every page except the current one. show() on the others
+        # paints them at (0, 0) on top of the visible page (Projects fields over Local AI).
+        current = self.shell.stack.currentWidget()
+        for w in pages.values():
+            if w is not current:
+                w.hide()
         self.apply_theme()
         sh = self.shell
         sh.b_eye.clicked.connect(self.look_now); sh.b_mic.toggled.connect(self.set_listening); sh.b_spk.toggled.connect(self.set_muted); sh.b_mini.clicked.connect(self.toggle_mini); sh.b_stop.clicked.connect(self.stop_talking)

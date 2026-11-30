@@ -78,6 +78,23 @@ export function peerHostAllowed(cfg, ip) {
 export function peerPortEnabled(cfg) {
   return !!(cfg.apiKey && cfg.peer?.enabled === true && peerAllowlist(cfg).length > 0)
 }
+
+// A peer address the user typed. Private LAN IPs only. Never a public host.
+export function parsePeerInput(text) {
+  let raw = String(text || '').trim()
+  if (!raw) throw new Error('enter an address')
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = 'https://' + raw
+  let u
+  try { u = new URL(raw) } catch { throw new Error('that address is not valid') }
+  if (u.protocol !== 'https:') throw new Error('use https, or a LAN IP and optional port')
+  const host = (u.hostname || '').replace(/^\[|\]$/g, '')
+  const ip = host === 'localhost' ? '127.0.0.1' : host
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip)) throw new Error('use the other machine\'s LAN IP address')
+  if (!isLoopback(ip) && !isPrivate(ip)) throw new Error('that address is not on a local network')
+  const port = u.port || String(PEER_PORT)
+  if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new Error('bad port')
+  return `https://${ip}:${port}`
+}
 export function peerPathAllowed(p) {
   return p === '/api/peer/info' || p === '/api/peer/hello' || p === '/api/unload' || p === '/api/ctx-variant' || p === '/v1/models' || p === '/v1/chat/completions' || p.startsWith('/api/jobs')
 }

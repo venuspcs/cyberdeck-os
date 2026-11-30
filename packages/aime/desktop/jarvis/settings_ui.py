@@ -1,7 +1,7 @@
 """Detailed JARVIS settings (only built while JARVIS Mode is on). Everything saves to config.json immediately and applies live."""
 import glob, os, shutil, subprocess
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QPushButton, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
 from PyQt6.QtGui import QKeySequence
 from . import cfg
 from .theme import wrap_label
@@ -38,11 +38,14 @@ class JarvisSettings(QWidget):
     def __init__(self, rt):
         super().__init__(); self.rt = rt; j = rt.j; v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0)
         def chk(text, path, tip=''):
-            c = QCheckBox(text); d = j
+            row = QWidget(); h = QHBoxLayout(row); h.setContentsMargins(0, 0, 0, 0)
+            c = QCheckBox(); d = j
             for k in path.split('.'): d = d[k]
-            c.setChecked(bool(d)); c.toggled.connect(lambda on, p=path: self.put(p, on)); c.setToolTip(tip); return c
+            c.setChecked(bool(d)); c.toggled.connect(lambda on, p=path: self.put(p, on)); c.setToolTip(tip or text)
+            lab = QLabel(text); lab.setWordWrap(True); lab.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+            h.addWidget(c, 0); h.addWidget(lab, 1); row.setMinimumWidth(0); return row
         # ---- look
-        g = QGroupBox('Look'); f = QFormLayout(g)
+        g = QGroupBox('Look'); f = QFormLayout(g); f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         f.addRow('', chk('HUD theme (near-black, cyan, pixel headings)', 'features.theme')); f.addRow('', chk('Orb', 'features.orb'))
         self.style = QComboBox(); self.style.addItems(['dots', 'rings']); self.style.setCurrentText(j['orb']['style']); self.style.currentTextChanged.connect(lambda s: self.put('orb.style', s)); f.addRow('Orb style', self.style)
         self.size = QSlider(Qt.Orientation.Horizontal); self.size.setRange(96, 260); self.size.setValue(j['orb']['size']); self.size.valueChanged.connect(lambda n: self.put('orb.size', n)); f.addRow('Orb size', self.size)
@@ -53,14 +56,14 @@ class JarvisSettings(QWidget):
         row = QHBoxLayout(); b = QPushButton('Show / hide mini window'); b.clicked.connect(rt.toggle_mini); row.addWidget(b); row.addStretch(1); f.addRow(row)
         k = wrap_label('Keys: Ctrl+1…7 switch pages, F6 mini window, Tab / Shift+Tab move focus, Esc hides the mini window.', 'dim'); f.addRow(k); v.addWidget(g)
         # ---- captions
-        g = QGroupBox('Captions (subtitles of everything AIME says)'); f = QFormLayout(g)
+        g = QGroupBox('Captions (subtitles of everything AIME says)'); f = QFormLayout(g); f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         f.addRow('', chk('Show captions', 'captions.enabled')); f.addRow('', chk('Always on while AIME\'s voice is muted', 'captions.autoWhenMuted'))
         self.csize = QSpinBox(); self.csize.setRange(12, 56); self.csize.setSuffix(' px'); self.csize.setValue(j['captions']['size']); self.csize.valueChanged.connect(lambda n: self.put('captions.size', n)); f.addRow('Text size', self.csize)
         self.cpos = QComboBox(); self.cpos.addItems(POSITIONS); self.cpos.setCurrentText(j['captions']['position']); self.cpos.currentTextChanged.connect(lambda s: self.put('captions.position', s)); f.addRow('Position', self.cpos)
         self.ccon = QComboBox(); self.ccon.addItems(['normal', 'high', 'inverted']); self.ccon.setCurrentText(j['captions']['contrast']); self.ccon.currentTextChanged.connect(lambda s: self.put('captions.contrast', s)); f.addRow('Contrast', self.ccon)
         row = QHBoxLayout(); b = QPushButton('Preview'); b.clicked.connect(lambda: rt.captions_preview()); row.addWidget(b); row.addStretch(1); f.addRow(row); v.addWidget(g)
         # ---- voice
-        g = QGroupBox('Voice'); f = QFormLayout(g); self.voice_note = wrap_label('', 'dim'); f.addRow(self.voice_note)
+        g = QGroupBox('Voice'); f = QFormLayout(g); f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow); self.voice_note = wrap_label('', 'dim'); f.addRow(self.voice_note)
         self.voice_chk = QCheckBox('Voice (AIME hears and speaks)'); self.voice_chk.setChecked(bool(j['features']['voice'])); self.voice_chk.toggled.connect(self.on_voice); f.addRow('', self.voice_chk)
         self.vsel = QComboBox(); self.fill_voices(); self.vsel.activated.connect(self.on_voice_pick); f.addRow('Voice', self.vsel)
         row = QHBoxLayout(); self.b_test = QPushButton('Test voice'); self.b_test.clicked.connect(rt.test_voice); self.b_inst = QPushButton('Install / repair voice components…'); self.b_inst.clicked.connect(self.install_clicked); row.addWidget(self.b_test); row.addWidget(self.b_inst); row.addStretch(1); f.addRow('', row)
@@ -74,12 +77,15 @@ class JarvisSettings(QWidget):
         self.gain.currentIndexChanged.connect(lambda i: self.put('voice.micGain', self.gain.itemData(i))); f.addRow('Microphone gain', self.gain)
         self.stt = QComboBox(); self.stt.addItems(['tiny.en (fastest)', 'base.en (more accurate)']); self.stt.setCurrentIndex(0 if j['voice']['sttModel'] == 'tiny.en' else 1); self.stt.currentIndexChanged.connect(lambda i: self.put('voice.sttModel', ['tiny.en', 'base.en'][i])); f.addRow('Speech recognition', self.stt)
         f.addRow('', chk('Barge-in: stop talking when I start speaking (use a headset for best results)', 'voice.bargeIn'))
-        self.wake_chk = QCheckBox('Wake word: answer when I say “Amy” / “AIME” (offline; the microphone stays open while it is on)'); self.wake_chk.setChecked(bool(j['features']['wake'])); self.wake_chk.toggled.connect(self.on_wake); f.addRow('', self.wake_chk)
+        self.wake_chk = QCheckBox(); self.wake_chk.setChecked(bool(j['features']['wake'])); self.wake_chk.toggled.connect(self.on_wake)
+        wake = QWidget(); wh = QHBoxLayout(wake); wh.setContentsMargins(0, 0, 0, 0)
+        wl = QLabel('Wake word: answer when I say “Amy” / “AIME” (offline; the microphone stays open while it is on)'); wl.setWordWrap(True); wl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        wh.addWidget(self.wake_chk); wh.addWidget(wl, 1); f.addRow('', wake)
         self.weng = QComboBox(); self.weng.addItems(['AIME / “Amy” (whisper keyword spotting)', 'Hey Jarvis (openWakeWord)']); self.weng.setCurrentIndex(0 if j['voice']['wakeEngine'] == 'whisper' else 1)
         self.weng.currentIndexChanged.connect(lambda i: self.put('voice.wakeEngine', ['whisper', 'openwakeword'][i])); f.addRow('Wake word type', self.weng)
         w = wrap_label('AIME is pronounced “Amy” (/ˈeɪmi/): say “Amy” or “AIME”. Speech output says Amy wherever the text says AIME. A trained openWakeWord model for “Amy” does not exist yet, so the default listens with whisper-tiny on detected speech only.', 'dim'); f.addRow(w); v.addWidget(g)
         # ---- vision / control
-        g = QGroupBox('Eyes and hands'); f = QFormLayout(g)
+        g = QGroupBox('Eyes and hands'); f = QFormLayout(g); f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.vis_chk = QCheckBox('Screen vision on request (“look at my screen”)'); self.vis_chk.setChecked(bool(j['features']['vision'])); self.vis_chk.toggled.connect(lambda on: self.rt.set_vision_feature(on)); f.addRow('', self.vis_chk)
         f.addRow(wrap_label('A small local vision model (through Ollama) describes a screenshot only when you ask. If none is installed, AIME suggests one in the chat and downloads it only after you reply “download”. Nothing leaves this computer.', 'dim'))
         self.region = QComboBox(); self.region.addItems(['Whole screen', 'Active window', 'Ask me each time (drag a region)', 'Saved region']); self.region.setCurrentIndex(self.region_index()); self.region.activated.connect(self.on_region); f.addRow('What it sees', self.region)
@@ -89,6 +95,10 @@ class JarvisSettings(QWidget):
         self.ctl_note = wrap_label('', 'dim'); f.addRow(self.ctl_note)
         n = wrap_label('Screenshots are only taken when you ask, and the “LOOKING AT SCREEN” marker shows while one is taken. Control: type “do: click 400,300”, “do: type hello”, “do: press ctrl+s” or “do: scroll down 3” in the chat; each action opens an approval window (Deny is the default) and is written to ~/.local/share/aime/control.log.', 'dim'); f.addRow(n); v.addWidget(g)
         self.refresh_notes()
+        self.setMinimumWidth(0)
+        for combo in self.findChildren(QComboBox):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(10); combo.setMinimumWidth(0)
 
     def fill_voices(self):
         from .voice import deps as vd

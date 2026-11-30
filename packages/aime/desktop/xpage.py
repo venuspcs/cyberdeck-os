@@ -79,10 +79,12 @@ class XPage(QWidget):
         self.prices = QLabel('Prices load from the local API.'); self.prices.setWordWrap(True); self.prices.setTextFormat(Qt.TextFormat.PlainText)
         af.addRow('App client id', self.client); af.addRow('App secret', self.secret); af.addRow('Spend cap', capw); af.addRow('Accounts', self.acct)
         af.addRow(self.prices); af.addRow(self.text); af.addRow('Reply to', self.reply_to); af.addRow('To', self.target)
-        row = QHBoxLayout()
-        for label, fn in (('Save app', self.save_app), ('Connect account', self.connect), ('Post', lambda: self._act('post')), ('Reply', lambda: self._act('reply')), ('Thread', lambda: self._act('thread')), ('DM', lambda: self._act('dm')), ('Block', lambda: self._act('block')), ('Mute', lambda: self._act('mute')), ('Mentions', lambda: self._act('mentions')), ('Followers', lambda: self._act('followers'))):
-            b = QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
-        af.addRow(row); form.addWidget(api)
+        from PyQt6.QtWidgets import QGridLayout
+        grid = QGridLayout()
+        actions = (('Save app', self.save_app), ('Connect account', self.connect), ('Post', lambda: self._act('post')), ('Reply', lambda: self._act('reply')), ('Thread', lambda: self._act('thread')), ('DM', lambda: self._act('dm')), ('Block', lambda: self._act('block')), ('Mute', lambda: self._act('mute')), ('Mentions', lambda: self._act('mentions')), ('Followers', lambda: self._act('followers')))
+        for i, (label, fn) in enumerate(actions):
+            b = QPushButton(label); b.clicked.connect(fn); b.setMinimumWidth(0); grid.addWidget(b, i // 3, i % 3)
+        af.addRow(grid); form.addWidget(api)
         br = QGroupBox('Browser mode (no API charge)')
         bv = QVBoxLayout(br)
         self.auto = QCheckBox('Auto-post drafted warnings (off until you turn this on)')
@@ -98,8 +100,10 @@ class XPage(QWidget):
         self.drafts_box = QListWidget(); self.drafts_box.setMaximumHeight(80); bv.addWidget(self.drafts_box)
         form.addWidget(br)
         self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setPlaceholderText('Activity log'); form.addWidget(self.log, 1)
-        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(left); split.addWidget(scroll)
-        self.stage = QVBoxLayout(); holder = QWidget(); holder.setLayout(self.stage); split.addWidget(holder)
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); scroll.setWidget(left); left.setMinimumWidth(0)
+        self._split = split
+        split.addWidget(scroll)
+        self.stage = QVBoxLayout(); holder = QWidget(); holder.setLayout(self.stage); holder.setMinimumWidth(0); split.addWidget(holder)
         self._browser_mounted = False
 
     def showEvent(self, ev):
@@ -108,6 +112,12 @@ class XPage(QWidget):
         if not self._browser_mounted:
             self._browser_mounted = True
             self._mount_browser()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if not hasattr(self, '_split'): return
+        want = Qt.Orientation.Vertical if self.width() < 980 else Qt.Orientation.Horizontal
+        if self._split.orientation() != want: self._split.setOrientation(want)
 
     def _mount_browser(self):
         if os.environ.get('QT_QPA_PLATFORM') == 'offscreen' or os.environ.get('AIME_X_NO_BROWSER') == '1':

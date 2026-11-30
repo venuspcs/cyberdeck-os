@@ -3,7 +3,7 @@ from __future__ import annotations
 import os, shutil
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialog, QHBoxLayout,
-                             QLabel, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
+                             QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget)
 from .hardware import probe, summary
 from .catalog import offerings, special_note
@@ -155,6 +155,8 @@ class LocalAiPage(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
+        self.table.setWordWrap(True)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setStretchLastSection(True)
         v.addWidget(self.table, 2)
         row = QHBoxLayout()
@@ -180,6 +182,9 @@ class LocalAiPage(QWidget):
         v.addWidget(self.log)
         self.refresh()
         QTimer.singleShot(0, self._resume_storage)
+        # Apply badges again once the page is on screen. The first pass can run
+        # before the window is shown; this one uses the same installed.json and Ollama list.
+        QTimer.singleShot(0, self.refresh)
 
     def _say(self, msg):
         append_install_log(msg)
@@ -225,6 +230,10 @@ class LocalAiPage(QWidget):
         for i, (t, mark) in enumerate(ranked):
             self._fill_row(i, t, mark, storage.size_cell(t['size_label'], t.get('size_bytes') or 0, free))
         self.table.resizeColumnsToContents()
+        self.table.resizeRowsToContents()
+        missing = [t['id'] for t, mark in ranked if mark['state'] == 'missing']
+        if missing:
+            append_install_log('Listed as installed, not found: ' + ', '.join(missing))
 
     def _fill_row(self, i, tool, mark, size_text):
         wrap = QWidget()
@@ -240,6 +249,10 @@ class LocalAiPage(QWidget):
             btn.clicked.connect(lambda _=False, box=chk: (box.setEnabled(True), box.setChecked(True)))
             lay.addWidget(chk)
             lay.addWidget(btn)
+        elif mark['state'] == 'missing':
+            chk.setEnabled(True)
+            chk.setAccessibleName(f'{tool["name"]}, {mark["text"]}')
+            lay.addWidget(chk)
         elif mark['state'] == 'update':
             chk.setEnabled(True)
             chk.setText('Update')
@@ -262,6 +275,8 @@ class LocalAiPage(QWidget):
             if col == 1 and mark['state'] == 'installed':
                 item.setForeground(Qt.GlobalColor.darkGreen)
                 item.setToolTip(mark['text'] + '. The checkbox stays off until you choose Reinstall.')
+            elif col == 1 and mark['state'] == 'missing':
+                item.setToolTip(mark['text'] + '. The checkbox stays available so it can be installed again.')
             elif col == 1 and mark['state'] == 'update':
                 item.setForeground(Qt.GlobalColor.darkYellow)
                 item.setToolTip(mark['text'])
@@ -272,6 +287,8 @@ class LocalAiPage(QWidget):
                     item.setForeground(Qt.GlobalColor.darkYellow)
             if mark['text'] and 'not enough free space' in size_text and col == 3:
                 item.setToolTip(size_text)
+            if col == 2:
+                item.setToolTip(tool['summary'])
             self.table.setItem(i, col, item)
         self.table.item(i, 1).setData(Qt.ItemDataRole.UserRole, tool['id'])
 

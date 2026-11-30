@@ -3,6 +3,7 @@
 // previous model, and offers a stronger model to escalate to when a step fails.
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'
 import { CONFIG_DIR } from './config.mjs'
+import { hostCmd } from './deps.mjs'
 
 // ---------- capability table (editable: ~/.config/aime/models.json) ----------
 // family quality factor q; strength = q * paramsB^0.6 (so 7B coder ~3.2, 20B gpt-oss ~7.5, 30B qwen3-coder ~10.4).
@@ -58,7 +59,13 @@ export function memInfo() {
   let avail = 0, total = 0
   try { const t = fs.readFileSync('/proc/meminfo', 'utf8'); avail = +t.match(/MemAvailable:\s+(\d+)/)[1] / 1048576; total = +t.match(/MemTotal:\s+(\d+)/)[1] / 1048576 } catch { /* non-linux */ }
   let vramFree = 0
-  try { vramFree = Math.max(...execFileSync('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { timeout: 3000 }).toString().trim().split('\n').map(Number)) / 1024 } catch { /* no nvidia gpu */ }
+  try {
+    // Inside Flatpak the host GPU tool is not on PATH. flatpak-spawn --host is the same path Podman uses.
+    const [cmd, args] = hostCmd('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'])
+    const out = execFileSync(cmd, args, { timeout: 3000 }).toString().trim()
+    const nums = out.split('\n').map(s => Number(String(s).split(',')[0].trim())).filter(n => Number.isFinite(n))
+    if (nums.length) vramFree = Math.max(...nums) / 1024
+  } catch { /* no nvidia gpu, or the host tool is not installed */ }
   return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1) }
 }
 export async function loadedModels(ollamaBase) {

@@ -330,10 +330,12 @@ class Main(QMainWindow):
         self.view = QTextBrowser(); self.view.setOpenExternalLinks(True); v.addWidget(self.view, 1)
         self.planbar = QFrame(); self.planbar.setFrameShape(QFrame.Shape.StyledPanel); pb = QHBoxLayout(self.planbar); pb.setContentsMargins(8, 4, 8, 4)
         self.p_label = QLabel('No active job'); pb.addWidget(self.p_label, 1)
-        self.b_go = QPushButton('▶ Go'); self.b_dl = QPushButton('⬇ Download'); self.p_which = QComboBox(); self.p_which.setMinimumWidth(170)
-        self.p_excl = QLineEdit(); self.p_excl.setPlaceholderText('exclude model…'); self.p_excl.setMaximumWidth(170); self.b_ex = QPushButton('Exclude')
+        self.b_go = QPushButton('▶ Go'); self.b_dl = QPushButton('⬇ Download'); self.p_which = QComboBox(); self.p_which.setAccessibleName('Suggested model')
+        self.p_which.setToolTip('Suggested model to download'); self.p_which.setMinimumContentsLength(8); self.p_which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.p_which.setMinimumWidth(0)
+        self.p_excl = QLineEdit(); self.p_excl.setPlaceholderText('Exclude…'); self.p_excl.setToolTip('Model names to leave out of this job'); self.p_excl.setMinimumWidth(0)
+        self.b_ex = QPushButton('Exclude'); self.b_ex.setToolTip('Leave this model out of the current job')
         self.b_stop = QPushButton('⏹ STOP'); self.b_status = QPushButton('Status')
-        for x in (self.b_go, self.p_which, self.b_dl, self.p_excl, self.b_ex, self.b_status, self.b_stop): pb.addWidget(x)
+        for x in (self.b_go, self.b_dl, self.p_which, self.p_excl, self.b_ex, self.b_status, self.b_stop): pb.addWidget(x)
         v.addWidget(self.planbar)
         row = QHBoxLayout(); self.inp = QPlainTextEdit(); self.inp.setMaximumHeight(84); self.inp.setPlaceholderText('Ask something or describe a coding task…  (Ctrl+Enter to send)')
         row.addWidget(self.inp, 1); self.b_send = QPushButton('Send'); self.b_send.setMinimumHeight(60); row.addWidget(self.b_send); v.addLayout(row)
@@ -447,12 +449,14 @@ class Main(QMainWindow):
     # ---- projects
     def build_projects(self):
         w = QWidget(); h = QHBoxLayout(w); self.pl = QListWidget(); h.addWidget(self.pl, 1)
-        right = QWidget(); f = QFormLayout(right); self.pj_name = QLabel('-'); self.pj_model = QComboBox(); self.pj_run = QComboBox(); self.pj_excl = QLineEdit()
+        right = QWidget(); f = QFormLayout(right)
+        self.pj_name = QLabel('-', right); self.pj_model = QComboBox(right); self.pj_run = QComboBox(right); self.pj_excl = QLineEdit(right)
         self.pj_excl.setPlaceholderText('model names to never use in this project, comma separated')
         f.addRow('Project', self.pj_name); f.addRow('Model', self.pj_model); f.addRow('Run on', self.pj_run); f.addRow('Exclude', self.pj_excl)
-        btns = QHBoxLayout(); self.pj_save = QPushButton('Save'); self.pj_use = QPushButton('Use in chat'); self.pj_open = QPushButton('Open folder'); self.pj_new = QPushButton('New project…')
+        btn_host = QWidget(right); btns = QHBoxLayout(btn_host)
+        self.pj_save = QPushButton('Save', btn_host); self.pj_use = QPushButton('Use in chat', btn_host); self.pj_open = QPushButton('Open folder', btn_host); self.pj_new = QPushButton('New project…', btn_host)
         for b in (self.pj_save, self.pj_use, self.pj_open, self.pj_new): btns.addWidget(b)
-        f.addRow(btns); h.addWidget(right, 2); self.tabs.addTab(w, 'Projects')
+        f.addRow(btn_host); h.addWidget(right, 2); self.tabs.addTab(w, 'Projects')
         self.pl.currentRowChanged.connect(self.pick_project); self.pj_new.clicked.connect(self.new_project)
         self.pj_use.clicked.connect(lambda: (self.c_proj.setCurrentText(self.pj_name.text()), self.goto('chat')))
         self.pj_open.clicked.connect(self.open_project_folder)
@@ -517,9 +521,124 @@ class Main(QMainWindow):
 
     # ---- peers
     def build_peers(self):
-        w = QWidget(); v = QVBoxLayout(w); self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load']); v.addWidget(self.pt)
-        v.addWidget(QLabel('Peers are the machines on the allowlist. A job can run on one of them; its models appear as peer:<name>/…'))
+        w = QWidget(); v = QVBoxLayout(w)
+        note = QLabel('Peers are other AIME computers on this network. Nothing is trusted until you add it here and the other machine adds you back, with the same pairing code. The window stays on 127.0.0.1. LAN access is a separate switch, off until you turn it on. If the other machine cannot see this one, allow TCP 8766 and UDP 8767 from the local network in the firewall. Do not open them to the internet.')
+        note.setWordWrap(True); v.addWidget(note)
+        self.p_lan = QCheckBox('Let paired machines on this network connect (off by default)')
+        self.p_lan.toggled.connect(self.lan_toggled); v.addWidget(self.p_lan)
+        self.p_code = QLabel('Pairing code: not set'); self.p_code.setWordWrap(True); v.addWidget(self.p_code)
+        row = QHBoxLayout()
+        self.b_add_peer = QPushButton('Add peer…'); self.b_scan = QPushButton('Scan network'); self.b_code = QPushButton('Set pairing code…')
+        self.b_add_peer.clicked.connect(lambda: self.peer_dialog()); self.b_scan.clicked.connect(self.scan_peers); self.b_code.clicked.connect(self.set_pairing_code)
+        for b in (self.b_add_peer, self.b_scan, self.b_code): row.addWidget(b)
+        row.addStretch(1); v.addLayout(row)
+        self.peer_rows = QVBoxLayout(); v.addLayout(self.peer_rows)
+        v.addWidget(QLabel('Online now'))
+        self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load']); v.addWidget(self.pt, 1)
+        foot = QLabel('A job can run on a paired machine. Its models appear as peer:<name>/…')
+        foot.setWordWrap(True); v.addWidget(foot)
         self.tabs.addTab(w, 'Peers')
+        QTimer.singleShot(0, self.refresh_peers)
+
+    def refresh_peers(self):
+        def paint(setup):
+            self.p_lan.blockSignals(True); self.p_lan.setChecked(bool(setup.get('enabled'))); self.p_lan.blockSignals(False)
+            if hasattr(self, 's_lan'):
+                self.s_lan.blockSignals(True); self.s_lan.setChecked(bool(setup.get('enabled'))); self.s_lan.blockSignals(False)
+            code = setup.get('code') or ''
+            self.p_code.setText('Pairing code: ' + (code if code else 'not set') + (f'  (fingerprint {setup.get("fingerprint")})' if setup.get('fingerprint') else ''))
+            while self.peer_rows.count():
+                item = self.peer_rows.takeAt(0)
+                if item.widget(): item.widget().deleteLater()
+            for peer in setup.get('allow') or []:
+                line = QWidget(); h = QHBoxLayout(line); h.setContentsMargins(0, 0, 0, 0)
+                lab = QLabel(f"{peer.get('name') or 'unnamed'}  {peer.get('url')}"); lab.setWordWrap(True); h.addWidget(lab, 1)
+                for text, fn in (('Test', lambda p=peer: self.test_peer(p)), ('Edit', lambda p=peer: self.peer_dialog(p)), ('Remove', lambda p=peer: self.remove_peer(p))):
+                    b = QPushButton(text); b.clicked.connect(fn); h.addWidget(b)
+                self.peer_rows.addWidget(line)
+        try:
+            paint(http('GET', '/api/peers/setup'))
+        except Exception:
+            c = {}
+            try: c = read_cfg()
+            except Exception: c = {}
+            allow = (c.get('peers') or {}).get('allow') or []
+            names = (c.get('peers') or {}).get('names') or {}
+            paint({'enabled': bool((c.get('peer') or {}).get('enabled')), 'code': c.get('apiKey') or '', 'fingerprint': '', 'allow': [{'url': u, 'name': names.get(u, '')} for u in allow]})
+
+    def lan_toggled(self, on):
+        self.apply_peer_setup({'enabled': bool(on)})
+
+    def set_pairing_code(self):
+        code, ok = QInputDialog.getText(self, 'Pairing code', 'Type the same pairing code on both machines. It is not sent across the network; the link uses it only as a TLS key.', QLineEdit.EchoMode.Normal)
+        if ok and code.strip(): self.apply_peer_setup({'apiKey': code.strip()})
+
+    def apply_peer_setup(self, body):
+        try:
+            http('POST', '/api/peers/setup', body, timeout=8)
+        except Exception as e:
+            self.statusBar().showMessage('Could not update peers: ' + str(e)[:160], 6000)
+        self.refresh_peers()
+
+    def peer_dialog(self, existing=None):
+        d = QDialog(self); d.setWindowTitle('Edit peer' if existing else 'Add peer'); d.setMinimumWidth(420)
+        f = QFormLayout(d)
+        name = QLineEdit(existing.get('name') if existing else ''); addr = QLineEdit(existing.get('url') if existing else '')
+        addr.setPlaceholderText('192.168.1.20 or 192.168.1.20:8766')
+        code = QLineEdit(); code.setEchoMode(QLineEdit.EchoMode.Password); code.setPlaceholderText('same code as the other machine')
+        f.addRow('Name', name); f.addRow('LAN address', addr); f.addRow('Pairing code', code)
+        hint = QLabel('AIME checks the address is on a local network, then tries the link. The other machine must add this one too. Scan results are not saved until you add them here.')
+        hint.setWordWrap(True); f.addRow(hint)
+        buttons = QHBoxLayout(); test = QPushButton('Test'); save = QPushButton('Save'); cancel = QPushButton('Cancel')
+        for b in (test, save, cancel): buttons.addWidget(b)
+        f.addRow(buttons)
+        out = {'ok': False}
+        def do_test():
+            try:
+                res = http('POST', '/api/peers/test', {'url': addr.text().strip(), 'apiKey': code.text().strip()}, timeout=8)
+            except Exception as e:
+                QMessageBox.warning(d, 'AIME', str(e)[:300]); return
+            if res.get('ok'):
+                if res.get('name') and not name.text().strip(): name.setText(res['name'])
+                QMessageBox.information(d, 'AIME', f"Reached {res.get('name') or 'the peer'} at {res.get('url')}. Fingerprint {res.get('fingerprint')}. Add this machine on the other side with the same code.")
+            else:
+                QMessageBox.warning(d, 'AIME', res.get('error') or 'No answer. Turn on LAN access there, and use the same pairing code.')
+        def do_save():
+            body = {'add': {'url': addr.text().strip(), 'name': name.text().strip()}}
+            if code.text().strip(): body['apiKey'] = code.text().strip()
+            if existing and existing.get('url') and existing['url'] != addr.text().strip():
+                body['remove'] = existing['url']
+            try: http('POST', '/api/peers/setup', body, timeout=8)
+            except Exception as e:
+                QMessageBox.warning(d, 'AIME', str(e)[:300]); return
+            out['ok'] = True; d.accept()
+        test.clicked.connect(do_test); save.clicked.connect(do_save); cancel.clicked.connect(d.reject)
+        if d.exec() and out['ok']: self.refresh_peers()
+
+    def test_peer(self, peer):
+        try: res = http('POST', '/api/peers/test', {'url': peer.get('url')}, timeout=8)
+        except Exception as e:
+            QMessageBox.warning(self, 'AIME', str(e)[:300]); return
+        QMessageBox.information(self, 'AIME', 'Reached the peer.' if res.get('ok') else (res.get('error') or 'No answer.'))
+
+    def remove_peer(self, peer):
+        if QMessageBox.question(self, 'AIME', f"Remove {peer.get('name') or peer.get('url')}?") != QMessageBox.StandardButton.Yes: return
+        self.apply_peer_setup({'remove': peer.get('url')})
+
+    def scan_peers(self):
+        def done(res, err):
+            if err or not isinstance(res, dict):
+                QMessageBox.warning(self, 'AIME', str(err)[:300] if err else 'Scan failed.'); return
+            found = res.get('found') or []
+            if not found:
+                QMessageBox.information(self, 'AIME', 'No other AIME computer answered. Turn on LAN access on the other machine and try again. Nothing was added.'); return
+            d = QDialog(self); d.setWindowTitle('Machines on this network'); v = QVBoxLayout(d)
+            note = QLabel('These machines announced themselves. Nothing is added until you click Add and enter the pairing code.'); note.setWordWrap(True); v.addWidget(note)
+            for item in found:
+                line = QHBoxLayout(); lab = QLabel(f"{item.get('name') or 'AIME'}  {item.get('url')}  {item.get('fingerprint') or ''}"); lab.setWordWrap(True); line.addWidget(lab, 1)
+                b = QPushButton('Add'); b.clicked.connect(lambda _=False, it=item: (d.accept(), self.peer_dialog({'name': it.get('name') or '', 'url': it.get('url') or ''}))); line.addWidget(b); v.addLayout(line)
+            close = QPushButton('Close'); close.clicked.connect(d.reject); v.addWidget(close); d.exec()
+        bg(lambda: http('POST', '/api/peers/scan', {}, timeout=8), done)
 
     def build_x(self):
         from xpage import XPage
@@ -540,6 +659,12 @@ class Main(QMainWindow):
         self.s_margin = QDoubleSpinBox(); self.s_margin.setRange(0, 16); self.s_margin.setSuffix(' GB'); self.s_excl = QLineEdit(); self.s_win = QSpinBox(); self.s_win.setRange(30, 3600); self.s_win.setSuffix(' s')
         f.addRow('Pause before a job starts', self.s_delay); f.addRow('', self.s_ask); f.addRow('', self.s_cat); f.addRow('Largest model on this machine', self.s_max)
         f.addRow('Keep free RAM', self.s_margin); f.addRow('Never use models (comma separated)', self.s_excl); f.addRow('Chat stream window', self.s_win); v.addLayout(f)
+        lan = QGroupBox('LAN peers')
+        lv = QVBoxLayout(lan)
+        self.s_lan = QCheckBox('Let paired machines on this network connect (off by default)')
+        self.s_lan.toggled.connect(self.lan_toggled)
+        hint = QLabel('Off until you turn it on. The window and the API stay on 127.0.0.1. The peer port is TCP 8766, and discovery is UDP 8767, local network only. If the other machine cannot see this one, allow those in the firewall. Do not open them to the internet. Both machines must enter the same pairing code and add each other.')
+        hint.setWordWrap(True); lv.addWidget(self.s_lan); lv.addWidget(hint); v.addWidget(lan)
         row = QHBoxLayout()
         for text, fn in (('Save && restart service', self.save_settings), ('Start service', lambda: self.svc('start')), ('Restart service', lambda: self.svc('restart')), ('View log', self.show_log), ('Check dependencies', self.check_deps)):
             b = QPushButton(text.replace('&&', '&')); b.clicked.connect(fn); row.addWidget(b)
@@ -583,6 +708,8 @@ class Main(QMainWindow):
         self.jv_state = QLabel('Off: normal AIME window. No orb, voice or vision code is running.'); gv.addWidget(self.jv_state)
         self.jv_box = QVBoxLayout(); gv.addLayout(self.jv_box); self.jv_toggle.toggled.connect(self.set_jarvis); v.insertWidget(0, g)
         sc = self.settings_scroll = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.Shape.NoFrame); sc.setWidget(w)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        w.setMinimumWidth(0)
         self.tabs.addTab(sc, 'Settings'); self.load_settings()
 
     def load_settings(self):

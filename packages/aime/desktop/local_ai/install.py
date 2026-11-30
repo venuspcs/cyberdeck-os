@@ -50,12 +50,24 @@ def _ver_tuple(text):
         parts.append(int(num) if num else 0)
     return tuple(parts)
 
+def _norm_model(name):
+    name = (name or '').strip()
+    while name.endswith(':latest'):
+        name = name[:-7]
+    return name
+
 def _model_listed(model, names):
-    model = (model or '').strip()
-    if not model:
+    want = _norm_model(model)
+    if not want:
         return False
     for name in names or []:
-        if name == model or name.startswith(model + '-') or model.startswith(name):
+        got = _norm_model(name)
+        if not got:
+            continue
+        if got == want or got.startswith(want + '-') or want.startswith(got + '-'):
+            return True
+        # qwen3:8b matches qwen3:8b:latest (already stripped) and a tag-only :latest twin of the same name.
+        if got.split(':')[0] == want.split(':')[0] and (got.endswith(':' + want.split(':')[-1]) or want.endswith(':' + got.split(':')[-1])):
             return True
     return False
 
@@ -132,14 +144,54 @@ def artifact_present(tool, rec, *, models=None, exists=None):
         return False
     if kind == 'cline':
         return _cline_present(exists)
-    path = rec.get('path') or rec.get('marker')
-    return bool(path) and exists(path)
+    from .storage import tools_path
+    root = tools_path()
+    paths = []
+    recorded = rec.get('path') or rec.get('marker')
+    if recorded:
+        paths.append(recorded)
+        paths.append(os.path.join(root, os.path.basename(recorded)))
+    if kind == 'yue2-weights':
+        paths.append(os.path.join(root, 'yue2-light-accepted.json'))
+    if kind == 'hermes':
+        paths.append(os.path.join(root, 'hermes', 'run-hermes-local.sh'))
+    return any(p and exists(p) for p in paths)
+
+def _record(state, tool_id):
+    """installed.json is a dict keyed by id. Also accept a list of records or one nested dict."""
+    if isinstance(state, dict):
+        rec = state.get(tool_id)
+        if isinstance(rec, dict):
+            return rec
+        for key in ('tools', 'installed'):
+            inner = state.get(key)
+            found = _record(inner, tool_id)
+            if found:
+                return found
+        return None
+    if isinstance(state, list):
+        for rec in state:
+            if isinstance(rec, dict) and rec.get('id') == tool_id:
+                return rec
+    return None
 
 def mark_tool(tool, state, *, models=None, exists=None):
-    """How one catalog row should look. Text carries the status; color is only extra."""
-    rec = (state or {}).get(tool['id']) if isinstance(state, dict) else None
-    if not artifact_present(tool, rec, models=models, exists=exists):
+    """How one catalog row should look. Text carries the status; color is only extra.
+
+    A row listed in installed.json is never silent. If the file or model cannot be
+    confirmed, the row says so instead of looking like it was never installed.
+    """
+    rec = _record(state, tool['id'])
+    if not isinstance(rec, dict):
         return {'state': 'absent', 'text': '', 'enable': True, 'reinstall': False, 'version': ''}
+    if not artifact_present(tool, rec, models=models, exists=exists):
+        return {
+            'state': 'missing',
+            'text': 'Listed as installed, not found',
+            'enable': True,
+            'reinstall': False,
+            'version': str(rec.get('version') or ''),
+        }
     recorded = str(rec.get('version') or '')
     catalog_v = str((tool.get('artifact') or {}).get('version') or '')
     if recorded and catalog_v and _ver_tuple(catalog_v) > _ver_tuple(recorded):
