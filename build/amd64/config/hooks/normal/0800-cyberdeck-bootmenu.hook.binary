@@ -35,7 +35,6 @@ else
 		set gfxmode=1024x768,auto
 		set gfxpayload=1024x768
 		insmod efi_gop
-		insmod efi_uga
 		insmod video_bochs
 		insmod video_cirrus
 	else
