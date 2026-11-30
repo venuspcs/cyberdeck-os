@@ -25,6 +25,18 @@ assert.equal(machineFits(cpu, { paramsB: 3, sizeGB: 2, context: 4000 }).ok, true
 const heavy = planWork('Implement a large feature and write the code.', [cpu, rig])
 assert.equal(heavy.steps.find(s => s.kind === 'code').node, 'desktop')
 
+// An 8 GB card can hold the code model, but not that model plus the plan
+// model at the same time. Those steps run one after the other, so both
+// stay on the higher score. The light step spills to the weaker machine.
+const strong = { name: 'desktop', gpuKind: 'nvidia', vramFreeGB: 6, vramTotalGB: 8, ramFreeGB: 16, swap: true, cpuThreads: 16, tokensPerSec: 80, load: 0, busy: false, local: false }
+const weak = { name: 'laptop', gpuKind: 'amd', vramFreeGB: 1, vramTotalGB: 2, ramFreeGB: 20, swap: false, cpuThreads: 8, tokensPerSec: 12, load: 0, busy: false, local: true }
+assert.ok(capabilityScore(strong) > capabilityScore(weak), 'the discrete GPU outranks the smaller machine')
+const ordered = planWork('Implement the settings page and write the code that saves it.', [weak, strong])
+const where = Object.fromEntries(ordered.steps.map(s => [s.kind, s.node]))
+assert.equal(where.plan, 'desktop', ordered.steps.find(s => s.kind === 'plan').why)
+assert.equal(where.code, 'desktop', ordered.steps.find(s => s.kind === 'code').why)
+assert.equal(where.test, 'laptop', ordered.steps.find(s => s.kind === 'test').why)
+
 const moved = fallbackToLocal(by.code, [rig, laptop])
 assert.equal(moved.node, 'laptop')
 assert.match(moved.why, /timed out/)

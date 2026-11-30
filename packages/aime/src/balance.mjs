@@ -74,6 +74,17 @@ export function splitTask(task) {
   return steps
 }
 
+function waitsFor(step, earlierId, known) {
+  const seen = new Set()
+  let cur = step.dependsOn || null
+  while (cur && !seen.has(cur)) {
+    if (cur === earlierId) return true
+    seen.add(cur)
+    cur = known.get(cur)?.dependsOn || null
+  }
+  return false
+}
+
 function place(step, ranked, reserved, hold) {
   const order = step.weight === 'light' ? [...ranked].reverse() : ranked
   for (const machine of order) {
@@ -89,27 +100,36 @@ function place(step, ranked, reserved, hold) {
 
 export function assignSteps(steps, machines) {
   const ranked = machines.map(m => ({ ...m, score: capabilityScore(m) })).sort((a, b) => b.score - a.score)
-  const reserved = new Map()
-  const hold = new Map()
-  const placed = []
+  const known = new Map()
   const ordered = [...steps.filter(s => s.weight === 'heavy'), ...steps.filter(s => s.weight !== 'heavy')]
   for (const step of ordered) {
+    // A step that waits for an earlier one does not share the machine with it.
+    // Heavy work stays on the strongest machine that can hold that model alone.
+    const reserved = new Map()
+    const hold = new Map()
+    for (const prev of known.values()) {
+      if (!prev.occupies || waitsFor(step, prev.id, known)) continue
+      reserved.set(prev.node, (reserved.get(prev.node) || 0) + (Number(prev.sizeGB) || 0))
+      if (cappedMachine(prev.machine)) hold.set(prev.node, (hold.get(prev.node) || 0) + 1)
+    }
     const hit = place(step, ranked, reserved, hold)
     const name = hit.machine?.name || 'local'
-    if (hit.machine && hit.fit.ok && !hit.fallback) {
-      reserved.set(name, (reserved.get(name) || 0) + (step.sizeGB || 0))
-      if (cappedMachine(hit.machine)) hold.set(name, (hold.get(name) || 0) + 1)
-    }
-    placed.push({
+    const occupies = !!(hit.machine && hit.fit.ok && !hit.fallback)
+    known.set(step.id, {
       ...step,
       node: name,
       score: hit.machine?.score ?? 0,
       why: hit.fallback ? `no peer had room; ${name} (${hit.fit.why})` : `${hit.fit.why}; capability ${hit.machine.score}`,
       fallback: hit.fallback,
+      occupies,
+      machine: hit.machine,
     })
   }
-  const byId = new Map(placed.map(s => [s.id, s]))
-  return steps.map(s => byId.get(s.id))
+  return steps.map(s => {
+    const placed = known.get(s.id)
+    const { occupies, machine, ...rest } = placed
+    return rest
+  })
 }
 
 export function planWork(task, machines) {
