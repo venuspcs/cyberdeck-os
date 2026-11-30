@@ -78,6 +78,8 @@ intel-media-va-driver
 xserver-xorg
 xserver-xorg-input-libinput
 x11-xserver-utils
+qdbus-qt6
+zstd
 kwin-x11
 xterm
 python3-tk

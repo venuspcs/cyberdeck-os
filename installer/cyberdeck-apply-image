@@ -45,6 +45,13 @@ install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
 install -m 0644 "$B/conky.conf" /etc/cyberdeck/conky.conf
 install -m 0644 "$B/cyberdeck-lan-firewall.service" /etc/systemd/system/cyberdeck-lan-firewall.service
+install -m 0644 "$B/ollama.service" /etc/systemd/system/ollama.service
+install -m 0644 "$B/kwinrc" /etc/xdg/kwinrc
+install -m 0644 "$B/kwinrc" /etc/skel/.config/kwinrc
+install -d -m 0755 /usr/share/kwin/scripts
+rm -rf /usr/share/kwin/scripts/aime-hotkey-talk /usr/share/kwin/scripts/aime-hotkey-type
+cp -a "$B/kwin/aime-hotkey-talk" /usr/share/kwin/scripts/aime-hotkey-talk
+cp -a "$B/kwin/aime-hotkey-type" /usr/share/kwin/scripts/aime-hotkey-type
 if [ -f "$B/meshtasticd.service.d/cyberdeck.conf" ]; then
 	install -D -m 0644 "$B/meshtasticd.service.d/cyberdeck.conf" \
 		/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
@@ -307,6 +314,42 @@ if [ "${1:-}" = "--packages" ]; then
 	if command -v flatpak >/dev/null 2>&1; then
 		flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	fi
+	# AIME is the system Flatpak from the aime-beta1 artifact. No sudoers entry.
+	aime_fp=/usr/share/cyberdeck/AIME-beta2-x86_64.flatpak
+	if [ ! -f "${aime_fp}" ] || [ ! -f /usr/share/cyberdeck/AIME-SHA256SUMS ]; then
+		echo "The AIME Flatpak was not copied into the image." >&2
+		exit 1
+	fi
+	( cd /usr/share/cyberdeck && sha256sum -c AIME-SHA256SUMS )
+	flatpak install -y --system --noninteractive "${aime_fp}"
+	flatpak info io.github.venuspcs.AIME >/dev/null
+	rm -f "${aime_fp}"
+	# Ollama on loopback only, so AIME has a backend. It is not given root.
+	apt-get install -y zstd
+	if ! id ollama >/dev/null 2>&1; then
+		useradd -r -s /bin/false -U -m -d /usr/share/ollama ollama
+	fi
+	if getent group render >/dev/null 2>&1; then
+		usermod -a -G render ollama || true
+	fi
+	if getent group video >/dev/null 2>&1; then
+		usermod -a -G video ollama || true
+	fi
+	ollama_ver=v0.40.19
+	ollama_sha=8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f
+	ollama_tar=$(mktemp)
+	curl -fsSL -o "${ollama_tar}" \
+		"https://github.com/ollama/ollama/releases/download/${ollama_ver}/ollama-linux-amd64.tar.zst"
+	echo "${ollama_sha}  ${ollama_tar}" | sha256sum -c -
+	rm -rf /usr/lib/ollama
+	zstd -d < "${ollama_tar}" | tar -xf - -C /usr
+	rm -f "${ollama_tar}"
+	if [ ! -x /usr/bin/ollama ]; then
+		echo "Ollama did not install /usr/bin/ollama." >&2
+		exit 1
+	fi
+	install -d -o ollama -g ollama /usr/share/ollama
+	systemctl enable ollama.service || true
 	systemctl enable cyberdeck-flatpak-update.timer || true
 	# Chrome is fetched the first time the machine is online. Extras stay manual.
 	systemctl enable cyberdeck-chrome.timer || true

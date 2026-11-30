@@ -46,8 +46,12 @@ for raw in sys.argv[1:]:
         for item in needed:
             if item in text:
                 continue
-            needle = "- OLLAMA_BASE_URL=http://ollama:11434\n"
-            if needle in text:
+            needles = (
+                "- OLLAMA_BASE_URL=http://host.docker.internal:11434\n",
+                "- OLLAMA_BASE_URL=http://ollama:11434\n",
+            )
+            needle = next((n for n in needles if n in text), "")
+            if needle:
                 text = text.replace(needle, needle + "      - " + item + "\n", 1)
             elif "environment:\n" in text:
                 text = text.replace("environment:\n", "environment:\n      - " + item + "\n", 1)

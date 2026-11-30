@@ -8,6 +8,12 @@ ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}/build/amd64"
 
 export CYBERDECK_PROFILE="${PROFILE}"
+aime_dir="${ROOT}/build/amd64/aime-flatpak"
+if [ ! -f "${aime_dir}/AIME-beta2-x86_64.flatpak" ] || [ ! -f "${aime_dir}/SHA256SUMS" ]; then
+	echo "The fixed AIME Flatpak is not in ${aime_dir}. Run scripts/fetch-aime-flatpak.sh." >&2
+	exit 1
+fi
+( cd "${aime_dir}" && sha256sum -c SHA256SUMS )
 chmod +x auto/config auto/build auto/clean config/hooks/normal/*.hook.chroot config/hooks/normal/*.hook.binary
 
 ./auto/config
@@ -49,6 +55,22 @@ if ! grep -q 'Cyberdeck OS Beta 2 (Harrow)' chroot/usr/lib/os-release; then
 fi
 if grep -q '^deb ' chroot/etc/apt/sources.list; then
 	echo "sources.list still has deb lines." >&2
+	exit 1
+fi
+if ! sudo chroot chroot flatpak info io.github.venuspcs.AIME >/dev/null; then
+	echo "AIME is not installed system-wide." >&2
+	exit 1
+fi
+if ! sudo chroot chroot test -x /usr/bin/ollama; then
+	echo "Ollama is not installed." >&2
+	exit 1
+fi
+if ! sudo chroot chroot grep -q 'OLLAMA_HOST=127.0.0.1:11434' /etc/systemd/system/ollama.service; then
+	echo "Ollama is not bound to localhost." >&2
+	exit 1
+fi
+if sudo chroot chroot grep -Rqs 'NOPASSWD' /etc/sudoers /etc/sudoers.d && sudo chroot chroot grep -Rqs -i 'aime' /etc/sudoers /etc/sudoers.d; then
+	echo "AIME must not have passwordless root." >&2
 	exit 1
 fi
 sudo lb clean noauto --binary

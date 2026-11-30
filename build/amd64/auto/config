@@ -124,6 +124,10 @@ cp "${ROOT}/dashboard/TODO-dashboard.txt" config/includes.chroot_after_packages/
 rm -rf config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 cp -a "${ROOT}/branding/image/." config/includes.chroot_after_packages/usr/share/cyberdeck/branding/
+install -m 0644 "${ROOT}/build/amd64/aime-flatpak/AIME-beta2-x86_64.flatpak" \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-beta2-x86_64.flatpak
+install -m 0644 "${ROOT}/build/amd64/aime-flatpak/SHA256SUMS" \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS
 cp "${ROOT}/installer/cyberdeck-apply-image" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apply-image
 cp "${ROOT}/installer/cyberdeck-chrome-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-chrome-install
 cp "${ROOT}/firstboot/cyberdeck-theme" config/includes.chroot_after_packages/usr/bin/cyberdeck-theme

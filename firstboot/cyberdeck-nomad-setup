@@ -296,8 +296,12 @@ if ask_yes "Pull and start Nomad, Open WebUI, and Ollama now? This needs a netwo
 		return 0
 	}
 	if warn_text_model "llama3.2:3b"; then
-		docker exec nomad_ollama ollama pull llama3.2:3b || echo "Could not pull llama3.2:3b yet." >&2
-		docker exec nomad_ollama ollama show llama3.2:3b || true
+		if command -v ollama >/dev/null 2>&1; then
+			ollama pull llama3.2:3b || echo "Could not pull llama3.2:3b yet." >&2
+			ollama show llama3.2:3b || true
+		else
+			echo "The host Ollama service is not installed." >&2
+		fi
 	fi
 	echo "-------- Supply Depot --------"
 	echo "Pulling each image on its own. One failure does not cancel the rest."
