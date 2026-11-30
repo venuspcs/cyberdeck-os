@@ -217,7 +217,10 @@ if [ "${1:-}" = "--packages" ]; then
 	if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
 		/usr/sbin/cyberdeck-kernel-boot-clean
 	fi
-	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 libgl1-nvidia-glvnd-glx xserver-xorg-video-nvidia firmware-misc-nonfree; then
+	# egl-wayland, the GBM backend (nvidia-drm_gbm.so), and the suspend
+	# units are what Plasma Wayland needs. X11 stays the fallback session.
+	# Do not add the kernel modules to the initramfs.
+	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 libnvidia-egl-gbm1 libnvidia-allocator1 nvidia-suspend-common libgl1-nvidia-glvnd-glx xserver-xorg-video-nvidia firmware-misc-nonfree; then
 		:
 	else
 		apt-get -f install -y || true
@@ -261,6 +264,31 @@ if [ "${1:-}" = "--packages" ]; then
 		exit 1
 	fi
 	echo "glx alternative is auto -> /usr/lib/nvidia"
+	gbm_so=$(find /usr/lib -name 'nvidia-drm_gbm.so' -print -quit)
+	if [ -z "${gbm_so}" ]; then
+		echo "nvidia-drm_gbm.so is not installed." >&2
+		exit 1
+	fi
+	gbm_dir=/usr/lib/x86_64-linux-gnu/gbm
+	if [ ! -e "${gbm_dir}/nvidia-drm_gbm.so" ]; then
+		mkdir -p "${gbm_dir}"
+		ln -s "${gbm_so}" "${gbm_dir}/nvidia-drm_gbm.so"
+	fi
+	if [ ! -e /usr/share/egl/egl_external_platform.d/10_nvidia_wayland.json ]; then
+		echo "libnvidia-egl-wayland1 did not install 10_nvidia_wayland.json." >&2
+		exit 1
+	fi
+	if [ ! -e /usr/share/egl/egl_external_platform.d/15_nvidia_gbm.json ]; then
+		echo "libnvidia-egl-gbm1 did not install 15_nvidia_gbm.json." >&2
+		exit 1
+	fi
+	for unit in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do
+		if [ ! -e "/usr/lib/systemd/system/${unit}" ] && [ ! -e "/lib/systemd/system/${unit}" ]; then
+			echo "${unit} is missing." >&2
+			exit 1
+		fi
+	done
+	echo "NVIDIA Wayland pieces: ${gbm_so}, egl-wayland, suspend units"
 	rm -f /etc/cyberdeck/uname.txt /etc/cyberdeck/kernel.txt \
 		/usr/share/initramfs-tools/hooks/cyberdeck-nvidia \
 		/etc/sudoers.d/cyberdeck-session

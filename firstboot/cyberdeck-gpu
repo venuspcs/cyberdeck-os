@@ -39,6 +39,8 @@ if [ "${force_x11}" = 1 ] || [ "${nvidia}" = 1 ]; then
 	else
 		echo "cyberdeck-gpu: X11 session package is missing; leaving ${session}." >&2
 	fi
+	# Greeter stays on X11. Plasma (Wayland) remains in the session list.
+	# X11 is the session that is preselected. Wayland is untested on the 3060 Ti.
 	display_server=x11
 fi
 
@@ -97,6 +99,12 @@ if [ "${nvidia}" = 1 ]; then
 		nvidia-current-drm \
 		nvidia-current-uvm \
 		> /etc/modules-load.d/nvidia.conf
+	# Suspend hooks. Not loaded from the initramfs.
+	for unit in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do
+		if [ -e "/usr/lib/systemd/system/${unit}" ] || [ -e "/lib/systemd/system/${unit}" ]; then
+			systemctl enable "${unit}" 2>/dev/null || true
+		fi
+	done
 	busid=""
 	pci=$(lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -i nvidia | head -1 | awk '{print $1}')
 	if [ -n "${pci}" ]; then
