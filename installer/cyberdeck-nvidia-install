@@ -41,8 +41,8 @@ cyberdeck_nv_install_key "${key}" /usr/share/keyrings/cuda-archive-keyring.gpg
 cyberdeck_nv_write_repo /etc/apt/sources.list.d/cuda-debian13-x86_64.list /usr/share/keyrings/cuda-archive-keyring.gpg
 apt-get update
 # Name the open modules. Otherwise apt installs nvidia-kernel-dkms, the first alternative.
-# shellcheck disable=SC2046
-apt-get install -y $(cyberdeck_nv_packages) firmware-misc-nonfree
+# The 595 pin is installed first, inside cyberdeck_nv_apt_install.
+cyberdeck_nv_apt_install firmware-misc-nonfree
 if dpkg -s nvidia-kernel-dkms >/dev/null 2>&1; then
 	apt-get remove -y nvidia-kernel-dkms
 fi

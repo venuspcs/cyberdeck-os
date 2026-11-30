@@ -57,19 +57,33 @@ cyberdeck_nv_repo_line() {
 		"${CYBERDECK_NVIDIA_REPO}"
 }
 
+# The pin package writes /etc/apt/preferences.d. Apt chooses versions
+# before that file exists, so the pin has to be installed on its own
+# first. Otherwise the newest branch (620) is selected, and its
+# nvidia-driver package conflicts with nvidia-suspend-common.
+# Branch 595's nvidia-driver also replaces nvidia-suspend-common and
+# ships nvidia-suspend.service itself, so that package is not installed.
+cyberdeck_nv_pin_package() {
+	printf '%s\n' nvidia-driver-pinning-595
+}
+
 # Explicit open modules. nvidia-driver's dependency list prefers the
 # proprietary dkms package when neither is named, so the open package
 # has to be requested itself. Ampere (and newer) should use it.
 cyberdeck_nv_packages() {
 	cat <<'EOF'
-nvidia-driver-pinning-595
 nvidia-kernel-open-dkms
 nvidia-open
 libnvidia-egl-wayland1
 libnvidia-egl-gbm1
 libnvidia-allocator1
-nvidia-suspend-common
 EOF
+}
+
+cyberdeck_nv_apt_install() {
+	apt-get install -y "$(cyberdeck_nv_pin_package)"
+	# shellcheck disable=SC2046
+	apt-get install -y $(cyberdeck_nv_packages) "$@"
 }
 
 cyberdeck_nv_check_key() {

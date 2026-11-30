@@ -45,7 +45,8 @@ if [ "${1:-}" = --self-test ]; then
 	cyberdeck_nv_load_env "$(script_dir)/nvidia-driver.env" || cyberdeck_nv_load_env || fail=1
 	[ "${CYBERDECK_NVIDIA_VERSION}" = 595.112.13 ] || fail=1
 	printf '%s\n' "$(cyberdeck_nv_packages)" | grep -q '^nvidia-kernel-open-dkms$' || fail=1
-	printf '%s\n' "$(cyberdeck_nv_packages)" | grep -q '^nvidia-driver-pinning-595$' || fail=1
+	printf '%s\n' "$(cyberdeck_nv_packages)" | grep -q 'nvidia-suspend-common' && fail=1
+	[ "$(cyberdeck_nv_pin_package)" = nvidia-driver-pinning-595 ] || fail=1
 	if [ "${fail}" -ne 0 ]; then
 		echo "nvidia update self-test failed" >&2
 		exit 1
@@ -223,8 +224,7 @@ kver=$(uname -r)
 log "Installing headers for ${kver} and the open ${CYBERDECK_NVIDIA_BRANCH} driver."
 apt-get install -y "linux-headers-${kver}" dkms build-essential \
 	|| apt-get install -y linux-headers-amd64 dkms build-essential
-# shellcheck disable=SC2046
-apt-get install -y $(cyberdeck_nv_packages)
+cyberdeck_nv_apt_install
 if dpkg -s nvidia-kernel-dkms >/dev/null 2>&1 && dpkg -s nvidia-kernel-open-dkms >/dev/null 2>&1; then
 	log "Removing the proprietary nvidia-kernel-dkms package. The open modules stay."
 	apt-get remove -y nvidia-kernel-dkms || log "Could not remove nvidia-kernel-dkms."
