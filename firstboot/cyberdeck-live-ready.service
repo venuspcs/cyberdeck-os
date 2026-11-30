@@ -1,0 +1,12 @@
+[Unit]
+Description=Tell a serial console that the live desktop is up
+After=display-manager.service
+ConditionPathExists=/run/live/medium
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'printf "%s\n" CYBERDECK-LIVE-READY > /dev/ttyS0; printf "%s\n" CYBERDECK-LIVE-READY > /dev/console'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target

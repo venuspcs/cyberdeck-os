@@ -78,6 +78,8 @@ These figures are estimates. RC1 testing will confirm them.
 
 **Bare minimum to boot and install:** a machine sold as 4 GB of RAM and 64 GB of disk. That is basic use only. Turn off Ask Cyberdeck AI, Android, and modern games. The installer counts gibibytes and stops a little under those labels, so that machine still passes. A 32 GB disk or 2 GB of RAM does not.
 
+**AMD64 boot:** the Lite and Full ISOs are hybrid images meant to start on x86-64 PCs from about 2009 through current machines, from USB or a disc, in legacy BIOS or UEFI, including Secure Boot and 32-bit UEFI. That rule does not apply to ARM64 or Raspberry Pi images.
+
 **Minimum (all features work, a bit slower):** a 64-bit 4-core Intel or AMD CPU from about 2015 or newer; 8 GB RAM; a 128 GB SSD, not counting the offline library; a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer); UEFI firmware.
 
 **Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4–6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot, which Beta 2 will use for disk encryption. This image's encryption is a passphrase.

@@ -11,9 +11,9 @@ cd "${HERE}"
 
 PROFILE="${CYBERDECK_PROFILE:-ci}"
 case "${PROFILE}" in
-	ci|full) ;;
+	lite|ci|full) ;;
 	*)
-		echo "Unknown CYBERDECK_PROFILE=${PROFILE} (use ci or full)" >&2
+		echo "Unknown CYBERDECK_PROFILE=${PROFILE} (use lite, ci, or full)" >&2
 		exit 1
 		;;
 esac
@@ -59,7 +59,14 @@ mkdir -p config/package-lists \
 
 printf '%s\n' "${PROFILE}" > config/includes.chroot_after_packages/etc/cyberdeck/profile
 
-cp "${ROOT}/packages/amd64/ci.list.chroot" config/package-lists/ci.list.chroot
+# Firmware, signed boot, and old GPU drivers. Every AMD64 profile.
+cp "${ROOT}/packages/amd64/boot.list.chroot" config/package-lists/boot.list.chroot
+if [ "${PROFILE}" = "lite" ]; then
+	cp "${ROOT}/packages/amd64/lite.list.chroot" config/package-lists/lite.list.chroot
+	rm -f config/package-lists/ci.list.chroot
+else
+	cp "${ROOT}/packages/amd64/ci.list.chroot" config/package-lists/ci.list.chroot
+fi
 rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
 rm -f config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
 rm -f config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
@@ -187,6 +194,19 @@ chmod 755 config/includes.chroot_after_packages/usr/sbin/* \
 cp "${ROOT}/installer/cyberdeck-backports.list" config/archives/backports.list.chroot
 cp "${ROOT}/installer/cyberdeck-kernel.pref" config/archives/backports.pref.chroot
 cp "${ROOT}/installer/preseed.cfg" config/preseed/cyberdeck.cfg.chroot
+install -m 0755 "${ROOT}/installer/cyberdeck-boot-repair" config/includes.chroot_after_packages/usr/sbin/cyberdeck-boot-repair
+cp "${ROOT}/firstboot/cyberdeck-live-ready.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-live-ready.service
+
+# Lite is the small live image. Full keeps the current package set and gzip.
+if [ "${PROFILE}" = "lite" ]; then
+	APT_RECOMMENDS=false
+	COMPRESSION=xz
+	printf '%s\n' lite > config/includes.chroot_after_packages/etc/cyberdeck/no-nomad
+else
+	APT_RECOMMENDS=true
+	COMPRESSION=gzip
+	rm -f config/includes.chroot_after_packages/etc/cyberdeck/no-nomad
+fi
 
 lb config noauto \
 	--mode debian \
@@ -203,12 +223,13 @@ lb config noauto \
 	--updates true \
 	--binary-images iso-hybrid \
 	--bootloaders "syslinux grub-efi" \
+	--uefi-secure-boot enable \
 	--debian-installer none \
 	--memtest none \
 	--win32-loader false \
 	--checksums sha256 \
-	--compression gzip \
-	--apt-recommends true \
+	--apt-recommends "${APT_RECOMMENDS}" \
+	--compression "${COMPRESSION}" \
 	--firmware-chroot false \
 	--firmware-binary false \
 	--zsync false \
@@ -221,7 +242,7 @@ lb config noauto \
 	--iso-volume "CYBERDECKOS" \
 	--image-name "cyberdeck-os-amd64" \
 	--bootappend-live "boot=live components username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
-	--bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nosplash username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
+	--bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nosplash nomodeset username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
 	"${@}"
 
 mkdir -p config/bootloaders/grub-pc/live-theme

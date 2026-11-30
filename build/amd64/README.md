@@ -3,15 +3,20 @@
 Debian live-build configuration for the AMD64 hybrid ISO (UEFI and BIOS).
 
 ```sh
+sudo scripts/build-amd64.sh lite
 sudo scripts/build-amd64.sh ci
 sudo scripts/build-amd64.sh full
 ```
 
-`ci` is the profile that fits a boot test and a GitHub-hosted runner: KDE Plasma, Calamares, Snapper, grub-btrfs, Docker, ufw, and Firefox ESR. `full` adds the rest of the Debian packages named in the spec (codecs, VLC, LibreOffice, firmware, Mesa/Vulkan, the NVIDIA driver, Flatpak, and the ham/SDR tools).
+`lite` is the small live image: Plasma, Calamares, repair tools, zram, Brave, and the AIME shortcut. It uses `apt` without recommended packages and xz squashfs. `ci` is the previous middle profile (Plasma, Calamares, Snapper, Docker, ufw, Firefox ESR). `full` adds the rest of the Debian packages named in the spec (codecs, VLC, LibreOffice, Mesa/Vulkan, the NVIDIA driver, Flatpak, and the ham/SDR tools) and keeps gzip compression.
+
+Every AMD64 image is a hybrid ISO: legacy BIOS (ISOLINUX/syslinux), 64-bit UEFI through Debian's signed shim and GRUB, and a 32-bit `bootia32.efi`. The kernel package is Debian's generic amd64 build (x86-64 v1). The menu has a Live (safe graphics) entry (`nomodeset`) and a failsafe entry. This boot work is not applied to ARM64 or Raspberry Pi images.
+
+The last measured `full` ISO, before the shared boot packages, was `cyberdeck-os-amd64-amd64.hybrid.iso` at 3992977408 bytes.
 
 The backports kernel pin, Calamares settings, and first-boot scripts are copied into the image tree by `auto/config` from `packages/amd64/`, `installer/`, and `firstboot/`.
 
-GitHub Actions (`.github/workflows/build-amd64.yml`) builds the `full` profile on push. A workflow dispatch can select `ci` or `full`. The job uploads the ISO and a SHA256 file. The checksum step writes `SHA256SUMS` as root, because the ISO build does.
+GitHub Actions (`.github/workflows/build-amd64.yml`) builds `lite` and `full` on push, then boots each ISO in QEMU with SeaBIOS, OVMF, and OVMF Secure Boot. A workflow dispatch can select `lite`, `ci`, or `full`. The job uploads the ISO and a SHA256 file. The checksum step writes `SHA256SUMS` as root, because the ISO build does.
 
 `full` installs `meshtasticd` from the Meshtastic OBS repository for Debian 13 and the Jellyfin Desktop Flatpak from Flathub. Daybreak, Nightwatch, the Welcome app, the Control Panel, and the Field Dashboard are stubs. See the TODO files those directories install into `/usr/share/doc/cyberdeck-os/`.
 

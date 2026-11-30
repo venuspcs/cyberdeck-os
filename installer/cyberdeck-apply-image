@@ -166,7 +166,15 @@ install -m 0644 "$B/cyberdeck-extras.service" /etc/systemd/system/cyberdeck-extr
 install -m 0644 "$B/cyberdeck-extras.timer" /etc/systemd/system/cyberdeck-extras.timer
 
 if [ "${1:-}" = "--packages" ]; then
+	profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)
 	apt-get update
+	if [ "${profile}" = lite ]; then
+		apt-get install -y --no-install-recommends power-profiles-daemon || true
+		systemctl enable power-profiles-daemon.service || true
+		apt-get install -y --allow-downgrades firmware-mediatek || true
+		systemctl enable systemd-timesyncd.service || true
+		systemctl enable cyberdeck-lan-firewall.service || true
+	else
 	apt-get remove -y docker.io docker-cli docker-compose docker-buildx podman-docker 2>/dev/null || true
 	# The 550 NVIDIA driver does not build on kernel 7.3 and must not
 	# land on AMD or Intel machines. Install it later only if a GPU is present.
@@ -203,4 +211,5 @@ if [ "${1:-}" = "--packages" ]; then
 	systemctl disable nginx.service || true
 	systemctl mask nginx.service || true
 	systemctl enable fail2ban.service || true
+	fi
 fi
