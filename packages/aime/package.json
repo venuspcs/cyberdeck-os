@@ -11,7 +11,7 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
-    "test": "node test/scrub.test.mjs && node test/x.test.mjs && python3 test/talk_hotkey_test.py && node test/lockdown.test.mjs && python3 test/lockdown_extra.py && node test/router.test.mjs && node test/safety.test.mjs && node test/privileges.test.mjs && node test/progress.test.mjs && node test/route.test.mjs && node test/toolfix.test.mjs && python3 test/wake_match_test.py && python3 test/voice_text_test.py && python3 test/jarvis_gui_test.py && python3 test/jarvis_eyes_test.py && python3 test/voice_worker_test.py && python3 test/jarvis_voice_gui_test.py && bash test/smoke.sh && python3 test/voice_loopback_test.py"
+    "test": "node test/scrub.test.mjs && node test/x.test.mjs && python3 test/talk_hotkey_test.py && python3 test/scale_test.py && node test/lockdown.test.mjs && python3 test/lockdown_extra.py && node test/router.test.mjs && node test/safety.test.mjs && node test/privileges.test.mjs && node test/progress.test.mjs && node test/route.test.mjs && node test/toolfix.test.mjs && python3 test/wake_match_test.py && python3 test/voice_text_test.py && python3 test/jarvis_gui_test.py && python3 test/jarvis_eyes_test.py && python3 test/voice_worker_test.py && python3 test/jarvis_voice_gui_test.py && bash test/smoke.sh && python3 test/voice_loopback_test.py"
   },
   "license": "GPL-3.0-or-later",
   "optionalDependencies": {
