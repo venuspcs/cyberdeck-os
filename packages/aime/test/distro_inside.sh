@@ -10,7 +10,7 @@ case "$manager" in
 		apt-get install -y flatpak python3 ca-certificates dbus passwd
 		;;
 	dnf)
-		dnf install -y flatpak python3 ca-certificates dbus shadow-utils util-linux
+		dnf install -y flatpak python3 ca-certificates dbus dbus-daemon shadow-utils util-linux
 		;;
 	pacman)
 		pacman -Sy --noconfirm archlinux-keyring
@@ -23,19 +23,23 @@ case "$manager" in
 esac
 py=python3
 command -v python3 >/dev/null 2>&1 || py=python
-mkdir -p /run/dbus
-if [ ! -S /run/dbus/system_bus_socket ]; then
-	dbus-daemon --system --fork || true
-fi
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install -y --noninteractive flathub org.freedesktop.Platform//25.08
 flatpak install -y --noninteractive "$bundle"
 "$py" /src/packages/aime/desktop/firstrun.py --check --expect-manager "$manager"
 id tester >/dev/null 2>&1 || useradd --create-home tester
-check="dbus-run-session -- flatpak run --command=python3 io.github.venuspcs.AIME /app/lib/aime/desktop/firstrun.py --check --expect-manager $manager"
-if command -v runuser >/dev/null 2>&1; then
-	runuser -u tester -- $check
-else
-	su tester -c "$check"
+run_check() {
+	if command -v runuser >/dev/null 2>&1; then
+		runuser -u tester -- dbus-run-session -- flatpak run --command=python3 io.github.venuspcs.AIME /app/lib/aime/desktop/firstrun.py --check --expect-manager "$manager"
+	else
+		su tester -c "dbus-run-session -- flatpak run --command=python3 io.github.venuspcs.AIME /app/lib/aime/desktop/firstrun.py --check --expect-manager $manager"
+	fi
+}
+if ! run_check; then
+	if command -v dbus-daemon >/dev/null 2>&1 && [ ! -S /run/dbus/system_bus_socket ]; then
+		mkdir -p /run/dbus
+		dbus-daemon --system --fork || true
+	fi
+	run_check
 fi
 echo "PASS distro $manager"
