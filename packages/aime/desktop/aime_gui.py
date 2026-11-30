@@ -2,7 +2,9 @@
 """AIME desktop app (PyQt6, native window, no browser). Talks to the local aime.service on 127.0.0.1:8765.
 
 Security policy: this app runs as your user and never as root. The only privileged action it can perform is running ONE command
-you explicitly approved, through an interactive pkexec prompt (password asked every time, nothing is cached or kept)."""
+you explicitly approved, through an interactive pkexec prompt. By default the password is asked every time and nothing is cached.
+An opt-in Settings switch can remember the password in RAM only, with a timer, and only for AIME install/update/repair via the
+allowlisted helper. Chat, the coding agent, and agent root dialogs never use a remembered password."""
 import atexit, json, os, shlex, shutil, signal, subprocess, sys, threading, time, urllib.request, urllib.error
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QTextCursor
@@ -22,7 +24,7 @@ CONFIG = os.path.join(config_dir(), 'config.json')
 def in_flatpak():
     return os.path.exists('/.flatpak-info') or os.environ.get('AIME_FLATPAK') == '1'
 AUTO = '🧭 auto (router picks per task)'
-PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'x', 'settings']   # normal tab order; JARVIS Mode adds Models and Memory
+PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'x', 'tools', 'settings']   # normal tab order; JARVIS Mode adds Models and Memory
 
 
 # ---------------------------------------------------------------- plumbing
@@ -91,8 +93,51 @@ def ensure_service():
     return False
 
 
-def run_privileged(argv):
-    """The ONLY place this app can use root: one approved command, interactive polkit prompt (auth_admin, asked every time). Nothing is cached."""
+HELPER = os.environ.get('AIME_PRIV_HELPER', '/usr/libexec/aime/aime-priv')
+HELPER_VERBS = frozenset({'update-flatpak', 'repair-flatpak', 'install-prereqs'})
+
+def helper_argv(argv):
+    """True only for the allowlisted AIME install/update/repair helper. Anything else is rejected."""
+    if not argv:
+        return False
+    path = os.path.abspath(argv[0])
+    if path != os.path.abspath(HELPER):
+        return False
+    return len(argv) >= 2 and argv[1] in HELPER_VERBS
+
+def helper_present():
+    """The host helper is shipped by the Cyberdeck OS image. If it is missing, never use a stored password."""
+    if in_flatpak():
+        try:
+            p = subprocess.run(['flatpak-spawn', '--host', 'test', '-x', HELPER], capture_output=True, timeout=10)
+            return p.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+    return os.path.isfile(HELPER) and os.access(HELPER, os.X_OK)
+
+def run_privileged(argv, *, allow_remembered=False):
+    """The ONLY place this app can use root: one approved command.
+
+    Agent/chat requests always take the interactive polkit prompt (password every time).
+    A remembered password, if the user turned that on, is used only when allow_remembered
+    is set, the allowlisted helper is present, and argv is that helper. The secret is never
+    logged or put on the network. If the helper is not installed, the stored password is not used.
+    """
+    import privsession
+    if allow_remembered and helper_argv(argv) and helper_present():
+        secret = privsession.take_for_helper()
+        if secret is not None:
+            try:
+                # sudo -S is used only to feed the already-held password to the allowlisted helper.
+                # The agent never reaches this branch.
+                sudo_cmd = ['sudo', '-S', '-p', '', '--', *argv]
+                if in_flatpak():
+                    sudo_cmd = ['flatpak-spawn', '--host', *sudo_cmd]
+                p = subprocess.run(sudo_cmd, input=secret + b'\n', capture_output=True, timeout=300)
+                out = (p.stdout or b'') + (p.stderr or b'')
+                return p.returncode, out.decode('utf-8', 'replace')[-1500:]
+            finally:
+                secret = b''
     cmd = [os.environ.get('AIME_APPROVED_ROOT', '/app/libexec/aime/approved-root'), *argv] if in_flatpak() else ['pkexec', *argv]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     return p.returncode, (p.stdout + p.stderr)[-1500:]
@@ -174,7 +219,7 @@ class Main(QMainWindow):
         self.state = load_state(); self.turns = [t for t in self.state.get('turns', []) if isinstance(t, dict) and 'text' in t][-60:]
         self.tabs = QTabWidget(); self.setCentralWidget(self.tabs)
         self.tray = None; self.jv = None
-        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_x(); self.build_settings()
+        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_x(); self.build_tools(); self.build_settings()
         self.page_defs = [(k, self.tabs.tabText(i), self.tabs.widget(i)) for i, k in enumerate(PAGE_KEYS)]
         self.statusBar().showMessage('starting…')
         self.build_tray()
@@ -323,6 +368,11 @@ class Main(QMainWindow):
 
     def closeEvent(self, ev):
         if self.jv: self.jv.stop_talking()                     # closing the window always silences AIME
+        try:
+            import privsession
+            privsession.wipe()
+        except Exception:
+            pass
         self.save(); super().closeEvent(ev)
 
     # ---- tray + notifications (never raise or focus the window)
@@ -451,8 +501,14 @@ class Main(QMainWindow):
         self.xpage = XPage(API, config_dir(), bg, http)
         self.tabs.addTab(self.xpage, 'X')
 
+    def build_tools(self):
+        from local_ai.page import LocalAiPage
+        self.tools_page = LocalAiPage(self)
+        self.tabs.addTab(self.tools_page, 'Local AI')
+
     # ---- settings
     def build_settings(self):
+
         w = QWidget(); v = QVBoxLayout(w); f = QFormLayout()
         self.s_delay = QSpinBox(); self.s_delay.setRange(0, 120); self.s_delay.setSuffix(' s'); self.s_ask = QCheckBox('Wait for my reply when a better model is available to download')
         self.s_cat = QCheckBox('Check the Ollama library for newer/better models (when online)'); self.s_max = QSpinBox(); self.s_max.setRange(0, 400); self.s_max.setSpecialValueText('no limit'); self.s_max.setSuffix(' B params')
@@ -464,7 +520,37 @@ class Main(QMainWindow):
             b = QPushButton(text.replace('&&', '&')); b.clicked.connect(fn); row.addWidget(b)
         row.addStretch(1); v.addLayout(row)
         self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True); v.addWidget(self.s_info, 1)
-        sec = QLabel('<b>Security:</b> AIME and its agents run as your user and never have root. If an agent needs root it can only <i>ask</i>; you see the exact command here and approve it with your password, each time.'); sec.setWordWrap(True); sec.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum); v.addWidget(sec)
+        rp = QGroupBox('Remember administrator password (optional, off by default)')
+        rpv = QVBoxLayout(rp)
+        warn = QLabel('While this is on, a password you enter for AIME install, update, or repair is kept in this app\'s memory only, for a limited time. Anything that compromised AIME could use it to run those same allowlisted install/update/repair steps as root. It is never written to AIME\'s config, never logged, and never sent over the network. The coding agent and chat cannot use it. The password is forgotten when the timer ends, when a job finishes (if you chose that), when you press Forget, when you turn this off, and when AIME exits, crashes, or the machine reboots.')
+        warn.setWordWrap(True)
+        rpv.addWidget(warn)
+        self.s_remember = QCheckBox('Remember my password for install, update, and repair only')
+        self.s_remember.setChecked(False)
+        rpv.addWidget(self.s_remember)
+        self.s_remember_for = QComboBox()
+        self.s_remember_for.addItem('1 minute', '1m')
+        self.s_remember_for.addItem('5 minutes', '5m')
+        self.s_remember_for.addItem('15 minutes', '15m')
+        self.s_remember_for.addItem('When the job is finished', 'job')
+        rpv.addWidget(self.s_remember_for)
+        self.s_remember_left = QLabel('No password is stored.')
+        rpv.addWidget(self.s_remember_left)
+        forget_row = QHBoxLayout()
+        self.s_forget = QPushButton('Forget password')
+        self.s_forget.clicked.connect(self.forget_password)
+        forget_row.addWidget(self.s_forget)
+        forget_row.addStretch(1)
+        rpv.addLayout(forget_row)
+        self.s_remember.toggled.connect(self.remember_toggled)
+        v.addWidget(rp)
+        self.remember_timer = QTimer(self)
+        self.remember_timer.timeout.connect(self.refresh_remember_label)
+        self.remember_timer.start(1000)
+        sec = QLabel('<b>Security:</b> AIME and its agents run as your user and never have root. If an agent needs root it can only <i>ask</i>; you see the exact command here and approve it with your password, each time. A remembered password is never used for those agent requests.')
+        sec.setWordWrap(True)
+        sec.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        v.addWidget(sec)
         g = QGroupBox('JARVIS Mode (optional)'); gv = QVBoxLayout(g)
         self.jv_toggle = QCheckBox('Enable JARVIS Mode')
         try: self.jv_toggle.setChecked(bool(read_cfg().get('jarvis', {}).get('enabled')))
@@ -484,6 +570,14 @@ class Main(QMainWindow):
         ex = r.get('exclude') or []
         if isinstance(ex, str): ex = [x.strip() for x in ex.split(',') if x.strip()]
         self.s_excl.setText(', '.join(ex)); self.s_win.setValue(c.get('streamWindowSec', 270))
+        priv = c.get('privileges') or {}
+        self.s_remember.blockSignals(True)
+        self.s_remember.setChecked(bool(priv.get('rememberPassword')))
+        self.s_remember.blockSignals(False)
+        mode = priv.get('rememberFor') or '15m'
+        idx = self.s_remember_for.findData(mode)
+        self.s_remember_for.setCurrentIndex(idx if idx >= 0 else 2)
+        self.refresh_remember_label()
 
     def save_settings(self):
         try: c = read_cfg()
@@ -491,7 +585,61 @@ class Main(QMainWindow):
             self.statusBar().showMessage('Settings were not saved: the config file is unreadable.'); return
         c.setdefault('plan', {}).update({'delaySec': self.s_delay.value(), 'askOnSuggestions': self.s_ask.isChecked()}); c.setdefault('catalog', {})['enabled'] = self.s_cat.isChecked()
         r = c.setdefault('router', {}); r['maxParamsB'] = self.s_max.value() or None; r['marginGB'] = self.s_margin.value(); r['exclude'] = [x.strip() for x in self.s_excl.text().split(',') if x.strip()]
-        c['streamWindowSec'] = self.s_win.value(); write_cfg(c); self.svc('restart')
+        c['streamWindowSec'] = self.s_win.value()
+        priv = c.setdefault('privileges', {})
+        priv['rememberPassword'] = bool(self.s_remember.isChecked())
+        priv['rememberFor'] = self.s_remember_for.currentData() or '15m'
+        # Never write a password or leftover secret key here.
+        for k in list(priv):
+            if k.lower() in ('password', 'secret', 'sudo-password', 'admin-password', 'remembered-password'):
+                del priv[k]
+        write_cfg(c); self.svc('restart')
+
+    def remember_toggled(self, on):
+        if not on:
+            self.forget_password()
+            return
+        ok = QMessageBox.warning(
+            self, 'AIME',
+            'While this is on, a password you enter for install, update, or repair is kept in memory for a limited time. '
+            'Anything that compromised AIME could use it to run those allowlisted steps as root.\n\n'
+            'The coding agent and chat will still ask every time. Turn this off, press Forget, wait for the timer, or close AIME to wipe it.',
+            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if ok != QMessageBox.StandardButton.Ok:
+            self.s_remember.blockSignals(True)
+            self.s_remember.setChecked(False)
+            self.s_remember.blockSignals(False)
+
+    def forget_password(self):
+        import privsession
+        privsession.wipe()
+        self.refresh_remember_label()
+
+    def refresh_remember_label(self):
+        import privsession
+        if not self.s_remember.isChecked() and privsession.held():
+            privsession.wipe()
+        self.s_remember_left.setText(privsession.remaining_label())
+
+    def remember_mode(self):
+        return self.s_remember_for.currentData() or '15m'
+
+    def offer_remembered_password(self):
+        """Prompt once, store in RAM with the chosen timer. Used only by Local AI install/update/repair."""
+        import privsession
+        if not self.s_remember.isChecked():
+            return False
+        if privsession.held():
+            return True
+        pw, ok = QInputDialog.getText(self, 'AIME', 'Administrator password for this install, update, or repair (kept in memory only, forgotten on the timer you chose):', QLineEdit.EchoMode.Password)
+        if not ok or not pw:
+            return False
+        privsession.hold(pw, self.remember_mode())
+        pw = ''
+        self.refresh_remember_label()
+        return privsession.held()
 
     def svc(self, what):
         if in_flatpak():
@@ -621,6 +769,11 @@ def main():
         try:
             if w.jv: w.jv.voice_stop()
         except Exception: pass
+        try:
+            import privsession
+            privsession.wipe()
+        except Exception:
+            pass
     app.aboutToQuit.connect(shutdown); atexit.register(shutdown)
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(sig, lambda *_: app.quit())
     tick = QTimer(); tick.start(500); tick.timeout.connect(lambda: None)   # lets Python run the signal handlers while Qt's loop is busy

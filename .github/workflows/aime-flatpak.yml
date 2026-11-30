@@ -3,7 +3,7 @@ name: AIME Flatpak (beta)
 # This workflow does not publish a GitHub release.
 on:
   push:
-    branches: [aime-beta1]
+    branches: [aime-beta1, aime-local-ai-tools]
     tags: ['aime-v*']
   workflow_dispatch:
 permissions:

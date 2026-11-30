@@ -1,3 +1,13 @@
+# AIME Beta 2 (unreleased) — Local AI tools
+
+**Not a release.** This build is for testing on Cyberdeck OS. Do not treat it as a published update.
+
+- New **Local AI** tab: AIME looks at this machine’s GPU, VRAM, RAM, CPU, and free disk, then lists free local tools (including the open-source alternatives from the video) that can run here. You tick what you want, read each license, and accept before anything is downloaded. Pins use published SHA256 where we have them. Installs are per-user. Every service is bound to 127.0.0.1.
+- MiniMax H3 weights are **not** downloaded (the Community License does not allow use in the United States). Tailscale and Hermes Web Access are not offered. Voicebox, when offered, is the CUDA server tarball on NVIDIA machines only, bound to 127.0.0.1, with Piper remaining AIME’s default voice.
+- Optional **Remember administrator password** in Settings (off by default): keeps a password in memory only, for a 1 / 5 / 15 minute timer or until the install/update/repair job finishes, and only for the allowlisted host helper. Forget, turning it off, exit, crash, or reboot wipes it. Chat and the coding agent still ask every time.
+
+---
+
 # AIME 0.1.0 Beta 1 — For testing only
 
 **Beta - For testing only.** Expect bugs. Don't rely on it for important work yet, and back up your projects.
