@@ -141,6 +141,7 @@ cp "${ROOT}/firstboot/80-cyberdeck-meshtastic.rules" config/includes.chroot_afte
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-gate
 install -m 0755 "${ROOT}/firstboot/nomad-gate-auth.py" config/includes.chroot_after_packages/usr/libexec/cyberdeck/nomad-gate-auth
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/nginx.conf
+cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth-locations.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/auth-locations.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad.pam" config/includes.chroot_after_packages/etc/pam.d/cyberdeck-nomad
 cp "${ROOT}/firstboot/access-cyberdeck-nomad.conf" config/includes.chroot_after_packages/etc/security/access-cyberdeck-nomad.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service

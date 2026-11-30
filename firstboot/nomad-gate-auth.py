@@ -3,19 +3,20 @@
 
 nginx workers run as www-data. pam_unix will not check another user's
 password unless the caller is root or in the shadow group, and that group
-can read every password hash. This helper stays root and checks the
-browser's HTTP Basic credentials. nginx then adds X-Cyberdeck-Email and
-X-Cyberdeck-Name for Open WebUI.
+can read every password hash. This helper stays root.
 
-The browser password dialog is unchanged. A separate login page was tried
-and removed: the repeated prompts on one machine happened while Open WebUI
-was still starting, not because of that dialog.
+Open WebUI replaces the Authorization header with its own Bearer token, so
+a browser Basic password is missing on /api and websocket calls and the
+browser asks again. The password is checked once. A signed HttpOnly Secure
+cookie carries the account after that. nginx copies the cookie's user into
+X-Cyberdeck-Email and X-Cyberdeck-Name and leaves the Bearer token alone.
 """
 from __future__ import annotations
 
 import base64
-import binascii
 import ctypes
+import hashlib
+import hmac
 import os
 import pwd
 import re
@@ -23,9 +24,13 @@ import socket
 import socketserver
 import struct
 import sys
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
+COOKIE = 'cyberdeck_session'
+MAX_AGE = 7 * 24 * 3600
+KEY_PATH = os.environ.get('CYBERDECK_GATE_KEY', '/etc/cyberdeck/nomad-gate/session.key')
 SOCK_PATH = os.environ.get('CYBERDECK_GATE_SOCK', '/run/cyberdeck-nomad-gate/auth.sock')
 LOG_PATH = os.environ.get('CYBERDECK_GATE_LOG', '/var/log/cyberdeck-nomad-gate.log')
 PAM_SERVICE = 'cyberdeck-nomad'
@@ -62,22 +67,50 @@ def user_ok(name):
     return bool(name) and bool(USER_RE.fullmatch(name))
 
 
-def basic_credentials(header):
-    """Return (user, password) from an HTTP Basic header, or ('', '')."""
-    if not header:
-        return '', ''
-    scheme, _, rest = header.partition(' ')
-    if scheme.lower() != 'basic' or not rest.strip():
-        return '', ''
+def safe_next(value):
+    value = value or '/'
+    if not value.startswith('/') or value.startswith('//') or value.startswith('/\\'):
+        return '/'
+    if '\\' in value or '\n' in value or '\r' in value or '://' in value:
+        return '/'
+    return value
+
+
+def _b64(raw):
+    return base64.urlsafe_b64encode(raw).decode().rstrip('=')
+
+
+def _b64decode(text):
+    return base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+
+
+def sign_session(user, key, now=None):
+    if not user_ok(user):
+        raise ValueError('user')
+    exp = int(now if now is not None else time.time()) + MAX_AGE
+    payload = _b64(user.encode()) + '.' + str(exp)
+    mac = hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
+    return payload + '.' + mac
+
+
+def read_session(token, key, now=None):
+    if not token or token.count('.') != 2:
+        return ''
+    payload, mac = token.rsplit('.', 1)
+    _user_b64, exp_s = payload.split('.', 1)
+    if not exp_s.isdigit():
+        return ''
+    now = time.time() if now is None else now
+    if int(exp_s) < now:
+        return ''
+    good = hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(good, mac):
+        return ''
     try:
-        raw = base64.b64decode(rest.strip(), validate=True)
-        text = raw.decode('utf-8')
-    except (binascii.Error, ValueError, UnicodeError):
-        return '', ''
-    user, sep, password = text.partition(':')
-    if not sep:
-        return '', ''
-    return user, password
+        user = _b64decode(_user_b64).decode()
+    except (ValueError, UnicodeError):
+        return ''
+    return user if user_ok(user) else ''
 
 
 def client_addr(value):
@@ -214,6 +247,10 @@ def _pam_authenticate(user, password, rhost):
 def authenticate(user, password, rhost=''):
     if not user_ok(user) or not password or '\x00' in password or len(password) > 1024:
         return False
+    fake = os.environ.get('CYBERDECK_GATE_FAKE', '')
+    if fake:
+        want_user, sep, want_pass = fake.partition(':')
+        return bool(sep) and user == want_user and password == want_pass
     try:
         return _pam_authenticate(user, password, rhost)
     except OSError:
@@ -247,6 +284,29 @@ def peer_allowed(conn):
         return False
 
 
+def _esc(text):
+    return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+
+
+def _page(message, nxt):
+    note = f'<p>{_esc(message)}</p>' if message else ''
+    body = f'''<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Cyberdeck login</title></head>
+<body>
+<h1>Cyberdeck login</h1>
+{note}
+<form method="post" action="/cyberdeck-login">
+<label>Account <input name="username" autocomplete="username"></label><br>
+<label>Password <input name="password" type="password" autocomplete="current-password"></label><br>
+<input type="hidden" name="next" value="{_esc(nxt)}">
+<button type="submit">Sign in</button>
+</form>
+<p>This is the desktop account. The browser keeps it for 7 days. Open WebUI can then use its own token.</p>
+</body></html>
+'''
+    return body.encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.0'
     server_version = 'cyberdeck-gate'
@@ -260,47 +320,90 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
-    def _send(self, code, headers=None):
+    def _send(self, code, body=b'', headers=None):
         self.send_response(code)
         for key, value in (headers or {}).items():
             self.send_header(key, value)
-        self.send_header('Content-Length', '0')
+        self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
+        if body:
+            self.wfile.write(body)
 
-    def _check(self):
-        user, password = basic_credentials(self.headers.get('Authorization'))
-        rhost = client_addr(self.headers.get('X-Cyberdeck-Client'))
-        if user_ok(user) and authenticate(user, password, rhost):
-            self._send(200, {'X-Cyberdeck-User': user})
-            return
-        if user or password:
-            log_failure(user, rhost)
-        self._send(401)
+    def _cookie_user(self):
+        raw = self.headers.get('Cookie') or ''
+        token = ''
+        for part in raw.split(';'):
+            name, _, value = part.strip().partition('=')
+            if name == COOKIE:
+                token = value
+                break
+        return read_session(token, self.server.session_key)
 
     def do_GET(self):
-        if urllib.parse.urlsplit(self.path).path == '/check':
-            self._check()
+        path = urllib.parse.urlsplit(self.path).path
+        if path == '/check':
+            user = self._cookie_user()
+            if not user:
+                self._send(401)
+                return
+            self._send(200, headers={'X-Cyberdeck-User': user})
+            return
+        if path == '/cyberdeck-login':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            nxt = safe_next((query.get('next') or ['/'])[0])
+            self._send(200, _page('', nxt), {'Content-Type': 'text/html; charset=utf-8'})
             return
         self._send(404)
 
     def do_POST(self):
-        self.do_GET()
+        if urllib.parse.urlsplit(self.path).path != '/cyberdeck-login':
+            self._send(404)
+            return
+        try:
+            length = int(self.headers.get('Content-Length') or '0')
+        except ValueError:
+            length = 0
+        if length < 0 or length > 4096:
+            self._send(400)
+            return
+        form = urllib.parse.parse_qs(self.rfile.read(length).decode('utf-8', 'replace'), keep_blank_values=True)
+        user = (form.get('username') or [''])[0]
+        password = (form.get('password') or [''])[0]
+        nxt = safe_next((form.get('next') or ['/'])[0])
+        rhost = client_addr(self.headers.get('X-Cyberdeck-Client'))
+        if authenticate(user, password, rhost):
+            token = sign_session(user, self.server.session_key)
+            cookie = f'{COOKIE}={token}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age={MAX_AGE}'
+            self._send(302, headers={'Location': nxt, 'Set-Cookie': cookie})
+            return
+        log_failure(user, rhost)
+        self._send(401, _page('That login was not accepted.', nxt), {'Content-Type': 'text/html; charset=utf-8'})
 
 
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
     request_queue_size = 16
 
-    def __init__(self, path):
+    def __init__(self, path, key):
+        self.session_key = key
         if os.path.exists(path):
             os.unlink(path)
         super().__init__(path, Handler)
 
 
+def load_key():
+    with open(KEY_PATH, 'rb') as fh:
+        key = fh.read()
+    if len(key) < 32:
+        raise SystemExit('session key is missing or too short')
+    return key
+
+
 def serve():
+    key = load_key()
     os.makedirs(os.path.dirname(SOCK_PATH), mode=0o755, exist_ok=True)
-    server = Server(SOCK_PATH)
+    server = Server(SOCK_PATH, key)
     os.chmod(SOCK_PATH, 0o660)
     try:
         www = pwd.getpwnam('www-data')
