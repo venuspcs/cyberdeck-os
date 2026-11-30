@@ -146,6 +146,12 @@ jobs:
           ls -lh
           echo "dir=${work}" >> "$GITHUB_OUTPUT"
 
+      - name: Build the AIME host helper package
+        run: |
+          set -eu
+          bash packages/aime/host/build-deb.sh 1.0.0 "${{ steps.split.outputs.dir }}/aime-priv_1.0.0_all.deb"
+          sha256sum "${{ steps.split.outputs.dir }}/aime-priv_1.0.0_all.deb" >> "${{ steps.split.outputs.dir }}/SHA256SUMS"
+
       - name: Create the tag on this commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -179,7 +185,7 @@ jobs:
         run: |
           set -eu
           cd "${DIR}"
-          assets=(cyberdeck-os-amd64-amd64.hybrid.iso.part-* SHA256SUMS)
+          assets=(cyberdeck-os-amd64-amd64.hybrid.iso.part-* SHA256SUMS aime-priv_1.0.0_all.deb)
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release edit "${TAG}" --prerelease --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
             gh release upload "${TAG}" "${assets[@]}" --clobber

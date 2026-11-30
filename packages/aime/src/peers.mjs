@@ -26,6 +26,8 @@ export class Peers {
       this.map.set(origin, {
         name: info.name, url: origin, models: Array.isArray(info.models) ? info.models : [],
         busy: !!info.busy, load: Number(info.load) || 0, ramAvailGB: info.ramAvailGB, vramFreeGB: info.vramFreeGB,
+        gttFreeGB: info.gttFreeGB, gpuKind: info.gpuKind || 'none', swap: info.swap || null,
+        cpuThreads: Number(info.cpuThreads) || 0, tokensPerSec: Number(info.tokensPerSec) || 0,
         reclaimGB: info.reclaimGB, defaultProvider: info.defaultProvider || 'ollama', seen: Date.now(), verified: true
       })
     } catch { /* offline or not paired */ }

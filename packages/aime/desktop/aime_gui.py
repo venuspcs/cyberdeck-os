@@ -767,6 +767,12 @@ class Main(QMainWindow):
         self.s_mem_mode = QComboBox(); self.s_mem_mode.addItem('Ask first', 'ask'); self.s_mem_mode.addItem('Automatic', 'auto')
         note = QLabel('AIME unloads its other models first. It then asks those apps to quit (it never force-kills them, never touches another user, and never uses sudo). If that is still not enough, the model is not loaded.')
         note.setWordWrap(True); mv.addWidget(self.s_mem); mv.addWidget(self.s_mem_mode); mv.addWidget(note); v.addWidget(mem)
+        bal = QGroupBox('Multi-machine load balancing')
+        bv = QVBoxLayout(bal)
+        self.s_balance = QCheckBox('Split a job across paired machines (on when two or more are paired)')
+        self.s_balance.setChecked(True)
+        bnote = QLabel('Heavy steps go to the machine with the most free VRAM and the highest score. Summaries, tests, lint, and small models go to a less powerful machine. A CPU-only machine with no swap stays at one 4B-class model. Turn this off to keep every step on this computer.')
+        bnote.setWordWrap(True); bv.addWidget(self.s_balance); bv.addWidget(bnote); v.addWidget(bal)
         self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True); v.addWidget(self.s_info, 1)
         rp = QGroupBox('Remember administrator password (optional, off by default)')
         rpv = QVBoxLayout(rp)
@@ -774,7 +780,7 @@ class Main(QMainWindow):
         warn.setWordWrap(True)
         rpv.addWidget(warn)
         if not helper_present():
-            missing = QLabel('The install helper /usr/libexec/aime/aime-priv is not on this computer, so a remembered password cannot be used. Cyberdeck OS is what installs that helper. Until it is there, install and update still ask for your password each time they need it.')
+            missing = QLabel('The install helper /usr/libexec/aime/aime-priv is not on this computer, so a remembered password cannot be used. Cyberdeck OS installs that helper. On another distro, install the aime-priv package from the release, or run host/install-aime-priv.sh. Until it is there, install and update still ask for your password each time they need it.')
             missing.setWordWrap(True)
             rpv.addWidget(missing)
         self.s_remember = QCheckBox('Remember my password for install, update, and repair only')
@@ -824,6 +830,8 @@ class Main(QMainWindow):
         if isinstance(ex, str): ex = [x.strip() for x in ex.split(',') if x.strip()]
         self.s_excl.setText(', '.join(ex)); self.s_win.setValue(c.get('streamWindowSec', 270))
         mf = c.get('memoryFree') or {}
+        if hasattr(self, 's_balance'):
+            self.s_balance.setChecked((c.get('balance') or {}).get('enabled', True))
         if hasattr(self, 's_mem'):
             self.s_mem.setChecked(bool(mf.get('enabled')))
             ix = self.s_mem_mode.findData(mf.get('mode') or 'ask')
@@ -845,6 +853,7 @@ class Main(QMainWindow):
         r = c.setdefault('router', {}); r['maxParamsB'] = self.s_max.value() or None; r['marginGB'] = self.s_margin.value(); r['exclude'] = [x.strip() for x in self.s_excl.text().split(',') if x.strip()]
         c['streamWindowSec'] = self.s_win.value()
         c['memoryFree'] = {'enabled': bool(self.s_mem.isChecked()), 'mode': self.s_mem_mode.currentData() or 'ask'}
+        c['balance'] = {'enabled': bool(self.s_balance.isChecked())}
         priv = c.setdefault('privileges', {})
         priv['rememberPassword'] = bool(self.s_remember.isChecked())
         priv['rememberFor'] = self.s_remember_for.currentData() or '15m'
@@ -1013,7 +1022,7 @@ class Main(QMainWindow):
             self.pj_run.clear(); self.pj_run.addItems(['auto', 'local'] + [p['name'] for p in st.get('peers', [])])
         self.sync_project_model()
         resize = not getattr(self, '_tables_sized', False)
-        fill(self.jt, [(j['id'][:8], j['project'], j['status'] + (' ⏸' if j.get('awaiting') else ''), j.get('node', ''), f"{(j.get('model') or {}).get('model', '')}", (j.get('task') or '')[:70]) for j in self.jobs], resize)
+        fill(self.jt, [(j['id'][:8], j['project'], j['status'] + (' ⏸' if j.get('awaiting') else ''), j.get('assignment') or j.get('node', ''), f"{(j.get('model') or {}).get('model', '')}", (j.get('task') or '')[:70]) for j in self.jobs], resize)
         fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), me.get('busy', 0), me.get('load', ''))] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), p.get('busy', 0), p.get('load', '')) for p in st.get('peers', [])], resize)
         self._tables_sized = True
         self.update_planbar()
