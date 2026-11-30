@@ -1,0 +1,71 @@
+#!/bin/sh
+# Put the Install All Updates button into NOMAD's Supply Depot page.
+# The admin UI is compiled into the container image, so this edits the
+# layout the server already renders and does it again after each new
+# nomad_admin start.
+set -u
+
+js=${CYBERDECK_UPDATE_ALL_JS:-/usr/share/cyberdeck/cyberdeck-update-all.js}
+marker='cyberdeck-update-all'
+
+patch_inertia_layout() {
+	layout=$1
+	script=$2
+	python3 - "$layout" "$script" "$marker" <<'PY'
+import pathlib, sys
+layout, script, marker = sys.argv[1:]
+path = pathlib.Path(layout)
+text = path.read_text()
+if marker in text:
+    raise SystemExit(0)
+body = pathlib.Path(script).read_text()
+snippet = "<script>\n" + body + "\n</script>\n<!-- " + marker + " -->\n"
+if "</body>" not in text:
+    raise SystemExit("no </body> in " + layout)
+path.write_text(text.replace("</body>", snippet + "</body>", 1))
+raise SystemExit(10)
+PY
+}
+
+apply_update_ui() {
+	command -v docker >/dev/null 2>&1 || return 0
+	docker info >/dev/null 2>&1 || return 0
+	docker ps --format '{{.Names}}' 2>/dev/null | grep -qx nomad_admin || return 0
+	[ -f "$js" ] || return 0
+	layout=$(docker exec nomad_admin sh -c 'for p in /app/resources/views/inertia_layout.edge /app/views/inertia_layout.edge; do if [ -f "$p" ]; then printf "%s" "$p"; exit 0; fi; done; exit 1' 2>/dev/null || true)
+	[ -n "$layout" ] || return 0
+	tmp=$(mktemp)
+	docker cp "nomad_admin:$layout" "$tmp" || return 0
+	patch_inertia_layout "$tmp" "$js"
+	changed=$?
+	if [ "$changed" -eq 10 ]; then
+		docker cp "$tmp" "nomad_admin:$layout" || { rm -f "$tmp"; return 0; }
+		rm -f "$tmp"
+		# The template is cached until this process starts again.
+		docker restart nomad_admin >/dev/null 2>&1 || true
+		return 0
+	fi
+	rm -f "$tmp"
+}
+
+watch_update_ui() {
+	apply_update_ui || true
+	command -v docker >/dev/null 2>&1 || exit 0
+	docker events --filter container=nomad_admin --filter event=start --format '{{.ID}}' | while read -r _; do
+		sleep 3
+		apply_update_ui || true
+	done
+}
+
+case "${1:-apply}" in
+	apply) apply_update_ui ;;
+	watch) watch_update_ui ;;
+	patch)
+		[ $# -eq 3 ] || { echo "usage: cyberdeck-nomad-update-ui patch LAYOUT JS" >&2; exit 2; }
+		patch_inertia_layout "$2" "$3"
+		;;
+	*)
+		echo "usage: cyberdeck-nomad-update-ui apply|watch" >&2
+		exit 2
+		;;
+esac

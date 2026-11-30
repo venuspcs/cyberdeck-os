@@ -192,6 +192,13 @@ supply_fix_existing() {
 		fi
 	fi
 	apply_supply_tiles || true
+	ui_bin=/usr/sbin/cyberdeck-nomad-update-ui
+	if [ ! -f "$ui_bin" ]; then
+		ui_bin="$(CDPATH= cd -- "$(dirname "$0")" && pwd)/cyberdeck-nomad-update-ui"
+	fi
+	if [ -f "$ui_bin" ]; then
+		sh "$ui_bin" apply || true
+	fi
 }
 
 case "$(basename "$0")" in

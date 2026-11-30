@@ -1,0 +1,13 @@
+[Unit]
+Description=Re-apply the Supply Depot Install All Updates button
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/cyberdeck-nomad-update-ui watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
