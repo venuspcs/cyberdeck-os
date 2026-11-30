@@ -85,6 +85,10 @@ services:
       - OLLAMA_BASE_URL=__OLLAMA_BASE_URL__
       - DEFAULT_MODELS=llama3.2:3b
       - WEBUI_AUTH=true
+      - ENABLE_SIGNUP=false
+      - DEFAULT_USER_ROLE=pending
+      - WEBUI_AUTH_TRUSTED_EMAIL_HEADER=X-Cyberdeck-Email
+      - WEBUI_AUTH_TRUSTED_NAME_HEADER=X-Cyberdeck-Name
     volumes:
       - /library/open-webui:/app/backend/data
 
