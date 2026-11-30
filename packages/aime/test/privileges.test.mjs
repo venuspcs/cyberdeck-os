@@ -44,12 +44,24 @@ Object.assign(process.env, { SUDO_ASKPASS: '/bin/true', SSH_ASKPASS: '/bin/true'
 await runDsh({ dsh: { bin: dshBin, profile: 'headless', permissionMode: 'workspace-write' }, listen: { port: 8765 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {}, {}, null, { jobId: 'abc' })
 const e = fs.readFileSync(out, 'utf8'); assert(!/^SUDO_ASKPASS=|^SSH_ASKPASS=|^DISPLAY=|^WAYLAND_DISPLAY=/m.test(e), 'no askpass/display for agents'); assert(/^AIME_JOB_ID=abc$/m.test(e)); assert(e.match(/^PATH=(.*)$/m)[1].startsWith(bin), 'shims first on PATH')
 
-// 6. the desktop app: never root, never sudo, pkexec only inside the approval path (interactive, one command, every time)
+// 6. the desktop app: never root; pkexec only inside the approval path; sudo only for the opt-in remembered-password helper
 const gui = rd('desktop/aime_gui.py')
 assert(/geteuid\(\)\s*==\s*0/.test(gui), 'GUI refuses to run as root')
-assert(!/['"]sudo['"]|SUDO_ASKPASS|--disable-internal-agent|pkexec['"],\s*['"]--keep/.test(gui), 'GUI must not use sudo, askpass, or a kept authorization')
+assert(!/SUDO_ASKPASS|--disable-internal-agent|pkexec['"],\s*['"]--keep|--keep-token/.test(gui), 'GUI must not use askpass or a kept authorization')
 assert((gui.match(/['"]pkexec['"]/g) || []).length === 1, 'exactly one pkexec call site (the approval path)')
-console.log('PASS privileges (hardened user unit, no root code paths, shims only file requests, deps refuse root, clean agent env, GUI approval-only pkexec)')
+assert(/allow_remembered=False/.test(gui), 'remembered password is off unless a caller opts in')
+assert(/def helper_argv/.test(gui) && /def helper_present/.test(gui))
+assert(/update-flatpak/.test(gui) && /repair-flatpak/.test(gui) && /install-prereqs/.test(gui))
+const sudoSpawns = [...gui.matchAll(/\[['"]sudo['"][^\]]*/g)]
+assert.equal(sudoSpawns.length, 1, 'exactly one sudo argv (the remembered-password helper path)')
+assert(/'-S',\s*'-p',\s*''/.test(sudoSpawns[0][0]), 'sudo is only -S, no keep, for the allowlisted helper')
+assert(/run_privileged\(d\.argv\)/.test(gui), 'agent root dialog uses run_privileged without allow_remembered')
+assert(!/run_privileged\(d\.argv,\s*allow_remembered\s*=\s*True\)/.test(gui))
+const helper = rd('host/aime-priv')
+assert(!/NOPASSWD|ALL=\(ALL\)/.test(helper), 'helper has no passwordless sudo')
+assert(!/huggingface|minimax\.ai|VDN-H3/.test(helper), 'helper does not fetch H3 weights')
+assert(/install-prereqs/.test(helper) && /update-flatpak/.test(helper) && /repair-flatpak/.test(helper))
+console.log('PASS privileges (hardened user unit, no root code paths, shims only file requests, deps refuse root, clean agent env, GUI approval-only pkexec, narrow remember-password helper)')
 
 // 7. the desktop app never steals focus: no always-on-top, raise/activate only in user_show(), approvals arrive as notifications
 const g = rd('desktop/aime_gui.py'); assert(!/WindowStaysOnTopHint|keepAbove/.test(g), 'no always-on-top')

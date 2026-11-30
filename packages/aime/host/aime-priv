@@ -1,0 +1,50 @@
+#!/bin/sh
+# Allowlisted install/update/repair helper. Must be installed root-owned on the host
+# as /usr/libexec/aime/aime-priv. AIME's coding agent cannot invoke this; only the
+# desktop app's Local AI / update path may, after an explicit user action.
+# Every service this helper starts is bound to 127.0.0.1. No MiniMax H3 download.
+set -eu
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "aime-priv must run as root (via pkexec, or via the remembered-password allowlist)." >&2
+	exit 1
+fi
+
+usage() {
+	echo "usage: aime-priv update-flatpak|repair-flatpak|install-prereqs [pkg...]" >&2
+	exit 2
+}
+
+[ $# -ge 1 ] || usage
+verb=$1
+shift
+
+case "$verb" in
+	update-flatpak)
+		exec /usr/bin/flatpak update -y --noninteractive --system io.github.venuspcs.AIME
+		;;
+	repair-flatpak)
+		# Reinstall the system AIME app from the already-installed origin. Does not fetch H3 or other models.
+		exec /usr/bin/flatpak repair --system
+		;;
+	install-prereqs)
+		# Exact package allowlist. Anything else is refused.
+		allow="fuse3 fuse podman slirp4netns uidmap"
+		for p in "$@"; do
+			ok=0
+			for a in $allow; do
+				[ "$p" = "$a" ] && ok=1 && break
+			done
+			if [ "$ok" -ne 1 ]; then
+				echo "aime-priv: package not on the allowlist: $p" >&2
+				exit 3
+			fi
+		done
+		[ $# -ge 1 ] || set -- fuse3 podman
+		exec /usr/bin/apt-get install -y --no-install-recommends "$@"
+		;;
+	*)
+		echo "aime-priv: verb not allowed: $verb" >&2
+		usage
+		;;
+esac
