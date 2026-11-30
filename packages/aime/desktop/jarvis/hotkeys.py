@@ -34,6 +34,7 @@ class Hotkeys(QObject):
         for name, js in scripts:
             if kwin.load_script(name, js): self.script_names.append(name)
         self.loaded = bool(self.script_names)
+        self.error = '' if self.loaded else (kwin.last_error or 'KWin did not load the shortcut scripts')
         self.conflicts = []
         if self.loaded:      # registerShortcut only sets a *default*; KDE keeps the key it stored earlier, so set the active key explicitly
             for title, seq, _ in (('AIME: talk', talk_seq, ''), ('AIME: type to AIME', text_seq, '')):

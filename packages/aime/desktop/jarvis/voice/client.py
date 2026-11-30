@@ -9,6 +9,10 @@ WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'worker.py')
 LOG = os.path.join(deps.DATA, 'voice.log')
 
 
+def log_event(kind, text):
+    _log(kind, text)
+
+
 def _log(kind, text):
     """Local-only troubleshooting log: wake detections and voice errors (no full transcripts). Kept small."""
     try:

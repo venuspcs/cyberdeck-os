@@ -36,9 +36,13 @@ In the peers list you should see the other machine and its models. A job set to 
 
 ## Talk key on KDE
 
-Meta+Space starts listening. Press it again to stop. Ctrl+Alt+T (unless you changed it) opens the text box. The wake word is on unless you turn it off: say "Amy". A very loud microphone is turned down automatically. Settings → Voice → Microphone gain has a "Hot mic" step if it is still too loud.
+Meta+Space starts listening on Plasma Wayland and on Plasma X11. Press it again to stop. The text-box key is separate (Ctrl+Alt+T unless you changed it). The wake word is on unless you turn it off: say "Amy". A very loud microphone is turned down automatically. Settings → Voice → Microphone gain has a "Hot mic" step if it is still too loud.
 
-Quit AIME completely after installing this build (`flatpak kill io.github.venuspcs.AIME`), then start it again. If the talk key still only opens the text box, an older AIME left a KWin script loaded. Remove it and log out of Plasma once:
+Shortcuts are loaded into the running KWin over D-Bus. AIME does not install files under `~/.local/share/kwin/scripts`. After a start, `voice.log` should contain a `hotkey: registered` line. If registration fails, that log names the reason and the mini window says so.
+
+If no model is running, AIME says that out loud and offers to install Ollama. This Flatpak does not contain a language model.
+
+Quit AIME completely after installing this build (`flatpak kill io.github.venuspcs.AIME`), then start it again. If an older AIME left a KWin script loaded, remove it and log out of Plasma once:
 
 ```sh
 rm -rf ~/.local/share/kwin/scripts/aime ~/.local/share/kwin/scripts/aime-hotkeys
