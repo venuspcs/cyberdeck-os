@@ -258,18 +258,25 @@ if [ "${1:-}" = "--packages" ]; then
 	update-alternatives --auto nvidia || true
 	glx_status=$(update-alternatives --query glx 2>/dev/null | awk '/^Status:/ {print $2; exit}')
 	glx_value=$(update-alternatives --query glx 2>/dev/null | awk '/^Value:/ {print $2; exit}')
-	if [ "${glx_status}" != auto ] || [ "${glx_value}" != /usr/lib/nvidia ]; then
-		echo "glx alternative is ${glx_status:-missing} -> ${glx_value:-missing}, want auto -> /usr/lib/nvidia" >&2
+	glvnd=$(find /usr/lib -name 'libGLX_nvidia.so.0' -print -quit)
+	drv=$(find /usr/lib/xorg -name 'nvidia_drv.so' -print -quit)
+	# Debian 550 registers a glx alternative at /usr/lib/nvidia.
+	# The 595 packages install GLVND libraries directly and have no alternative.
+	if [ "${glx_status}" = auto ] && [ "${glx_value}" = /usr/lib/nvidia ]; then
+		echo "glx alternative is auto -> /usr/lib/nvidia"
+	elif [ -n "${glvnd}" ] && [ -n "${drv}" ]; then
+		echo "GLVND NVIDIA libraries: ${glvnd} and ${drv}"
+	else
+		echo "glx alternative is ${glx_status:-missing} -> ${glx_value:-missing}, and GLVND files are missing" >&2
 		exit 1
 	fi
-	echo "glx alternative is auto -> /usr/lib/nvidia"
-	gbm_so=$(find /usr/lib -name 'nvidia-drm_gbm.so' -print -quit)
+	gbm_so=$(find /usr/lib \( -name 'nvidia-drm_gbm.so' -o -name 'libnvidia-egl-gbm.so.1' \) -print -quit)
 	if [ -z "${gbm_so}" ]; then
-		echo "nvidia-drm_gbm.so is not installed." >&2
+		echo "The NVIDIA GBM library is not installed." >&2
 		exit 1
 	fi
 	gbm_dir=/usr/lib/x86_64-linux-gnu/gbm
-	if [ ! -e "${gbm_dir}/nvidia-drm_gbm.so" ]; then
+	if [ ! -e "${gbm_dir}/nvidia-drm_gbm.so" ] && [ "$(basename "${gbm_so}")" = nvidia-drm_gbm.so ]; then
 		mkdir -p "${gbm_dir}"
 		ln -s "${gbm_so}" "${gbm_dir}/nvidia-drm_gbm.so"
 	fi
