@@ -207,6 +207,7 @@ finally:
         os.environ.pop('HOME', None)
     else:
         os.environ['HOME'] = old_home
+ok(inst.cline_marker_in_text('saoudrizwan.claude-dev') and not inst.cline_marker_in_text('saoudrizwan.cline'), 'only the published Cline id matches')
 app = os.path.join(td, 'appdata')
 host_data = os.path.join(td, 'hostdata')
 os.makedirs(os.path.join(host_data, 'tools'))
@@ -218,6 +219,21 @@ ok(json.load(open(os.path.join(app, 'tools', 'installed.json')))['cline']['exten
 json.dump({'cline': {'extension': 'kept'}}, open(os.path.join(app, 'tools', 'installed.json'), 'w'))
 ok(inst.migrate_shadowed_host_data(in_sandbox=True, app_dir=app, host_dir=host_data, host_exists=os.path.isfile, copy_tree=copy_tree) is False, 'a later launch does not overwrite the app copy')
 ok(json.load(open(os.path.join(app, 'tools', 'installed.json')))['cline']['extension'] == 'kept', 'the app copy stays after the first migration')
+from local_ai import storage as st
+drive = os.path.join(td, 'second-drive')
+os.makedirs(drive)
+st._set_root(drive)
+try:
+    ok(os.path.abspath(st.tools_path()) == os.path.abspath(os.path.join(drive, 'tools')), 'tools_dir follows the chosen folder')
+    untouched = os.path.join(td, 'not-copied')
+    ok(inst.migrate_shadowed_host_data(in_sandbox=True, app_dir=untouched, host_dir=host_data, host_exists=os.path.isfile, copy_tree=copy_tree) is False, 'a chosen storage folder is not replaced by the old host data')
+    ok(not os.path.isdir(untouched), 'the migration does not write a second copy when storage is already set')
+    ok(os.path.abspath(st.tools_path()) == os.path.abspath(os.path.join(drive, 'tools')), 'tools_dir still follows the chosen folder')
+finally:
+    st._set_root('')
+manifest = open(os.path.join(root, 'flatpak', 'io.github.venuspcs.AIME.yml')).read()
+ok('--filesystem=xdg-config/Code/User:ro' in manifest and '--filesystem=xdg-config/VSCodium/User:ro' in manifest, 'the Flatpak can read the editor user config')
+ok('--filesystem=~/.vscode/extensions:ro' in manifest and '--filesystem=~/.vscode-oss/extensions:ro' in manifest, 'the Flatpak can read installed extensions')
 mark = inst.mark_tool(yue, {'yue2-studio': {'kind': 'yue2', 'path': app, 'version': '1.0.0'}})
 ok(mark['state'] == 'update' and 'Update available' in mark['text'] and mark['enable'], 'an older version offers Update in words')
 qwen = next(t for t in tools if t['id'] == 'ollama-qwen3-4b')
