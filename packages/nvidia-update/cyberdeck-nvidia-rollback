@@ -1,0 +1,111 @@
+#!/bin/sh
+# Put Debian's NVIDIA 550 driver and the Plasma (X11) session back.
+# Uses the backup from cyberdeck-nvidia-update when it is present.
+# Does not restart the display manager. Reboot to finish.
+# sudo asks for your password. This script never installs passwordless sudo.
+set -eu
+
+LOG=/var/log/cyberdeck-nvidia-update.log
+BACKUP=/var/lib/cyberdeck/nvidia-rollback
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Run: sudo cyberdeck-nvidia-rollback" >&2
+	echo "sudo asks for your password. This tool does not install passwordless sudo." >&2
+	exit 1
+fi
+
+mkdir -p "$(dirname "${LOG}")"
+touch "${LOG}"
+chmod 640 "${LOG}"
+log() {
+	printf '%s %s\n' "$(date -Is)" "$*" | tee -a "${LOG}"
+}
+
+log "cyberdeck-nvidia-rollback starting. This build is untested on hardware."
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+
+apt-get remove -y nvidia-driver-pinning-595 || log "pinning package was not installed"
+rm -f /etc/apt/preferences.d/nvidia-driver-pin \
+	/etc/apt/sources.list.d/cuda-debian13-x86_64.list
+apt-get update
+apt-get remove -y nvidia-open nvidia-kernel-open-dkms firmware-nvidia-gsp || log "open driver packages were already gone"
+
+if ! apt-get install -y --allow-downgrades \
+	nvidia-driver \
+	nvidia-kernel-dkms \
+	libnvidia-egl-wayland1 \
+	libnvidia-egl-gbm1 \
+	libnvidia-allocator1 \
+	nvidia-suspend-common \
+	xserver-xorg-video-nvidia \
+	firmware-misc-nonfree
+then
+	log "apt could not restore Debian nvidia-driver. Trying the saved .deb files."
+	set -- "${BACKUP}/debs/"*.deb
+	if [ ! -f "$1" ]; then
+		log "No saved packages in ${BACKUP}/debs. Rollback stopped."
+		exit 1
+	fi
+	dpkg -i "$@" || apt-get -f install -y
+fi
+
+got=$(dpkg-query -W -f '${Version}' nvidia-driver 2>/dev/null || true)
+log "nvidia-driver is now ${got:-missing}"
+case "${got}" in
+	550.*) log "Debian 550 driver is installed." ;;
+	*)
+		log "The restored driver is not the Debian 550 series (${got:-none})."
+		exit 1
+		;;
+esac
+
+if [ -d "${BACKUP}/modprobe" ]; then
+	cp -a "${BACKUP}/modprobe/." /etc/modprobe.d/
+	log "Restored /etc/modprobe.d from the backup."
+fi
+if [ -f "${BACKUP}/bin/cyberdeck-gpu" ]; then
+	install -m 0755 "${BACKUP}/bin/cyberdeck-gpu" /usr/sbin/cyberdeck-gpu
+	log "Restored cyberdeck-gpu from the backup."
+fi
+
+mkdir -p /var/lib/sddm /var/lib/cyberdeck
+session_file=/usr/share/xsessions/plasmax11.desktop
+if [ -f /var/lib/sddm/state.conf ] && grep -q '^Session=' /var/lib/sddm/state.conf; then
+	sed -i "s|^Session=.*|Session=${session_file}|" /var/lib/sddm/state.conf
+else
+	printf '[Last]\nSession=%s\n' "${session_file}" > /var/lib/sddm/state.conf
+fi
+printf '%s\n' plasmax11 > /var/lib/cyberdeck/gpu-session-auto
+if [ -f /etc/sddm.conf.d/zzz-cyberdeck-gpu.conf ]; then
+	sed -i 's/^DisplayServer=.*/DisplayServer=x11/' /etc/sddm.conf.d/zzz-cyberdeck-gpu.conf
+fi
+log "Greeter session file is Plasma (X11). SDDM was not restarted."
+
+if [ -d "${BACKUP}/homes" ] && [ -x /usr/bin/cyberdeck-display-scale ]; then
+	for dir in "${BACKUP}/homes/"*; do
+		[ -d "${dir}" ] || continue
+		user=$(basename "${dir}")
+		home=$(getent passwd "${user}" | awk -F: '{ print $6; exit }')
+		if [ -z "${home}" ]; then
+			log "No home directory for ${user}. Viewport autostart was not restored."
+			continue
+		fi
+		if /usr/bin/cyberdeck-display-scale --restore-home "${home}" "${dir}"; then
+			log "Restored the X11 viewport autostart and the saved KScreen files for ${user}."
+		else
+			log "Could not restore the X11 viewport autostart for ${user}."
+		fi
+	done
+fi
+
+for unit in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do
+	if [ -e "/usr/lib/systemd/system/${unit}" ] || [ -e "/lib/systemd/system/${unit}" ]; then
+		systemctl enable "${unit}" || true
+	fi
+done
+
+update-initramfs -u || log "update-initramfs returned an error"
+log "Rollback files are in place. Reboot to load the Debian 550 driver and the X11 session."
+log "This was not tested on hardware."
+exit 0

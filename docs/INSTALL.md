@@ -18,6 +18,7 @@ Apple Silicon Macs (M1 and later) cannot boot this image. An ARM64 image is plan
 4. [Boot the computer](#4-boot-the-computer)
 5. [Live session and installer](#5-live-session-and-installer)
 6. [Troubleshooting](#6-troubleshooting)
+7. [NVIDIA driver on an installed system](#7-nvidia-driver-on-an-installed-system)
 
 ## 1. Download and check the checksum
 
@@ -425,6 +426,43 @@ The live desktop uses NetworkManager. Use the network icon in the panel.
 - If the router offers both WPA2 and WPA3, set this connection to WPA2 (`wpa-psk`). Forget the network once after that so the saved address is the stable one. The image turns scan MAC randomization off and uses a stable connection MAC. Mixed WPA2/WPA3 networks have failed after they associate when that is left on automatic.
 - Reboot and choose the Live system line for the Debian 13 kernel (`6.12.118+deb13-amd64` on the current image). That kernel is the fallback for Wi-Fi chips that misbehave on the newer one. This was reported on an Asus Vivobook S16 with an MT7922 (`mt7921e`).
 - Plug in Ethernet if you can. The installer does not need Wi-Fi.
+
+## 7. NVIDIA driver on an installed system
+
+Debian 13 (trixie) publishes `nvidia-driver` 550.163.01. That is the driver an already installed Beta 2 system has. Plasma on Wayland needs a newer one. This update does not reinstall the OS.
+
+The package installs NVIDIA's open kernel modules for the running kernel from NVIDIA's Debian 13 CUDA repository, branch **595.112.13**, pinned with `nvidia-driver-pinning-595`. The repository is `https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64/` and the apt line uses a `signed-by` keyring. Branch 620 is in that same repository and is not the pin. The result has not been tested on hardware.
+
+Download the `cyberdeck-nvidia-update` artifact from the build, then check it:
+
+```sh
+sha256sum -c SHA256SUMS
+sudo apt-get install ./cyberdeck-nvidia-update_*_all.deb
+sudo cyberdeck-nvidia-update
+```
+
+`sudo` asks for your password. The tool does not install passwordless sudo. It logs to `/var/log/cyberdeck-nvidia-update.log`. It does not change the login session until you reboot. After reboot, a driver whose major version is 565 or newer selects Plasma (Wayland) unless you already picked a different session in the greeter, or you boot with `cyberdeck.session=x11`.
+
+A 4K HDMI panel whose EDID has no 2560x1440 mode cannot take an xrandr custom mode (the X server returns BadMatch). The X11 workaround is `nvidia-settings` GPU scaling, `ViewPortIn=2560x1440` inside `3840x2160`, from `~/.config/autostart/rig-1440-scaling.desktop`. That command does not work on Wayland. The updater leaves the saved command for X11 logins and, on Wayland, asks KWin for a listed 2560x1440 mode when the output has one. Otherwise it asks for 3840x2160 at 150% scale. 3840 divided by 1.5 is 2560, and 2160 divided by 1.5 is 1440, so the desktop is the same size. The X11 autostart does not run that `nvidia-settings` command under Wayland.
+
+Reboot after the command finishes. If Secure Boot is on and no Machine Owner Key is enrolled, the updater stops before it changes packages, or it asks for a one-time MOK password in a terminal. Enroll that key on the blue screen. Skipping the screen can leave the display blank.
+
+To go back to Debian's 550 driver and the X11 session, including the original viewport autostart:
+
+```sh
+sudo cyberdeck-nvidia-rollback
+```
+
+Reboot after rollback. SDDM is not restarted for you.
+
+From the tarball instead of the deb:
+
+```sh
+tar -xzf cyberdeck-nvidia-update-*.tar.gz
+cd cyberdeck-nvidia-update-*
+sudo ./install.sh
+sudo cyberdeck-nvidia-update
+```
 
 ---
 
