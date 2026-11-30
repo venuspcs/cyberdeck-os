@@ -38,6 +38,7 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/etc/systemd/system \
 	config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants \
 	config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants \
+	config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants \
 	config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d \
 	config/includes.chroot_after_packages/etc/meshtasticd/config.d \
 	config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate \
@@ -134,10 +135,12 @@ mkdir -p config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.se
 cp "${ROOT}/firstboot/meshtasticd.service.d.conf" config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
 cp "${ROOT}/firstboot/80-cyberdeck-meshtastic.rules" config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-gate
+install -m 0755 "${ROOT}/firstboot/nomad-gate-auth.py" config/includes.chroot_after_packages/usr/libexec/cyberdeck/nomad-gate-auth
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/nginx.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad.pam" config/includes.chroot_after_packages/etc/pam.d/cyberdeck-nomad
 cp "${ROOT}/firstboot/access-cyberdeck-nomad.conf" config/includes.chroot_after_packages/etc/security/access-cyberdeck-nomad.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service
+cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-auth.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.path" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.path
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.filter" config/includes.chroot_after_packages/etc/fail2ban/filter.d/cyberdeck-nomad-gate.conf
@@ -148,6 +151,7 @@ cp "${ROOT}/firstboot/cyberdeck.sysusers" config/includes.chroot_after_packages/
 ln -sfn ../cyberdeck-nomad-bind.path config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.path
 ln -sfn ../cyberdeck-nomad-bind.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.service
 ln -sfn ../cyberdeck-nomad-gate.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-gate.service
+ln -sfn ../cyberdeck-nomad-gate-auth.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-auth.service
 cp "${ROOT}/firstboot/90-cyberdeck-multiwan" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/90-cyberdeck-multiwan
 cp "${ROOT}/firstboot/cyberdeck-multiwan.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.service
 cp "${ROOT}/firstboot/cyberdeck-multiwan.timer" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.timer

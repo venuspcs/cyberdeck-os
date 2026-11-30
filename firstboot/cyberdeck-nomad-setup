@@ -320,8 +320,8 @@ cat > /etc/cyberdeck/ollama.env <<'EOF'
 OLLAMA_HOST=127.0.0.1:11434
 EOF
 
-# A re-run rewrites compose.yml above. Apply that to containers that
-# are already up, including when the start prompt is answered no.
+# A re-run rewrites compose.yml above. Recreate Open WebUI so a running
+# install picks up the gate's trusted-header settings.
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 	if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx nomad_open_webui; then
 		if docker compose version >/dev/null 2>&1; then
@@ -357,7 +357,7 @@ if ask_yes "$start_prompt"; then
 		echo "One Nomad service did not start. The others are still being started." >&2
 		compose -f /library/nomad/compose.yml up -d --no-deps admin mysql redis open-webui dozzle qdrant || true
 	fi
-	# Recreate Open WebUI so a re-run drops the trusted-header login.
+	# Recreate Open WebUI so the trusted-header settings in compose.yml apply.
 	compose -f /library/nomad/compose.yml up -d --no-deps --force-recreate open-webui || true
 	apply_nomad_meshtastic || true
 	warn_text_model() {
