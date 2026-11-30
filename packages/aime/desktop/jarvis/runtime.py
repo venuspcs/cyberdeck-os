@@ -1,5 +1,6 @@
 """JARVIS Mode runtime: owns the themed two-pane window, orb, mini window and captions. Created only when the master toggle is on and
 torn down completely (timers stopped, windows deleted, stylesheet cleared) when it is switched off."""
+import os
 from PyQt6.QtCore import QObject, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QKeySequence, QShortcut
 import re
@@ -313,9 +314,16 @@ class Runtime(QObject):
 
     def hotkeys_reload(self):
         v = self.j['voice']
-        if self.hotkeys:
-            self.hotkeys.start(v['pttHotkey'], v['textHotkey'])
-            for c in getattr(self.hotkeys, 'conflicts', []): self.notice(f'Hotkey not set: {c}. Pick another key in Settings → Voice.')
+        if not self.hotkeys: return
+        from .voice.client import log_event
+        ok = self.hotkeys.start(v['pttHotkey'], v['textHotkey'])
+        for c in getattr(self.hotkeys, 'conflicts', []): self.notice(f'Hotkey not set: {c}. Pick another key in Settings → Voice.')
+        if ok:
+            log_event('hotkey', f'registered talk={v["pttHotkey"]} type={v["textHotkey"]}')
+        else:
+            why = getattr(self.hotkeys, 'error', '') or 'KWin did not load the shortcut scripts'
+            log_event('hotkey', why)
+            self.notice('Talk key was not registered. ' + why)
 
     # ---- events from the worker
     def on_transcript(self, text, source):
@@ -323,7 +331,9 @@ class Runtime(QObject):
             self.stop_talking()
             if self.mini: self.mini.add_line('you', f'“{text.strip()}” (stopped)')
             return
-        if text.strip(): self.main.send(text.strip(), True, voice=True)
+        if text.strip():
+            if self.models_online() is False: self.offer_model_setup(speak=False)
+            self.main.send(text.strip(), True, voice=True)
         else: self.on_empty('no-speech')
 
     def on_vstate(self, v):
@@ -334,6 +344,38 @@ class Runtime(QObject):
         if self.mini: self.mini.add_line('aime', msg)
         if self.captions and self.captions_active(): self.captions.say(msg, 6000)
         self.main.statusBar().showMessage(msg, 10000)
+
+    def models_online(self):
+        """True if any model is listed, False if the list is empty, None if the local service did not answer."""
+        import json as _json, urllib.request
+        url = os.environ.get('AIME_URL', 'http://127.0.0.1:8765').rstrip('/') + '/api/models'
+        try:
+            with urllib.request.urlopen(url, timeout=3) as r:
+                data = _json.loads(r.read() or b'[]')
+            return bool(data) if isinstance(data, list) else None
+        except Exception:
+            return None
+
+    def offer_model_setup(self, speak=True):
+        """Heard speech, but nothing can answer it. Show that, and offer Ollama once. This Flatpak does not contain a model.
+        speak=False when the chat reply will say the same sentence out loud."""
+        from PyQt6.QtWidgets import QMessageBox
+        from .voice.client import log_event
+        say = 'I heard you, but no model is running. Ollama is not installed, and this app does not include one.'
+        log_event('model', 'none')
+        self.notice(say)
+        if speak and self.voice and self.voice.running() and not self.j['voice']['muted']:
+            self.voice.stop_speak(); self.voice.speak(say)
+        if getattr(self, '_offered_model', False): return
+        self._offered_model = True
+        box = QMessageBox(self.main)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle('AIME needs a model')
+        box.setText('No language model is running. This Flatpak does not include one. Installing Ollama asks for your password once, and the model stays on this machine.')
+        yes = box.addButton('Install Ollama', QMessageBox.ButtonRole.AcceptRole)
+        box.addButton('Not now', QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is yes: self.main.check_deps()
 
     def on_empty(self, reason):
         self.notice({'too-short': "That was too short for me to hear. Press the talk key, speak, then pause.",

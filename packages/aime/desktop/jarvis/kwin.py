@@ -11,12 +11,36 @@ def shared_dir(sub='aime-kwin'):
     os.makedirs(d, mode=0o700, exist_ok=True); return d
 
 
+last_error = ''
+
+
+def qdbus():
+    """qdbus6 is preferred. Inside Flatpak it is the host shim, so KWin is reached on the host session bus."""
+    return shutil.which('qdbus6') or shutil.which('qdbus')
+
+
+def block_reason(session=None, platform=None, qdbus_path=None, blocked=None):
+    """Why hotkeys will not be registered. Empty string means try. X11 and Wayland both use KWin's script bus.
+    Scripts are loaded over D-Bus from the shared runtime directory. They are not written under ~/.local/share/kwin/scripts."""
+    if blocked if blocked is not None else os.environ.get('AIME_NO_KWIN') == '1': return 'hotkeys disabled'
+    sess = (session if session is not None else os.environ.get('XDG_SESSION_TYPE') or '').lower()
+    if sess not in ('x11', 'wayland'): return f'not a Plasma session ({sess or "unset"})'
+    if qdbus_path is None: qdbus_path = qdbus()
+    if not qdbus_path: return 'qdbus6 is not available'
+    if platform == 'offscreen': return 'offscreen test'
+    return ''
+
+
 def available():
-    if os.environ.get('XDG_SESSION_TYPE') != 'wayland' or not shutil.which('qdbus6') or os.environ.get('AIME_NO_KWIN') == '1': return False
-    try:                                                     # only a real Wayland Qt session (not offscreen tests) may script KWin
+    global last_error
+    platform = None
+    try:
         from PyQt6.QtGui import QGuiApplication
-        return QGuiApplication.instance() is None or QGuiApplication.platformName() == 'wayland'
-    except Exception: return True
+        app = QGuiApplication.instance()
+        if app is not None: platform = app.platformName()
+    except Exception: pass
+    last_error = block_reason(platform=platform)
+    return last_error == ''
 
 
 def _run(js):
@@ -24,9 +48,10 @@ def _run(js):
     name = f'aime-{os.getpid()}-{next(_n)}'
     with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, dir=shared_dir()) as f: f.write(js); path = f.name
     try:
-        sid = subprocess.run(['qdbus6', 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadScript', path, name], capture_output=True, text=True, timeout=5).stdout.strip()
-        subprocess.run(['qdbus6', 'org.kde.KWin', f'/Scripting/Script{sid}', 'org.kde.kwin.Script.run'], capture_output=True, timeout=5)
-        subprocess.run(['qdbus6', 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', name], capture_output=True, timeout=5)
+        q = qdbus()
+        sid = subprocess.run([q, 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadScript', path, name], capture_output=True, text=True, timeout=5).stdout.strip()
+        subprocess.run([q, 'org.kde.KWin', f'/Scripting/Script{sid}', 'org.kde.kwin.Script.run'], capture_output=True, timeout=5)
+        subprocess.run([q, 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', name], capture_output=True, timeout=5)
         return True
     except Exception: return False
     finally:
@@ -68,21 +93,34 @@ def place(caption, x, y, w, h):
 
 
 def load_script(name, js):
-    """Load a script into KWin and keep it loaded (e.g. global hotkeys). Replaces an older copy with the same name."""
+    """Load a script into KWin and keep it loaded (e.g. global hotkeys). Replaces an older copy with the same name.
+    The file lives in the Flatpak runtime directory the host can already read. No KWin script package is installed."""
+    global last_error
     if not available(): return False
+    q = qdbus()
     d = shared_dir()
     path = os.path.join(d, name + '.js'); open(path, 'w').write(js)
     try:
-        subprocess.run(['qdbus6', 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', name], capture_output=True, timeout=5)
-        sid = subprocess.run(['qdbus6', 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadScript', path, name], capture_output=True, text=True, timeout=5).stdout.strip()
-        subprocess.run(['qdbus6', 'org.kde.KWin', f'/Scripting/Script{sid}', 'org.kde.kwin.Script.run'], capture_output=True, timeout=5)
-        return sid not in ('', '-1')
-    except Exception: return False
+        subprocess.run([q, 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', name], capture_output=True, text=True, timeout=5)
+        loaded = subprocess.run([q, 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.loadScript', path, name], capture_output=True, text=True, timeout=5)
+        sid = (loaded.stdout or '').strip()
+        if loaded.returncode != 0 or sid in ('', '-1'):
+            last_error = ((loaded.stderr or loaded.stdout or 'KWin rejected the script').strip()[:240] or 'KWin rejected the script')
+            return False
+        ran = subprocess.run([q, 'org.kde.KWin', f'/Scripting/Script{sid}', 'org.kde.kwin.Script.run'], capture_output=True, text=True, timeout=5)
+        if ran.returncode != 0:
+            last_error = ((ran.stderr or ran.stdout or 'KWin did not run the script').strip()[:240])
+            return False
+        return True
+    except Exception as e:
+        last_error = str(e)[:240]
+        return False
 
 
 def unload_script(name):
     if available():
-        try: subprocess.run(['qdbus6', 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', name], capture_output=True, timeout=5)
+        q = qdbus()
+        try: subprocess.run([q, 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', name], capture_output=True, timeout=5)
         except Exception: pass
 
 

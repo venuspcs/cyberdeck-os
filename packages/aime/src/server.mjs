@@ -381,12 +381,25 @@ async function agentCompletion(b, res) {
     let m = proj.model, prefix
     if (proj.auto) {
       const { cls, d } = await routeFor(task, true)
-      if (!d.pick) return send(res, 200, { id: 'aime', object: 'chat.completion', model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: M.describe(d, cls) + '\n\nNo installed model fits in free memory right now; close some apps and try again.' }, finish_reason: 'stop' }] })
+      if (!d.pick) {
+        if (voice) {
+          console.error('voice: no model backend; ollama is not reachable and no peer has a model')
+          return replyText(b, res, 'I heard you, but no model is running. Ollama is not installed, and this app does not include one.')
+        }
+        return send(res, 200, { id: 'aime', object: 'chat.completion', model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: M.describe(d, cls) + '\n\nNo installed model fits in free memory right now; close some apps and try again.' }, finish_reason: 'stop' }] })
+      }
       m = { provider: d.pick.provider, model: d.pick.model }; prefix = M.describe(d, cls)
       const un = await prepareLocal(m); if (un.unloaded.length) prefix += `\n🧹 Unloaded ${un.unloaded.join(', ')} to make room`
     } else prefix = `🧭 Project override: using **${m.provider}/${m.model}** (set in .aime/project.json)`
     const { aime_voice, ...rest } = b
-    if (voice) return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: voiceSystem() }, ...history.slice(-6)], tools: undefined }, res, {})   // no routing banner: it would be read aloud
+    if (voice) {
+      try { return await router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: voiceSystem() }, ...history.slice(-6)], tools: undefined }, res, {}) }
+      catch (e) {
+        console.error('voice: model request failed:', e?.message || e)
+        if (!res.headersSent) return replyText(b, res, 'I heard you, but the model did not answer. Ollama is not reachable.')
+        throw e
+      }
+    }
     return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: CHAT_SYSTEM }, ...history], tools: undefined }, res, { prefix: '*' + prefix.replace(/\n/g, '*  \n*') + '*' })
   }
   let job
