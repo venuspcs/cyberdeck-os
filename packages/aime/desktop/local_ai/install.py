@@ -188,13 +188,37 @@ def _cline_present(exists):
             continue
         if 'cline.ollamaBaseUrl' in text or 'saoudrizwan.claude-dev' in text:
             return True
-    for root in (os.path.join(home, '.vscode', 'extensions'), os.path.join(home, '.vscode-oss', 'extensions')):
-        if not os.path.isdir(root):
-            continue
-        for name in os.listdir(root):
+    for root in (os.path.join(home, '.vscode', 'extensions'), os.path.join(home, '.vscode-oss', 'extensions'),
+                 os.path.join(home, '.vscode-server', 'extensions')):
+        for name in _host_listdir(root):
             if name.startswith('saoudrizwan.claude-dev'):
                 return True
-    return False
+    return _cline_listed_by_editor()
+
+
+def _host_listdir(path):
+    if not in_flatpak():
+        try:
+            return os.listdir(path)
+        except OSError:
+            return []
+    code, out, _err = _capture(host_argv(['ls', '-1', path]), timeout=8)
+    if code != 0:
+        return []
+    return [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+
+def _cline_listed_by_editor():
+    try:
+        editor = find_editor()
+    except Exception:
+        return False
+    if not editor:
+        return False
+    code, out, _err = _capture(host_argv([*editor['argv'], '--list-extensions']), timeout=40)
+    if code != 0:
+        return False
+    return 'saoudrizwan.claude-dev' in {n.lower() for n in extension_names(out)}
 
 def artifact_present(tool, rec, *, models=None, exists=None):
     """True only when the recorded install still has its file or local model."""
@@ -258,6 +282,9 @@ def mark_tool(tool, state, *, models=None, exists=None):
     """
     rec = _record(state, tool['id'])
     if not isinstance(rec, dict):
+        # A hand-installed Cline extension is still installed.
+        if tool.get('kind') == 'cline' and _cline_present(exists or os.path.exists):
+            return {'state': 'installed', 'text': '✓ Installed', 'enable': False, 'reinstall': True, 'version': ''}
         return {'state': 'absent', 'text': '', 'enable': True, 'reinstall': False, 'version': ''}
     if not artifact_present(tool, rec, models=models, exists=exists):
         return {
@@ -520,22 +547,86 @@ def container_load_argv(binary, archive):
     return [binary, 'load', '-i', archive]
 
 
-def voicebox_build_argv(binary, context, variant):
-    """Build the Linux image. The variant selects ROCm; CUDA and CPU use the upstream default wheels."""
-    torch = 'rocm' if variant == 'rocm' else 'cpu'
-    argv = [binary, 'build', '-t', 'localhost/voicebox-server:latest', '--build-arg', f'PYTORCH_VARIANT={torch}']
+NVIDIA_RUNTIME_MSG = (
+    'This computer has an NVIDIA GPU, but the container engine cannot use it yet. '
+    'Install nvidia-container-toolkit and generate a CDI spec '
+    '(nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml). '
+    'Voicebox has no Linux binary. AIME builds it from the repo Dockerfile and docker-compose.yml, '
+    'and does not use the Windows voicebox-server tarballs.'
+)
+ROCM_DEVICE_MSG = (
+    'This computer has an AMD GPU, but /dev/kfd or /dev/dri is missing, '
+    'so docker-compose.rocm.yml cannot see the GPU. Install the ROCm userspace drivers, then try again.'
+)
+COMPOSE_MSG = (
+    'Podman or Docker is installed, but the compose command is missing. '
+    'Install podman-compose (or the podman compose plugin) or docker compose, then try again.'
+)
+
+
+def voicebox_runtime_problem(variant, *, toolkit=False, cdi=False, kfd=False, dri=False):
+    """Empty when the Linux build can use the GPU. A sentence when a prerequisite is missing."""
+    if variant == 'cuda' and not (toolkit or cdi):
+        return NVIDIA_RUNTIME_MSG
+    if variant == 'rocm' and not (kfd and dri):
+        return ROCM_DEVICE_MSG
+    return ''
+
+
+def bind_voicebox_port(text):
+    """Publish the server on loopback only. Upstream compose uses another host port."""
+    return re.sub(
+        r'(?:127\.0\.0\.1:|0\.0\.0\.0:)?\d+:17493',
+        '127.0.0.1:17493:17493',
+        text or '',
+    )
+
+
+def voicebox_compose_files(variant):
+    """docker-compose.yml for NVIDIA and CPU. The ROCm file is an overlay. CDI is a small extra file."""
+    files = ['aime-compose.yml']
     if variant == 'rocm':
-        argv += ['--build-arg', 'ROCM_VERSION=7.2']
-    argv.append(context)
+        files.append('docker-compose.rocm.yml')
+    if variant == 'cuda':
+        files.append('aime-nvidia-cdi.yml')
+    return files
+
+
+def voicebox_compose_argv(compose, files):
+    argv = list(compose)
+    for name in files:
+        argv += ['-f', name]
+    argv += ['up', '--build', '-d']
     return argv
 
 
-def voicebox_run_devices(variant):
-    if variant == 'rocm':
-        return ['--device', '/dev/kfd', '--device', '/dev/dri']
-    if variant == 'cuda':
-        return ['--device', 'nvidia.com/gpu=all']
-    return []
+def _nvidia_runtime(run):
+    code, out, _err = run(host_argv(['sh', '-c', 'command -v nvidia-ctk || command -v nvidia-container-runtime || true']))
+    toolkit = code == 0 and bool((out or '').strip())
+    cdi = False
+    for path in ('/etc/cdi/nvidia.yaml', '/etc/cdi/nvidia.yml', '/etc/cdi/nvidia.json', '/var/run/cdi/nvidia.yaml'):
+        flag, _o, _e = run(host_argv(['test', '-e', path]))
+        if flag == 0:
+            cdi = True
+            break
+    return toolkit, cdi
+
+
+def _device_exists(run, path):
+    code, _o, _e = run(host_argv(['test', '-e', path]))
+    return code == 0
+
+
+def _find_compose(engine, run):
+    code, _out, _err = run(host_argv([engine['bin'], 'compose', 'version']))
+    if code == 0:
+        return [engine['bin'], 'compose']
+    alt = 'podman-compose' if engine.get('engine') == 'podman' else 'docker-compose'
+    code, out, _err = run(host_argv(['sh', '-c', 'command -v ' + alt]))
+    line = (out or '').strip().splitlines()
+    if code == 0 and line:
+        return [line[-1].strip()]
+    return None
 
 
 def _install_voicebox(tool, log=None, priv=None, helper=None):
@@ -553,6 +644,15 @@ def _install_voicebox(tool, log=None, priv=None, helper=None):
     if variant not in ('cuda', 'rocm', 'cpu'):
         from .hardware import probe, voicebox_variant
         variant = voicebox_variant(probe())
+    toolkit, cdi = _nvidia_runtime(_capture) if variant == 'cuda' else (False, False)
+    kfd = _device_exists(_capture, '/dev/kfd') if variant == 'rocm' else False
+    dri = _device_exists(_capture, '/dev/dri') if variant == 'rocm' else False
+    problem = voicebox_runtime_problem(variant, toolkit=toolkit, cdi=cdi, kfd=kfd, dri=dri)
+    if problem:
+        raise RuntimeError(problem)
+    compose = _find_compose(engine, _capture)
+    if not compose:
+        raise RuntimeError(COMPOSE_MSG)
     art = tool['artifact']
     archive = os.path.join(tools_dir(), 'voicebox-v0.6.1-source.tar.gz')
     _download(art['url'], archive, art['sha256'], art.get('bytes'), log)
@@ -571,10 +671,21 @@ def _install_voicebox(tool, log=None, priv=None, helper=None):
         if os.path.isfile(os.path.join(candidate, 'Dockerfile')):
             context = candidate
             break
-    if not context:
-        raise RuntimeError('The Voicebox source archive has no Dockerfile.')
-    _log(log, f'Building the Linux Voicebox image ({variant}). The Windows CUDA tarball is not used.')
-    _run(host_argv(voicebox_build_argv(engine['bin'], context, variant)), log)
+    if not context or not os.path.isfile(os.path.join(context, 'Dockerfile')) or not os.path.isfile(os.path.join(context, 'docker-compose.yml')):
+        raise RuntimeError('The Voicebox source archive has no Dockerfile or docker-compose.yml.')
+    if variant == 'rocm' and not os.path.isfile(os.path.join(context, 'docker-compose.rocm.yml')):
+        raise RuntimeError('The Voicebox source archive has no docker-compose.rocm.yml.')
+    rewritten = bind_voicebox_port(open(os.path.join(context, 'docker-compose.yml')).read())
+    if '127.0.0.1:17493:17493' not in rewritten or '0.0.0.0:' in rewritten:
+        raise RuntimeError('Could not pin Voicebox to 127.0.0.1.')
+    open(os.path.join(context, 'aime-compose.yml'), 'w').write(rewritten)
+    if variant == 'cuda':
+        open(os.path.join(context, 'aime-nvidia-cdi.yml'), 'w').write(
+            'services:\n  voicebox:\n    devices:\n      - nvidia.com/gpu=all\n'
+        )
+    files = [os.path.join(context, name) for name in voicebox_compose_files(variant)]
+    _log(log, f'Building Voicebox from the Linux compose files ({variant}), bound to 127.0.0.1:17493. The Windows tarballs are not used.')
+    _run(host_argv(voicebox_compose_argv(compose, files)), log, cwd=context)
     volume = ''
     try:
         from .storage import configured_root, container_path
