@@ -1,4 +1,4 @@
-// Identity of this install. CI writes packages/aime/BUILD with the commit before the Flatpak build.
+// Identity of this install. The Flatpak build writes the short commit to /app/lib/aime/BUILD.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
