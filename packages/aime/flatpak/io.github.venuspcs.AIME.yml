@@ -27,6 +27,14 @@ finish-args:
   - --filesystem=/run/media
   - --filesystem=/mnt
   - --filesystem=xdg-config/kdeglobals:ro # KDE scale factor, read at startup. Xft.dpi on X11 needs no file.
+  # Read-only editor config and extension folders, so a hand-installed Cline can be seen.
+  # These are not xdg-config/aime: that mount would hide this app's own settings.
+  - --filesystem=xdg-config/Code/User:ro
+  - --filesystem=xdg-config/VSCodium/User:ro
+  - --filesystem=xdg-config/Code - OSS/User:ro
+  - --filesystem=~/.vscode/extensions:ro
+  - --filesystem=~/.vscode-oss/extensions:ro
+  - --filesystem=~/.vscode-server/extensions:ro
   # Host podman, docker, and VS Code are reached with flatpak-spawn --host.
   # This talk name is already the narrow permission for that. It is not root.
   # A folder on another drive is chosen with the desktop file chooser, which grants

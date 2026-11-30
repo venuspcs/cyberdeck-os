@@ -54,10 +54,20 @@ def _copy_host_tree(src, dest):
         raise RuntimeError((err or extract.stderr.decode('utf-8', 'replace') or 'could not copy the old data folder')[-400:])
 
 
-def migrate_shadowed_host_data(log=None, in_sandbox=None, app_dir=None, host_dir=None, host_exists=None, copy_tree=None):
+def migrate_shadowed_host_data(log=None, in_sandbox=None, app_dir=None, host_dir=None, host_exists=None, copy_tree=None, storage_root=None):
     """Copy host ~/.local/share/aime into this app's data dir when the sandbox copy is empty."""
     in_sandbox = in_flatpak() if in_sandbox is None else in_sandbox
     if not in_sandbox:
+        return False
+    # A folder the user already picked, including one on another drive, stays tools_dir().
+    # Copying the old host data must not replace that choice or write into that folder.
+    if storage_root is None:
+        try:
+            from .storage import configured_root
+            storage_root = configured_root()
+        except Exception:
+            storage_root = ''
+    if storage_root:
         return False
     app_dir = app_dir or app_data_dir()
     app_state = os.path.join(app_dir, 'tools', 'installed.json')
@@ -167,33 +177,56 @@ def listed_ollama_models():
     except (OSError, ValueError, TimeoutError):
         return None
 
+def cline_marker_in_text(text):
+    """The published id is saoudrizwan.claude-dev. The old id saoudrizwan.cline does not count."""
+    text = text or ''
+    return 'saoudrizwan.claude-dev' in text or 'cline.ollamaBaseUrl' in text
+
+
+def _read_text(path, exists):
+    if exists(path):
+        try:
+            with open(path) as f:
+                return f.read()
+        except OSError:
+            pass
+    # The sandbox often cannot open the host editor config. Ask the host directly.
+    if in_flatpak():
+        code, out, _err = _capture(host_argv(['cat', '--', path]), timeout=8)
+        if code == 0:
+            return out
+    return ''
+
+
 def _cline_present(exists):
+    if _cline_listed_by_editor():
+        return True
     home = os.path.expanduser('~')
     try:
         from .hardware import host_home
         home = host_home()
     except Exception:
         pass
+    config_roots = []
+    xdg = os.environ.get('XDG_CONFIG_HOME') or ''
+    if xdg:
+        config_roots.append(xdg)
+    config_roots.append(os.path.join(home, '.config'))
     files = []
-    for folder in ('Code', 'VSCodium', 'Code - OSS'):
-        files.append(os.path.join(home, '.config', folder, 'User', 'settings.json'))
+    for root in config_roots:
+        for folder in ('Code', 'VSCodium', 'Code - OSS'):
+            files.append(os.path.join(root, folder, 'User', 'settings.json'))
     for app_id, folder in (('com.visualstudio.code', 'Code'), ('com.vscodium.codium', 'VSCodium')):
         files.append(os.path.join(home, '.var', 'app', app_id, 'config', folder, 'User', 'settings.json'))
     for path in files:
-        if not exists(path):
-            continue
-        try:
-            text = open(path).read()
-        except OSError:
-            continue
-        if 'cline.ollamaBaseUrl' in text or 'saoudrizwan.claude-dev' in text:
+        if cline_marker_in_text(_read_text(path, exists)):
             return True
     for root in (os.path.join(home, '.vscode', 'extensions'), os.path.join(home, '.vscode-oss', 'extensions'),
                  os.path.join(home, '.vscode-server', 'extensions')):
         for name in _host_listdir(root):
             if name.startswith('saoudrizwan.claude-dev'):
                 return True
-    return _cline_listed_by_editor()
+    return False
 
 
 def _host_listdir(path):
