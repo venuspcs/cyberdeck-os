@@ -12,38 +12,62 @@ def poll_interval_ms(active):
     return ACTIVE_MS if active else IDLE_MS
 
 
+def model_name(model):
+    """A job model may be {provider, model} or a plain string left by an older write."""
+    provider, name = model_parts(model)
+    return name or provider
+
+
+def model_parts(model):
+    if isinstance(model, dict):
+        return model.get("provider") or "", model.get("model") or ""
+    if isinstance(model, str):
+        text = model.strip()
+        if "/" in text:
+            provider, name = text.split("/", 1)
+            return provider, name
+        return "", text
+    return "", ""
+
+
 def poll_is_active(res, streams=0):
     """True while a job, a root request, or a chat stream needs a fast refresh."""
     if streams:
         return True
-    if not res or res.get("status") is None:
+    if not isinstance(res, dict) or res.get("status") is None:
         return False
     for job in res.get("jobs") or []:
-        if job.get("status") in ("running", "pending"):
+        if isinstance(job, dict) and job.get("status") in ("running", "pending"):
             return True
     if res.get("root"):
         return True
     return False
 
 
-def poll_fingerprint(res):
-    """Hashable picture of the fields the idle window paints. None if the service is down."""
-    if not res or res.get("status") is None:
-        return None
-    status = res["status"]
-    me = status.get("self") or {}
-
-    def job_row(job):
-        model = job.get("model") or {}
+def job_row(job):
+    """One jobs-table row. A string model or a junk row becomes blanks, never an exception."""
+    if not isinstance(job, dict):
+        return (None, None, None, False, None, "", "")
+    try:
         return (
             job.get("id"),
             job.get("project"),
             job.get("status"),
             bool(job.get("awaiting")),
-            job.get("node"),
-            model.get("model"),
-            (job.get("task") or "")[:70],
+            job.get("assignment") or job.get("node"),
+            model_name(job.get("model")),
+            (job.get("task") or "")[:70] if isinstance(job.get("task"), str) else "",
         )
+    except Exception:
+        return (job.get("id"), None, None, False, None, "", "")
+
+
+def poll_fingerprint(res):
+    """Hashable picture of the fields the idle window paints. None if the service is down."""
+    if not isinstance(res, dict) or res.get("status") is None:
+        return None
+    status = res["status"] if isinstance(res.get("status"), dict) else {}
+    me = status.get("self") if isinstance(status.get("self"), dict) else {}
 
     jobs = tuple(job_row(job) for job in (res.get("jobs") or []))
     peers = tuple(
@@ -57,17 +81,15 @@ def poll_fingerprint(res):
             peer.get("load"),
         )
         for peer in (status.get("peers") or [])
+        if isinstance(peer, dict)
     )
-    root = tuple(sorted((item.get("id"), item.get("command")) for item in (res.get("root") or [])))
+    root = tuple(sorted((item.get("id"), item.get("command")) for item in (res.get("root") or []) if isinstance(item, dict)))
     projects = tuple(
-        (
-            project.get("name"),
-            (project.get("model") or {}).get("provider"),
-            (project.get("model") or {}).get("model"),
-        )
+        (project.get("name"),) + model_parts(project.get("model"))
         for project in (res.get("projects") or [])
+        if isinstance(project, dict)
     )
-    models = tuple((model.get("provider"), model.get("model")) for model in (res.get("models") or []))
+    models = tuple(model_parts(model) for model in (res.get("models") or []))
     me_row = (
         me.get("name"),
         me.get("ramAvailGB"),

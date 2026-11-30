@@ -6,7 +6,7 @@ you explicitly approved, through an interactive pkexec prompt. By default the pa
 An opt-in Settings switch can remember the password in RAM only, with a timer, and only for AIME install/update/repair via the
 allowlisted helper. Chat, the coding agent, and agent root dialogs never use a remembered password."""
 import atexit, json, os, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
-from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active
+from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
@@ -1008,7 +1008,9 @@ class Main(QMainWindow):
             return
         self._tried = False
         st = res['status']; self.status = st; me = st.get('self', {})
-        self.jobs = res.get('jobs') or []; self.projects = res.get('projects') or []; self.models = res.get('models') or []
+        self.jobs = [j for j in (res.get('jobs') or []) if isinstance(j, dict)]
+        self.projects = [p for p in (res.get('projects') or []) if isinstance(p, dict)]
+        self.models = [m for m in (res.get('models') or []) if isinstance(m, dict)]
         names = [f"{m['provider']}/{m['model']}" for m in self.models if '-aime:' not in m['model'] and not m.get('visionOnly')]
         if names != getattr(self, '_names', None):
             self._names = names
@@ -1022,7 +1024,7 @@ class Main(QMainWindow):
             self.pj_run.clear(); self.pj_run.addItems(['auto', 'local'] + [p['name'] for p in st.get('peers', [])])
         self.sync_project_model()
         resize = not getattr(self, '_tables_sized', False)
-        fill(self.jt, [(j['id'][:8], j['project'], j['status'] + (' ⏸' if j.get('awaiting') else ''), j.get('assignment') or j.get('node', ''), f"{(j.get('model') or {}).get('model', '')}", (j.get('task') or '')[:70]) for j in self.jobs], resize)
+        fill(self.jt, [(str(j.get('id') or '')[:8], j.get('project'), (j.get('status') or '') + (' ⏸' if j.get('awaiting') else ''), j.get('assignment') or j.get('node') or '', model_name(j.get('model')), str(j.get('task') or '')[:70]) for j in self.jobs], resize)
         fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), me.get('busy', 0), me.get('load', ''))] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), p.get('busy', 0), p.get('load', '')) for p in st.get('peers', [])], resize)
         self._tables_sized = True
         self.update_planbar()

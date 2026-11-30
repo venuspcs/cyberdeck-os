@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { capabilityScore, machineFits, planWork, fallbackToLocal } from '../src/balance.mjs'
+import { fits, vramHolds } from '../src/models.mjs'
 import { asModel, handoffModel } from '../src/config.mjs'
 import { loadDecision } from '../src/models.mjs'
 import { Router } from '../src/router.mjs'
@@ -48,4 +49,10 @@ const ep = router.endpoint('peer:desktop')
 assert.equal(ep.viaPeer, true)
 await assert.rejects(() => router.transportFor(ep)(ep.baseURL + '/chat/completions', {}, { model: 'ollama/qwen3:8b' }), /pairing key/)
 assert.equal(router.transportFor({ viaPeer: false }), null)
+const card = { ramAvailGB: 32, vramFreeGB: 3, vramTotalGB: 8, vramHeldGB: 5, gpuKind: 'nvidia' }
+const beside = fits({ sizeGB: 4.7, nodeMem: card }, { marginGB: 2 })
+assert.equal(beside.ok, false, beside.why)
+assert.match(beside.why, /GPU/)
+assert.equal(vramHolds(8, [5, 4.7], 2).ok, false)
+assert.equal(machineFits({ ...rig, vramTotalGB: 8, vramFreeGB: 3 }, { sizeGB: 4.7, paramsB: 8, context: 8000 }, 5).ok, false)
 console.log('PASS balance')
