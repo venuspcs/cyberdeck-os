@@ -6,7 +6,8 @@ yml=$(cat "$here/../flatpak/io.github.venuspcs.AIME.yml")
 workflow=$(cat "$here/../../../.github/workflows/aime-flatpak.yml")
 printf '%s\n' "$yml" | grep -q '/app/lib/aime/BUILD'
 printf '%s\n' "$yml" | grep -q 'host/aime-priv'
-printf '%s\n' "$workflow" | grep -q 'git rev-parse --short=7 HEAD'
+printf '%s\n' "$workflow" | grep -q "git -c safe.directory='\\*' rev-parse --short=7 HEAD"
+printf '%s\n' "$yml" | grep -q 'set -eu'
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf '%s\n' 'abcdef1234567890extra' > "$tmp/BUILD"

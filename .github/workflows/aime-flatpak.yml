@@ -27,7 +27,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stamp this commit into the bundle
-        run: printf '%s\n' "$(git rev-parse --short=7 HEAD)" > packages/aime/BUILD
+        run: |
+          set -eu
+          # The job runs in a container whose checkout path Git does not trust.
+          id=$(git -c safe.directory='*' rev-parse --short=7 HEAD)
+          case "$id" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *) echo "refusing to stamp a blank build id: ${id:-empty}" >&2; exit 1 ;;
+          esac
+          printf '%s\n' "$id" > packages/aime/BUILD
       - name: Install Freedesktop 25.08 runtime, SDK, and Node 24
         run: |
           set -eu
