@@ -103,7 +103,10 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     env.AIME_API = `http://127.0.0.1:${cfg.listen.port}`; if (opts.jobId) env.AIME_JOB_ID = opts.jobId
     for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SUDO_ASKPASS', 'SSH_ASKPASS']) delete env[k]   // no GUI password prompts from agent commands
     for (const k of Object.keys(env)) if (k !== 'AIME_LLM_KEY' && /(_KEY|_TOKEN|_SECRET|_PASSWORD|PASSWD)$/i.test(k)) delete env[k]
-    if (process.env.AIME_FLATPAK === '1') env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/dev/null'   // agent cannot reach flatpak-spawn --host
+    if (process.env.AIME_FLATPAK === '1') {
+      env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/dev/null'   // agent cannot reach flatpak-spawn --host
+      env.PATH = `/app/node/bin:${env.PATH || ''}`
+    }
     const p = spawn(cmd, argv, { cwd: project.dir, env }); opts.onChild?.(p)
     let buf = '', final = '', lastText = '', reasonKind, sid = sessionId, toolCalls = 0
     p.stdout.on('data', d => {

@@ -59,5 +59,8 @@ if "/.var/app/" + app + "/config" not in cfg or text != "app-config":
 print("PASS flatpak state")
 '
 echo 'checking bundled dsh and rea'
-flatpak run --user --command=/app/lib/aime/node_modules/.bin/dsh "$APP" --version
-flatpak run --user --command=/app/lib/aime/node_modules/.bin/rea "$APP" --version || flatpak run --user --command=/app/lib/aime/node_modules/.bin/rea "$APP" --help
+# The bin scripts use env node. The Flatpak command does not inherit aime-launch's PATH,
+# so point node at the SDK copy the build installed under /app/node.
+flatpak run --user --command=/app/node/bin/node "$APP" /app/lib/aime/node_modules/.bin/dsh --version
+flatpak run --user --command=/app/node/bin/node "$APP" /app/lib/aime/node_modules/.bin/rea --version \
+  || flatpak run --user --command=/app/node/bin/node "$APP" /app/lib/aime/node_modules/.bin/rea --help
