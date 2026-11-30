@@ -129,7 +129,7 @@ def _tools():
             'name': 'Voicebox + Chatterbox (Docker)',
             'kind': 'voicebox',
             'group': 'Speech',
-            'summary': 'Local voice cloning (the video’s ElevenLabs stand-in). AIME builds the Linux server from the v0.6.1 Dockerfile with rootless Podman or Docker, bound to 127.0.0.1:17493. NVIDIA uses the CUDA wheels, AMD uses the ROCm build, and other machines use the CPU build. The Windows CUDA tarball is not used. Piper stays AIME’s default voice unless you switch it after install.',
+            'summary': 'Local voice cloning (the video’s ElevenLabs stand-in). There is no Linux binary in v0.6.1. AIME builds the repo Dockerfile with docker-compose.yml on NVIDIA (needs the container toolkit / CDI) and docker-compose.rocm.yml on AMD, bound to 127.0.0.1:17493. The Windows server tarballs are not used. Piper stays AIME’s default voice unless you switch it after install.',
             'license': 'MIT (Voicebox). Chatterbox: see Resemble AI license, shown before download.',
             'license_text': 'Voicebox is MIT-licensed (jamiepine/voicebox). Chatterbox is published by Resemble AI; accept its license before the weights download. The server will listen only on 127.0.0.1:17493. There is no official Linux desktop app in v0.6.1. AIME builds the image as your user, with no root.',
             'size_bytes': 4_000_000_000,

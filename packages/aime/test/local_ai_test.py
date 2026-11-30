@@ -145,11 +145,19 @@ ok('exec docker load' not in helper, 'the helper does not load the Windows bundl
 archive = os.path.join(td, 'voicebox-server-cuda.tar.gz')
 ok(inst.container_load_argv('podman', archive) == ['podman', 'load', '-i', archive], 'podman load uses -i and does not take a bare archive argument')
 ok(inst.container_load_argv('docker', archive) == ['docker', 'load', '-i', archive], 'docker load uses the same -i form')
-build = inst.voicebox_build_argv('podman', '/src', 'rocm')
-ok(build[:2] == ['podman', 'build'] and 'PYTORCH_VARIANT=rocm' in build and 'ROCM_VERSION=7.2' in build and build[-1] == '/src', 'AMD build uses the ROCm Dockerfile args')
-cpu_build = inst.voicebox_build_argv('podman', '/src', 'cpu')
-ok('PYTORCH_VARIANT=cpu' in cpu_build and 'ROCM_VERSION' not in cpu_build, 'the CPU build does not request ROCm')
-ok(inst.voicebox_run_devices('cuda') == ['--device', 'nvidia.com/gpu=all'] and inst.voicebox_run_devices('cpu') == [], 'only the CUDA run passes a GPU device')
+ok(inst.voicebox_runtime_problem('cuda', toolkit=False, cdi=False), 'NVIDIA without the container toolkit or CDI is explained')
+ok('nvidia-container-toolkit' in inst.voicebox_runtime_problem('cuda', toolkit=False, cdi=False), 'the NVIDIA message names the toolkit')
+ok(inst.voicebox_runtime_problem('cuda', toolkit=False, cdi=True) == '', 'a CDI spec is enough to build on NVIDIA')
+ok(inst.voicebox_runtime_problem('cuda', toolkit=True, cdi=False) == '', 'nvidia-ctk is enough to build on NVIDIA')
+ok('docker-compose.rocm.yml' in inst.voicebox_runtime_problem('rocm', kfd=False, dri=True), 'AMD without ROCm devices is explained')
+ok(inst.voicebox_runtime_problem('rocm', kfd=True, dri=True) == '', 'AMD with both GPU devices can build')
+sample = 'ports:\n      - "127.0.0.1:17600:17493"\n'
+ok(inst.bind_voicebox_port(sample).count('127.0.0.1:17493:17493') == 1 and '0.0.0.0' not in inst.bind_voicebox_port(' - "0.0.0.0:17493:17493"\n'), 'compose publishes loopback only')
+amd_files = inst.voicebox_compose_files('rocm')
+ok(amd_files == ['aime-compose.yml', 'docker-compose.rocm.yml'], 'AMD uses the ROCm compose overlay')
+ok(inst.voicebox_compose_files('cuda') == ['aime-compose.yml', 'aime-nvidia-cdi.yml'], 'NVIDIA uses compose plus a CDI device file')
+argv = inst.voicebox_compose_argv(['podman', 'compose'], ['/src/aime-compose.yml', '/src/docker-compose.rocm.yml'])
+ok(argv == ['podman', 'compose', '-f', '/src/aime-compose.yml', '-f', '/src/docker-compose.rocm.yml', 'up', '--build', '-d'], 'compose builds in place and does not load a tarball')
 ok('NOPASSWD' not in helper, 'helper has no passwordless sudo')
 
 # one failed tool does not abort the rest, and each result is named
@@ -186,6 +194,19 @@ ok(inst.CLINE_EXTENSION == 'saoudrizwan.claude-dev', 'Cline uses the published e
 ok(inst.extension_names('DeprecationWarning: old flag\nsaoudrizwan.claude-dev\n') == ['saoudrizwan.claude-dev'], 'list-extensions ignores warning lines')
 ok(inst.editor_install_succeeded(1, ['saoudrizwan.claude-dev'], inst.CLINE_EXTENSION), 'a listed extension succeeds even when the installer exit is non-zero')
 ok(not inst.editor_install_succeeded(0, ['saoudrizwan.cline'], inst.CLINE_EXTENSION), 'the old extension id does not count as installed')
+cline_home = os.path.join(td, 'cline-home')
+os.makedirs(os.path.join(cline_home, '.vscode', 'extensions', 'saoudrizwan.claude-dev-4.1.28'))
+old_home = os.environ.get('HOME')
+os.environ['HOME'] = cline_home
+try:
+    cline_tool = next(t for t in tools if t['id'] == 'cline')
+    hand = inst.mark_tool(cline_tool, {})
+    ok(hand['state'] == 'installed' and 'Installed' in hand['text'] and not hand['enable'], 'a hand-installed Cline extension counts as installed')
+finally:
+    if old_home is None:
+        os.environ.pop('HOME', None)
+    else:
+        os.environ['HOME'] = old_home
 app = os.path.join(td, 'appdata')
 host_data = os.path.join(td, 'hostdata')
 os.makedirs(os.path.join(host_data, 'tools'))
