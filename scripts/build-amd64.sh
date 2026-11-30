@@ -57,19 +57,19 @@ if grep -q '^deb ' chroot/etc/apt/sources.list; then
 	echo "sources.list still has deb lines." >&2
 	exit 1
 fi
-if ! sudo chroot chroot flatpak info io.github.venuspcs.AIME >/dev/null; then
+if [ ! -d chroot/var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
 	echo "AIME is not installed system-wide." >&2
 	exit 1
 fi
-if ! sudo chroot chroot test -x /usr/bin/ollama; then
+if [ ! -x chroot/usr/bin/ollama ]; then
 	echo "Ollama is not installed." >&2
 	exit 1
 fi
-if ! sudo chroot chroot grep -q 'OLLAMA_HOST=127.0.0.1:11434' /etc/systemd/system/ollama.service; then
+if ! grep -q 'OLLAMA_HOST=127.0.0.1:11434' chroot/etc/systemd/system/ollama.service; then
 	echo "Ollama is not bound to localhost." >&2
 	exit 1
 fi
-if sudo chroot chroot grep -Rqs 'NOPASSWD' /etc/sudoers /etc/sudoers.d && sudo chroot chroot grep -Rqs -i 'aime' /etc/sudoers /etc/sudoers.d; then
+if grep -Rqs 'NOPASSWD' chroot/etc/sudoers chroot/etc/sudoers.d 2>/dev/null && grep -Rqs -i 'aime' chroot/etc/sudoers chroot/etc/sudoers.d 2>/dev/null; then
 	echo "AIME must not have passwordless root." >&2
 	exit 1
 fi

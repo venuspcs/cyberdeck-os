@@ -322,7 +322,12 @@ if [ "${1:-}" = "--packages" ]; then
 	fi
 	( cd /usr/share/cyberdeck && sha256sum -c AIME-SHA256SUMS )
 	flatpak install -y --system --noninteractive "${aime_fp}"
-	flatpak info io.github.venuspcs.AIME >/dev/null
+	# flatpak info needs /proc/sys/kernel/random/boot_id. The app tree
+	# is the check that works in the live-build chroot.
+	if [ ! -d /var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
+		echo "flatpak install did not deploy io.github.venuspcs.AIME." >&2
+		exit 1
+	fi
 	rm -f "${aime_fp}"
 	# Ollama on loopback only, so AIME has a backend. It is not given root.
 	apt-get install -y zstd
