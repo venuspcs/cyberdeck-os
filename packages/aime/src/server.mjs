@@ -12,6 +12,7 @@ import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
 import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
+import { buildId } from './buildid.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const cfg = loadGlobal()
@@ -39,7 +40,7 @@ const peers = new Peers(cfg)
 router = new Router(cfg, peers)
 
 const ollamaBase = () => cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, '')
-const selfInfo = async () => ({ ...M.memInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
 // ---------- projects ----------

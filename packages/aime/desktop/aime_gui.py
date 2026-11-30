@@ -82,7 +82,31 @@ class ChatStream(QThread):
         self.finished_ok.emit(err)
 
 
+def _start_backend():
+    if in_flatpak():
+        log = open(os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'state'), 'aime.log'), 'ab')
+        subprocess.Popen(['node', '/app/lib/aime/src/server.mjs'], stdout=log, stderr=log, start_new_session=True)
+        return
+    subprocess.run(['systemctl', '--user', 'start', 'aime'], capture_output=True)
+
+
 def ensure_service():
+    # After a Flatpak update the previous server keeps the port. Replace it when its build id differs.
+    if in_flatpak() or os.environ.get('AIME_BUILD'):
+        try:
+            import service_build
+            def fetch():
+                return http('GET', '/api/status', timeout=2)
+            def stop():
+                service_build.stop_listeners(int(os.environ.get('AIME_PORT', '8765')))
+            service_build.ensure_matching_backend(service_build.local_build(), fetch, stop, _start_backend, sleep=lambda _s: None)
+            try:
+                http('GET', '/api/status', timeout=2)
+                return True
+            except Exception:
+                return False
+        except Exception:
+            pass
     try: http('GET', '/api/status', timeout=2); return True
     except Exception: pass
     if in_flatpak(): return False
@@ -239,6 +263,16 @@ class RootDialog(QDialog):
 class Main(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle('AIME'); self.resize(1100, 760)
+        try:
+            from local_ai.install import migrate_shadowed_host_config
+            migrate_shadowed_host_config()
+        except Exception:
+            pass
+        if in_flatpak() or os.environ.get('AIME_BUILD'):
+            try:
+                ensure_service()
+            except Exception:
+                pass
         self.turns = []; self.streams = []; self.projects = []; self.models = []; self.jobs = []; self.status = {}
         self.shown_root = set(); self.root_open = False; self.render_pending = False; self.busy_poll = False; self.root_waiting = {}; self.reattached = False
         self.state = load_state(); self.turns = [t for t in self.state.get('turns', []) if isinstance(t, dict) and 'text' in t][-60:]

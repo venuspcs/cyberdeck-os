@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Scrub check (no personal data in the shipped tree)
-        run: node packages/aime/test/scrub.test.mjs && node packages/aime/test/vram.test.mjs
+        run: node packages/aime/test/scrub.test.mjs && node packages/aime/test/vram.test.mjs && python3 packages/aime/test/service_build_test.py
   flatpak:
     needs: scrub
     permissions:
@@ -26,6 +26,8 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp this commit into the bundle
+        run: printf '%s\n' "${{ github.sha }}" > packages/aime/BUILD
       - name: Install Freedesktop 25.08 runtime, SDK, and Node 24
         run: |
           set -eu
