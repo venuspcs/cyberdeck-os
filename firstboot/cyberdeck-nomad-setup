@@ -241,6 +241,12 @@ if [ ! -f "$meshtastic_helper" ]; then
 fi
 # shellcheck source=nomad-meshtastic.sh
 . "$meshtastic_helper"
+supply_helper=/usr/sbin/cyberdeck-nomad-supply-fix
+if [ ! -f "$supply_helper" ]; then
+	supply_helper="$(cd "$(dirname "$0")" && pwd)/nomad-supply.sh"
+fi
+# shellcheck source=nomad-supply.sh
+. "$supply_helper"
 apply_nomad_meshtastic() {
 	host_meshtasticd_present || return 0
 	echo "NOMAD's Meshtastic Open link will be https://localhost:9443."
@@ -278,8 +284,14 @@ else
 fi
 render_nomad_compose /usr/share/cyberdeck/nomad-compose.yml.in "$use_host_ollama" \
 	"$app_key" "$db_pass" "$root_pass" > /library/nomad/compose.yml
-cp /usr/share/cyberdeck/nomad-supply.yml.in /library/nomad/supply.yml
+supply_template=/usr/share/cyberdeck/nomad-supply.yml.in
+if [ ! -f "$supply_template" ]; then
+	supply_template="$(cd "$(dirname "$0")" && pwd)/nomad-supply.yml.in"
+fi
+ensure_hbox_pepper || true
+sed "s/__HBOX_PEPPER__/${hbox_pepper}/g" "$supply_template" > /library/nomad/supply.yml
 chmod 600 /library/nomad/compose.yml /library/nomad/supply.yml
+supply_fix_existing || true
 if [ -x /usr/sbin/cyberdeck-nomad-gate ]; then
 	/usr/sbin/cyberdeck-nomad-gate apply-bind || true
 fi
@@ -401,6 +413,12 @@ if ask_yes "$start_prompt"; then
 			docker update --restart=no nomad_meshtasticd nomad_meshtastic_web >/dev/null 2>&1 || true
 			continue
 		fi
+		if supply_skip_kiwix "$svc"; then
+			echo "No ZIM files yet. Not starting Kiwix."
+			docker stop nomad_kiwix_server >/dev/null 2>&1 || true
+			docker update --restart=no nomad_kiwix_server >/dev/null 2>&1 || true
+			continue
+		fi
 		echo "-------- pull $svc --------"
 		ok=0
 		try=1
@@ -429,6 +447,7 @@ if ask_yes "$start_prompt"; then
 	else
 		echo "DONE: every Supply Depot app started."
 	fi
+	supply_fix_existing || true
 	echo "Vaultwarden is left out on purpose. This installer does not set it up."
 	echo "MeshCore Web is not in this image. The registry would not serve it. Beta 2 will try again."
 	if curl -fsS --max-time 20 http://127.0.0.1:6333/healthz >/dev/null; then
