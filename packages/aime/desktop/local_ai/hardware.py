@@ -9,13 +9,32 @@ def _run(cmd, timeout=8):
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return 127, '', ''
 
+def _debug_log(line):
+    data = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share')
+    path = os.path.join(data, 'aime', 'logs', 'install.log')
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write(str(line).rstrip() + '\n')
+    except OSError:
+        pass
+
+
 def _host(cmd):
     """Run on the host when AIME is inside the Flatpak sandbox."""
-    if os.environ.get('AIME_FLATPAK') == '1' or os.path.exists('/.flatpak-info'):
+    flat = os.environ.get('AIME_FLATPAK') == '1' or os.path.exists('/.flatpak-info')
+    if flat:
         spawn = shutil.which('flatpak-spawn') or '/usr/bin/flatpak-spawn'
-        if os.path.exists(spawn):
-            return _run([spawn, '--host', '--'] + cmd)
-    return _run(cmd)
+        argv = [spawn, '--host', '--env=LD_LIBRARY_PATH=', '--env=LD_PRELOAD=', '--', *cmd]
+    else:
+        argv = list(cmd)
+    code, out, err = _run(argv)
+    if cmd and cmd[0] == 'nvidia-smi':
+        _debug_log(
+            f"vram-gui: cmd={' '.join(argv)} exit={code} "
+            f"stderr={(err or '').strip()[:300] or '-'} stdout={(out or '').strip()[:200] or '-'}"
+        )
+    return code, out, err
 
 def _mem_kb():
     try:

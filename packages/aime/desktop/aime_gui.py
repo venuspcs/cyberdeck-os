@@ -331,7 +331,7 @@ class Main(QMainWindow):
         self.planbar = QFrame(); self.planbar.setFrameShape(QFrame.Shape.StyledPanel); pb = QHBoxLayout(self.planbar); pb.setContentsMargins(8, 4, 8, 4)
         self.p_label = QLabel('No active job'); pb.addWidget(self.p_label, 1)
         self.b_go = QPushButton('▶ Go'); self.b_dl = QPushButton('⬇ Download'); self.p_which = QComboBox(); self.p_which.setAccessibleName('Suggested model')
-        self.p_which.setToolTip('Suggested model to download'); self.p_which.setMinimumContentsLength(8); self.p_which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.p_which.setMinimumWidth(0)
+        self.p_which.setPlaceholderText('Suggested model'); self.p_which.setToolTip('Suggested model to download'); self.p_which.setMinimumContentsLength(8); self.p_which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.p_which.setMinimumWidth(0); self.p_which.setVisible(False)
         self.p_excl = QLineEdit(); self.p_excl.setPlaceholderText('Exclude…'); self.p_excl.setToolTip('Model names to leave out of this job'); self.p_excl.setMinimumWidth(0)
         self.b_ex = QPushButton('Exclude'); self.b_ex.setToolTip('Leave this model out of the current job')
         self.b_stop = QPushButton('⏹ STOP'); self.b_status = QPushButton('Status')
@@ -912,9 +912,12 @@ class Main(QMainWindow):
             sug = (pend['awaiting'] or {}).get('suggestions', [])
             if [self.p_which.itemText(i) for i in range(self.p_which.count())] != sug: self.p_which.clear(); self.p_which.addItems(sug)
             self.p_label.setText(f"⏸ Job {pend['id'][:8]} is waiting for you: Go (installed models), Download a suggestion, Exclude a model, or STOP")
-        elif pend: self.p_label.setText(f"⏳ Job {pend['id'][:8]} starts after the pause - STOP cancels, Exclude re-plans")
-        elif run: self.p_label.setText(f"▶ Job {run['id'][:8]} running on {run.get('node')} ({(run.get('model') or {}).get('model', '')})")
-        else: self.p_label.setText('No active job')
+        else:
+            if self.p_which.count(): self.p_which.clear()
+            if pend: self.p_label.setText(f"⏳ Job {pend['id'][:8]} starts after the pause - STOP cancels, Exclude re-plans")
+            elif run: self.p_label.setText(f"▶ Job {run['id'][:8]} running on {run.get('node')} ({(run.get('model') or {}).get('model', '')})")
+            else: self.p_label.setText('No active job')
+        self.p_which.setVisible(bool(aw and self.p_which.count()))
 
     def review_root(self):
         if self.root_open or not self.root_waiting: return

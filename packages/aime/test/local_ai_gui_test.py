@@ -183,6 +183,7 @@ ok(not main.pj_model.isVisible() and not main.pj_excl.isVisible(), 'tabbed Local
 main.set_jarvis(True, persist=False, goto='tools'); pump(30)
 host = main.tools_page
 ok(host.isVisible(), 'Local AI is the visible page after startup')
+ok(main.p_which.isHidden(), 'the suggestion box is hidden until a job offers a model')
 
 def covers(widget, page):
     if not widget.isVisible() or widget is page or page.isAncestorOf(widget):

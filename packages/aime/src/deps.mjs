@@ -14,14 +14,21 @@ function userTool(cmd) {
   const installed = path.join(os.homedir(), '.local', 'bin', cmd)
   return fs.existsSync(installed) ? installed : cmd
 }
+export function inFlatpak() {
+  return fs.existsSync('/.flatpak-info') || process.env.AIME_FLATPAK === '1'
+}
 export function hostCmd(cmd, args = []) {
   // The agent never gets a host sudo/pkexec, including via flatpak-spawn --host.
   if (PRIV.test(baseName(cmd)) || args.some(a => PRIV.test(baseName(a)))) throw new Error('host privilege tools are not available to the agent')
   // Prefer the copies of dsh/rea bundled in the Flatpak; only fall back to the host's.
-  if (IN_FLATPAK) {
+  if (inFlatpak()) {
     const bundled = { dsh: path.join(BUNDLED, '.bin', 'dsh'), rea: path.join(BUNDLED, '.bin', 'rea') }[cmd]
     if (bundled && fs.existsSync(bundled)) return [bundled, args]
-    return ['flatpak-spawn', ['--host', cmd, ...args]]
+    // A program that exists inside the sandbox stays there. Host tools do not.
+    if (path.isAbsolute(cmd) && fs.existsSync(cmd)) return [cmd, args]
+    // `--` stops flatpak-spawn from treating the tool's own flags as its flags.
+    // Clearing the library path stops the sandbox runtime from hiding the host's GPU libraries.
+    return ['flatpak-spawn', ['--host', '--env=LD_LIBRARY_PATH=', '--env=LD_PRELOAD=', '--', cmd, ...args]]
   }
   return [userTool(cmd), args]
 }
