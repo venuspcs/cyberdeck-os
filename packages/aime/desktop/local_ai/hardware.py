@@ -176,6 +176,7 @@ def probe():
     ram_mb = _mem_kb() // 1024
     best_vram = max((g.get('vram_mb') or 0) for g in gpus) if gpus else 0
     nvidia = any(g.get('vendor') == 'NVIDIA' for g in gpus)
+    amd = any(g.get('vendor') == 'AMD' for g in gpus)
     rtx30plus = any(g.get('rtx30plus') for g in gpus)
     return {
         'cpu': _cpu_model(),
@@ -186,8 +187,9 @@ def probe():
         'gpus': gpus,
         'best_vram_mb': best_vram,
         'nvidia': nvidia,
+        'amd': amd,
         'rtx30plus': rtx30plus,
-        'cpu_only': not nvidia and best_vram == 0,
+        'cpu_only': not nvidia and not amd and best_vram == 0,
     }
 
 def summary(hw=None):
@@ -206,7 +208,7 @@ def summary(hw=None):
 def fit(hw, *, min_vram_mb=0, min_ram_mb=0, min_disk_bytes=0, need_nvidia=False, need_rtx30plus=False, tight_vram_mb=0, tight_ram_mb=0):
     """Return (status, reason) where status is 'ok', 'tight', or 'no'."""
     if need_rtx30plus and not hw.get('rtx30plus'):
-        return 'no', 'Needs an NVIDIA RTX 30-series or newer GPU.'
+        return 'no', 'CUDA only. Needs an NVIDIA RTX 30-series or newer GPU.'
     if need_nvidia and not hw.get('nvidia'):
         return 'no', 'Needs an NVIDIA GPU.'
     if min_vram_mb and hw.get('best_vram_mb', 0) and hw['best_vram_mb'] < min_vram_mb:
@@ -227,3 +229,12 @@ def fit(hw, *, min_vram_mb=0, min_ram_mb=0, min_disk_bytes=0, need_nvidia=False,
     if tight:
         return 'tight', '; '.join(tight) + '.'
     return 'ok', 'This machine should handle it.'
+
+
+def voicebox_variant(hw):
+    """Linux image to build. CUDA only on NVIDIA. AMD uses ROCm. Anything else stays on CPU."""
+    if hw.get('nvidia'):
+        return 'cuda'
+    if hw.get('amd'):
+        return 'rocm'
+    return 'cpu'

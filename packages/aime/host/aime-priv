@@ -118,21 +118,8 @@ case "$verb" in
 		shift
 		case "$sub" in
 		load)
-			[ $# -eq 1 ] || { echo "aime-priv: container load needs one archive" >&2; exit 2; }
-			file=$1
-			case "$file" in
-			/*) ;;
-			*) echo "aime-priv: archive path must be absolute" >&2; exit 3 ;;
-			esac
-			case "$file" in
-			*..*|*'
-'*) echo "aime-priv: refused path" >&2; exit 3 ;;
-			esac
-			[ -f "$file" ] && [ ! -L "$file" ] || { echo "aime-priv: archive not found" >&2; exit 3; }
-			base=$(basename "$file")
-			[ "$base" = "voicebox-server-cuda.tar.gz" ] || { echo "aime-priv: archive is not the Voicebox image" >&2; exit 3; }
-			command -v docker >/dev/null 2>&1 || { echo "aime-priv: docker is not installed" >&2; exit 3; }
-			exec docker load -i "$file"
+			echo "aime-priv: refusing to load voicebox-server-cuda.tar.gz. That file is a Windows bundle, not an OCI image. AIME builds the Linux image with Podman or Docker as your user." >&2
+			exit 3
 			;;
 		run-voicebox)
 			[ $# -eq 0 ] || { echo "aime-priv: extra arguments are not allowed" >&2; exit 2; }
