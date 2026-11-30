@@ -20,6 +20,10 @@ printf '%s\n' "$full" | grep -qx libreoffice
 printf '%s\n' "$full" | grep -qx vlc
 printf '%s\n' "$boot" | grep -qx shim-signed
 printf '%s\n' "$boot" | grep -qx grub-efi-ia32-bin
+if printf '%s\n' "$boot" | grep -Eq '^(grub-pc|grub-efi-amd64|grub-efi-ia32)$'; then
+	echo 'the grub meta packages conflict and cannot be installed together' >&2
+	exit 1
+fi
 printf '%s\n' "$boot" | grep -qx xserver-xorg-video-vesa
 printf '%s\n' "$boot" | grep -qx firmware-linux-nonfree
 if printf '%s\n' "$boot" | grep -v '^#' | grep -E -q 'x86-64-v[23]'; then
