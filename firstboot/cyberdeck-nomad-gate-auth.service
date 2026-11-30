@@ -4,8 +4,8 @@ Before=cyberdeck-nomad-gate.service
 PartOf=cyberdeck-nomad-gate.service
 
 [Service]
-# Root on purpose. pam_unix has to read /etc/shadow. The nginx worker
-# does not run this program and is not in the shadow group.
+# Root on purpose. pam_unix will not check another user's password for
+# www-data, and www-data is not in the shadow group.
 Type=simple
 ExecStart=/usr/bin/python3 /usr/libexec/cyberdeck/nomad-gate-auth
 RuntimeDirectory=cyberdeck-nomad-gate
