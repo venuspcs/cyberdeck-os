@@ -2,6 +2,34 @@
 
 Daemon (`src/server.mjs`, port 8765) + GUI (`/`) + OpenAI-compatible API (`/v1`, used by Open WebUI) + DeepSeek Harness agent + Ollama + LAN peers.
 
+## Other Linux distributions
+
+The Flatpak is the install for a mainstream distro. It does not need Cyberdeck OS, its services, or Project NOMAD. NOMAD can still be installed beside it.
+
+Tested in CI, headless, on Ubuntu 24.04, Fedora, and Arch. The same package manager map covers Debian, Linux Mint, Zorin, Pop!_OS, and openSUSE. A real desktop on those distros has not been part of that check.
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user AIME-beta2-x86_64.flatpak
+flatpak run io.github.venuspcs.AIME
+```
+
+The first window offers **Set up this computer**. Each step asks for your password. The remember-password switch stays off unless you turn it on, and that password stays in memory only for the allowlisted helper. AIME does not run as root.
+
+- Host helper and its polkit policy, copied onto the computer if they are missing.
+- Compressed swap, only when the computer has no swap. The helper uses apt, dnf, pacman, or zypper for the distro's zram package, and a small fallback unit if that package is not available. Existing swap is left alone.
+- Ollama, if it is not already installed. The service is kept on 127.0.0.1:11434.
+- Firewall guidance for TCP 8766 and UDP 8767. AIME does not open those ports. Pairing stays off until you turn it on.
+
+If pkexec is missing, the window names the package and does not pretend the setup ran:
+
+- Debian, Ubuntu, Mint, Zorin, Pop!_OS: `sudo apt-get install -y polkitd pkexec`
+- Fedora: `sudo dnf install -y polkit`
+- Arch: `sudo pacman -S --needed polkit`
+- openSUSE: `sudo zypper install -y polkit`
+
+Cyberdeck OS still ships the helper, the policy, and zram in the image. On that system the setup step sees swap already on and leaves it.
+
 ## Model router (`aime-agent/auto`, the default)
 Discovers installed models (local Ollama, LAN peers, extra providers), tags capabilities, routes by task type (chat -> small fast model, coding -> best coder that fits, hard/failed -> escalate), and gates every pick on free RAM/VRAM (unloads the previous model first). Per-project `model` in `.aime/project.json` always wins. Capability table: `~/.config/aime/models.json`. `router.maxParamsB` caps model size per machine (e.g. 8 on a small machine; the shipped default is no cap).
 
@@ -39,7 +67,7 @@ AIME in any form (daemon, GUI, agents, Flatpak, installer) never holds or silent
 - Agents' `sudo/pkexec/su/doas/sudoedit` are shims that only **file a request** (`/api/root-requests`) and exit 126. The daemon never executes it.
 - The desktop app shows the exact command; only after you click Approve does the **app** run that single command through an interactive `pkexec` prompt (polkit `auth_admin`, password asked every time, nothing kept). One `pkexec` call site in the code; `su/doas/sudoedit` and requests with extra options can only be denied. Chat and the coding agent never use a remembered password.
 - **Remember administrator password** is off by default. If you turn it on in Settings, AIME may keep a password you type in *process memory only* (never in `config.json`, never in a file, never logged, never sent over the network) for 1, 5, or 15 minutes, or until the current install/update/repair job finishes. It is used only to run `/usr/libexec/aime/aime-priv` for allowlisted install, update, or repair steps. A **Forget password** button, turning the option off, the timer, AIME exiting or crashing, or a reboot wipes it. Every other root action still asks for the password. If that helper is not installed, the stored password is not used. This is not general sudo and is not a NOPASSWD sudoers entry.
-- Cyberdeck OS installs `/usr/libexec/aime/aime-priv` and `io.github.venuspcs.AIME.policy` (`auth_admin`, password every time). On another distro, install the `aime-priv` package from the release assets, or run `host/install-aime-priv.sh` (one password prompt, the same two files, no sudoers rule).
+- Cyberdeck OS installs `/usr/libexec/aime/aime-priv` and `io.github.venuspcs.AIME.policy` (`auth_admin`, password every time). On another distro, **Set up this computer** copies those same two files and asks for your password. `host/install-aime-priv.sh` does that one step by itself. There is no sudoers rule.
 - The **Local AI** tab lists free local tools that can run on this machine (models, Voicebox, YuE2, Cline, FreeVideo app, Hermes local). Nothing is installed until you tick it, read the license, and accept. Services are bound to 127.0.0.1. MiniMax H3 weights, Tailscale, and Hermes Web Access are not offered or downloaded.
 - The dependency installer API only accepts steps from `/api/deps`, and refuses any step that needs root (`needsRoot`); the app offers those through the same approval dialog.
 - System/security tasks run in dsh's `read-only` preset. Small models get no subagent tools.

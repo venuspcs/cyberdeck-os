@@ -66,3 +66,30 @@ jobs:
           name: aime-priv
           path: ${{ runner.temp }}/aime-priv_1.0.0_all.deb
           if-no-files-found: error
+  distro-smoke:
+    needs: flatpak
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-24.04
+            image: ubuntu:24.04
+            manager: apt
+          - name: fedora
+            image: fedora:latest
+            manager: dnf
+          - name: arch
+            image: archlinux:latest
+            manager: pacman
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AIME-beta2-x86_64
+          path: distro-bundle
+      - name: First-run check on ${{ matrix.name }}
+        run: bash packages/aime/test/distro_smoke.sh "${{ matrix.image }}" "${{ matrix.manager }}" distro-bundle/AIME-beta2-x86_64.flatpak
