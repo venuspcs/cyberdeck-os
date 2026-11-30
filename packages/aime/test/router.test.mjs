@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'; import { profile, choose, classify, fits, describe } from '../src/models.mjs'
+import assert from 'node:assert/strict'; import { profile, choose, classify, fits, describe, primaryForCodeStep, retargetPrimaryLine } from '../src/models.mjs'
 const mem = (ram, vram = 0, reclaim = 0) => ({ ramAvailGB: ram, vramFreeGB: vram, reclaimGB: reclaim })
 const mk = (model, sizeGB, params, nodeMem, node = 'laptop', remote = false, provider = 'ollama') => ({ provider: remote ? `peer:${node}` : provider, model, node, sizeGB, remote, nodeMem, ...profile({ model, params: params + 'B', size: sizeGB * 1e9, capabilities: ['completion', 'tools'] }) })
 const cd = mem(10), rig = mem(24, 8)
@@ -23,4 +23,35 @@ d = choose([mk('qwen3-coder:30b', 19, 30, mem(5))], classify('fix a bug', false)
 // loaded models count as reclaimable (they get unloaded first)
 assert.ok(fits(mk('gpt-oss:20b', 13.9, 20, mem(2, 0, 20)), {}).ok); assert.ok(!fits(mk('gpt-oss:20b', 13.9, 20, mem(2, 0, 0)), {}).ok)
 assert.match(describe(choose(C2, classify('fix the typo', false)), classify('fix the typo', false)), /Router picked/)
+
+// A smaller copy of the same coder on the other machine used to become the primary
+// even when the heavy code step stays on this machine.
+const task = 'Implement a tiny Python module mul.py with mul(a, b) that returns a*b, plus tests. Write the files and run the tests.'
+const localMem = mem(12, 7.4)
+const peerMem = mem(18, 6.4)
+const localCoder = mk('qwen2.5-coder:7b', 4.7, 7.6, localMem, 'desktop', false)
+const peerCoder = mk('qwen2.5-coder:7b', 4.4, 7.6, peerMem, 'laptop', true)
+const picked = choose([localCoder, peerCoder], classify(task, false))
+assert.equal(picked.pick.node, 'laptop')
+const chain = [{ provider: picked.pick.provider, model: picked.pick.model, node: picked.pick.node }]
+const aligned = primaryForCodeStep(chain, 'desktop', 'desktop', [localCoder, peerCoder])
+assert.equal(aligned[0].model, 'qwen2.5-coder:7b')
+assert.equal(aligned[0].node, 'desktop')
+assert.equal(aligned[0].provider, 'ollama')
+const lines = retargetPrimaryLine(
+  ['1. primary: **qwen2.5-coder:7b** — installed, 4.4 GB — on laptop (LAN peer) — coding task'],
+  aligned[0],
+)
+assert.match(lines[0], /on desktop/)
+assert.equal(/LAN peer/.test(lines[0]), false)
+// The other direction still moves a local primary onto the machine that got the code step.
+const toPeer = primaryForCodeStep(
+  [{ provider: 'ollama', model: 'qwen2.5-coder:7b', node: 'desktop' }],
+  'laptop', 'desktop', [localCoder, peerCoder],
+)
+assert.equal(toPeer[0].node, 'laptop')
+assert.equal(toPeer[0].provider, 'peer:laptop')
+// Nothing installed here: keep the peer primary instead of pointing at a missing local model.
+const peerOnly = primaryForCodeStep(chain, 'desktop', 'desktop', [peerCoder])
+assert.equal(peerOnly[0].node, 'laptop')
 console.log('router tests passed')

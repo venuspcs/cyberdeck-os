@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildProfile, cpuFromProc, nvidiaFromCsv, stepCheck, openCheck, thermalGuard, verifyBuffer, unsafeAfterCrash, limitsFrom, openLog, CHECK_TIERS, profileText } from '../src/hardware.mjs'
+import { buildProfile, cpuFromProc, nvidiaFromCsv, stepCheck, openCheck, thermalGuard, verifyBuffer, unsafeAfterCrash, limitsFrom, openLog, CHECK_TIERS, profileText, swapFromProc, applyLiveSwap, refreshVolatile } from '../src/hardware.mjs'
 import { machineFits } from '../src/balance.mjs'
 
 const cpuinfo = 'processor\t: 0\nmodel name\t: Test CPU\nprocessor\t: 1\n'
@@ -27,6 +27,17 @@ assert.equal(profile.gpus[0].powerLimitW, 200)
 assert.equal(profile.temps.cpuC, 48)
 assert.equal(profile.temps.gpuC, 70)
 assert.match(profileText(profile), /RTX 3060 Ti/)
+const stale = buildProfile({
+  cpuinfo,
+  meminfo: 'MemTotal: 33554432 kB\nMemAvailable: 16777216 kB\n',
+  swaps: 'Filename Type Size Used Priority\n',
+})
+assert.match(profileText(stale), /No swap or zram/)
+const zram = swapFromProc('Filename Type Size Used Priority\n/dev/zram0 partition 8000000 0 100\n')
+const refreshed = applyLiveSwap(stale, zram)
+assert.equal(refreshed.swap.zram, true)
+assert.match(profileText(refreshed), /including zram/)
+assert.equal(refreshVolatile(stale, { swap: zram, temps: { cpuC: 40 } }).swap.zram, true)
 assert.equal(nvidiaFromCsv(''), null)
 
 let state = openCheck(0)
