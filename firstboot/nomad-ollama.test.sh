@@ -39,6 +39,10 @@ fi
 
 cfg=$(cat "$here/../packages/aime/src/config.mjs")
 router=$(cat "$here/../packages/aime/src/router.mjs")
+if printf '%s\n' "$busy$free" | grep -q 'WEBUI_AUTH_TRUSTED_'; then
+	echo 'Open WebUI still trusts a header the proxy does not send' >&2
+	exit 1
+fi
 printf '%s\n' "$cfg" | grep -q 'http://127.0.0.1:11434/v1'
 if printf '%s\n' "$cfg$router" | grep -q '11435'; then
 	echo 'AIME discovers a second Ollama port' >&2
