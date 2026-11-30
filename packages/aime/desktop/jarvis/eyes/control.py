@@ -66,9 +66,8 @@ def host_which(name):
     """Find a tool on the host. The Flatpak sandbox does not see /usr/bin/xdotool."""
     if name not in ('xdotool', 'ydotool'): return ''
     if not in_flatpak(): return shutil.which(name) or ''
-    spawn = shutil.which('flatpak-spawn') or '/usr/bin/flatpak-spawn'
     try:
-        p = subprocess.run([spawn, '--host', '--', 'sh', '-c', 'command -v ' + name], capture_output=True, text=True, timeout=4)
+        p = subprocess.run(host_argv(['sh', '-c', 'command -v ' + name]), capture_output=True, text=True, timeout=4)
     except (OSError, subprocess.TimeoutExpired):
         return ''
     if p.returncode != 0: return ''
@@ -78,7 +77,8 @@ def host_which(name):
 def host_argv(argv):
     if in_flatpak():
         spawn = shutil.which('flatpak-spawn') or '/usr/bin/flatpak-spawn'
-        return [spawn, '--host', '--', *argv]
+        # Clear the sandbox library path so a host tool loads the host's libraries.
+        return [spawn, '--host', '--env=LD_LIBRARY_PATH=', '--env=LD_PRELOAD=', '--', *argv]
     return list(argv)
 
 def backend():

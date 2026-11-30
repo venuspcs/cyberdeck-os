@@ -1,9 +1,9 @@
 // Auto model router ("aime-agent/auto"): discovers every installed model (local Ollama, LAN peers, extra
 // OpenAI-compatible providers), tags capabilities, picks per task type, gates on free memory, unloads the
 // previous model, and offers a stronger model to escalate to when a step fails.
-import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'
-import { CONFIG_DIR } from './config.mjs'
-import { hostCmd } from './deps.mjs'
+import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process'
+import { CONFIG_DIR, DATA_DIR } from './config.mjs'
+import { hostCmd, inFlatpak } from './deps.mjs'
 
 // ---------- capability table (editable: ~/.config/aime/models.json) ----------
 // family quality factor q; strength = q * paramsB^0.6 (so 7B coder ~3.2, 20B gpt-oss ~7.5, 30B qwen3-coder ~10.4).
@@ -55,17 +55,70 @@ export function profile(m) {
 }
 
 // ---------- hardware facts ----------
+const NVIDIA_QUERY = ['--query-gpu=memory.free', '--format=csv,noheader,nounits']
+
+// MiB values from `nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits`.
+// Ignores unit words and non-numeric lines such as [N/A].
+export function parseNvidiaFreeMiB(text) {
+  const nums = []
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const field = line.split(',')[0].trim()
+    const m = field.match(/^(\d+(?:\.\d+)?)/)
+    if (m) nums.push(Number(m[1]))
+  }
+  return nums
+}
+
+let lastVramLog = ''
+let lastVramAt = 0
+function vramLog(line) {
+  const now = Date.now()
+  if (line === lastVramLog && now - lastVramAt < 60000) return
+  lastVramLog = line
+  lastVramAt = now
+  try {
+    const dir = path.join(DATA_DIR, 'logs')
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(dir, 'install.log')
+    fs.appendFileSync(file, line.replace(/\s+/g, ' ').trim() + '\n')
+    try { fs.chmodSync(file, 0o600) } catch { /* the directory may already be private */ }
+  } catch { /* a log failure must not hide the rest of the status */ }
+}
+
+function runHostNvidia(bin) {
+  let spawnCmd, spawnArgs
+  try { [spawnCmd, spawnArgs] = hostCmd(bin, NVIDIA_QUERY) }
+  catch (e) { return { cmd: bin, code: 'error', stdout: '', stderr: String(e.message || e) } }
+  const r = spawnSync(spawnCmd, spawnArgs, { timeout: 4000, encoding: 'utf8' })
+  return {
+    cmd: [spawnCmd, ...spawnArgs].join(' '),
+    code: r.status == null ? 'none' : r.status,
+    stdout: r.stdout || '',
+    stderr: `${r.stderr || ''}${r.error ? ' ' + r.error.message : ''}`.trim()
+  }
+}
+
 export function memInfo() {
   let avail = 0, total = 0
   try { const t = fs.readFileSync('/proc/meminfo', 'utf8'); avail = +t.match(/MemAvailable:\s+(\d+)/)[1] / 1048576; total = +t.match(/MemTotal:\s+(\d+)/)[1] / 1048576 } catch { /* non-linux */ }
   let vramFree = 0
+  let ran = null
   try {
-    // Inside Flatpak the host GPU tool is not on PATH. flatpak-spawn --host is the same path Podman uses.
-    const [cmd, args] = hostCmd('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'])
-    const out = execFileSync(cmd, args, { timeout: 3000 }).toString().trim()
-    const nums = out.split('\n').map(s => Number(String(s).split(',')[0].trim())).filter(n => Number.isFinite(n))
+    // Inside Flatpak the host GPU tool is not on PATH, and its flags must not be parsed by flatpak-spawn.
+    ran = runHostNvidia('nvidia-smi')
+    let nums = parseNvidiaFreeMiB(ran.stdout)
+    if (!nums.length) {
+      const again = runHostNvidia('/usr/bin/nvidia-smi')
+      const more = parseNvidiaFreeMiB(again.stdout)
+      if (more.length) nums = more
+      ran = { cmd: ran.cmd + ' || ' + again.cmd, code: more.length ? again.code : ran.code, stdout: (ran.stdout || again.stdout), stderr: [ran.stderr, again.stderr].filter(Boolean).join(' | ') }
+    }
     if (nums.length) vramFree = Math.max(...nums) / 1024
-  } catch { /* no nvidia gpu, or the host tool is not installed */ }
+  } catch (e) {
+    ran = { cmd: 'nvidia-smi ' + NVIDIA_QUERY.join(' '), code: 'error', stdout: '', stderr: String(e.message || e) }
+  }
+  const line = `vram: flatpak=${inFlatpak() ? 1 : 0} cmd=${ran ? ran.cmd : 'nvidia-smi'} exit=${ran ? ran.code : 'error'} stderr=${(ran && ran.stderr || '-').slice(0, 300)} stdout=${(ran && ran.stdout || '-').trim().slice(0, 200)} vramFreeGB=${vramFree.toFixed(1)}`
+  vramLog(line)
   return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1) }
 }
 export async function loadedModels(ollamaBase) {

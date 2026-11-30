@@ -17,8 +17,11 @@ finish-args:
   - --socket=pulseaudio                   # optional voice (JARVIS Mode)
   - --device=dri
   - --filesystem=~/AIME-Projects:create   # agent workspace
-  - --filesystem=xdg-config/aime:create   # same settings as a host install
-  - --filesystem=xdg-data/aime:create     # default Local AI downloads (tools, not the whole home)
+  # Do not grant xdg-data/aime or xdg-config/aime. Flatpak would bind the host
+  # directories over this app's own data and config (~/.var/app/<id>/data/aime
+  # and .../config/aime). An empty host folder then hides installed.json,
+  # downloaded tools, logs, and settings. The per-app directories need no
+  # extra permission. A folder on another drive is granted by the file chooser.
   - --filesystem=xdg-config/kdeglobals:ro # KDE scale factor, read at startup. Xft.dpi on X11 needs no file.
   # Host podman, docker, and VS Code are reached with flatpak-spawn --host.
   # This talk name is already the narrow permission for that. It is not root.

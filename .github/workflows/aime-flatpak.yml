@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Scrub check (no personal data in the shipped tree)
-        run: node packages/aime/test/scrub.test.mjs
+        run: node packages/aime/test/scrub.test.mjs && node packages/aime/test/vram.test.mjs
   flatpak:
     needs: scrub
     permissions:
@@ -41,5 +41,7 @@ jobs:
           cache-key: aime-flatpak-${{ github.sha }}
           upload-artifact: true
           artifact-name: AIME-beta2-x86_64
+      - name: App data dir is not shadowed by a host folder
+        run: bash packages/aime/test/flatpak_state.sh AIME-beta2-x86_64.flatpak
       - name: Record bundle checksum
         run: sha256sum AIME-beta2-x86_64.flatpak
