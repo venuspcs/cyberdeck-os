@@ -20,7 +20,7 @@ if [ "\$mode" = fail ]; then
   echo 'NVML: library not found' >&2
   exit 1
 fi
-printf '7234\\n'
+printf '7234, 8192\\n'
 exit 0
 `, { mode: 0o755 })
 
@@ -42,13 +42,14 @@ assert.equal(ok.status, 0, ok.stderr)
 const got = JSON.parse(ok.stdout)
 assert.deepEqual(got.parsed, [7234, 7000])
 assert.equal(got.info.vramFreeGB, 7.1)
+assert.equal(got.info.vramTotalGB, 8)
 const spawned = fs.readFileSync(log, 'utf8')
 assert.match(spawned, /--host/)
 assert.match(spawned, /--env=LD_LIBRARY_PATH=/)
 assert.match(spawned, /--env=LD_PRELOAD=/)
 assert.match(spawned, /^--$/m)
 assert.match(spawned, /nvidia-smi/)
-assert.match(spawned, /--query-gpu=memory\.free/)
+assert.match(spawned, /--query-gpu=memory\.free,memory\.total/)
 assert.match(spawned, /--format=csv,noheader,nounits/)
 const installLog = fs.readFileSync(path.join(dir, 'data', 'logs', 'install.log'), 'utf8')
 assert.match(installLog, /vram: flatpak=1/)

@@ -62,18 +62,29 @@ export function profile(m) {
 }
 
 // ---------- hardware facts ----------
-const NVIDIA_QUERY = ['--query-gpu=memory.free', '--format=csv,noheader,nounits']
+const NVIDIA_QUERY = ['--query-gpu=memory.free,memory.total', '--format=csv,noheader,nounits']
 
 // MiB values from `nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits`.
 // Ignores unit words and non-numeric lines such as [N/A].
 export function parseNvidiaFreeMiB(text) {
-  const nums = []
+  return parseNvidiaMem(text).map(row => row.free)
+}
+export function parseNvidiaMem(text) {
+  const rows = []
   for (const line of String(text || '').split(/\r?\n/)) {
-    const field = line.split(',')[0].trim()
-    const m = field.match(/^(\d+(?:\.\d+)?)/)
-    if (m) nums.push(Number(m[1]))
+    const bits = line.split(',').map(part => part.trim())
+    const free = bits[0]?.match(/^(\d+(?:\.\d+)?)/)
+    if (!free) continue
+    const total = bits[1]?.match(/^(\d+(?:\.\d+)?)/)
+    rows.push({ free: Number(free[1]), total: total ? Number(total[1]) : 0 })
   }
-  return nums
+  return rows
+}
+// Two models resident on one card, plus headroom. qwen3:8b plus another model on an 8 GB card fails this.
+export function vramHolds(totalGB, sizes, headroomGB = 2) {
+  const used = (sizes || []).reduce((sum, n) => sum + (Number(n) || 0), 0)
+  const total = Number(totalGB) || 0
+  return { ok: total > 0 && used + headroomGB <= total + 1e-9, used: +used.toFixed(1), total }
 }
 
 let lastVramLog = ''
@@ -135,19 +146,24 @@ function readAmdVram() {
 export function memInfo() {
   let avail = 0, total = 0
   try { const t = fs.readFileSync('/proc/meminfo', 'utf8'); avail = +t.match(/MemAvailable:\s+(\d+)/)[1] / 1048576; total = +t.match(/MemTotal:\s+(\d+)/)[1] / 1048576 } catch { /* non-linux */ }
-  let vramFree = 0, gpuKind = 'none'
+  let vramFree = 0, vramTotal = 0, gpuKind = 'none'
   let ran = null
   try {
     // Inside Flatpak the host GPU tool is not on PATH, and its flags must not be parsed by flatpak-spawn.
     ran = runHostNvidia('nvidia-smi')
-    let nums = parseNvidiaFreeMiB(ran.stdout)
-    if (!nums.length) {
+    const rows = parseNvidiaMem(ran.stdout)
+    if (!rows.length) {
       const again = runHostNvidia('/usr/bin/nvidia-smi')
-      const more = parseNvidiaFreeMiB(again.stdout)
-      if (more.length) nums = more
+      const more = parseNvidiaMem(again.stdout)
       ran = { cmd: ran.cmd + ' || ' + again.cmd, code: more.length ? again.code : ran.code, stdout: (ran.stdout || again.stdout), stderr: [ran.stderr, again.stderr].filter(Boolean).join(' | ') }
+      if (more.length) rows.push(...more)
     }
-    if (nums.length) { vramFree = Math.max(...nums) / 1024; gpuKind = 'nvidia' }
+    if (rows.length) {
+      vramFree = Math.max(...rows.map(row => row.free)) / 1024
+      const totals = rows.map(row => row.total).filter(Boolean)
+      if (totals.length) vramTotal = Math.max(...totals) / 1024
+      gpuKind = 'nvidia'
+    }
   } catch (e) {
     ran = { cmd: 'nvidia-smi ' + NVIDIA_QUERY.join(' '), code: 'error', stdout: '', stderr: String(e.message || e) }
   }
@@ -159,7 +175,7 @@ export function memInfo() {
   const miss = !vramFree
   const line = `vram: flatpak=${inFlatpak() ? 1 : 0} cmd=${ran ? ran.cmd : 'nvidia-smi'} exit=${ran ? ran.code : 'error'} stderr=${(ran && ran.stderr || '-').slice(0, 300)} stdout=${(ran && ran.stdout || '-').trim().slice(0, 200)} vramFreeGB=${vramFree.toFixed(1)}`
   vramLog(line, { miss })
-  return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1), gttFreeGB, gpu: gpuKind !== 'none', gpuKind }
+  return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1), vramTotalGB: +vramTotal.toFixed(1), gttFreeGB, gpu: gpuKind !== 'none', gpuKind }
 }
 export function cpuOnlyNoSwap(mem, swap) {
   if (swap?.present || swap?.zram) return false
@@ -179,7 +195,13 @@ export function loadDecision({ model, sizeGB = 0, paramsB = 0, mem, loaded = [],
   }
   const others = loaded.filter(m => m.name !== model)
   const reclaimGB = others.reduce((a, m) => a + (m.sizeGB || 0), 0)
-  const fit = sizeGB ? fits({ sizeGB, nodeMem: { ...mem, reclaimGB } }, { marginGB }) : { ok: true, why: 'size unknown' }
+  const held = others.reduce((a, m) => a + (m.sizeGB || 0), 0)
+  const nodeMem = { ...mem, reclaimGB, vramHeldGB: held }
+  let fit = sizeGB ? fits({ sizeGB, nodeMem }, { marginGB }) : { ok: true, why: 'size unknown' }
+  if (!fit.ok && held > 0) {
+    const alone = fits({ sizeGB, nodeMem: { ...nodeMem, vramHeldGB: 0 } }, { marginGB })
+    if (alone.ok) return { ok: true, unload: others.map(m => m.name), why: `${alone.why}; the other model is unloaded first so both are not in VRAM` }
+  }
   if (!fit.ok) return { ok: false, unload: [], why: `${model} does not fit (${fit.why}). Other loaded models were counted as freeable, and it still does not fit.` }
   return { ok: true, unload: others.map(m => m.name), why: fit.why }
 }
@@ -244,8 +266,15 @@ export async function candidates(cfg, router, peers) {
 export function fits(c, rc = {}) {
   if (!c.sizeGB) return { ok: true, why: 'remote/unknown size' }
   const margin = rc.marginGB ?? 3, kv = rc.kvGB ?? 1.5, need = +(c.sizeGB * 1.1 + kv).toFixed(1)
-  const m = c.nodeMem
-  if (m.vramFreeGB && need <= m.vramFreeGB - 0.5) return { ok: true, need, why: `fits in ${m.vramFreeGB} GB VRAM` }
+  const m = c.nodeMem || {}
+  const held = Number(m.vramHeldGB) || 0
+  const vramTotal = Number(m.vramTotalGB) || ((Number(m.vramFreeGB) || 0) + held)
+  if (held > 0 && vramTotal) {
+    const room = vramHolds(vramTotal, [need, held], 2)
+    if (!room.ok) return { ok: false, need, why: `needs ${need} GB plus ${held} GB already on the GPU; ${vramTotal} GB VRAM cannot hold both with 2 GB headroom` }
+  }
+  if (!held && m.vramFreeGB && need <= m.vramFreeGB - 0.5) return { ok: true, need, why: `fits in ${m.vramFreeGB} GB VRAM` }
+  if (held && vramHolds(vramTotal, [need, held], 2).ok) return { ok: true, need, why: `fits beside ${held} GB already on the GPU` }
   const avail = +(m.ramAvailGB + (m.reclaimGB || 0)).toFixed(1)
   return need + margin <= avail ? { ok: true, need, why: `needs ${need} GB, ${avail} GB free (+${margin} GB safety margin)` }
     : { ok: false, need, why: `needs ${need} GB + ${margin} GB margin, only ${avail} GB free` }

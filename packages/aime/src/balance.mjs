@@ -1,4 +1,5 @@
 // Split a job across paired machines. Pure: callers pass the machine list.
+import { vramHolds } from './models.mjs'
 
 const HEAVY_TEXT = /\b(refactor|architect|plan|design|implement|code|write|build|migrate|debug|feature)\b/i
 
@@ -30,13 +31,20 @@ export function machineFits(machine, step, reservedGB = 0) {
   if (cappedMachine(machine) && (step.paramsB || 0) > 4.5) {
     return { ok: false, why: 'no discrete GPU and no swap: 4B cap, one model' }
   }
-  const vram = Math.max(0, (Number(machine.vramFreeGB) || 0) - (machine.gpuKind === 'nvidia' || machine.gpuKind === 'amd' ? reservedGB : 0))
-  if ((machine.gpuKind === 'nvidia' || machine.gpuKind === 'amd') && vram && size + 0.5 <= vram) {
-    return { ok: true, why: `fits in ${vram.toFixed(1)} GB free VRAM with headroom` }
+  const discrete = machine.gpuKind === 'nvidia' || machine.gpuKind === 'amd'
+  const vramFree = Number(machine.vramFreeGB) || 0
+  const vramTotal = Number(machine.vramTotalGB) || (vramFree + reservedGB)
+  if (discrete && reservedGB > 0) {
+    const room = vramHolds(vramTotal, [size, reservedGB], 2)
+    if (!room.ok) return { ok: false, why: `${vramTotal} GB VRAM cannot hold this model and the one already on the GPU` }
+    return { ok: true, why: `both models fit in ${vramTotal} GB VRAM with 2 GB headroom` }
+  }
+  if (discrete && vramFree && size + 0.5 <= vramFree) {
+    return { ok: true, why: `fits in ${vramFree.toFixed(1)} GB free VRAM with headroom` }
   }
   const ram = Math.max(0, (Number(machine.ramFreeGB ?? machine.ramAvailGB) || 0) + (Number(machine.reclaimGB) || 0) - reservedGB)
   if (size + headroom <= ram) return { ok: true, why: `needs ${size.toFixed(1)} GB, ${ram.toFixed(1)} GB RAM free with headroom` }
-  return { ok: false, why: `needs ${size.toFixed(1)} GB + ${headroom} GB headroom, only ${ram.toFixed(1)} GB RAM and ${vram.toFixed(1)} GB VRAM free` }
+  return { ok: false, why: `needs ${size.toFixed(1)} GB + ${headroom} GB headroom, only ${ram.toFixed(1)} GB RAM and ${vramFree.toFixed(1)} GB VRAM free` }
 }
 
 export function splitTask(task) {
