@@ -79,6 +79,7 @@ modules:
       - mkdir -p /app/lib/aime
       - cp -r src gui desktop assets package.json README.md /app/lib/aime/
       - |
+        set -eu
         if [ -n "${AIME_BUILD:-}" ]; then
           id=$(printf '%s' "$AIME_BUILD" | tr -cd '0-9a-fA-F' | head -c 7)
         elif [ -s BUILD ]; then
@@ -87,9 +88,8 @@ modules:
           echo 'packages/aime/BUILD is missing. Stamp the short commit before the Flatpak build.' >&2
           exit 1
         fi
-        test "${#id}" -eq 7
+        printf '%s\n' "$id" | grep -Eq '^[0-9a-f]{7}$'
         printf '%s\n' "$id" > /app/lib/aime/BUILD
-        test -s /app/lib/aime/BUILD
       - rm -rf /app/lib/aime/desktop/__pycache__ /app/lib/aime/desktop/jarvis/__pycache__ /app/lib/aime/assets/aime-icon-source.jpg /app/lib/aime/assets/make-icons.py
       - cd /app/lib/aime && PATH=/app/node/bin:$PATH npm install --omit=dev --no-audit --no-fund --ignore-scripts
       - test -x /app/lib/aime/node_modules/.bin/dsh
