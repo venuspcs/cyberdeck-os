@@ -149,6 +149,9 @@ fi
 if ! "$ROOT/scripts/test-nvidia-session.sh"; then
 	fail=1
 fi
+if ! python3 "$ROOT/scripts/test-alpha3.py"; then
+	fail=1
+fi
 if ! "$ROOT/packages/nvidia-update/cyberdeck-nvidia-update" --self-test; then
 	fail=1
 fi

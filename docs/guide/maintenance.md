@@ -12,7 +12,11 @@ If the backports kernel still cannot join, boot the menu line that contains `6.1
 
 ## Clock and wallpaper
 
-Daybreak (light) runs from 06:30 until 18:30 in the timezone the desktop is using. Nightwatch is every other time. The switch runs at login, again within 15 seconds of a clock or timezone change, and after the machine resumes. The choice is logged in `~/.local/share/cyberdeck-theme.log`.
+Auto day/night stays on while the color scheme and the global theme are light. Daybreak runs from 06:30 until 18:30 in the timezone the desktop is using, with the BreezeLight colors. Nightwatch is every other time, with the BreezeDark colors. GTK follows that change: `gtk-theme` is `Breeze` or `Breeze-Dark`, `color-scheme` is `default` or `prefer-dark`, and `~/.config/gtk-3.0/settings.ini` and `gtk-4.0/settings.ini` get the same theme name and `gtk-application-prefer-dark-theme`. Apps that follow the system, including Electron, then match the desktop.
+
+Choosing a dark color scheme or a dark global theme turns auto day/night off. The colors you picked stay as they are. The wallpaper is set to Nightwatch (`/usr/share/wallpapers/cyberdeck/nightwatch.jpg`) once, and GTK is set to Breeze-Dark so those apps do not remain on the light Breeze theme. Choosing a light scheme or a light global theme turns auto day/night back on. The watcher reads `ColorScheme` and `LookAndFeelPackage` in `~/.config/kdeglobals`. It does not treat the BreezeDark scheme it applied itself as a manual choice. This has not been tested on hardware.
+
+The switch runs at login, again within 15 seconds of a clock, timezone, or theme change, and after the machine resumes. The choice is logged in `~/.local/share/cyberdeck-theme.log`.
 
 9:00 America/Chicago is Daybreak. 21:00 America/Chicago is Nightwatch.
 

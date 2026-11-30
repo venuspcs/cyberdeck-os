@@ -319,6 +319,38 @@ if [ -n "${decide_new}" ] && [ "${decide_new}" != /usr/lib/cyberdeck/cyberdeck-g
 	install -m 0755 "${decide_new}" /usr/lib/cyberdeck/cyberdeck-gpu-decide.sh
 fi
 
+theme_new=""
+for cand in \
+	/usr/lib/cyberdeck/cyberdeck-theme.new \
+	"${here}/../../firstboot/cyberdeck-theme"
+do
+	if [ -f "${cand}" ]; then
+		theme_new=${cand}
+		break
+	fi
+done
+if [ -n "${theme_new}" ]; then
+	install -m 0755 "${theme_new}" /usr/bin/cyberdeck-theme
+	log "Installed the theme watcher. It leaves a dark color scheme alone."
+fi
+if [ -x /usr/bin/cyberdeck-theme ]; then
+	while IFS=: read -r user _ uid _ _ home _; do
+		case "${uid}" in
+			''|*[!0-9]*) continue ;;
+		esac
+		if [ "${uid}" -lt 1000 ] || [ "${uid}" -ge 65000 ]; then
+			continue
+		fi
+		if [ ! -f "${home}/.config/autostart/cyberdeck-theme.desktop" ]; then
+			continue
+		fi
+		result=$(/usr/bin/cyberdeck-theme --drop-hidden-override "${home}" || true)
+		if [ "${result}" = removed ]; then
+			log "Removed the hidden theme autostart override for ${user}. A dark theme still turns auto day/night off."
+		fi
+	done < /etc/passwd
+fi
+
 scale_new=""
 for cand in \
 	/usr/bin/cyberdeck-display-scale \

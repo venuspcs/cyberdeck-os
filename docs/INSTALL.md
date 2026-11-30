@@ -445,6 +445,8 @@ sudo cyberdeck-nvidia-update
 
 A 4K HDMI panel whose EDID has no 2560x1440 mode cannot take an xrandr custom mode (the X server returns BadMatch). The X11 workaround is `nvidia-settings` GPU scaling, `ViewPortIn=2560x1440` inside `3840x2160`, from `~/.config/autostart/rig-1440-scaling.desktop`. That command does not work on Wayland. The updater leaves the saved command for X11 logins and, on Wayland, asks KWin for a listed 2560x1440 mode when the output has one. Otherwise it asks for 3840x2160 at 150% scale. 3840 divided by 1.5 is 2560, and 2160 divided by 1.5 is 1440, so the desktop is the same size. The X11 autostart does not run that `nvidia-settings` command under Wayland.
 
+The same command installs the theme watcher. Auto day/night stays on for a light theme and turns off when the color scheme or the global theme is dark. GTK is set to `Breeze` or `Breeze-Dark` with that change, including `gtk-application-prefer-dark-theme`, so Electron apps that follow the system do not stay light. A user autostart file `~/.config/autostart/cyberdeck-theme.desktop` with `Hidden=true` is removed so the watcher can run. A dark theme is still left alone.
+
 Reboot after the command finishes. If Secure Boot is on and no Machine Owner Key is enrolled, the updater stops before it changes packages, or it asks for a one-time MOK password in a terminal. Enroll that key on the blue screen. Skipping the screen can leave the display blank.
 
 To go back to Debian's 550 driver and the X11 session, including the original viewport autostart:

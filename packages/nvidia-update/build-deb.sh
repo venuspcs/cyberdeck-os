@@ -23,6 +23,8 @@ install -m 0755 "${ROOT}/lib.sh" "${OUT}/stage/usr/lib/cyberdeck/nvidia-update.s
 install -m 0644 "${ROOT}/nvidia-driver.env" "${OUT}/stage/usr/lib/cyberdeck/nvidia-driver.env"
 install -m 0644 "${ROOT}/cuda-archive-keyring.gpg" "${OUT}/stage/usr/share/cyberdeck/cuda-archive-keyring.gpg"
 install -m 0755 "${REPO}/firstboot/cyberdeck-gpu" "${OUT}/stage/usr/lib/cyberdeck/cyberdeck-gpu.new"
+install -m 0755 "${REPO}/firstboot/cyberdeck-theme" "${OUT}/stage/usr/bin/cyberdeck-theme"
+install -m 0755 "${REPO}/firstboot/cyberdeck-theme" "${OUT}/stage/usr/lib/cyberdeck/cyberdeck-theme.new"
 install -m 0755 "${REPO}/firstboot/cyberdeck-gpu-decide.sh" "${OUT}/stage/usr/lib/cyberdeck/cyberdeck-gpu-decide.sh"
 install -m 0755 "${REPO}/installer/initramfs-hook-zz-cyberdeck-nvidia-omit" \
 	"${OUT}/stage/usr/share/initramfs-tools/hooks/zz-cyberdeck-nvidia-omit"
