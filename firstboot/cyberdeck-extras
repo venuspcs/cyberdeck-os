@@ -34,6 +34,47 @@ done
 # Package postinst scripts add their own source files. Collapse them
 # back to the single file written above before the next apt run.
 cyberdeck_extra_apt_sources
+
+# The Grok Bot AppImage writes a user desktop file that outranks the
+# packaged one. After the USB stick is gone, the menu entry is broken.
+# Keep the deb's launcher, and give Electron's sandbox the setuid bit
+# the package sometimes leaves off.
+fix_grok_bot() {
+	homes=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $6 }' /etc/passwd)
+	if [ -n "${SUDO_USER:-}" ]; then
+		sudo_home=$(getent passwd "${SUDO_USER}" | cut -d: -f6)
+		if [ -n "${sudo_home}" ]; then
+			homes="${homes}
+${sudo_home}"
+		fi
+	fi
+	printf '%s\n' "${homes}" | awk 'NF && !seen[$0]++' | while read -r home; do
+		desk="${home}/.local/share/applications/grok-bot.desktop"
+		[ -f "${desk}" ] || continue
+		exec_line=$(grep -E '^Exec=' "${desk}" || true)
+		if ! printf '%s\n' "${exec_line}" | grep -qi 'appimage'; then
+			continue
+		fi
+		bak="${desk}.appimage.bak"
+		if [ -e "${bak}" ]; then
+			bak="${desk}.appimage.bak.$(date +%Y%m%d%H%M%S)"
+		fi
+		cp -a "${desk}" "${bak}"
+		rm -f "${desk}"
+		echo "backed up ${desk} to ${bak}; the menu uses /usr/share/applications/grok-bot.desktop"
+	done
+	sandbox="/opt/Grok Bot/chrome-sandbox"
+	if [ -f "${sandbox}" ]; then
+		chown root:root "${sandbox}"
+		chmod 4755 "${sandbox}"
+		echo "chrome-sandbox is root:root 4755"
+	else
+		echo "grok-bot is installed but ${sandbox} is missing"
+	fi
+}
+if dpkg -s grok-bot >/dev/null 2>&1; then
+	fix_grok_bot
+fi
 echo "VirtualBox needs its kernel module signed when Secure Boot is on. This image expects Secure Boot off."
 
 if command -v flatpak >/dev/null 2>&1; then
