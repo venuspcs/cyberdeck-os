@@ -58,6 +58,24 @@ finally:
 unknown = st.validate(os.path.join(td, 'mystery'), mounts=[])
 ok(unknown['ok'] and unknown['warning'], 'an undetectable mount is allowed with a warning')
 
+# /run is system, except removable disks and the Flatpak document portal.
+ok(st._system_path('/run') and st._system_path('/run/user/1000/bus'), '/run stays a system location')
+ok(not st._system_path('/media/disk/Data') and not st._system_path('/run/media/disk/Data') and not st._system_path('/mnt/disk/Data'), 'removable and extra disks are not system locations')
+portal = '/run/user/1000/doc/abc123/Data'
+ok(not st._system_path(portal) and st.is_document_portal(portal), 'a document-portal path is not called a system location')
+host = os.path.join(td, 'second-drive', 'Data')
+os.makedirs(host)
+picked = st.validate(portal, mounts=[(td, 'ext4')], xattr=lambda p: host if p == os.path.abspath(portal) else '')
+ok(picked['ok'] and picked['writable'] and picked['path'] == host and not picked['error'], 'a portal folder resolves to the host path and is accepted')
+via_bus = st.validate(portal, mounts=[(td, 'ext4')], xattr=lambda _p: '', dbus=lambda doc: host if doc == 'abc123' else '')
+ok(via_bus['ok'] and via_bus['path'] == host, 'GetHostPaths can supply the host folder')
+unresolved = st.validate(portal, mounts=[], xattr=lambda _p: '', dbus=lambda _doc: '')
+ok(not unresolved['ok'] and 'system location' not in unresolved['error'].lower(), 'an unresolved portal path is not rejected as a system folder')
+sample = "({'abc123': [byte 47, byte 109, byte 101, byte 100, byte 105, byte 97, byte 47, byte 100, byte 105, byte 115, byte 107]},)"
+ok(st.parse_host_paths(sample).get('abc123') == '/media/disk', 'a GetHostPaths byte list becomes a host path')
+manifest = open(os.path.join(os.path.dirname(__file__), '..', 'flatpak', 'io.github.venuspcs.AIME.yml')).read()
+ok('--filesystem=/media\n' in manifest and '--filesystem=/run/media\n' in manifest and '--filesystem=/mnt\n' in manifest, 'the Flatpak can see extra disks under /media, /run/media, and /mnt')
+
 # free space is shown next to the size and warns when the tool will not fit
 cell = st.size_cell('~5.2 GB', 5_200_000_000, 20_000_000_000)
 ok('free' in cell and 'not enough' not in cell, 'free space is shown next to the size')

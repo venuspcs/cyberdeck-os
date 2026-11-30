@@ -399,6 +399,11 @@ def _install_appimage(tool, log=None):
 def _sh_quote(text):
     return "'" + str(text).replace("'", "'\\''") + "'"
 
+def container_load_argv(binary, archive):
+    """podman and docker both refuse a bare archive argument. -i is the file flag."""
+    return [binary, 'load', '-i', archive]
+
+
 def _install_voicebox(tool, log=None, priv=None, helper=None):
     engine = find_container()
     if not engine:
@@ -428,7 +433,7 @@ def _install_voicebox(tool, log=None, priv=None, helper=None):
         _log(log, 'Docker needs administrator access to load Voicebox. Asking through the password prompt.')
         priv([helper, 'container', 'load', os.path.abspath(dest)])
     else:
-        _run(host_argv([engine['bin'], 'load', dest]), log)
+        _run(host_argv(container_load_argv(engine['bin'], dest)), log)
     unit_dir = os.path.join(os.path.expanduser('~'), '.config', 'containers', 'systemd') if engine['engine'] == 'podman' and not engine['needs_root'] else os.path.join(tools_dir(), 'voicebox')
     os.makedirs(unit_dir, exist_ok=True)
     script = os.path.join(tools_dir(), 'run-voicebox.sh')
