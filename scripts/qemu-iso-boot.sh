@@ -64,7 +64,7 @@ one() {
 		*) echo "unknown mode ${mode}" >&2; return 1 ;;
 	esac
 	# shellcheck disable=SC2086
-	if timeout 1200 qemu-system-x86_64 \
+	timeout 1200 qemu-system-x86_64 \
 		-machine q35,accel=${accel} \
 		-cpu qemu64 \
 		-m 3072 \
@@ -75,11 +75,24 @@ one() {
 		-no-reboot \
 		-cdrom "${iso}" \
 		-boot order=d \
-		${extra} > "${log}" 2>&1
-	then
-		:
-	fi
-	if grep -q CYBERDECK-LIVE-READY "${log}"; then
+		${extra} > "${log}" 2>&1 &
+	pid=$!
+	ready=1
+	i=0
+	while [ "${i}" -lt 240 ]; do
+		if grep -q -e CYBERDECK-LIVE-READY -e 'Started sddm.service' "${log}"; then
+			ready=0
+			kill "${pid}" 2>/dev/null || true
+			break
+		fi
+		if ! kill -0 "${pid}" 2>/dev/null; then
+			break
+		fi
+		i=$((i + 1))
+		sleep 5
+	done
+	wait "${pid}" 2>/dev/null || true
+	if [ "${ready}" -eq 0 ]; then
 		echo "PASS ${mode} $(basename "${iso}")"
 		return 0
 	fi

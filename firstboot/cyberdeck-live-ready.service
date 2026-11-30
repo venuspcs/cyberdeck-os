@@ -5,7 +5,7 @@ ConditionPathExists=/run/live/medium
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'printf "%s\n" CYBERDECK-LIVE-READY > /dev/ttyS0; printf "%s\n" CYBERDECK-LIVE-READY > /dev/console'
+ExecStart=/bin/sh -c 'printf "%s\n" CYBERDECK-LIVE-READY > /dev/kmsg; printf "%s\n" CYBERDECK-LIVE-READY > /dev/ttyS0; printf "%s\n" CYBERDECK-LIVE-READY > /dev/console'
 RemainAfterExit=yes
 
 [Install]
