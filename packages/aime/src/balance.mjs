@@ -16,6 +16,8 @@ export function capabilityScore(machine) {
   let score = (discrete ? vram * 100 : Math.max(vram, gtt) * 15) + ram * 2
   if (swap) score += 20
   score += Math.min(tps, 200) * 0.4 + threads - load * 8 - busy * 40
+  if (machine.powerLimitW) score += Math.min(Number(machine.powerLimitW) || 0, 350) / 50
+  if ((machine.gpuTempC || 0) >= 83 || (machine.cpuTempC || 0) >= 90) score -= 25
   return +score.toFixed(1)
 }
 
@@ -31,9 +33,19 @@ export function machineFits(machine, step, reservedGB = 0) {
   if (cappedMachine(machine) && (step.paramsB || 0) > 4.5) {
     return { ok: false, why: 'no discrete GPU and no swap: 4B cap, one model' }
   }
+  if (machine.limits?.maxContext && (step.context || 0) > machine.limits.maxContext) {
+    return { ok: false, why: `context ${step.context} is above the saved safe limit of ${machine.limits.maxContext}` }
+  }
+  if (machine.limits?.maxParallelModels === 1 && reservedGB > 0) {
+    return { ok: false, why: 'the safe profile allows one model at a time' }
+  }
   const discrete = machine.gpuKind === 'nvidia' || machine.gpuKind === 'amd'
-  const vramFree = Number(machine.vramFreeGB) || 0
-  const vramTotal = Number(machine.vramTotalGB) || (vramFree + reservedGB)
+  let vramFree = Number(machine.vramFreeGB) || 0
+  let vramTotal = Number(machine.vramTotalGB) || (vramFree + reservedGB)
+  if (machine.limits?.maxVramFraction && vramTotal) {
+    vramTotal = vramTotal * machine.limits.maxVramFraction
+    vramFree = Math.min(vramFree, vramTotal)
+  }
   if (discrete && reservedGB > 0) {
     const room = vramHolds(vramTotal, [size, reservedGB], 2)
     if (!room.ok) return { ok: false, why: `${vramTotal} GB VRAM cannot hold this model and the one already on the GPU` }

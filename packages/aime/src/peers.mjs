@@ -28,6 +28,10 @@ export class Peers {
         busy: !!info.busy, load: Number(info.load) || 0, ramAvailGB: info.ramAvailGB, vramFreeGB: info.vramFreeGB,
         gttFreeGB: info.gttFreeGB, gpuKind: info.gpuKind || 'none', swap: info.swap || null,
         cpuThreads: Number(info.cpuThreads) || 0, tokensPerSec: Number(info.tokensPerSec) || 0,
+        hardware: info.hardware || null, limits: info.hardware?.limits || null,
+        gpuModel: info.hardware?.gpus?.[0]?.model || '', powerLimitW: info.hardware?.gpus?.[0]?.powerLimitW || 0,
+        cpuTempC: info.hardware?.temps?.cpuC || 0, gpuTempC: info.hardware?.temps?.gpuC || 0,
+        vramTotalGB: info.hardware?.gpus?.[0]?.vramTotalGB || info.vramTotalGB,
         reclaimGB: info.reclaimGB, defaultProvider: info.defaultProvider || 'ollama', seen: Date.now(), verified: true
       })
     } catch { /* offline or not paired */ }

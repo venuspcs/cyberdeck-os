@@ -189,9 +189,16 @@ export function withinCpuClass(paramsB, sizeGB) {
   return true
 }
 // Decide whether a local load is allowed. Others are unloaded only when the decision is yes.
-export function loadDecision({ model, sizeGB = 0, paramsB = 0, mem, loaded = [], swap, marginGB = 2 }) {
+export function loadDecision({ model, sizeGB = 0, paramsB = 0, mem, loaded = [], swap, marginGB = 2, limits = null, context = 0 }) {
+  if (limits?.maxContext && context > limits.maxContext) {
+    return { ok: false, unload: [], why: `${model} wants context ${context}, above the saved safe limit of ${limits.maxContext}` }
+  }
   if (cpuOnlyNoSwap(mem, swap) && !withinCpuClass(paramsB, sizeGB)) {
     return { ok: false, unload: [], why: `${model} is above 4B. This machine is CPU-only with no swap, so only one 4B-class model is loaded.` }
+  }
+  if (limits?.maxVramFraction && mem?.vramTotalGB) {
+    const cap = mem.vramTotalGB * limits.maxVramFraction
+    mem = { ...mem, vramTotalGB: cap, vramFreeGB: Math.min(mem.vramFreeGB || 0, cap) }
   }
   const others = loaded.filter(m => m.name !== model)
   const reclaimGB = others.reduce((a, m) => a + (m.sizeGB || 0), 0)
