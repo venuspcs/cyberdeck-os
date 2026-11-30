@@ -21,7 +21,11 @@ finish-args:
   # directories over this app's own data and config (~/.var/app/<id>/data/aime
   # and .../config/aime). An empty host folder then hides installed.json,
   # downloaded tools, logs, and settings. The per-app directories need no
-  # extra permission. A folder on another drive is granted by the file chooser.
+  # extra permission.
+  # Extra disks show up under these mount points. The whole host disk is not granted.
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
   - --filesystem=xdg-config/kdeglobals:ro # KDE scale factor, read at startup. Xft.dpi on X11 needs no file.
   # Host podman, docker, and VS Code are reached with flatpak-spawn --host.
   # This talk name is already the narrow permission for that. It is not root.

@@ -9,7 +9,7 @@ deletes the old copy. A failure rolls back. An interrupted move resumes from
 its journal.
 """
 from __future__ import annotations
-import hashlib, json, os, shutil, time, urllib.request
+import hashlib, json, os, re, shutil, subprocess, time, urllib.request
 
 MARGIN = 64 * 1024 * 1024
 NETWORK_FS = frozenset({
@@ -18,6 +18,10 @@ NETWORK_FS = frozenset({
     'fuse.smb', 'fuse.cifs',
 })
 SYSTEM_PREFIXES = ('/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/root', '/sbin', '/sys', '/usr', '/var')
+# The file chooser inside Flatpak returns /run/user/<uid>/doc/<id>/...
+# That is the document portal, not a system directory. The host path is in an xattr.
+_DOC_PORTAL = re.compile(r'^/run/user/\d+/doc(?:/|$)')
+_HOST_PATH_XATTR = 'user.document-portal.host-path'
 
 
 class StorageError(RuntimeError):
@@ -197,15 +201,112 @@ def read_mounts():
     return rows
 
 
+def is_document_portal(path):
+    return bool(_DOC_PORTAL.match(os.path.abspath(path or '')))
+
+
+def portal_doc_id(path):
+    parts = os.path.abspath(path or '').split(os.sep)
+    # ['', 'run', 'user', uid, 'doc', doc_id, ...]
+    if len(parts) >= 6 and parts[1] == 'run' and parts[2] == 'user' and parts[4] == 'doc' and parts[3].isdigit() and parts[5]:
+        return parts[5]
+    return ''
+
+
+def _clean_host_path(text):
+    text = str(text or '').strip().strip('\x00')
+    if not text.startswith('/') or '\n' in text or '\x00' in text:
+        return ''
+    return os.path.abspath(text)
+
+
+def read_host_path_xattr(path):
+    try:
+        raw = os.getxattr(path, _HOST_PATH_XATTR)
+    except OSError:
+        return ''
+    return _clean_host_path(raw.decode('utf-8', 'replace'))
+
+
+def parse_host_paths(text):
+    """Host paths from a GetHostPaths reply. Keys are document ids."""
+    found = {}
+    for doc, raw in re.findall(r"'([A-Za-z0-9._-]+)'\s*:\s*<b'([^']*)'", text or ''):
+        try:
+            text_path = raw.encode('utf-8').decode('unicode_escape')
+        except UnicodeError:
+            text_path = raw
+        path = _clean_host_path(text_path)
+        if path:
+            found[doc] = path
+    for doc, blob in re.findall(r"'([A-Za-z0-9._-]+)'\s*:\s*\[([^\]]*)\]", text or ''):
+        if doc in found:
+            continue
+        nums = [int(n) for n in re.findall(r'\d+', blob)]
+        if nums and all(0 <= n < 256 for n in nums):
+            path = _clean_host_path(bytes(nums).decode('utf-8', 'replace'))
+            if path:
+                found[doc] = path
+    return found
+
+
+def _dbus_host_path(doc_id):
+    if not doc_id or not re.fullmatch(r'[A-Za-z0-9._-]+', doc_id):
+        return ''
+    gdbus = shutil.which('gdbus')
+    if not gdbus:
+        return ''
+    try:
+        proc = subprocess.run(
+            [gdbus, 'call', '--session',
+             '--dest', 'org.freedesktop.portal.Documents',
+             '--object-path', '/org/freedesktop/portal/documents',
+             '--method', 'org.freedesktop.portal.Documents.GetHostPaths',
+             "['%s']" % doc_id],
+            capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    if proc.returncode != 0:
+        return ''
+    return parse_host_paths(proc.stdout).get(doc_id, '')
+
+
+def portal_host_path(path, xattr=None, dbus=None):
+    """Host folder for a document-portal path, or '' when this is not one or it cannot be resolved."""
+    path = os.path.abspath(path or '')
+    if not is_document_portal(path):
+        return ''
+    reader = xattr if xattr is not None else read_host_path_xattr
+    host = _clean_host_path(reader(path))
+    if host:
+        return host
+    doc = portal_doc_id(path)
+    if not doc:
+        return ''
+    if dbus is not None:
+        return _clean_host_path(dbus(doc))
+    return _dbus_host_path(doc)
+
+
+def storage_path(path, xattr=None, dbus=None):
+    """Folder to check and save. A portal path is replaced by its host path when we can read one."""
+    path = os.path.abspath(path or '')
+    return portal_host_path(path, xattr=xattr, dbus=dbus) or path
+
+
 def _system_path(path):
-    if path.startswith('/run/media/') or path.startswith('/media/'):
+    path = os.path.abspath(path or '')
+    if path.startswith('/run/media/') or path.startswith('/media/') or path.startswith('/mnt/'):
+        return False
+    # The document portal lives under /run but it is the folder the user just picked.
+    if is_document_portal(path):
         return False
     if path == '/':
         return True
     for prefix in SYSTEM_PREFIXES:
         if path == prefix or path.startswith(prefix + os.sep):
             return True
-    # /run itself is system, except /run/media handled above.
+    # /run itself is system. /run/media and the document portal are handled above.
     if path == '/run' or path.startswith('/run/'):
         return True
     return False
@@ -222,9 +323,13 @@ def _can_write(directory):
         return False
 
 
-def validate(path, mounts=None):
-    """Decide whether the user can use path. needs_root means the password helper may create it."""
-    path = os.path.abspath(path)
+def validate(path, mounts=None, xattr=None, dbus=None):
+    """Decide whether the user can use path. needs_root means the password helper may create it.
+
+    A Flatpak file chooser returns a document-portal path. That is resolved to the
+    host folder when the portal exposes it, and it is not treated as a system directory.
+    """
+    path = storage_path(path, xattr=xattr, dbus=dbus)
     result = {
         'path': path, 'ok': False, 'writable': False, 'local': True,
         'needs_root': False, 'warning': '', 'error': '', 'free_bytes': 0,

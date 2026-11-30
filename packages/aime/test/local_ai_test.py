@@ -133,6 +133,10 @@ ok('auth_admin' in policy and 'allow_any>no' in policy, 'polkit action requires 
 ok('NOPASSWD' not in policy, 'polkit policy is not passwordless')
 ok('prepare-storage' in helper and 'container)' in helper, 'helper can prepare a folder and has a container verb')
 ok('voicebox-server-cuda.tar.gz' in helper and 'run-voicebox' in helper, 'root docker is limited to the Voicebox image')
+archive = os.path.join(td, 'voicebox-server-cuda.tar.gz')
+ok(inst.container_load_argv('podman', archive) == ['podman', 'load', '-i', archive], 'podman load uses -i and does not take a bare archive argument')
+ok(inst.container_load_argv('docker', archive) == ['docker', 'load', '-i', archive], 'docker load uses the same -i form')
+ok('docker load -i' in helper, 'the root helper also loads the image with -i')
 ok('NOPASSWD' not in helper, 'helper has no passwordless sudo')
 
 # one failed tool does not abort the rest, and each result is named
