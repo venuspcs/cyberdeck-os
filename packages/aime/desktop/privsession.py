@@ -102,11 +102,11 @@ def wipe_if_job_done():
 
 
 def take_for_helper():
-    """Copy of the secret for the allowlisted helper only. Caller must zero the copy."""
+    """Mutable copy of the secret for the allowlisted helper only. Caller must zero it."""
     r = remaining()
     if r is False or _secret is None:
         return None
-    return bytes(_secret)
+    return bytearray(_secret)
 
 
 # Crash-recovery / leftover sweep: we never persist the password, but remove

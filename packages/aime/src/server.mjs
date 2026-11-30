@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // AIME daemon: GUI + OpenAI-compatible API (for Open WebUI) + project/model router + jobs + LAN peers.
-import fs from 'node:fs'; import path from 'node:path'; import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'; import path from 'node:path'; import { randomUUID, timingSafeEqual } from 'node:crypto'
 import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 import http from 'node:http'
 import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
 import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
-import { resolveProjectDir, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT } from './guard.mjs'
+import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch } from './peerlink.mjs'
 import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
@@ -286,7 +286,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
   const prior = existingClientJob(jobs.values(), clientId)
   if (prior) return prior
   const dir = projectDir(name)
-  if (!fs.existsSync(dir)) { if (repo) execFileSync('git', ['clone', repo, dir]); else initProject(dir, asModel(model, cfg.defaultModel) || cfg.defaultModel) }
+  if (!fs.existsSync(dir)) { if (repo) execFileSync('git', ['clone', '--', safeRepoUrl(repo), dir]); else initProject(dir, asModel(model, cfg.defaultModel) || cfg.defaultModel) }
   const project = loadProject(dir, cfg)
   const explicit = model ? asModel(model, null) : null
   project.model = asModel(explicit || project.model, cfg.defaultModel) || { provider: 'auto', model: 'auto' }
@@ -513,7 +513,13 @@ function addRootRequest({ job: jobId, tool, argv }) {
 // ---------- HTTP ----------
 const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(obj)) }
 const body = req => readJsonBody(req, { maxBytes: +(process.env.AIME_MAX_BODY || 2_000_000), timeoutMs: +(process.env.AIME_BODY_TIMEOUT_MS || 15_000) })
-const authed = req => !cfg.apiKey || req.headers.authorization === `Bearer ${cfg.apiKey}` || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+function bearerOk(header, key) {
+  const got = Buffer.from(String(header || ''))
+  const want = Buffer.from(`Bearer ${key}`)
+  if (got.length !== want.length) return false
+  return timingSafeEqual(got, want)
+}
+const authed = req => !cfg.apiKey || bearerOk(req.headers.authorization, cfg.apiKey) || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
 
 async function v1Models() {
   const all = await router.allModels()
@@ -758,7 +764,7 @@ async function handle(req, res, surface) {
     }
     if (surface === 'local' && p === '/api/peers/scan' && req.method === 'POST') return send(res, 200, { found: await scanLan(1200) })
     send(res, 404, { error: 'not found' })
-  } catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message }); else res.end() }
+  } catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message }); else res.end(); if (e.status === 413 || e.status === 408) req.destroy() }
 }
 
 const server = http.createServer((req, res) => handle(req, res, 'local'))

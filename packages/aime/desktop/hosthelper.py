@@ -70,11 +70,19 @@ def host_spawn(script_bytes):
     )
 
 
+def privileged_argv(script):
+    """Run the installer as an argument, not as a file the user can replace."""
+    if not script.startswith('#!/bin/sh') or '\0' in script:
+        raise ValueError('refusing installer')
+    return ['/bin/sh', '-c', script]
+
+
 def ensure_host_helper(run_privileged, *, present, in_flatpak=False, share=None, spawn=None, dest_dir=None):
     """Install the helper if it is missing. Returns True when it is usable.
 
     run_privileged is called without a remembered password, so this step
-    always asks. present() is checked again after the prompt.
+    always asks. The script is an argument of /bin/sh, so another process
+    cannot swap a file between the write and the password prompt.
     """
     if present():
         return True
@@ -84,6 +92,5 @@ def ensure_host_helper(run_privileged, *, present, in_flatpak=False, share=None,
     if not (os.path.isfile(helper) and os.path.isfile(policy)):
         return False
     script = build_setup_script(open(helper).read(), open(policy).read())
-    path = stage_script(script, spawn=spawn if in_flatpak else None, dest_dir=dest_dir)
-    code, _out = run_privileged([path])
+    code, _out = run_privileged(privileged_argv(script))
     return code == 0 and present()

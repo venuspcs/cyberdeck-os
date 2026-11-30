@@ -50,7 +50,7 @@ export function loopbackBase(url) {
     const u = new URL(String(url).includes('://') ? url : 'http://' + url)
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
     const h = (u.hostname || '').replace(/^\[|\]$/g, '').toLowerCase()
-    return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '0.0.0.0'
+    return h === '127.0.0.1' || h === 'localhost' || h === '::1'
   } catch { return false }
 }
 
@@ -97,6 +97,14 @@ export function parsePeerInput(text) {
 }
 export function peerPathAllowed(p) {
   return p === '/api/peer/info' || p === '/api/peer/hello' || p === '/api/unload' || p === '/api/ctx-variant' || p === '/v1/models' || p === '/v1/chat/completions' || p.startsWith('/api/jobs')
+}
+
+// git treats a leading dash as an option. Clone only a URL, after `--`.
+export function safeRepoUrl(repo) {
+  const s = String(repo || '').trim()
+  if (!s || /[\0\r\n]/.test(s) || s.startsWith('-') || s.includes(' --')) throw new Error('bad repository')
+  if (!/^(https:\/\/|http:\/\/|git:\/\/|ssh:\/\/)/.test(s)) throw new Error('bad repository')
+  return s
 }
 
 export function resolveProjectDir(root, name) {

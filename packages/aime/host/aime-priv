@@ -212,16 +212,13 @@ EOF
 		fi
 		case "$mgr" in
 			pacman) pm_install ollama ;;
-			dnf) dnf install -y ollama || true ;;
-			zypper) zypper --non-interactive install ollama || true ;;
-			apt|none) ;;
+			dnf) dnf install -y ollama ;;
+			zypper) zypper --non-interactive install ollama ;;
+			*) echo "aime-priv: this distro has no Ollama package AIME will install. Install Ollama from its vendor and keep it on 127.0.0.1:11434." >&2; exit 3 ;;
 		esac
 		if ! command -v ollama >/dev/null 2>&1 && [ ! -x /usr/bin/ollama ] && [ ! -x /usr/local/bin/ollama ]; then
-			command -v curl >/dev/null 2>&1 || { echo "aime-priv: curl is required to download Ollama" >&2; exit 3; }
-			tmp=$(mktemp)
-			curl -fsSL --proto '=https' --tlsv1.2 https://ollama.com/install.sh -o "$tmp"
-			sh "$tmp"
-			rm -f "$tmp"
+			echo "aime-priv: Ollama was not installed. A downloaded root script is not run." >&2
+			exit 3
 		fi
 		if [ -d /etc/systemd/system ] || mkdir -p /etc/systemd/system; then
 			mkdir -p /etc/systemd/system/ollama.service.d
@@ -263,17 +260,26 @@ EOF
 		parent=$(readlink -f "$parent") || exit 3
 		base=$(basename "$path")
 		full="$parent/$base"
+		if [ -L "$full" ] || [ -L "$parent/$base" ]; then
+			echo "aime-priv: refusing a symlink" >&2
+			exit 3
+		fi
+		if [ -e "$full" ]; then
+			resolved=$(readlink -f "$full") || exit 3
+			[ "$resolved" = "$full" ] || { echo "aime-priv: refusing a path that leaves the requested directory" >&2; exit 3; }
+		fi
 		refuse_network "$full"
 		uid=${PKEXEC_UID:-${SUDO_UID:-}}
 		[ -n "$uid" ] || { echo "aime-priv: no invoking user" >&2; exit 3; }
 		if [ -e "$full" ]; then
 			[ -d "$full" ] && [ ! -L "$full" ] || { echo "aime-priv: not a directory" >&2; exit 3; }
 			[ -z "$(ls -A "$full")" ] || { echo "aime-priv: directory is not empty; refusing to take ownership" >&2; exit 3; }
-			chown "$uid:$uid" "$full"
+			chown --no-dereference "$uid:$uid" "$full"
 			chmod 0700 "$full"
 		else
 			mkdir -m 0700 "$full"
-			chown "$uid:$uid" "$full"
+			[ ! -L "$full" ] || { echo "aime-priv: refusing a symlink" >&2; exit 3; }
+			chown --no-dereference "$uid:$uid" "$full"
 		fi
 		echo "prepared $full"
 		;;
