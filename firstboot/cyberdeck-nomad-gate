@@ -76,6 +76,10 @@ for raw in sys.argv[1:]:
         changed = True
 sys.exit(2 if changed else 0)
 PY
+	# The cookie gate still needs these lines. nginx sets
+	# X-Cyberdeck-Email and X-Cyberdeck-Name from the session cookie.
+	# cyberdeck-nomad-bind.path runs apply-bind whenever compose.yml
+	# changes, which puts the lines back if something removed them.
 	state="$(systemctl is-enabled "$UNIT" 2>/dev/null || true)"
 	case "$state" in
 		disabled|masked) webui_mode off ;;

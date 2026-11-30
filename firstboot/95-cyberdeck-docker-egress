@@ -1,0 +1,16 @@
+#!/bin/sh
+# NetworkManager: $1 interface, $2 action.
+# up and dhcp4-change are when the resolver and default route move.
+# Docker bridges must not call this, or a docker restart would loop.
+set -u
+case "${1:-}" in
+	lo|docker*|br-*|veth*) exit 0 ;;
+esac
+case "${2:-}" in
+	up|dhcp4-change) ;;
+	*) exit 0 ;;
+esac
+sleep "${CYBERDECK_NM_SETTLE:-2}"
+egress=${CYBERDECK_DOCKER_EGRESS:-/usr/sbin/cyberdeck-docker-egress}
+[ -x "$egress" ] || exit 0
+exec "$egress" refresh
