@@ -54,6 +54,7 @@ whiptail
 openssl
 xdotool
 systemd-timesyncd
+systemd-zram-generator
 okular
 python3-tk
 inotify-tools

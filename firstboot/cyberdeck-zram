@@ -1,0 +1,77 @@
+#!/bin/sh
+# Compressed memory (zram) for every Cyberdeck OS machine.
+# Changing it runs the allowlisted helper through pkexec, which asks for
+# the administrator password. This script never uses sudo and never
+# starts a shell as root.
+set -eu
+
+APPLY=/usr/libexec/cyberdeck/zram-apply
+CONF=/etc/systemd/zram-generator.conf
+
+current=off
+if [ -f "$CONF" ] && grep -q '^\[zram0\]' "$CONF"; then
+	if grep -q 'zram-size = ram / 4 \* 3' "$CONF"; then
+		current=75
+	elif grep -q 'zram-size = ram / 4$' "$CONF"; then
+		current=25
+	else
+		current=50
+	fi
+fi
+
+choice=
+if [ -n "${DISPLAY:-${WAYLAND_DISPLAY:-}}" ] && command -v kdialog >/dev/null 2>&1; then
+	on50=off; on25=off; on75=off; onoff=off
+	case "$current" in
+		25) on25=on ;;
+		75) on75=on ;;
+		off) onoff=on ;;
+		*) on50=on ;;
+	esac
+	choice=$(kdialog --title 'Compressed memory' --radiolist \
+		'zram is compressed swap in RAM. It is the same on laptops and desktops, and on AMD, NVIDIA, and Intel. Changing it asks for your password.' \
+		off 'Off' "$onoff" \
+		25 '25% of RAM' "$on25" \
+		50 '50% of RAM' "$on50" \
+		75 '75% of RAM' "$on75") || exit 0
+elif command -v whiptail >/dev/null 2>&1; then
+	off_flag=OFF; f25=OFF; f50=OFF; f75=OFF
+	case "$current" in
+		25) f25=ON ;;
+		75) f75=ON ;;
+		off) off_flag=ON ;;
+		*) f50=ON ;;
+	esac
+	choice=$(whiptail --title 'Compressed memory' --radiolist \
+		'zram is compressed swap in RAM. Same setting on every machine. Changing it asks for your password.' \
+		18 74 4 \
+		off 'Off' "$off_flag" \
+		25 '25% of RAM' "$f25" \
+		50 '50% of RAM' "$f50" \
+		75 '75% of RAM' "$f75" \
+		3>&1 1>&2 2>&3) || exit 0
+else
+	echo "Compressed memory is ${current}. Install kdialog or whiptail to change it, or edit ${CONF}."
+	exit 0
+fi
+
+case "$choice" in
+	off|25|50|75) ;;
+	*) echo "Unknown choice." >&2; exit 2 ;;
+esac
+
+if [ "$choice" = "$current" ]; then
+	echo "Compressed memory is already ${current}."
+	exit 0
+fi
+
+if [ ! -x "$APPLY" ]; then
+	echo "The zram helper is not installed at ${APPLY}." >&2
+	exit 1
+fi
+
+if [ "$choice" = off ]; then
+	pkexec "$APPLY" off
+else
+	pkexec "$APPLY" on "$choice"
+fi

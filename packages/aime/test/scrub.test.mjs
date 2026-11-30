@@ -3,7 +3,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); const SELF = path.relative(ROOT, fileURLToPath(import.meta.url))
 const SKIP_DIR = new Set(['node_modules', '.git', '__pycache__', 'fonts']), BIN = /\.(png|jpe?g|gif|ico|ttf|otf|woff2?|onnx|bin|svg)$/i
-const ALLOW = [/io\.github\.venuspcs\.AIME/g, /github\.com\/venuspcs\/cyberdeck-os/g, /venuspcs\/cyberdeck-os/g, /Cyberdeck OS/g, /cyberdeck-os/g]
+const ALLOW = [/io\.github\.venuspcs\.AIME/g, /github\.com\/venuspcs\/cyberdeck-os/g, /github\.com\/sponsors\/venuspcs/g, /venuspcs\/cyberdeck-os/g, /Cyberdeck OS/g, /cyberdeck-os/g, /cyberdeck-zram/g, /https:\/\/x\.com\/VeteranPrepper/g, /@VeteranPrepper/g, /https:\/\/cash\.app\/\$richardcolbert72/g, /https:\/\/venmo\.com\/u\/Richard-Colbert-17/g]
 const RULES = [
   ['home directory of a real user', /\/home\/(?!user\b|you\b|me\b|name\b)[a-z0-9_.-]+/i], ['macOS/Windows user path', /(\/Users\/|C:\\Users\\)[^\/\\\s'"]+/i],
   ['"cyberdeck" as a user, host or node name', /cyberdeck/i], ['owner name or handle', /richard|trickydick|xnewsnetwork|x news network|veteranprepper|venuspcs/i],

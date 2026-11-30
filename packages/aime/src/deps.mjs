@@ -22,8 +22,11 @@ export function hostCmd(cmd, args = []) {
   if (PRIV.test(baseName(cmd)) || args.some(a => PRIV.test(baseName(a)))) throw new Error('host privilege tools are not available to the agent')
   // Prefer the copies of dsh/rea bundled in the Flatpak; only fall back to the host's.
   if (inFlatpak()) {
-    const bundled = { dsh: path.join(BUNDLED, '.bin', 'dsh'), rea: path.join(BUNDLED, '.bin', 'rea') }[cmd]
-    if (bundled && fs.existsSync(bundled)) return [bundled, args]
+    const bundledPath = { dsh: path.join(BUNDLED, '.bin', 'dsh'), rea: path.join(BUNDLED, '.bin', 'rea') }[cmd]
+    if (bundledPath) {
+      if (fs.existsSync(bundledPath)) return [bundledPath, args]
+      throw new Error(`${cmd} is not bundled in this Flatpak (looked for ${bundledPath}). A job cannot use a host copy. Reinstall AIME.`)
+    }
     // A program that exists inside the sandbox stays there. Host tools do not.
     if (path.isAbsolute(cmd) && fs.existsSync(cmd)) return [cmd, args]
     // `--` stops flatpak-spawn from treating the tool's own flags as its flags.
@@ -55,8 +58,8 @@ export function plan(status) {
   if (!status.ollama.api) steps.push(IS_WINDOWS
     ? { dep: 'ollama', cmd: 'winget install --id Ollama.Ollama -e --accept-package-agreements' }
     : { dep: 'ollama', root: true, cmd: 'curl -fsSL https://ollama.com/install.sh | sh', note: 'or: docker run -d --name ollama -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama' })
-  if (!status.dsh) steps.push({ dep: 'dsh', cmd: IN_FLATPAK ? '(bundled in Flatpak)' : 'npm install -g --prefix ~/.local @deepseek-ai/dsh@0.2.2-rc.5' })
-  if (!status.rea) steps.push({ dep: 'rea', cmd: IN_FLATPAK ? '(bundled in Flatpak)' : 'npm install -g --prefix ~/.local rea-agents@6.10.1' })
+  if (!status.dsh) steps.push({ dep: 'dsh', cmd: inFlatpak() ? 'missing from this Flatpak; reinstall AIME' : 'npm install -g --prefix ~/.local @deepseek-ai/dsh@0.2.2-rc.5' })
+  if (!status.rea) steps.push({ dep: 'rea', cmd: inFlatpak() ? 'missing from this Flatpak; reinstall AIME' : 'npm install -g --prefix ~/.local rea-agents@6.10.1' })
   return steps
 }
 

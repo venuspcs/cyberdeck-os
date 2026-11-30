@@ -122,7 +122,24 @@ def migrate_shadowed_host_config(log=None, in_sandbox=None, app_dir=None, host_d
         return False
     _log(log, 'Copying settings from the previous host config folder into this app.')
     (copy_tree or _copy_host_tree)(host_dir, app_dir)
+    _keep_auto_routing(os.path.join(app_dir, 'config.json'))
     return True
+
+
+def _keep_auto_routing(path):
+    """A copied defaultModel must not turn auto routing off for new projects. Pairing and peers stay."""
+    try:
+        with open(path) as f:
+            c = json.load(f)
+    except (OSError, ValueError):
+        return
+    if not isinstance(c, dict):
+        return
+    c['defaultModel'] = {'provider': 'auto', 'model': 'auto'}
+    fd = os.open(path, os.O_WRONLY | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        json.dump(c, f, indent=2)
+    os.chmod(path, 0o600)
 
 
 def save_state(state):

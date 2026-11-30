@@ -33,6 +33,7 @@ def start():
 got = ensure_matching_backend('new', fetch, stop, start, sleep=lambda _s: None)
 ok(got == 'restarted' and calls == ['fetch', 'stop', 'start'], f'stale backend is stopped and the new one started ({calls}, {got})')
 ok(ensure_matching_backend('new', lambda: {'self': {'build': 'new'}}, stop, start, sleep=lambda _s: None) == 'kept', 'a matching backend is left running')
+ok(ensure_matching_backend('new', lambda: {'self': {'build': 'old', 'busy': 2}}, stop, start, sleep=lambda _s: None) == 'waiting', 'a running job is not stopped to swap builds')
 
 print('PASS service_build' if not fails else 'FAIL service_build')
 sys.exit(1 if fails else 0)

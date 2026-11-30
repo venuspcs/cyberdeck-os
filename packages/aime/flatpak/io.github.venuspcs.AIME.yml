@@ -40,6 +40,7 @@ finish-args:
   # A folder on another drive is chosen with the desktop file chooser, which grants
   # that folder only. --filesystem=host is not used: it would expose the whole disk.
   - --talk-name=org.freedesktop.Flatpak   # host binaries (podman, docker, code). Privilege commands are refused; root goes through the password prompt.
+  - --talk-name=org.freedesktop.portal.Desktop   # xdg-open for About links. No network request from AIME.
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.kde.KWin               # optional: mini window keep-above and global hotkeys on KDE
@@ -78,7 +79,11 @@ modules:
       - mkdir -p /app/lib/aime
       - cp -r src gui desktop assets package.json README.md /app/lib/aime/
       - rm -rf /app/lib/aime/desktop/__pycache__ /app/lib/aime/desktop/jarvis/__pycache__ /app/lib/aime/assets/aime-icon-source.jpg /app/lib/aime/assets/make-icons.py
-      - cd /app/lib/aime && PATH=/app/node/bin:$PATH npm install --omit=dev --no-audit --no-fund --ignore-scripts || true   # optional agent engines; AIME still runs chat without them
+      - cd /app/lib/aime && PATH=/app/node/bin:$PATH npm install --omit=dev --no-audit --no-fund --ignore-scripts
+      - test -x /app/lib/aime/node_modules/.bin/dsh
+      - test -x /app/lib/aime/node_modules/.bin/rea
+      - /app/lib/aime/node_modules/.bin/dsh --version
+      - /app/lib/aime/node_modules/.bin/rea --version || /app/lib/aime/node_modules/.bin/rea --help
       - install -Dm755 flatpak/aime-launch.sh /app/bin/aime-launch
       - install -Dm755 flatpak/host-tool.sh /app/libexec/aime/host-tool
       - install -Dm755 flatpak/approved-root.sh /app/libexec/aime/approved-root

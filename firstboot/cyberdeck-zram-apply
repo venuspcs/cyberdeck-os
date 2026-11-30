@@ -1,0 +1,68 @@
+#!/bin/sh
+# Apply the compressed-memory choice. pkexec asks for the password.
+# Accepts only: off    or    on 25|50|75
+# Never a shell, never another command.
+set -eu
+
+conf=${CYBERDECK_ZRAM_CONF:-/etc/systemd/zram-generator.conf}
+
+if [ "$(id -u)" -ne 0 ] && [ "${CYBERDECK_ZRAM_TEST:-}" != 1 ]; then
+	echo "cyberdeck-zram-apply must run as root. The password prompt is pkexec." >&2
+	exit 1
+fi
+
+usage() {
+	echo "usage: cyberdeck-zram-apply off | on 25|50|75" >&2
+	exit 2
+}
+
+[ $# -ge 1 ] || usage
+case "$1" in
+	off)
+		[ $# -eq 1 ] || usage
+		;;
+	on)
+		[ $# -eq 2 ] || usage
+		case "$2" in
+			25) expr='ram / 4' ;;
+			50) expr='ram / 2' ;;
+			75) expr='ram / 4 * 3' ;;
+			*) usage ;;
+		esac
+		;;
+	*) usage ;;
+esac
+
+umask 022
+mkdir -p "$(dirname "$conf")"
+tmp=$(mktemp "${conf}.XXXXXX")
+if [ "$1" = off ]; then
+	cat > "$tmp" <<'EOF'
+# Compressed memory (zram) is off.
+# Cyberdeck OS settings can turn it back on. The same switch is used on every machine.
+EOF
+else
+	cat > "$tmp" <<EOF
+# Compressed memory for every Cyberdeck OS machine (laptop or desktop, any GPU).
+[zram0]
+zram-size = ${expr}
+compression-algorithm = zstd
+swap-priority = 100
+EOF
+fi
+mv "$tmp" "$conf"
+chmod 644 "$conf"
+
+if [ "${CYBERDECK_ZRAM_SKIP_SYSTEMCTL:-0}" = 1 ]; then
+	exit 0
+fi
+
+systemctl daemon-reload
+if [ "$1" = off ]; then
+	systemctl stop systemd-zram-setup@zram0.service 2>/dev/null || true
+	if [ -e /dev/zram0 ]; then
+		swapoff /dev/zram0 2>/dev/null || true
+	fi
+else
+	systemctl start systemd-zram-setup@zram0.service
+fi

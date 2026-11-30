@@ -237,7 +237,7 @@ try:
     open(os.path.join(cfg_home, 'x-browser-profile', 'marker'), 'w').write('profile')
     ok(inst.migrate_shadowed_host_config(in_sandbox=True, app_dir=sandbox_cfg, host_dir=cfg_home, host_exists=os.path.isfile, copy_tree=copy_tree), 'missing sandbox config is copied from the host config folder')
     copied = json.load(open(os.path.join(sandbox_cfg, 'config.json')))
-    ok(copied.get('localAi', {}).get('storage') == drive and os.path.isfile(os.path.join(sandbox_cfg, 'x-browser-profile', 'marker')), 'storage setting and browser profile are both copied')
+    ok(copied.get('localAi', {}).get('storage') == drive and copied.get('defaultModel') == {'provider': 'auto', 'model': 'auto'} and os.path.isfile(os.path.join(sandbox_cfg, 'x-browser-profile', 'marker')), 'storage and browser profile are copied, and new projects stay on auto')
     copied['localAi']['storage'] = drive + '-edited'
     json.dump(copied, open(os.path.join(sandbox_cfg, 'config.json'), 'w'))
     ok(inst.migrate_shadowed_host_config(in_sandbox=True, app_dir=sandbox_cfg, host_dir=cfg_home, host_exists=os.path.isfile, copy_tree=copy_tree) is False, 'an existing sandbox config.json is not overwritten')

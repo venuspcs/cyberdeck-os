@@ -16,7 +16,16 @@ import numpy as np
 IPC = os.fdopen(os.dup(1), 'w', buffering=1); os.dup2(2, 1)
 SR = 16000; FRAME = 480                                 # 30 ms @ 16 kHz
 DATA = os.environ.get('AIME_VOICE_DIR') or os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'aime')
-WHISPER_DIR = os.path.join(DATA, 'voice', 'whisper'); VOICES = os.path.join(DATA, 'voices')
+WHISPER_DIR = os.path.join(DATA, 'voice', 'whisper')
+
+def _voices():
+    if os.environ.get('AIME_VOICE_DIR'):
+        return os.path.join(os.environ['AIME_VOICE_DIR'], 'voices')
+    try:
+        from local_ai.storage import source_map
+        return source_map()['voices']
+    except Exception:
+        return os.path.join(DATA, 'voices')
 WAKE_RE = re.compile(r"^(?:ame|amy|aimee|aime|amie|ami|amee|emmy|emi|amey|aimy|ame|ayme|amay)$")
 HALLU = re.compile(r'^\W*(?:\[.*?\]|\(.*?\)|you|thank you\.?|thanks for watching\.?|bye\.?)?\W*$', re.I)
 
@@ -164,11 +173,12 @@ class Speaker:
 
     def load(self):
         name = self.w.cfg.get('voice') or ''
-        path = os.path.join(VOICES, name + '.onnx') if name else ''
+        path = os.path.join(_voices(), name + '.onnx') if name else ''
         if not path or not os.path.exists(path):
-            cands = sorted(f for f in os.listdir(VOICES) if f.endswith('.onnx')) if os.path.isdir(VOICES) else []
+            folder = _voices()
+            cands = sorted(f for f in os.listdir(folder) if f.endswith('.onnx')) if os.path.isdir(folder) else []
             if not cands: raise RuntimeError('no Piper voice installed')
-            path = os.path.join(VOICES, cands[0])
+            path = os.path.join(folder, cands[0])
         if self.voice is None or getattr(self, 'path', '') != path:
             from piper import PiperVoice
             self.voice = PiperVoice.load(path); self.path = path

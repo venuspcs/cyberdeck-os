@@ -24,6 +24,13 @@ export const FAMILIES = [
 ]
 const EMBED = /embed|bge|minilm|rerank|nomic|mxbai|snowflake-arctic-embed/i
 const AIME_VARIANT = /-aime:|^qwen-aime/i      // derived large-context copies AIME makes; never candidates themselves
+const VISION_ONLY = /moondream|\bllava\b|bakllava|minicpm-v|qwen2?\.?5?vl|gemma-?3.*vision/i
+export function isVisionOnly(m) {
+  const name = m?.model || m?.name || ''
+  const caps = m?.capabilities || []
+  if (VISION_ONLY.test(name)) return true
+  return caps.includes('vision') && !caps.includes('completion')
+}
 
 let tableCache
 export function userTable() {
@@ -71,7 +78,12 @@ export function parseNvidiaFreeMiB(text) {
 
 let lastVramLog = ''
 let lastVramAt = 0
-function vramLog(line) {
+let nvidiaMissLogged = false
+function vramLog(line, { miss = false } = {}) {
+  if (miss) {
+    if (nvidiaMissLogged) return
+    nvidiaMissLogged = true
+  }
   const now = Date.now()
   if (line === lastVramLog && now - lastVramAt < 60000) return
   lastVramLog = line
@@ -98,6 +110,24 @@ function runHostNvidia(bin) {
   }
 }
 
+export function amdPoolFreeBytes(vramTotal = 0, vramUsed = 0, gttTotal = 0, gttUsed = 0) {
+  const vram = Math.max(0, Number(vramTotal) - Number(vramUsed))
+  const gtt = Math.max(0, Number(gttTotal) - Number(gttUsed))
+  return Math.max(vram, gtt)
+}
+
+function readAmdVramBytes() {
+  let best = 0
+  let cards = []
+  try { cards = fs.readdirSync('/sys/class/drm').filter(n => /^card\d+$/.test(n)) } catch { return 0 }
+  const read = p => { try { return Number(fs.readFileSync(p, 'utf8')) } catch { return 0 } }
+  for (const card of cards) {
+    const dev = `/sys/class/drm/${card}/device`
+    best = Math.max(best, amdPoolFreeBytes(read(`${dev}/mem_info_vram_total`), read(`${dev}/mem_info_vram_used`), read(`${dev}/mem_info_gtt_total`), read(`${dev}/mem_info_gtt_used`)))
+  }
+  return best
+}
+
 export function memInfo() {
   let avail = 0, total = 0
   try { const t = fs.readFileSync('/proc/meminfo', 'utf8'); avail = +t.match(/MemAvailable:\s+(\d+)/)[1] / 1048576; total = +t.match(/MemTotal:\s+(\d+)/)[1] / 1048576 } catch { /* non-linux */ }
@@ -117,9 +147,29 @@ export function memInfo() {
   } catch (e) {
     ran = { cmd: 'nvidia-smi ' + NVIDIA_QUERY.join(' '), code: 'error', stdout: '', stderr: String(e.message || e) }
   }
+  if (!vramFree) {
+    const amd = readAmdVramBytes()
+    if (amd) vramFree = amd / (1024 ** 3)
+  }
+  const miss = !vramFree
   const line = `vram: flatpak=${inFlatpak() ? 1 : 0} cmd=${ran ? ran.cmd : 'nvidia-smi'} exit=${ran ? ran.code : 'error'} stderr=${(ran && ran.stderr || '-').slice(0, 300)} stdout=${(ran && ran.stdout || '-').trim().slice(0, 200)} vramFreeGB=${vramFree.toFixed(1)}`
-  vramLog(line)
+  vramLog(line, { miss })
   return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1) }
+}
+// /proc/swaps lists zram and disk swap. Either one is enough; AIME never turns swap on.
+export function swapInfo(text) {
+  let body = text
+  if (body == null) {
+    try { body = fs.readFileSync('/proc/swaps', 'utf8') } catch { body = '' }
+  }
+  const rows = String(body).split('\n').slice(1).map(l => l.trim()).filter(Boolean)
+  const zram = rows.some(l => /^\/dev\/zram\d+\b/.test(l))
+  return { present: rows.length > 0, zram }
+}
+// A big model, or one that does not fit, with neither zram nor swap.
+export function zramHintFor({ sizeGB = 0, fitOk = true, swap } = {}) {
+  if (!swap || swap.present || swap.zram) return false
+  return sizeGB >= 8 || fitOk === false
 }
 export async function loadedModels(ollamaBase) {
   try { const r = await (await fetch(ollamaBase + '/api/ps', { signal: AbortSignal.timeout(2000) })).json(); return (r.models || []).map(m => ({ name: m.name, sizeGB: m.size / 1e9 })) } catch { return [] }
@@ -146,8 +196,8 @@ export async function candidates(cfg, router, peers) {
   const mem = memInfo(); const loaded = await loadedModels(cfg.providers.ollama.baseURL.replace(/\/v1\/?$/, ''))
   const reclaimGB = loaded.reduce((a, m) => a + m.sizeGB, 0)         // loaded models get unloaded before a switch
   const add = (m, node, nodeMem, viaPeer) => {
-    if (EMBED.test(m.model) || AIME_VARIANT.test(m.model) || excl.has(m.model)) return
-    if (m.capabilities && !m.capabilities.includes('completion')) return
+    if (EMBED.test(m.model) || AIME_VARIANT.test(m.model) || excl.has(m.model) || isVisionOnly(m)) return
+    if (m.capabilities && !m.capabilities.includes('completion') && !m.capabilities.includes('tools')) return
     const pr = profile(m); if (rc.maxParamsB && pr.paramsB > rc.maxParamsB && !viaPeer) return
     out.push({ provider: m.provider, model: m.model, node, sizeGB: m.size ? m.size / 1e9 : 0, ...pr, nodeMem, remote: !!viaPeer })
   }

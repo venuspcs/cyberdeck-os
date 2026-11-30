@@ -6,4 +6,7 @@ const r2 = repairToolCalls({ role: 'assistant', content: 'ok\n```json\n[{"name":
 const r3 = repairToolCalls({ role: 'assistant', content: '<tool_call>{"name":"bash","arguments":{"command":"ls"}}</tool_call>' }, tools); assert.equal(r3.tool_calls.length, 1)
 const r4 = repairToolCalls({ role: 'assistant', content: '{"name":"nope","arguments":{}}' }, tools); assert.equal(r4.tool_calls, undefined)
 const r5 = repairToolCalls({ role: 'assistant', content: 'plain answer' }, tools); assert.equal(r5.content, 'plain answer')
+const tools2 = [{ type: 'function', function: { name: 'write' } }]
+const r6 = repairToolCalls({ role: 'assistant', content: 'I will write the file now. {"name":"write","arguments":{"file_path":"a.py","content":"x"}} done' }, tools2)
+assert.equal(r6.tool_calls[0].function.name, 'write')
 console.log('toolfix tests passed')
