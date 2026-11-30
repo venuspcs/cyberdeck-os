@@ -2,7 +2,7 @@
 import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); const rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8')
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aime-priv-')); process.env.AIME_DATA_DIR = path.join(tmp, 'data')
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aime-priv-')); process.env.AIME_DATA_DIR = path.join(tmp, 'data'); process.env.AIME_SANDBOX = '0'
 
 // 1. the service is a hardened user unit
 const unit = rd('systemd/aime.service')
@@ -24,11 +24,11 @@ const { isolatedEnv } = await import('../src/dsh.mjs'); const env = isolatedEnv(
 for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) assert(fs.existsSync(path.join(bin, n)), `${n} shim present`)
 const got = []; const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { got.push(JSON.parse(b)); r.end('{"ok":true}') }) }).listen(0)
 await new Promise(r => srv.on('listening', r))
-const run = (n, ...a) => new Promise(res => { const c = spawn(path.join(bin, n), a, { env: { ...process.env, AIME_API: `http://127.0.0.1:${srv.address().port}`, AIME_JOB_ID: 'job1' } }); let err = ''; c.stderr.on('data', d => err += d); c.on('close', code => res({ status: code, stderr: err })) })
+const run = (n, ...a) => new Promise(res => { const c = spawn(path.join(bin, n), a, { env: { ...process.env, AIME_ROOT_URL: `http://127.0.0.1:${srv.address().port}`, AIME_JOB_ID: 'job1', AIME_JOB_TOKEN: 'job-token' } }); let err = ''; c.stderr.on('data', d => err += d); c.on('close', code => res({ status: code, stderr: err })) })
 let r = await run('sudo', 'apt', 'update'); assert.equal(r.status, 126); assert.match(r.stderr, /NOT|BLOCKED/); assert.match(r.stderr, /not.*run|NOT run/i)
 r = await run('pkexec', 'ufw', 'status'); assert.equal(r.status, 126)
 assert.deepEqual(got.map(g => [g.job, g.tool, g.argv.join(' ')]), [['job1', 'sudo', 'apt update'], ['job1', 'pkexec', 'ufw status']], 'shims file a request instead of running anything')
-r = spawnSync(path.join(bin, 'su'), ['-'], { env: { ...process.env, AIME_API: '' }, encoding: 'utf8' }); assert.equal(r.status, 126, 'shim blocks even when the daemon is unreachable')
+r = spawnSync(path.join(bin, 'su'), ['-'], { env: { ...process.env, AIME_ROOT_URL: '' }, encoding: 'utf8' }); assert.equal(r.status, 126, 'shim blocks even when the daemon is unreachable')
 srv.close()
 
 // 4. the daemon's dependency installer refuses root steps
@@ -57,8 +57,8 @@ const trust = rd('desktop/trustexe.py')
 assert(/\/usr\/bin\/sudo',\s*'-S',\s*'-p',\s*'',\s*'-k'/.test(trust), 'remembered sudo is absolute, from stdin, and ignores a cached ticket')
 assert(/\/usr\/bin\/sudo',\s*'-K'/.test(trust), 'the sudo timestamp is removed after the helper runs')
 assert(!/['"]sudo['"]/.test(gui), 'the GUI does not look up sudo on PATH')
-assert(/run_privileged\(d\.argv\)/.test(gui), 'agent root dialog uses run_privileged without allow_remembered')
-assert(!/run_privileged\(d\.argv,\s*allow_remembered\s*=\s*True\)/.test(gui))
+assert(/run_privileged\(d\.argv, user_action=True, purpose=d\.purpose, confirmed=True\)/.test(gui), 'agent root dialog uses run_privileged without allow_remembered')
+assert(!/run_privileged\(d\.argv[^)]*allow_remembered\s*=\s*True/.test(gui))
 const helper = rd('host/aime-priv')
 assert(!/NOPASSWD|ALL=\(ALL\)/.test(helper), 'helper has no passwordless sudo')
 assert(!/huggingface|minimax\.ai|VDN-H3/.test(helper), 'helper does not fetch H3 weights')

@@ -15,6 +15,9 @@ import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracke
 import { planWork, fallbackToLocal } from './balance.mjs'
 import * as H from './hardware.mjs'
 import { buildId } from './buildid.mjs'
+import { loadSessionToken, bearerMatches, newJobToken } from './apitoken.mjs'
+import { appendAudit, splitRootRequests } from './rootqueue.mjs'
+import { pairingAcceptable } from './pairing.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const cfg = loadGlobal()
@@ -22,12 +25,14 @@ const x = createService({ port: cfg.listen.port })
 fs.mkdirSync(cfg.projectsRoot, { recursive: true })
 const jobs = new Map()
 // A crash must never take running work or open streams with it: log and keep serving.
-process.on('unhandledRejection', e => console.error('unhandledRejection (kept alive):', e?.stack || e))
-process.on('uncaughtException', e => console.error('uncaughtException (kept alive):', e?.stack || e))
+process.on('unhandledRejection', e => console.error('unhandledRejection:', e?.stack || e))
+process.on('uncaughtException', e => { console.error('uncaughtException:', e?.stack || e); for (const j of jobs.values()) if (isActive(j)) saveJob(j); process.exit(1) })
 
 // ---------- job persistence: results survive client disconnects and daemon restarts ----------
-const JOBS_DIR = process.env.AIME_JOBS_DIR || path.join(os.homedir(), '.local', 'share', 'aime', 'jobs'); fs.mkdirSync(JOBS_DIR, { recursive: true })
-const saveJob = job => { try { const { subs, files, proc, _decide, _savedAs, ...j } = job; j.files = files ? [...files] : undefined; j.events = j.events.slice(-400); fs.writeFileSync(path.join(JOBS_DIR, job.id + '.json'), JSON.stringify(j)); job._savedAs = job.status } catch {} }
+const JOBS_DIR = process.env.AIME_JOBS_DIR || path.join(os.homedir(), '.local', 'share', 'aime', 'jobs'); fs.mkdirSync(JOBS_DIR, { recursive: true, mode: 0o700 }); try { fs.chmodSync(JOBS_DIR, 0o700) } catch { /* already private */ }
+const saveJob = job => { try { const { subs, files, proc, _decide, _savedAs, ...j } = job; j.files = files ? [...files] : undefined; j.events = j.events.slice(-400); const file = path.join(JOBS_DIR, job.id + '.json'); fs.writeFileSync(file, JSON.stringify(j), { mode: 0o600 }); try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ } job._savedAs = job.status } catch {} }
+const sessionToken = loadSessionToken()
+const jobTokens = new Map()
 for (const f of fs.existsSync(JOBS_DIR) ? fs.readdirSync(JOBS_DIR) : []) {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(JOBS_DIR, f), 'utf8')); j.files = new Map(j.files || [])
@@ -36,6 +41,7 @@ for (const f of fs.existsSync(JOBS_DIR) ? fs.readdirSync(JOBS_DIR) : []) {
   } catch {}
 }
 setInterval(() => { for (const j of jobs.values()) if (isActive(j) || j._savedAs !== j.status) saveJob(j) }, 5000).unref()
+setInterval(() => expireRootRequests(), 30000).unref()
 const running = () => [...jobs.values()].filter(j => j.status === 'running').length   // 'busy' for peers = running agents (pending jobs hold no model)
 let router
 const peers = new Peers(cfg)
@@ -431,7 +437,8 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
         const pb = m.paramsB ?? parseFloat((String(m.model).match(/(\d+(?:\.\d+)?)\s*b\b/i) || [])[1]) ?? NaN
         const noSub = !(pb >= (cfg.dsh.subagentMinParamsB ?? 14))      // small local models must not spawn subagents (they loop and exhaust RAM)
         const admin = isAdminTask(task)                                  // system / security tasks: read-only sandbox, never escalate
-        const dopts = { permissionMode: admin ? 'read-only' : undefined, admin, jobId: job.id, onChild: p => { job.proc = p } }
+        if (!jobTokens.has(job.id)) jobTokens.set(job.id, newJobToken())
+        const dopts = { permissionMode: admin ? 'read-only' : undefined, admin, jobId: job.id, jobToken: jobTokens.get(job.id), onChild: p => { job.proc = p } }
         if (admin) emit(job, { type: 'route', text: '🔒 System task: read-only mode, no sudo/pkexec, no password prompts' })
         const patch = writePatch(project, { baseURL: `http://127.0.0.1:${cfg.listen.port}/llm/${encodeURIComponent(name)}/${encodeURIComponent(m.provider)}/v1`, providerId: m.provider }, modelId, { noSubagents: noSub })
         job.events.push({ type: 'info', text: `running dsh with ${m.provider}/${m.model} in ${dir}` })
@@ -506,8 +513,21 @@ function addRootRequest({ job: jobId, tool, argv }) {
   if ([...rootRequests.values()].filter(r => r.job === jobId && r.status === 'pending').length >= 5) return null
   const r = { id: randomUUID().slice(0, 8), job: jobId || null, project: j?.project, tool: String(tool), argv: (Array.isArray(argv) ? argv : []).map(String).slice(0, 50), command, status: 'pending', requested: Date.now() }
   rootRequests.set(r.id, r)
-  if (j) emit(j, { type: 'route', text: `🔐 The agent asked for root: \`${command}\` — NOT run. Approve or deny it in the AIME app (it asks for your password each time).` })
+  if (j) emit(j, { type: 'route', text: `🔐 The agent asked for root: \`${command}\` — NOT run. It is in the queue. AIME will not ask for your password until you open it.` })
   return r
+}
+function expireRootRequests(now = Date.now()) {
+  const { expired } = splitRootRequests([...rootRequests.values()], now)
+  for (const r of expired) {
+    r.status = 'expired'
+    r.finished = now
+    try {
+      appendAudit(DATA_DIR, {
+        source: 'agent', feature: `Agent job ${String(r.job || 'unknown').slice(0, 8)}`, action: r.command,
+        why: 'The request expired before you opened the queue.', outcome: 'expired', when: now,
+      })
+    } catch { /* the queue still expires */ }
+  }
 }
 
 // ---------- HTTP ----------
@@ -519,7 +539,7 @@ function bearerOk(header, key) {
   if (got.length !== want.length) return false
   return timingSafeEqual(got, want)
 }
-const authed = req => !cfg.apiKey || bearerOk(req.headers.authorization, cfg.apiKey) || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+const authed = req => bearerMatches(req.headers.authorization, sessionToken) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken)
 
 async function v1Models() {
   const all = await router.allModels()
@@ -671,7 +691,7 @@ async function handle(req, res, surface) {
   try {
     if (surface === 'peer') {
       if (!peerHostAllowed(cfg, req.socket.remoteAddress)) return send(res, 403, { error: 'forbidden' })
-      if (!peerPathAllowed(p)) return send(res, 404, { error: 'not found' })
+      if (!peerPathAllowed(p, { remoteJobs: cfg.peer?.remoteJobs === true })) return send(res, 404, { error: 'not found' })
     } else {
       const gate = localGate({ method: req.method, path: p, remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
       if (!gate.ok) return send(res, gate.status, { error: gate.error })
@@ -694,7 +714,8 @@ async function handle(req, res, surface) {
       const transport = router.transportFor(ep)
       return proxyWithRepair(ep, b.model, b, res, { transport, signal: ctrl.signal })
     }
-    if (surface !== 'peer' && !authed(req)) return send(res, 401, { error: 'unauthorized' })
+    const rootPost = surface !== 'peer' && p === '/api/root-requests' && req.method === 'POST'
+    if (surface !== 'peer' && !authed(req) && !rootPost) return send(res, 401, { error: 'unauthorized' })
     if (surface !== 'peer' && (p === '/api/x' || p.startsWith('/api/x/'))) return handleX(x, req, res, url, () => body(req), send, cfg.listen.port)
     if (p === '/v1/models') return send(res, 200, await v1Models())
     if (p === '/v1/chat/completions' && req.method === 'POST') {
@@ -726,10 +747,36 @@ async function handle(req, res, surface) {
     }
     if (p === '/api/jobs' && req.method === 'POST') { const j = await startJob(await body(req)); return send(res, 200, { id: j.id, node: j.node, status: j.status }) }
     if (p === '/api/jobs') return send(res, 200, [...jobs.values()].map(({ events, subs, proc, _decide, files, ...j }) => ({ ...j, files: files ? [...files.keys()] : [] })).reverse())
-    if (p === '/api/root-requests' && req.method === 'POST') { const r = addRootRequest(await body(req)); return send(res, 200, { ok: true, id: r?.id }) }
-    if (p === '/api/root-requests') return send(res, 200, [...rootRequests.values()].filter(r => url.searchParams.get('all') || r.status === 'pending'))
+    if (p === '/api/root-requests' && req.method === 'POST') {
+      const b = await body(req)
+      const jobTok = String(req.headers['x-aime-job'] || '')
+      const owned = b.job && jobTokens.get(b.job) && bearerMatches(`Bearer ${jobTok}`, jobTokens.get(b.job))
+      if (!authed(req) && !owned) return send(res, 401, { error: 'unauthorized' })
+      if (owned && b.job) { const r = addRootRequest(b); return send(res, 200, { ok: true, id: r?.id }) }
+      if (!authed(req)) return send(res, 401, { error: 'unauthorized' })
+      const r = addRootRequest(b); return send(res, 200, { ok: true, id: r?.id })
+    }
+    if (p === '/api/root-requests') {
+      expireRootRequests()
+      const all = url.searchParams.get('all')
+      return send(res, 200, [...rootRequests.values()].filter(r => all || r.status === 'pending'))
+    }
     const rr = p.match(/^\/api\/root-requests\/(\w+)\/result$/)
-    if (rr && req.method === 'POST') { const r = rootRequests.get(rr[1]); if (!r) return send(res, 404, { error: 'no such request' }); const bd = await body(req); r.status = ['approved-ran', 'denied', 'failed'].includes(bd.status) ? bd.status : 'denied'; r.exit = bd.exit; r.output = String(bd.output || '').slice(0, 2000); r.finished = Date.now(); const j = jobs.get(r.job); if (j) emit(j, { type: 'route', text: `🔐 Root request \`${r.command}\`: ${r.status}` }); return send(res, 200, r) }
+    if (rr && req.method === 'POST') {
+      const r = rootRequests.get(rr[1]); if (!r) return send(res, 404, { error: 'no such request' })
+      if (r.status === 'expired') return send(res, 410, { error: 'expired' })
+      const bd = await body(req)
+      r.status = ['approved-ran', 'denied', 'failed'].includes(bd.status) ? bd.status : 'denied'
+      r.exit = bd.exit; r.output = String(bd.output || '').slice(0, 2000); r.finished = Date.now()
+      const outcome = r.status === 'denied' || r.exit === 126 || r.exit === 127 ? 'denied' : 'approved'
+      try {
+        appendAudit(DATA_DIR, {
+          source: 'agent', feature: `Agent job ${String(r.job || 'unknown').slice(0, 8)}`, action: r.command,
+          why: 'You opened this queued request.', outcome, when: r.finished,
+        })
+      } catch { /* result is still recorded on the request */ }
+      const j = jobs.get(r.job); if (j) emit(j, { type: 'route', text: `🔐 Root request \`${r.command}\`: ${r.status}` }); return send(res, 200, r)
+    }
     const cst = p.match(/^\/api\/jobs\/client\/([\w-]+)\/stop$/)
     if (cst && req.method === 'POST') {
       const j = existingClientJob(jobs.values(), cst[1])
@@ -762,20 +809,28 @@ async function handle(req, res, surface) {
         return send(res, 200, { ok: !!r.ok, url, name: info?.name || '', fingerprint: keyFingerprint(key) })
       } catch (e) { return send(res, 200, { ok: false, url, error: e.message || 'no answer' }) }
     }
-    if (surface === 'local' && p === '/api/peers/scan' && req.method === 'POST') return send(res, 200, { found: await scanLan(1200) })
+    if (surface === 'local' && p === '/api/peers/scan' && req.method === 'POST') {
+      if (!cfg.peer) cfg.peer = {}
+      cfg.peer.scanning = true
+      clearTimeout(scanListen)
+      scanListen = setTimeout(() => { if (cfg.peer) cfg.peer.scanning = false }, 20000)
+      scanListen.unref?.()
+      return send(res, 200, { found: await scanLan(1200) })
+    }
     send(res, 404, { error: 'not found' })
   } catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message }); else res.end(); if (e.status === 413 || e.status === 408) req.destroy() }
 }
 
 const server = http.createServer((req, res) => handle(req, res, 'local'))
-server.requestTimeout = 0; server.timeout = 0; server.keepAliveTimeout = 120000; server.headersTimeout = 65000   // long jobs: never time out a response
+server.requestTimeout = 0; server.timeout = 0; server.keepAliveTimeout = 120000; server.headersTimeout = 20000
 server.on('error', e => { console.error(e); process.exit(1) })
 let peerSrv = null
 let beacon = null
+let scanListen = null
 function peerSetupView() {
   return {
     enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT, hasKey: !!cfg.apiKey,
-    code: cfg.apiKey || '', fingerprint: keyFingerprint(cfg.apiKey),
+    fingerprint: keyFingerprint(cfg.apiKey),
     allow: peerAllowlist(cfg).map(url => ({ url, name: (cfg.peers?.names || {})[url] || '' })),
     hint: 'The window stays on 127.0.0.1. LAN access is off until you turn it on here and on the other machine. Both sides enter the same pairing code and add each other. Nothing connects before that. Allow TCP 8766 and UDP 8767 from the local network only. Do not open them to the internet.'
   }
@@ -785,7 +840,7 @@ function writePeerConfig() {
   let cur = {}
   try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); if (!cur || typeof cur !== 'object' || Array.isArray(cur)) cur = {} } catch { cur = {} }
   cur.apiKey = cfg.apiKey || ''
-  cur.peer = { ...(cur.peer || {}), enabled: !!cfg.peer?.enabled, port: PEER_PORT }
+  cur.peer = { ...(cur.peer || {}), enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT }
   cur.peers = { ...(cur.peers || {}), allow: peerAllowlist(cfg), names: cfg.peers?.names || {} }
   fs.mkdirSync(CONFIG_DIR, { recursive: true })
   fs.writeFileSync(file, JSON.stringify(cur, null, 2), { mode: 0o600 })
@@ -820,10 +875,10 @@ function applyPeerSetup(b) {
   for (const k of Object.keys(names)) if (!allow.includes(k)) delete names[k]
   const enabled = b.enabled == null ? !!cfg.peer?.enabled : !!b.enabled
   const apiKey = b.apiKey != null ? String(b.apiKey) : (cfg.apiKey || '')
-  if (b.apiKey != null && apiKey && apiKey.length < 4) throw new Error('pairing code is too short')
+  if (b.apiKey != null && apiKey && !pairingAcceptable(apiKey)) throw new Error('pairing secret must be at least 32 characters and is generated by AIME')
   if (enabled && !apiKey) throw new Error('set a pairing code before opening the LAN port')
   cfg.apiKey = apiKey
-  cfg.peer = { ...(cfg.peer || {}), enabled, port: PEER_PORT }
+  cfg.peer = { ...(cfg.peer || {}), enabled, port: cfg.peer?.port || PEER_PORT }
   cfg.peers = { ...(cfg.peers || {}), allow, names }
   writePeerConfig()
   reopenPeer()

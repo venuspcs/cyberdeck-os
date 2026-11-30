@@ -40,14 +40,19 @@ function candidates(text) {
   return out
 }
 
+const DANGEROUS = new Set(['bash', 'write', 'shell', 'exec'])
 export function repairToolCalls(message, tools) {
   if (!tools?.length || message.tool_calls?.length || typeof message.content !== 'string' || !message.content.trim()) return message
+  const text = message.content.trim()
+  if (text.includes('```') || !text.startsWith('{') || !text.endsWith('}')) return message
+  let parsed
+  try { parsed = JSON.parse(text) } catch { return message }
+  const name = parsed.name ?? parsed.function?.name ?? parsed.tool
+  const args = parsed.arguments ?? parsed.parameters ?? parsed.function?.arguments ?? parsed.args ?? {}
+  if (!name || DANGEROUS.has(name)) return message
   const names = new Set(tools.map(t => t.function?.name))
-  const calls = candidates(message.content)
-    .map(c => ({ name: c.name ?? c.function?.name ?? c.tool, args: c.arguments ?? c.parameters ?? c.function?.arguments ?? c.args ?? {} }))
-    .filter(c => names.has(c.name))
-  if (!calls.length) return message
-  return { ...message, content: '', tool_calls: calls.map(c => ({ id: 'call_' + randomUUID().slice(0, 8), type: 'function', function: { name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args) } })) }
+  if (!names.has(name)) return message
+  return { ...message, content: '', tool_calls: [{ id: 'call_' + randomUUID().slice(0, 8), type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } }] }
 }
 
 export async function proxyWithRepair(ep, upstreamModel, body, res, opts = {}) {

@@ -1,0 +1,41 @@
+// Per-process session token. Loopback is not enough: every local process could
+// otherwise drive the API. The GUI reads the same file. Agents do not get it.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
+
+export function runtimeDir() {
+  const base = process.env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `aime-runtime-${process.getuid?.() ?? process.uid}`)
+  const dir = path.join(base, 'aime')
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  try { fs.chmodSync(dir, 0o700) } catch { /* tmpfs may already be 0700 */ }
+  return dir
+}
+
+export function tokenPath() {
+  return path.join(runtimeDir(), 'api-token')
+}
+
+export function loadSessionToken() {
+  const file = tokenPath()
+  try {
+    const cur = fs.readFileSync(file, 'utf8').trim()
+    if (/^[0-9a-f]{64}$/.test(cur)) return cur
+  } catch { /* mint a new one */ }
+  const token = crypto.randomBytes(32).toString('hex')
+  fs.writeFileSync(file, token + '\n', { mode: 0o600 })
+  try { fs.chmodSync(file, 0o600) } catch { /* mode flag is the request */ }
+  return token
+}
+
+export function bearerMatches(header, token) {
+  const got = Buffer.from(String(header || ''))
+  const want = Buffer.from(`Bearer ${token}`)
+  if (got.length !== want.length) return false
+  return crypto.timingSafeEqual(got, want)
+}
+
+export function newJobToken() {
+  return crypto.randomBytes(32).toString('hex')
+}

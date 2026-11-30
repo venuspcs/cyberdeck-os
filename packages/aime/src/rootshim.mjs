@@ -2,7 +2,7 @@
 // can approve in the AIME app (which then asks for the password via an interactive pkexec prompt, every time). Exit 126 = not run.
 import http from 'node:http'
 const [tool, ...argv] = process.argv.slice(2)
-const api = process.env.AIME_API, job = process.env.AIME_JOB_ID
+const api = process.env.AIME_ROOT_URL, job = process.env.AIME_JOB_ID, jobToken = process.env.AIME_JOB_TOKEN || ''
 const note = `${tool}: BLOCKED. AIME agents never run as root and cannot escalate.`
 const fail = extra => { console.error(note + (extra || ' Ask the user to run the command themselves.')); process.exit(126) }
 if (!api) fail()
@@ -15,7 +15,7 @@ const finish = (ok) => {
   console.error(`${note} A request to run \`${tool} ${argv.join(' ')}\` was sent to the user for approval in the AIME app. It has NOT run. Do not retry; continue with read-only checks and list this as a recommendation.`)
   process.exit(126)
 }
-const req = http.request(api + '/api/root-requests', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }, timeout: 3000 }, res => {
+const req = http.request(api + '/api/root-requests', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'x-aime-job': jobToken }, timeout: 3000 }, res => {
   const ok = res.statusCode >= 200 && res.statusCode < 300
   res.resume()
   res.on('aborted', () => finish(false))

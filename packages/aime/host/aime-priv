@@ -5,6 +5,9 @@
 # Every service this helper starts is bound to 127.0.0.1. No MiniMax H3 download.
 set -eu
 
+if [ "$(id -u)" -eq 0 ]; then
+	unset AIME_PRIV_TEST AIME_PM AIME_SWAPS AIME_HAVE_OLLAMA
+fi
 if [ "${AIME_PRIV_TEST:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
 	echo "aime-priv must run as root (via pkexec, or via the remembered-password allowlist)." >&2
 	exit 1
@@ -214,7 +217,22 @@ EOF
 			pacman) pm_install ollama ;;
 			dnf) dnf install -y ollama ;;
 			zypper) zypper --non-interactive install ollama ;;
-			*) echo "aime-priv: this distro has no Ollama package AIME will install. Install Ollama from its vendor and keep it on 127.0.0.1:11434." >&2; exit 3 ;;
+			apt|none)
+				url=https://github.com/ollama/ollama/releases/download/v0.9.6/ollama-linux-amd64.tgz
+				sum=e6cf44273391ad14835e556627a77f0e80bd18f3cdddca38ef5be215710e1871
+				command -v curl >/dev/null 2>&1 || { echo "aime-priv: curl is required to download the pinned Ollama archive" >&2; exit 3; }
+				tmp=$(mktemp)
+				curl -fsSL --proto '=https' --tlsv1.2 "$url" -o "$tmp"
+				got=$(sha256sum "$tmp" | awk '{ print $1 }')
+				if [ "$got" != "$sum" ]; then
+					rm -f "$tmp"
+					echo "aime-priv: Ollama archive checksum did not match" >&2
+					exit 3
+				fi
+				tar -C /usr/local -xzf "$tmp"
+				rm -f "$tmp"
+				;;
+			*) echo "aime-priv: no supported package manager" >&2; exit 3 ;;
 		esac
 		if ! command -v ollama >/dev/null 2>&1 && [ ! -x /usr/bin/ollama ] && [ ! -x /usr/local/bin/ollama ]; then
 			echo "aime-priv: Ollama was not installed. A downloaded root script is not run." >&2
@@ -260,13 +278,15 @@ EOF
 		parent=$(readlink -f "$parent") || exit 3
 		base=$(basename "$path")
 		full="$parent/$base"
+		case "$full" in
+			/etc|/etc/*|/usr|/usr/*|/bin|/bin/*|/tmp|/tmp/*|/var|/var/*|/sys|/sys/*|/proc|/proc/*|/dev|/dev/*|/root|/root/*)
+				echo "aime-priv: refusing a system path" >&2
+				exit 3
+				;;
+		esac
 		if [ -L "$full" ] || [ -L "$parent/$base" ]; then
 			echo "aime-priv: refusing a symlink" >&2
 			exit 3
-		fi
-		if [ -e "$full" ]; then
-			resolved=$(readlink -f "$full") || exit 3
-			[ "$resolved" = "$full" ] || { echo "aime-priv: refusing a path that leaves the requested directory" >&2; exit 3; }
 		fi
 		refuse_network "$full"
 		uid=${PKEXEC_UID:-${SUDO_UID:-}}
@@ -294,9 +314,8 @@ EOF
 			exit 3
 			;;
 		run-voicebox)
-			[ $# -eq 0 ] || { echo "aime-priv: extra arguments are not allowed" >&2; exit 2; }
-			command -v docker >/dev/null 2>&1 || { echo "aime-priv: docker is not installed" >&2; exit 3; }
-			exec docker run --rm --name aime-voicebox -p 127.0.0.1:17493:17493 localhost/voicebox-server:latest
+			echo "aime-priv: voicebox runs as your user with rootless podman, not as root" >&2
+			exit 3
 			;;
 		*)
 			echo "aime-priv: container action not allowed: $sub" >&2

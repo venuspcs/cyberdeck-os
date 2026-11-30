@@ -70,6 +70,18 @@ def host_spawn(script_bytes):
     )
 
 
+def install_purpose(script):
+    """What the password dialog is for. The system prompt may only say /bin/sh."""
+    import hashlib
+    digest = hashlib.sha256(script.encode()).hexdigest()
+    return {
+        'source': 'user',
+        'feature': 'Install the AIME helper',
+        'action': '/bin/sh -c <installer> sha256=' + digest,
+        'why': 'Copy the allowlisted AIME helper and its policy onto this computer. The system dialog may only say /bin/sh. This sha256 is the script it runs.',
+    }
+
+
 def privileged_argv(script):
     """Run the installer as an argument, not as a file the user can replace."""
     if not script.startswith('#!/bin/sh') or '\0' in script:

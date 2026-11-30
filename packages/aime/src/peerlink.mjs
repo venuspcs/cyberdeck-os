@@ -3,7 +3,7 @@ import https from 'node:https'
 import { createHash } from 'node:crypto'
 import { PEER_PORT, peerAllowed, sourceAllowed } from './guard.mjs'
 
-export const PSK_CIPHERS = 'PSK-AES256-GCM-SHA384'
+export const PSK_CIPHERS = 'ECDHE-PSK-CHACHA20-POLY1305:ECDHE-PSK-AES256-CBC-SHA384'
 const IDENTITY = 'aime'
 
 export function pskFromKey(key) {

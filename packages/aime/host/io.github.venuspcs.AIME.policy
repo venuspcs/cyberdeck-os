@@ -5,8 +5,8 @@
   <vendor>AIME</vendor>
   <vendor_url>https://github.com/venuspcs/cyberdeck-os</vendor_url>
   <action id="io.github.venuspcs.AIME.privileged-install">
-    <description>Run an AIME install, update, or repair step</description>
-    <message>AIME wants to run an allowlisted install, update, or repair command as administrator.</message>
+    <description>Install the AIME helper</description>
+    <message>AIME helper: an allowlisted install, update, or repair action. AIME names the exact verb before this dialog. Authentication is required.</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

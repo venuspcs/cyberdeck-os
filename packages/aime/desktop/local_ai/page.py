@@ -368,13 +368,15 @@ class LocalAiPage(QWidget):
             try:
                 # Installing the helper itself always asks. Remembered passwords
                 # apply only to later allowlisted helper runs.
-                if not ensure_host_helper(lambda argv: run_privileged(argv), present=helper_present, in_flatpak=in_flatpak()):
+                from promptgate import purpose_for_argv
+                if not ensure_host_helper(lambda argv: run_privileged(argv, user_action=True, purpose=purpose_for_argv(argv)), present=helper_present, in_flatpak=in_flatpak()):
                     return None, None
             except Exception:
                 return None, None
 
         def priv(argv):
-            code, out = run_privileged(argv, allow_remembered=True)
+            from promptgate import purpose_for_argv
+            code, out = run_privileged(argv, allow_remembered=True, user_action=True, purpose=purpose_for_argv(argv))
             if code != 0:
                 raise RuntimeError((out or f'The password prompt was cancelled ({code}).').strip())
             return out

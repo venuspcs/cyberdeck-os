@@ -11,9 +11,7 @@ sdk-extensions:
 command: aime-launch
 finish-args:
   - --share=network                       # Flatpak cannot limit this to TCP 8766. The app itself listens only on 127.0.0.1 and that one peer port.
-  - --share=ipc
   - --socket=wayland
-  - --socket=fallback-x11
   - --socket=pulseaudio                   # optional voice (JARVIS Mode)
   - --device=dri
   - --filesystem=~/AIME-Projects:create   # agent workspace
@@ -22,10 +20,7 @@ finish-args:
   # and .../config/aime). An empty host folder then hides installed.json,
   # downloaded tools, logs, and settings. The per-app directories need no
   # extra permission.
-  # Extra disks show up under these mount points. The whole host disk is not granted.
-  - --filesystem=/media
-  - --filesystem=/run/media
-  - --filesystem=/mnt
+  # Extra disks are chosen with the desktop file chooser, one folder at a time.
   - --filesystem=xdg-config/kdeglobals:ro # KDE scale factor, read at startup. Xft.dpi on X11 needs no file.
   # Read-only editor config and extension folders, so a hand-installed Cline can be seen.
   # These are not xdg-config/aime: that mount would hide this app's own settings.
@@ -102,7 +97,7 @@ modules:
       - install -Dm755 flatpak/host-tool.sh /app/libexec/aime/host-tool
       - install -Dm755 flatpak/approved-root.sh /app/libexec/aime/approved-root
       - install -Dm755 flatpak/flatpak-spawn-guard.sh /app/bin/flatpak-spawn
-      - for t in qdbus6 busctl parecord paplay pactl spectacle ydotool notify-send ollama; do ln -sf /app/libexec/aime/host-tool /app/bin/$t; done
+      - for t in parecord paplay pactl spectacle ydotool notify-send ollama; do ln -sf /app/libexec/aime/host-tool /app/bin/$t; done
       - install -Dm644 flatpak/io.github.venuspcs.AIME.desktop -t /app/share/applications
       - install -Dm644 flatpak/io.github.venuspcs.AIME.metainfo.xml -t /app/share/metainfo
       - install -Dm644 flatpak/io.github.venuspcs.AIME.svg -t /app/share/icons/hicolor/scalable/apps

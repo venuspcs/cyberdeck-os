@@ -751,8 +751,8 @@ def _install_voicebox(tool, log=None, priv=None, helper=None):
     with tarfile.open(archive) as tf:
         try:
             tf.extractall(src_root, filter='data')
-        except TypeError:
-            tf.extractall(src_root)
+        except TypeError as exc:
+            raise RuntimeError('This Python cannot extract archives safely.') from exc
     context = ''
     for name in os.listdir(src_root):
         candidate = os.path.join(src_root, name)

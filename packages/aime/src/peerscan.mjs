@@ -23,12 +23,11 @@ export function helloPacket(nonce) {
   return Buffer.from(JSON.stringify({ aime: 1, op: 'hello', n: nonce }))
 }
 
-export function herePacket({ name, port, fp, n }) {
+export function herePacket({ name, port, n }) {
   return Buffer.from(JSON.stringify({
     aime: 1, op: 'here', n,
     name: String(name || '').slice(0, 80),
-    port: Number(port) || PEER_PORT,
-    fp: String(fp || '').slice(0, 16)
+    port: Number(port) || PEER_PORT
   }))
 }
 
@@ -71,11 +70,11 @@ export function startBeacon(getCfg) {
   sock.on('error', () => {})
   sock.on('message', (msg, rinfo) => {
     const cfg = getCfg() || {}
-    if (!cfg.peer?.enabled || !cfg.apiKey) return
+    if (!cfg.peer?.enabled || !cfg.apiKey || cfg.peer?.scanning !== true) return
     const j = readPacket(msg)
     if (!j || j.op !== 'hello') return
     if (!lanAddress(rinfo.address)) return
-    const pkt = herePacket({ name: cfg.nodeName, port: cfg.peer?.port || PEER_PORT, fp: keyFingerprint(cfg.apiKey), n: j.n })
+    const pkt = herePacket({ name: cfg.nodeName, port: cfg.peer?.port || PEER_PORT, n: j.n })
     sock.send(pkt, rinfo.port, rinfo.address)
   })
   sock.bind(DISCOVERY_PORT, '0.0.0.0')

@@ -53,10 +53,20 @@ def describe(a):
 
 
 def ydotool_socket():
-    """First writable ydotoold socket: $YDOTOOL_SOCKET, the user service's $XDG_RUNTIME_DIR/.ydotool_socket, then /tmp/.ydotool_socket."""
-    for p in (os.environ.get('YDOTOOL_SOCKET'), os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '', '.ydotool_socket') if os.environ.get('XDG_RUNTIME_DIR') else None, '/tmp/.ydotool_socket'):
-        if p and os.path.exists(p) and os.access(p, os.W_OK): return p
-    return None
+    """The user service socket under $XDG_RUNTIME_DIR, and only if this user owns it."""
+    run = os.environ.get('XDG_RUNTIME_DIR')
+    if not run:
+        return None
+    p = os.environ.get('YDOTOOL_SOCKET') or os.path.join(run, '.ydotool_socket')
+    if not p.startswith(run + os.sep) and p != os.path.join(run, '.ydotool_socket'):
+        return None
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    if st.st_uid != os.getuid() or not os.access(p, os.W_OK):
+        return None
+    return p
 
 
 def in_flatpak():
