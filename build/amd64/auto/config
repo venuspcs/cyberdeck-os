@@ -90,6 +90,7 @@ cp "${ROOT}/firstboot/org.cyberdeck.zram.policy" config/includes.chroot_after_pa
 cp "${ROOT}/firstboot/zram-generator.conf" config/includes.chroot_after_packages/etc/systemd/zram-generator.conf
 cp "${ROOT}/firstboot/nomad-compose.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-compose.yml.in
 cp "${ROOT}/firstboot/nomad-ollama.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-ollama.sh
+cp "${ROOT}/firstboot/nomad-meshtastic.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-meshtastic.sh
 cp "${ROOT}/firstboot/live-sddm-autologin" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm
 cp "${ROOT}/installer/calamares/settings.conf" config/includes.chroot_after_packages/etc/calamares/settings.conf
 cp "${ROOT}/installer/calamares/modules/"*.conf config/includes.chroot_after_packages/etc/calamares/modules/
@@ -128,6 +129,10 @@ cp "${ROOT}/installer/cyberdeck-install-system" config/includes.chroot_after_pac
 cp "${ROOT}/firstboot/cyberdeck-nomad-launch" config/includes.chroot_after_packages/usr/bin/cyberdeck-nomad-launch
 cp "${ROOT}/firstboot/cyberdeck-multiwan" config/includes.chroot_after_packages/usr/sbin/cyberdeck-multiwan
 cp "${ROOT}/firstboot/meshtasticd-cyberdeck-web.yaml" config/includes.chroot_after_packages/etc/meshtasticd/config.d/cyberdeck-web.yaml
+mkdir -p config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d \
+	config/includes.chroot_after_packages/etc/udev/rules.d
+cp "${ROOT}/firstboot/meshtasticd.service.d.conf" config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
+cp "${ROOT}/firstboot/80-cyberdeck-meshtastic.rules" config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-gate
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/nginx.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad.pam" config/includes.chroot_after_packages/etc/pam.d/cyberdeck-nomad

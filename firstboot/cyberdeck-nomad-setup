@@ -235,6 +235,37 @@ if [ ! -f "$ollama_helper" ]; then
 fi
 # shellcheck source=nomad-ollama.sh
 . "$ollama_helper"
+meshtastic_helper=/usr/share/cyberdeck/nomad-meshtastic.sh
+if [ ! -f "$meshtastic_helper" ]; then
+	meshtastic_helper="$(cd "$(dirname "$0")" && pwd)/nomad-meshtastic.sh"
+fi
+# shellcheck source=nomad-meshtastic.sh
+. "$meshtastic_helper"
+apply_nomad_meshtastic() {
+	host_meshtasticd_present || return 0
+	echo "NOMAD's Meshtastic Open link will be https://localhost:9443."
+	docker stop nomad_meshtasticd nomad_meshtastic_web >/dev/null 2>&1 || true
+	docker update --restart=no nomad_meshtasticd nomad_meshtastic_web >/dev/null 2>&1 || true
+	if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx nomad_mysql; then
+		echo "nomad_mysql is not running, so the link will be updated on the next start." >&2
+		return 0
+	fi
+	db_pass="$(awk -F= '$1=="NOMAD_DB_PASSWORD" { print $2; exit }' /library/nomad/credentials 2>/dev/null || true)"
+	if [ -z "$db_pass" ]; then
+		echo "No Nomad database password was found." >&2
+		return 0
+	fi
+	have_custom=0
+	if docker exec -e MYSQL_PWD="$db_pass" nomad_mysql \
+		mysql -N -unomad_user nomad \
+		-e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='nomad' AND TABLE_NAME='services' AND COLUMN_NAME='custom_url'" \
+		2>/dev/null | grep -qx 1; then
+		have_custom=1
+	fi
+	nomad_meshtastic_sql "$have_custom" | docker exec -i -e MYSQL_PWD="$db_pass" nomad_mysql \
+		mysql -unomad_user nomad \
+		|| echo "Could not update NOMAD's Meshtastic link yet." >&2
+}
 use_host_ollama=0
 if ollama_port_busy; then
 	use_host_ollama=1
@@ -289,6 +320,19 @@ cat > /etc/cyberdeck/ollama.env <<'EOF'
 OLLAMA_HOST=127.0.0.1:11434
 EOF
 
+# A re-run rewrites compose.yml above. Apply that to containers that
+# are already up, including when the start prompt is answered no.
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+	if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx nomad_open_webui; then
+		if docker compose version >/dev/null 2>&1; then
+			docker compose -f /library/nomad/compose.yml up -d --no-deps --force-recreate open-webui || true
+		elif command -v docker-compose >/dev/null 2>&1; then
+			docker-compose -f /library/nomad/compose.yml up -d --no-deps --force-recreate open-webui || true
+		fi
+	fi
+	apply_nomad_meshtastic || true
+fi
+
 if [ "$use_host_ollama" = 1 ]; then
 	start_prompt="Pull and start Nomad and Open WebUI now? This needs a network. They will use the Ollama already on 127.0.0.1:11434. Nomad admin is port 8080. Open WebUI is port 3000."
 else
@@ -313,6 +357,9 @@ if ask_yes "$start_prompt"; then
 		echo "One Nomad service did not start. The others are still being started." >&2
 		compose -f /library/nomad/compose.yml up -d --no-deps admin mysql redis open-webui dozzle qdrant || true
 	fi
+	# Recreate Open WebUI so a re-run drops the trusted-header login.
+	compose -f /library/nomad/compose.yml up -d --no-deps --force-recreate open-webui || true
+	apply_nomad_meshtastic || true
 	warn_text_model() {
 		case "$1" in
 			*-text-*)
@@ -348,6 +395,12 @@ if ask_yes "$start_prompt"; then
 		echo "ERROR: could not read the Supply Depot service list."
 	fi
 	for svc in $services; do
+		if supply_skip_meshtastic "$svc"; then
+			echo "Host meshtasticd is installed. Not starting NOMAD's Meshtastic container."
+			docker stop nomad_meshtasticd nomad_meshtastic_web >/dev/null 2>&1 || true
+			docker update --restart=no nomad_meshtasticd nomad_meshtastic_web >/dev/null 2>&1 || true
+			continue
+		fi
 		echo "-------- pull $svc --------"
 		ok=0
 		try=1
