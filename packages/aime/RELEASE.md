@@ -1,4 +1,4 @@
-AIME 1.0.2 fixes the talk key on Debian and Cyberdeck OS. The Flatpak asks the host shell where qdbus6 is, then runs that program. It no longer falls through to the qtchooser qdbus, which cannot find Qt.
+AIME 1.0.3 restores chat. The window sends its session token with every message. Piper voices on a folder you chose for Local AI are used when that folder has voice files.
 
 ## Install
 

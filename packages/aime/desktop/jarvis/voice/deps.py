@@ -7,14 +7,16 @@ DATA = os.environ.get('AIME_VOICE_DIR') or os.path.join(os.environ.get('XDG_DATA
 ROOT = os.path.join(DATA, 'voice'); VENV = os.path.join(ROOT, 'venv'); PY = os.path.join(VENV, 'bin', 'python'); WHISPER = os.path.join(ROOT, 'whisper')
 
 def voices_dir():
-    """Piper voices follow Local AI storage. A chosen folder keeps them next to the tools, not only in the app data dir."""
-    if os.environ.get('AIME_VOICE_DIR'):
-        return os.path.join(os.environ['AIME_VOICE_DIR'], 'voices')
+    """Piper voices follow Local AI storage when that folder has .onnx files, even if AIME_VOICE_DIR is set."""
+    fallback = os.path.join(DATA, 'voices')
     try:
         from local_ai.storage import source_map
-        return source_map()['voices']
+        chosen = source_map().get('voices') or ''
+        if chosen and os.path.isdir(chosen) and any(name.endswith('.onnx') for name in os.listdir(chosen)):
+            return chosen
     except Exception:
-        return os.path.join(DATA, 'voices')
+        pass
+    return fallback
 
 VOICES = voices_dir()
 HF = 'https://huggingface.co'

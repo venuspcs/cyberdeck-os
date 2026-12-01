@@ -40,8 +40,24 @@ export function loadSessionToken() {
 export function bearerMatches(header, token) {
   const got = Buffer.from(String(header || ''))
   const want = Buffer.from(`Bearer ${token}`)
-  if (got.length !== want.length) return false
+  if (got.length !== want.length || !token) return false
   return crypto.timingSafeEqual(got, want)
+}
+
+export function tokenEquals(got, token) {
+  const a = Buffer.from(String(got || ''))
+  const b = Buffer.from(String(token || ''))
+  if (!token || a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
+}
+
+export function cookieValue(header, name) {
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=')
+    if (i < 0) continue
+    if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim()
+  }
+  return ''
 }
 
 export function newJobToken() {

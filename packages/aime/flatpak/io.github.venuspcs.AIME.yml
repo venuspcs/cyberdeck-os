@@ -34,8 +34,12 @@ finish-args:
   - --filesystem=~/.vscode-server/extensions:ro
   # Host podman, docker, and VS Code are reached with flatpak-spawn --host.
   # This talk name is already the narrow permission for that. It is not root.
-  # A folder on another drive is chosen with the desktop file chooser, which grants
-  # that folder only. --filesystem=host is not used: it would expose the whole disk.
+  # A chosen Local AI folder is stored as its host path. These three prefixes are
+  # where a second drive is mounted. The rest of the disk stays closed.
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --filesystem=/run/media
+  # The whole disk is not mounted.
   - --talk-name=org.freedesktop.Flatpak          # GUI and daemon host tools. The agent sub-sandbox does not get this bus.
   - --talk-name=org.freedesktop.portal.Flatpak   # flatpak-spawn --sandbox for the agent. Never --host from there.
   - --talk-name=org.freedesktop.portal.Desktop   # xdg-open for About links. No network request from AIME.

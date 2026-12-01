@@ -36,23 +36,21 @@ def open_external(url):
 
 
 def session_token():
-    run = os.environ.get('XDG_RUNTIME_DIR') or os.path.join('/tmp', 'aime-runtime-%s' % os.getuid())
-    try:
-        with open(os.path.join(run, 'aime', 'api-token'), encoding='utf-8') as fh:
-            return fh.read().strip()
-    except OSError:
-        return ''
+    from localapi import session_token as read_token
+    return read_token()
+
+
+def api_headers(confirm=False):
+    from localapi import auth_headers
+    headers = auth_headers({'content-type': 'application/json'})
+    if confirm:
+        headers['x-aime-confirmed'] = 'yes'
+    return headers
 
 
 def http(method, path, body=None, timeout=5, confirm=False):
-    headers = {'content-type': 'application/json'}
-    tok = session_token()
-    if tok:
-        headers['authorization'] = 'Bearer ' + tok
-    if confirm:
-        headers['x-aime-confirmed'] = 'yes'
     from localapi import request_json
-    return request_json(method, API + path, None if body is None else body, headers, timeout)
+    return request_json(method, API + path, None if body is None else body, api_headers(confirm), timeout)
 
 
 class Dispatcher(QObject):          # run callbacks on the GUI thread
@@ -87,7 +85,7 @@ class ChatStream(QThread):
         err = ''
         try:
             body = json.dumps({'model': self.model, 'stream': True, 'messages': [{'role': 'user', 'content': self.text}], **({'aime_voice': True} if self.voice else {})}).encode()
-            req = urllib.request.Request(API + '/v1/chat/completions', data=body, headers={'content-type': 'application/json'})
+            req = urllib.request.Request(API + '/v1/chat/completions', data=body, headers=api_headers())
             with urllib.request.urlopen(req, timeout=120) as r:
                 for raw in r:
                     line = raw.decode('utf-8', 'replace').strip()
@@ -794,7 +792,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.2' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.3' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):

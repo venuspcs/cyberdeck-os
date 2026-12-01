@@ -15,7 +15,7 @@ import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracke
 import { planWork, fallbackToLocal } from './balance.mjs'
 import * as H from './hardware.mjs'
 import { buildId } from './buildid.mjs'
-import { loadSessionToken, bearerMatches, newJobToken } from './apitoken.mjs'
+import { loadSessionToken, bearerMatches, tokenEquals, cookieValue, newJobToken } from './apitoken.mjs'
 import { appendAudit, splitRootRequests } from './rootqueue.mjs'
 import { pairingAcceptable, newPairingSecret } from './pairing.mjs'
 import { socketPath, pairingSecretPath } from './apitoken.mjs'
@@ -561,7 +561,10 @@ function bearerOk(header, key) {
   if (got.length !== want.length) return false
   return timingSafeEqual(got, want)
 }
-const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken)
+// The browser page at / receives an HttpOnly cookie. It counts only on a same-origin
+// fetch, so another local process still needs the bearer token.
+const browserCookie = req => req.headers['sec-fetch-site'] === 'same-origin' && tokenEquals(cookieValue(req.headers.cookie, 'aime_session'), sessionToken)
+const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken) || browserCookie(req)
 
 async function v1Models() {
   const all = await router.allModels()
@@ -720,7 +723,14 @@ async function handle(req, res, surface) {
       if (req.method === 'OPTIONS') return send(res, 403, { error: 'forbidden origin' })
     }
     if (p === '/assets/fonts/VT323-Regular.ttf') { res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=86400' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'assets', 'fonts', 'VT323-Regular.ttf'))) }
-    if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'gui', 'index.html'))) }
+    if (p === '/' || p === '/index.html') {
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'set-cookie': `aime_session=${sessionToken}; HttpOnly; SameSite=Strict; Path=/`,
+      })
+      return res.end(fs.readFileSync(path.join(HERE, '..', 'gui', 'index.html')))
+    }
     if (p === '/api/peer/info') return send(res, 200, await selfInfo())
     // loopback-only LLM endpoint used by dsh: /llm/<project>/<provider>/v1/chat/completions (adds tool-call repair)
     const lm = p.match(/^\/llm\/([^/]+)\/([^/]+)\/v1\/chat\/completions$/)

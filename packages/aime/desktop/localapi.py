@@ -16,6 +16,24 @@ def socket_path():
     return os.path.join(runtime_dir(), 'aime', 'api.sock')
 
 
+def session_token():
+    try:
+        with open(os.path.join(runtime_dir(), 'aime', 'api-token'), encoding='utf-8') as fh:
+            return fh.read().strip()
+    except OSError:
+        return ''
+
+
+def auth_headers(headers=None):
+    """Bearer session token for the local API. External downloads must not use this."""
+    hdrs = dict(headers or {})
+    if not any(k.lower() == 'authorization' for k in hdrs):
+        tok = session_token()
+        if tok:
+            hdrs['authorization'] = 'Bearer ' + tok
+    return hdrs
+
+
 class UnixHTTPConnection(HTTPConnection):
     def __init__(self, path):
         super().__init__('localhost')
@@ -29,7 +47,7 @@ class UnixHTTPConnection(HTTPConnection):
 
 def request_json(method, url, body=None, headers=None, timeout=5):
     data = None if body is None else json.dumps(body).encode()
-    hdrs = dict(headers or {})
+    hdrs = auth_headers(headers)
     sock = socket_path()
     if os.path.exists(sock):
         parts = urlsplit(url)

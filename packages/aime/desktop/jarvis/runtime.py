@@ -374,9 +374,11 @@ class Runtime(QObject):
     def models_online(self):
         """True if any model is listed, False if the list is empty, None if the local service did not answer."""
         import json as _json, urllib.request
+        from localapi import auth_headers
         url = os.environ.get('AIME_URL', 'http://127.0.0.1:8765').rstrip('/') + '/api/models'
         try:
-            with urllib.request.urlopen(url, timeout=3) as r:
+            req = urllib.request.Request(url, headers=auth_headers())
+            with urllib.request.urlopen(req, timeout=3) as r:
                 data = _json.loads(r.read() or b'[]')
             return bool(data) if isinstance(data, list) else None
         except Exception:

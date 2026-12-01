@@ -36,7 +36,8 @@ EXTRACT_JS = r"""
 
 def _api(base, method, path, body=None, timeout=30, confirm=False):
     data = None if body is None else json.dumps(body).encode()
-    headers = {'content-type': 'application/json'}
+    from localapi import auth_headers
+    headers = auth_headers({'content-type': 'application/json'})
     if confirm:
         headers['x-aime-confirmed'] = 'yes'
     req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
