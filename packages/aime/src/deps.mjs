@@ -24,7 +24,7 @@ export function hostCmd(cmd, args = []) {
   if (inFlatpak()) {
     const bundledPath = { dsh: path.join(BUNDLED, '.bin', 'dsh'), rea: path.join(BUNDLED, '.bin', 'rea') }[cmd]
     if (bundledPath) {
-      if (fs.existsSync(bundledPath)) return [bundledPath, args]
+      if (fs.existsSync(bundledPath)) return [process.execPath, [bundledPath, ...args]]
       throw new Error(`${cmd} is not bundled in this Flatpak (looked for ${bundledPath}). A job cannot use a host copy. Reinstall AIME.`)
     }
     // A program that exists inside the sandbox stays there. Host tools do not.
