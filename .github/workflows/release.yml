@@ -16,6 +16,7 @@ on:
   push:
     tags:
       - "v*"
+      - "aime-v*"
 
 permissions:
   contents: write
@@ -27,6 +28,7 @@ concurrency:
 
 jobs:
   release:
+    if: ${{ !startsWith(github.ref_name, 'aime-v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -188,4 +190,64 @@ jobs:
           fi
           rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
           gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=true
+          gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'
+
+  aime:
+    if: ${{ startsWith(github.ref_name, 'aime-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for the Flatpak bundle built for this tag
+        id: bundle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          bundle="AIME-${tag}-x86_64.flatpak"
+          mkdir -p dist
+          for i in $(seq 1 80); do
+            id="$(gh run list --workflow aime-flatpak.yml --commit "${GITHUB_SHA}" --limit 5 --json databaseId,event --jq '[.[] | select(.event=="push")][0].databaseId // empty')"
+            echo "flatpak run: ${id:-not yet}"
+            if [ -n "${id}" ]; then
+              state="$(gh run view "${id}" --json jobs --jq '.jobs[] | select(.name=="flatpak") | "\(.status) \(.conclusion // "")"')"
+              echo "flatpak job: ${state:-pending}"
+              case "${state}" in
+                *failure*|*cancelled*) echo "The Flatpak build failed." >&2; exit 1 ;;
+              esac
+              if gh run download "${id}" --name AIME-beta2-x86_64 --dir dist; then
+                test -f dist/AIME-beta2-x86_64.flatpak
+                mv dist/AIME-beta2-x86_64.flatpak "dist/${bundle}"
+                (cd dist && sha256sum "${bundle}" > SHA256SUMS)
+                echo "bundle=${bundle}" >> "$GITHUB_OUTPUT"
+                echo "dir=${PWD}/dist" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+            sleep 30
+          done
+          echo "Timed out waiting for the Flatpak bundle." >&2
+          exit 1
+      - name: Publish the AIME release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          BUNDLE: ${{ steps.bundle.outputs.bundle }}
+          DIR: ${{ steps.bundle.outputs.dir }}
+        run: |
+          set -eu
+          title="AIME ${TAG#aime-v}"
+          notes="${RUNNER_TEMP}/aime-notes.md"
+          sed "s/@BUNDLE@/${BUNDLE}/g" "${GITHUB_WORKSPACE}/packages/aime/RELEASE.md" > "${notes}"
+          cd "${DIR}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --latest --title "${title}" --notes-file "${notes}"
+            gh release upload "${TAG}" "${BUNDLE}" SHA256SUMS --clobber
+          else
+            gh release create "${TAG}" "${BUNDLE}" SHA256SUMS --latest --target "${GITHUB_SHA}" --title "${title}" --notes-file "${notes}"
+          fi
+          rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
+          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=false -F make_latest=true
           gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'

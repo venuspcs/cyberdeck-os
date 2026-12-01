@@ -213,7 +213,12 @@ export function unparsedToolCall(text) {
   if (!t) return false
   if (/sandbox_permissions/.test(t)) return true
   if (/<tool_call>/.test(t)) return true
-  return /"name"\s*:\s*"(bash|write|edit|shell)"/.test(t) && /"arguments"/.test(t)
+  return /"name"\s*:\s*"(bash|write|edit|shell)"/.test(t) && /"(?:arguments|parameters|args|input)"/.test(t)
+}
+// A task that only reads or runs commands is finished without a new file.
+const WRITE_WORK = /\b(create|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|generate|scaffold|save|patch|change)\b/i
+export function expectsWrittenFile(text) {
+  return WRITE_WORK.test(text || '')
 }
 export const CONTINUE_PROMPT = 'Continue. You have not finished: use your tools now (do not just describe the next step), fix any failing tests or errors, re-run the tests, and when everything passes end your reply with the exact line: TASK COMPLETE.'
 
