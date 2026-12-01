@@ -14,8 +14,20 @@ fi
 flatpak install -y --user --noninteractive "$BUNDLE"
 perms=$(flatpak info --user --show-permissions "$APP")
 printf '%s\n' "$perms"
-if ! printf '%s\n' "$perms" | grep -q 'org.freedesktop.Flatpak'; then
-  echo 'flatpak-spawn talk name org.freedesktop.Flatpak is missing' >&2
+if ! printf '%s\n' "$perms" | grep -q 'org.freedesktop.portal.Flatpak'; then
+  echo 'the Flatpak portal talk name is missing' >&2
+  exit 1
+fi
+if printf '%s\n' "$perms" | grep -E 'org\.freedesktop\.Flatpak(=|$)' | grep -v portal >/dev/null; then
+  echo 'host flatpak-spawn talk name must not be granted' >&2
+  exit 1
+fi
+if ! printf '%s\n' "$perms" | grep -q 'fallback-x11'; then
+  echo 'X11 fallback socket is missing' >&2
+  exit 1
+fi
+if ! printf '%s\n' "$perms" | grep -q 'ipc'; then
+  echo 'ipc share is missing' >&2
   exit 1
 fi
 if printf '%s\n' "$perms" | grep -E 'xdg-(data|config)/aime'; then

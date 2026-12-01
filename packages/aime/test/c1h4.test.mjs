@@ -14,7 +14,7 @@ process.env.AIME_SANDBOX = '0'
 process.env.AIME_BWRAP = 'refuse'
 
 const { runDsh } = await import('../src/dsh.mjs')
-const { sandboxArgv, SANDBOX_REFUSAL } = await import('../src/agentsandbox.mjs')
+const { sandboxArgv, portalSandboxArgv, probeArgs, probeClosed, SANDBOX_REFUSAL } = await import('../src/agentsandbox.mjs')
 const { startUnixProxy, llmRequestAllowed } = await import('../src/llmbridge.mjs')
 const { seal, openVault, vaultKeyPath } = await import('../src/x/vault.mjs')
 
@@ -47,6 +47,22 @@ const escaped = await new Promise(resolve => {
 busServer.close()
 assert.doesNotMatch(escaped.out, /uid=/)
 assert.doesNotMatch(escaped.out, /EXIT:0/)
+const portal = portalSandboxArgv(process.execPath, ['dsh'], { projectDir: '/work', socketPath: '/work/.aime/llm.sock' })
+assert.equal(portal.includes('--host'), false)
+assert.equal(portal.includes('--sandbox'), true)
+assert.equal(portal.includes('--no-network'), true)
+assert.equal(portal.includes('--sandbox-expose-path=/work'), true)
+assert.equal(portal.includes('--sandbox-expose-path=/work/.aime/llm.sock'), true)
+const [probeCmd, ...probeArgv] = probeArgs()
+const checked = sandboxArgv(probeCmd, probeArgv, { runtimeDir: runtime })
+const probeOut = await new Promise(resolve => {
+  const child = spawn(checked[0], checked.slice(1))
+  let out = ''
+  child.stdout.on('data', d => { out += d })
+  child.stderr.on('data', d => { out += d })
+  child.on('close', () => resolve(out))
+})
+assert.equal(probeClosed(probeOut), true, probeOut)
 
 assert.equal(llmRequestAllowed('GET /api/status HTTP/1.1'), false)
 assert.equal(llmRequestAllowed('POST /llm/p/ollama/v1/chat/completions HTTP/1.1'), true)

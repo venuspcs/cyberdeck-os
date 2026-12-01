@@ -4,7 +4,43 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const SANDBOX_REFUSAL = 'AIME will not run the agent: the sandbox (bwrap) is not available.'
+export const SANDBOX_REFUSAL = 'AIME will not run the agent: the sandbox is not available.'
+export const SANDBOX_LEAK = 'AIME will not run the agent: the sandbox can still reach the host or the network.'
+
+export function inFlatpak() {
+  return fs.existsSync('/.flatpak-info') || process.env.AIME_FLATPAK === '1'
+}
+
+// Portal sub-sandbox. Never --host, and no allow-dbus, so the session bus stays out.
+export function portalSandboxArgv(cmd, args, { projectDir, socketPath } = {}) {
+  const bin = fs.existsSync('/usr/bin/flatpak-spawn') ? '/usr/bin/flatpak-spawn' : 'flatpak-spawn'
+  const argv = [bin, '--sandbox', '--no-network']
+  if (projectDir) argv.push(`--sandbox-expose-path=${projectDir}`)
+  if (socketPath) argv.push(`--sandbox-expose-path=${socketPath}`)
+  argv.push('--', cmd, ...args)
+  return argv
+}
+
+export function probeArgs() {
+  const source = `
+const { spawnSync } = require('child_process')
+const host = spawnSync('/usr/bin/flatpak-spawn', ['--host', '/bin/true'], { timeout: 2000 })
+console.log(host.status === 0 ? 'HOST_OK' : 'HOST_BLOCKED')
+const net = require('net')
+const socket = net.connect(443, '1.1.1.1')
+const done = (open) => { console.log(open ? 'NET_OK' : 'NET_BLOCKED'); process.exit(0) }
+socket.setTimeout(800)
+socket.on('connect', () => done(true))
+socket.on('error', () => done(false))
+socket.on('timeout', () => { socket.destroy(); done(false) })
+`
+  return [process.execPath, '-e', source]
+}
+
+export function probeClosed(text) {
+  const out = String(text || '')
+  return out.includes('HOST_BLOCKED') && out.includes('NET_BLOCKED') && !out.includes('HOST_OK') && !out.includes('NET_OK')
+}
 
 // Release builds always sandbox. AIME_SANDBOX=0 is ignored.
 // AIME_BWRAP=refuse is fail-closed (tests use it to prove a missing bwrap).

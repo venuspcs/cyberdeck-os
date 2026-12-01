@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'
 import os from 'node:os'
 import { hostCmd } from './deps.mjs'
-import { resolveBwrap, sandboxArgv, hiddenDirs, SANDBOX_REFUSAL } from './agentsandbox.mjs'
+import { resolveBwrap, sandboxArgv, portalSandboxArgv, inFlatpak, hiddenDirs, probeArgs, probeClosed, SANDBOX_REFUSAL, SANDBOX_LEAK } from './agentsandbox.mjs'
 import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
 
@@ -113,42 +113,68 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SUDO_ASKPASS', 'SSH_ASKPASS']) delete env[k]
     for (const k of Object.keys(env)) if (k !== 'AIME_LLM_KEY' && k !== 'AIME_JOB_TOKEN' && /(_KEY|_TOKEN|_SECRET|_PASSWORD|PASSWD)$/i.test(k)) delete env[k]
     if (process.env.AIME_FLATPAK === '1') env.PATH = `/app/node/bin:${env.PATH || ''}`
-    let spawnCmd = cmd, spawnArgs = argv, proxy = null
+    const watch = (p, proxy) => {
+      if (proxy) p.on('close', () => { try { proxy.close() } catch { /* already closed */ } })
+      let buf = '', final = '', lastText = '', reasonKind, sid = sessionId, toolCalls = 0
+      p.stdout.on('data', d => {
+        buf += d; let i
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue
+          let ev; try { ev = JSON.parse(line) } catch { ev = { type: 'text', text: line } }
+          if (ev.sessionId) sid = ev.sessionId
+          if (ev.type === 'tool_call') toolCalls++
+          if (ev.type === 'final') { final = ev.text || ''; reasonKind = ev.reason?.kind }
+          else if (ev.type === 'text' && typeof ev.text === 'string' && ev.text.trim()) lastText = ev.text
+          onEvent(ev)
+        }
+      })
+      p.stderr.on('data', d => onEvent({ type: 'stderr', text: String(d) }))
+      p.on('error', e => { onEvent({ type: 'error', text: e.message }); resolve({ code: -1, final: `dsh failed to start: ${e.message}` }) })
+      p.on('close', code => resolve({ code: code === 0 && reasonKind && reasonKind !== 'completed' ? 1 : code, final: (final || '').trim() ? final : lastText, reason: reasonKind, sessionId: sid, toolCalls }))
+    }
     if (opts.unsandboxed === true && process.env.AIME_TEST === '1') {
-      /* unit tests that inspect the agent environment */
-    } else {
-      const bwrap = resolveBwrap()
-      if (!bwrap) {
-        onEvent({ type: 'error', text: SANDBOX_REFUSAL })
-        resolve({ code: 127, final: SANDBOX_REFUSAL, toolCalls: 0 })
+      const p = spawn(cmd, argv, { cwd: project.dir, env }); opts.onChild?.(p)
+      watch(p, null)
+      return
+    }
+    const sock = path.join(project.dir, '.aime', 'llm.sock')
+    fs.mkdirSync(path.dirname(sock), { recursive: true })
+    const flatpak = inFlatpak()
+    const bwrap = flatpak ? '' : resolveBwrap()
+    if (!flatpak && !bwrap) {
+      onEvent({ type: 'error', text: SANDBOX_REFUSAL })
+      resolve({ code: 127, final: SANDBOX_REFUSAL, toolCalls: 0 })
+      return
+    }
+    let proxy = null
+    try { proxy = startUnixProxy(sock, cfg.listen.port) } catch { proxy = null }
+    const inner = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
+    const wrap = (c, a) => flatpak
+      ? portalSandboxArgv(c, a, { projectDir: project.dir, socketPath: proxy ? sock : '' })
+      : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
+    const [probeCmd, ...probeArgv] = probeArgs()
+    capture(wrap(probeCmd, probeArgv), env, project.dir).then(text => {
+      if (!probeClosed(text)) {
+        onEvent({ type: 'error', text: SANDBOX_LEAK })
+        if (proxy) { try { proxy.close() } catch { /* already closed */ } }
+        resolve({ code: 127, final: SANDBOX_LEAK, toolCalls: 0 })
         return
       }
-      const sock = path.join(project.dir, '.aime', 'llm.sock')
-      fs.mkdirSync(path.dirname(sock), { recursive: true })
-      try { proxy = startUnixProxy(sock, cfg.listen.port) } catch { proxy = null }
-      const inner = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
-      const wrapped = sandboxArgv(inner[0], inner.slice(1), { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
-      spawnCmd = wrapped[0]; spawnArgs = wrapped.slice(1)
-    }
-    const p = spawn(spawnCmd, spawnArgs, { cwd: project.dir, env }); opts.onChild?.(p)
-    if (proxy) p.on('close', () => { try { proxy.close() } catch { /* already closed */ } })
-    let buf = '', final = '', lastText = '', reasonKind, sid = sessionId, toolCalls = 0
-    p.stdout.on('data', d => {
-      buf += d; let i
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue
-        let ev; try { ev = JSON.parse(line) } catch { ev = { type: 'text', text: line } }
-        // real `dsh headless --json` events: session | status{phase} | text | tool* | final{text,reason{kind}}
-        if (ev.sessionId) sid = ev.sessionId
-        if (ev.type === 'tool_call') toolCalls++
-        if (ev.type === 'final') { final = ev.text || ''; reasonKind = ev.reason?.kind }
-        else if (ev.type === 'text' && typeof ev.text === 'string' && ev.text.trim()) lastText = ev.text
-        onEvent(ev)
-      }
+      const wrapped = wrap(inner[0], inner.slice(1))
+      const p = spawn(wrapped[0], wrapped.slice(1), { cwd: project.dir, env }); opts.onChild?.(p)
+      watch(p, proxy)
     })
-    p.stderr.on('data', d => onEvent({ type: 'stderr', text: String(d) }))
-    p.on('error', e => { onEvent({ type: 'error', text: e.message }); resolve({ code: -1, final: `dsh failed to start: ${e.message}` }) })
-    p.on('close', code => resolve({ code: code === 0 && reasonKind && reasonKind !== 'completed' ? 1 : code, final: (final || '').trim() ? final : lastText, reason: reasonKind, sessionId: sid, toolCalls }))
+  })
+}
+
+function capture(argv, env, cwd) {
+  return new Promise(resolve => {
+    const p = spawn(argv[0], argv.slice(1), { cwd, env })
+    let out = ''
+    p.stdout.on('data', d => { out += d })
+    p.stderr.on('data', d => { out += d })
+    p.on('error', () => resolve(out))
+    p.on('close', () => resolve(out))
   })
 }
 
