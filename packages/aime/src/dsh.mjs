@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'
 import os from 'node:os'
 import { hostCmd } from './deps.mjs'
-import { resolveBwrap, sandboxArgv, portalSandboxArgv, inFlatpak, hiddenDirs, probeArgs, probeClosed, SANDBOX_REFUSAL, SANDBOX_LEAK } from './agentsandbox.mjs'
+import { resolveBwrap, sandboxArgv, portalSandboxArgv, inFlatpak, hiddenDirs, probeArgs, probeClosed, PORTAL_ENV_KEYS, SANDBOX_REFUSAL, SANDBOX_LEAK } from './agentsandbox.mjs'
 import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
 
@@ -148,9 +148,19 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     }
     let proxy = null
     try { proxy = startUnixProxy(sock, cfg.listen.port) } catch { proxy = null }
-    const inner = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
+    const job = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
+    let inner = job
+    if (flatpak) {
+      const envFile = path.join(project.dir, '.aime', 'agent-env')
+      const picked = {}
+      for (const key of PORTAL_ENV_KEYS) if (env[key]) picked[key] = env[key]
+      fs.writeFileSync(envFile, JSON.stringify(picked), { mode: 0o600 })
+      try { fs.chmodSync(envFile, 0o600) } catch { /* mode flag */ }
+      const loader = fileURLToPath(new URL('./agent-env.mjs', import.meta.url))
+      inner = [process.execPath, loader, envFile, '--', ...job]
+    }
     const wrap = (c, a) => flatpak
-      ? portalSandboxArgv(c, a, { projectDir: project.dir, socketPath: proxy ? sock : '' })
+      ? portalSandboxArgv(c, a, { projectDir: project.dir, socketPath: proxy ? sock : '', homeDir: env.HOME })
       : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
     const [probeCmd, ...probeArgv] = probeArgs()
     capture(wrap(probeCmd, probeArgv), env, project.dir).then(text => {

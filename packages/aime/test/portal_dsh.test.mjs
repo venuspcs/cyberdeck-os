@@ -37,4 +37,27 @@ assert.equal(child.status, 0, child.stderr)
 assert.match(child.stdout, /dsh-entry/)
 const direct = spawnSync(dsh, ['--json'], { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin' } })
 assert.notEqual(direct.status, 0)
+
+const key = ['llm', 'test', 'value'].join('-')
+const aimeDir = path.join(work, '.aime')
+fs.mkdirSync(aimeDir, { recursive: true })
+const envFile = path.join(aimeDir, 'agent-env')
+fs.writeFileSync(envFile, JSON.stringify({ AIME_LLM_KEY: key }), { mode: 0o600 })
+fs.chmodSync(envFile, 0o600)
+assert.equal(fs.statSync(envFile).mode & 0o777, 0o600)
+const loader = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'agent-env.mjs')
+const wrapped = portalSandboxArgv(process.execPath, [loader, envFile, '--', process.execPath, '-e', 'process.stdout.write(process.env.AIME_LLM_KEY || "")'], {
+  projectDir: path.join(tmp, 'work'),
+  socketPath: path.join(tmp, 'work', '.aime', 'llm.sock'),
+  homeDir: path.join(tmp, 'home'),
+})
+assert.equal(wrapped.some(part => part.includes(key)), false)
+for (const flag of ['--host', 'allow-dbus', 'share-network']) {
+  assert.equal(wrapped.some(part => part === flag || part.includes(flag)), false, flag)
+}
+const at = wrapped.indexOf('--')
+const got = spawnSync(wrapped[at + 1], wrapped.slice(at + 2), { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin' } })
+assert.equal(got.status, 0, got.stderr)
+assert.equal(got.stdout, key)
+assert.equal(fs.existsSync(envFile), false)
 console.log('PASS portal dsh')
