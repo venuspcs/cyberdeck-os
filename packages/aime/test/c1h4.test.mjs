@@ -50,7 +50,23 @@ assert.doesNotMatch(escaped.out, /EXIT:0/)
 
 assert.equal(llmRequestAllowed('GET /api/status HTTP/1.1'), false)
 assert.equal(llmRequestAllowed('POST /llm/p/ollama/v1/chat/completions HTTP/1.1'), true)
-const api = net.createServer(socket => socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'))
+for (const blocked of [
+  '/v1/../api/peers/setup',
+  '/llm/../api/peers/setup',
+  '/v1/%2e%2e/api/root-requests',
+  '/v1/%2E%2E%2Fapi/peer/info',
+  '//api/peers/setup',
+]) assert.equal(llmRequestAllowed(`GET ${blocked} HTTP/1.1`), false, blocked)
+const seen = []
+const api = net.createServer(socket => {
+  let buf = ''
+  socket.on('data', d => {
+    buf += d
+    if (!buf.includes('\r\n')) return
+    seen.push(buf.split('\r\n', 1)[0])
+    socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok')
+  })
+})
 await new Promise(resolve => api.listen(0, '127.0.0.1', resolve))
 const sock = path.join(tmp, 'llm.sock')
 const proxy = startUnixProxy(sock, api.address().port)
@@ -66,7 +82,15 @@ async function ask(request) {
   })
 }
 assert.match(await ask('GET /api/peers/setup HTTP/1.1\r\nHost: localhost\r\n\r\n'), /403/)
+for (const blocked of [
+  '/v1/../api/peers/setup',
+  '/llm/../api/peers/setup',
+  '/v1/%2e%2e/api/root-requests',
+  '/v1/%2E%2E%2Fapi/peer/info',
+  '//api/peers/setup',
+]) assert.match(await ask(`GET ${blocked} HTTP/1.1\r\nHost: localhost\r\n\r\n`), /403/, blocked)
 assert.match(await ask('GET /v1/models HTTP/1.1\r\nHost: localhost\r\n\r\n'), /200/)
+assert.deepEqual(seen, ['GET /v1/models HTTP/1.1'])
 proxy.close(); api.close()
 
 const vaultDir = path.join(tmp, 'vault')
