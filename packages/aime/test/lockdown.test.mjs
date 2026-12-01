@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aime-lock-'))
-process.env.AIME_SANDBOX = '0'
+process.env.AIME_TEST = '1'
 process.env.AIME_CONFIG_DIR = path.join(tmp, 'cfg-unit')
 process.env.AIME_DATA_DIR = path.join(tmp, 'data')
 fs.mkdirSync(process.env.AIME_CONFIG_DIR, { recursive: true })
@@ -76,12 +76,12 @@ const hostZram = spawnSync(shim, ['--host', '/usr/bin/cyberdeck-zram'], { encodi
 assert.equal(hostZram.status, 126, 'the agent cannot open the zram toggle')
 assert.throws(() => deps.hostCmd('pkexec', ['id']), /privilege/)
 const envOut = path.join(tmp, 'env.txt')
-await runDsh({ dsh: { bin: path.join(ROOT, 'test/fake-dsh'), profile: 'headless', permissionMode: 'workspace-write' }, listen: { port: 9 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {}, {}, null, { jobId: 'j' })
+await runDsh({ dsh: { bin: path.join(ROOT, 'test/fake-dsh'), profile: 'headless', permissionMode: 'workspace-write' }, listen: { port: 9 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {}, {}, null, { jobId: 'j', unsandboxed: true })
 process.env.AIME_FLATPAK = '1'
 process.env.TEST_API_KEY = 'temp'
 const out = path.join(tmp, 'env2.txt'); process.env.AIME_ENV_OUT = out
 fs.writeFileSync(path.join(tmp, 'dump.sh'), '#!/bin/sh\nenv > "$AIME_ENV_OUT"\necho \'{"type":"final","text":"ok","reason":{"kind":"completed"}}\'\n', { mode: 0o755 })
-await runDsh({ dsh: { bin: path.join(tmp, 'dump.sh'), profile: 'h', permissionMode: 'workspace-write' }, listen: { port: 9 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {})
+await runDsh({ dsh: { bin: path.join(tmp, 'dump.sh'), profile: 'h', permissionMode: 'workspace-write' }, listen: { port: 9 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {}, {}, null, { unsandboxed: true })
 const dumped = fs.readFileSync(out, 'utf8')
 assert.doesNotMatch(dumped, /DBUS_SESSION_BUS_ADDRESS=unix:path=\/run/)
 assert.doesNotMatch(dumped, /^TEST_API_KEY=/m)

@@ -98,7 +98,7 @@ seal(dir, {
 const vaultFile = fs.readFileSync(path.join(dir, 'x-vault.json'), 'utf8')
 assert.equal(vaultFile.includes('tok-aaa'), false)
 assert.equal(vaultFile.includes('sec-aaa'), false)
-assert.equal(fs.statSync(path.join(dir, 'x-vault.key')).mode & 0o777, 0o600)
+assert.equal(fs.existsSync(path.join(dir, 'x-vault.key')), false)
 assert.equal(fs.statSync(path.join(dir, 'x-vault.json')).mode & 0o777, 0o600)
 const bad = path.join(tmp, 'bad')
 fs.mkdirSync(bad)

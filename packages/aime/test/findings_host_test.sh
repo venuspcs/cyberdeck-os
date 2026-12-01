@@ -24,6 +24,24 @@ else
 fi
 rm -rf "$base"
 
+# chmod must not follow a symlink swapped in after the directory was created.
+link=$(mktemp -d)
+target=$(mktemp)
+chmod 644 "$target"
+ln -sf "$target" "$link/swapped"
+set +e
+python3 -c 'import os,sys; os.chmod(sys.argv[1], 0o700, follow_symlinks=False)' "$link/swapped" >/tmp/aime-chmod.out 2>&1
+ccode=$?
+set -e
+mode=$(stat -c '%a' "$target")
+if [ "$ccode" -ne 0 ] && [ "$mode" = 644 ]; then
+	say "ok   chmod does not follow a swapped symlink"
+else
+	say "FAIL chmod follow code=$ccode mode=$mode"
+	fail=1
+fi
+rm -rf "$link" "$target"
+
 # N2: apt-based distros get the pinned tarball instead of a refusal.
 set +e
 plan=$(AIME_PRIV_TEST=1 AIME_PM=apt "$helper" install-ollama 2>&1)

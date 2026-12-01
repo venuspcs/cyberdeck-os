@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'
 import os from 'node:os'
 import { hostCmd } from './deps.mjs'
-import { sandboxAvailable, sandboxArgv, hiddenDirs } from './agentsandbox.mjs'
+import { resolveBwrap, sandboxArgv, hiddenDirs, SANDBOX_REFUSAL } from './agentsandbox.mjs'
 import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
 
@@ -114,12 +114,20 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     for (const k of Object.keys(env)) if (k !== 'AIME_LLM_KEY' && k !== 'AIME_JOB_TOKEN' && /(_KEY|_TOKEN|_SECRET|_PASSWORD|PASSWD)$/i.test(k)) delete env[k]
     if (process.env.AIME_FLATPAK === '1') env.PATH = `/app/node/bin:${env.PATH || ''}`
     let spawnCmd = cmd, spawnArgs = argv, proxy = null
-    if (sandboxAvailable()) {
+    if (opts.unsandboxed === true && process.env.AIME_TEST === '1') {
+      /* unit tests that inspect the agent environment */
+    } else {
+      const bwrap = resolveBwrap()
+      if (!bwrap) {
+        onEvent({ type: 'error', text: SANDBOX_REFUSAL })
+        resolve({ code: 127, final: SANDBOX_REFUSAL, toolCalls: 0 })
+        return
+      }
       const sock = path.join(project.dir, '.aime', 'llm.sock')
       fs.mkdirSync(path.dirname(sock), { recursive: true })
       try { proxy = startUnixProxy(sock, cfg.listen.port) } catch { proxy = null }
       const inner = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
-      const wrapped = sandboxArgv(inner[0], inner.slice(1), { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir })
+      const wrapped = sandboxArgv(inner[0], inner.slice(1), { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
       spawnCmd = wrapped[0]; spawnArgs = wrapped.slice(1)
     }
     const p = spawn(spawnCmd, spawnArgs, { cwd: project.dir, env }); opts.onChild?.(p)

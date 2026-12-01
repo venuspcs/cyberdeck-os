@@ -458,6 +458,11 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
         }
         let out = await runDsh(cfg, project, patch, attempt, onEv, {}, null, dopts)
         if (job.status === 'cancelled') return
+        if (out.code !== 0 && /will not run the agent/.test(out.final || '')) {
+          job.status = 'error'
+          job.result = out.final
+          return
+        }
         // nudge only when the agent was actually working (made tool calls) and then stopped without TASK COMPLETE.
         // A reply with no tool calls is a finished answer, not a stall.
         for (let round = 1; out.code === 0 && !isComplete(out.final) && out.toolCalls > 0 && out.sessionId && round <= (cfg.dsh.maxContinues ?? 3); round++) {
