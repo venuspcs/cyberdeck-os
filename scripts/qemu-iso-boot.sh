@@ -80,7 +80,8 @@ one() {
 	ready=1
 	i=0
 	while [ "${i}" -lt 240 ]; do
-		if grep -q -e CYBERDECK-LIVE-READY -e 'Started sddm.service' "${log}"; then
+		# systemd colors the unit name, so the words are not adjacent.
+		if grep -a -q -e CYBERDECK-LIVE-READY -e 'sddm\.service' "${log}"; then
 			ready=0
 			kill "${pid}" 2>/dev/null || true
 			break
