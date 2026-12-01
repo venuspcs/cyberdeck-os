@@ -9,6 +9,7 @@
   <launchable type="desktop-id">io.github.venuspcs.AIME.desktop</launchable>
   <url type="homepage">https://github.com/venuspcs/cyberdeck-os</url>
   <releases>
+    <release version="1.0.2" date="2026-12-01" type="stable"><description><p>The talk key calls the host qdbus6 directly, not the qtchooser wrapper.</p></description></release>
     <release version="1.0.1" date="2026-12-01" type="stable"><description><p>The talk key reaches the host qdbus6 from inside the Flatpak.</p></description></release>
     <release version="1.0.0" date="2026-11-29" type="development"><description><p>Version 1, for testing. Separate X accounts on the official API, with a spend cap. Browser mode is one signed-in account and does not publish until you click.</p></description></release>
     <release version="0.2.0-beta2" date="2026-11-29" type="development"><description><p>Beta 2, for testing only. Local API on loopback. One LAN peer port.</p></description></release>
