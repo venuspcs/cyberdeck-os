@@ -5,12 +5,45 @@ import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
+// Node rewrites /v1/../api and /v1/%2e%2e/api into /api before routing.
+// Decide on the normalized path, and forward only that path.
+export function normalizeLlmPath(rawTarget) {
+  const target = String(rawTarget || '')
+  const q = target.indexOf('?')
+  const pathOnly = q === -1 ? target : target.slice(0, q)
+  const query = q === -1 ? '' : target.slice(q)
+  if (!pathOnly.startsWith('/') || pathOnly.includes('//')) return null
+  if (/%2e|%2f|%5c/i.test(pathOnly)) return null
+  let decoded
+  try { decoded = decodeURIComponent(pathOnly) } catch { return null }
+  if (decoded.includes('\\') || decoded.includes('\0') || decoded.includes('//')) return null
+  const parts = decoded.split('/')
+  if (parts[0] !== '') return null
+  const kept = []
+  for (let i = 1; i < parts.length; i++) {
+    const part = parts[i]
+    if (part === '' || part === '.' || part === '..') return null
+    kept.push(part)
+  }
+  const normalized = `/${kept.join('/')}`
+  if (!(normalized.startsWith('/llm/') || normalized.startsWith('/v1/'))) return null
+  return normalized + query
+}
+
+export function rewriteRequestHead(head) {
+  const text = String(head)
+  const end = text.indexOf('\r\n')
+  const line = end === -1 ? text : text.slice(0, end)
+  const match = /^(GET|POST|HEAD) (\S+) (HTTP\/\d\.\d)$/.exec(line)
+  if (!match) return null
+  const path = normalizeLlmPath(match[2])
+  if (!path) return null
+  const rest = end === -1 ? '' : text.slice(end)
+  return `${match[1]} ${path} ${match[3]}${rest}`
+}
+
 export function llmRequestAllowed(head) {
-  const line = String(head).split('\r\n', 1)[0]
-  const match = /^(?:GET|POST|HEAD) (\S+)/.exec(line)
-  if (!match) return false
-  const path = match[1].split('?')[0]
-  return path.startsWith('/llm/') || path.startsWith('/v1/')
+  return rewriteRequestHead(String(head).split('\r\n', 1)[0]) !== null
 }
 
 function pipeAllowed(client, connectUpstream) {
@@ -22,7 +55,8 @@ function pipeAllowed(client, connectUpstream) {
     const head = Buffer.concat(chunks).toString('utf8')
     if (!head.includes('\r\n\r\n') && size < 8192) return
     client.off('data', take)
-    if (!llmRequestAllowed(head)) {
+    const rewritten = rewriteRequestHead(head)
+    if (!rewritten) {
       client.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 9\r\n\r\nforbidden')
       return
     }
@@ -31,7 +65,7 @@ function pipeAllowed(client, connectUpstream) {
     upstream.on('error', drop)
     client.on('error', drop)
     upstream.on('connect', () => {
-      upstream.write(Buffer.concat(chunks))
+      upstream.write(rewritten)
       client.pipe(upstream)
       upstream.pipe(client)
     })
