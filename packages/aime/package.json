@@ -1,6 +1,6 @@
 {
   "name": "aime",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "AIME - offline AI coding agent for Cyberdeck OS (DeepSeek Harness + Ollama + LAN peers)",
   "type": "module",
   "bin": {

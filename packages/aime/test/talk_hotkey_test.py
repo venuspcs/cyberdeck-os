@@ -1,5 +1,5 @@
 """Talk and type-to-AIME must not share one KWin callback. Mic gain must tame a slammed input."""
-import os, sys
+import os, sys, subprocess, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'desktop'))
 from jarvis.hotkey_script import shortcut_scripts
 from jarvis.kwin import block_reason, qdbus
@@ -44,4 +44,50 @@ ok(block_reason(session='wayland', platform='wayland', qdbus_path=shim, host='mi
 ok(block_reason(session='wayland', platform='wayland', qdbus_path='', host='unreachable') == 'sandbox cannot reach host', 'a sandbox that cannot call the host is named')
 ok(block_reason(session='wayland', platform='wayland', qdbus_path=shim, host='unreachable') == 'sandbox cannot reach host', 'a failed host call is not reported as a missing qdbus')
 os.environ.pop('AIME_FLATPAK', None)
+
+# The shim must probe with sh -c. `command` is a builtin, so flatpak-spawn --host command always fails.
+td = tempfile.mkdtemp()
+log = os.path.join(td, 'log')
+fake = os.path.join(td, 'flatpak-spawn')
+open(fake, 'w').write(r'''#!/bin/sh
+printf '%s\n' "$*" >> "$LOG"
+if [ "$1" != --host ]; then exit 2; fi
+shift
+if [ "$1" = command ]; then echo builtin >> "$LOG"; exit 127; fi
+if [ "$1" = sh ] && [ "$2" = -c ]; then
+  found=$(printf '%s\n' "$3" | sed 's/||/\n/g' | while IFS= read -r part; do
+    name=$(printf '%s\n' "$part" | sed 's/.*command -v //; s/ *$//')
+    case " $PRESENT " in
+      *" $name "*)
+        case "$name" in
+          qdbus6) printf '%s\n' /usr/bin/qdbus6 ;;
+          qdbus|qdbus-qt6) printf '%s\n' "/usr/bin/$name" ;;
+          *) printf '%s\n' "$name" ;;
+        esac
+        break
+        ;;
+    esac
+  done)
+  if [ -n "$found" ]; then printf '%s\n' "$found"; exit 0; fi
+  exit 1
+fi
+printf 'exec %s\n' "$*" >> "$LOG"
+exit 0
+''')
+os.chmod(fake, 0o755)
+script = os.path.join(os.path.dirname(__file__), '..', 'flatpak', 'qdbus-host.sh')
+
+def run_shim(present):
+    open(log, 'w').close()
+    env = dict(os.environ, AIME_FLATPAK_SPAWN=fake, LOG=log, PRESENT=present)
+    r = subprocess.run([script, 'org.kde.KWin', '/Scripting'], env=env, capture_output=True, text=True)
+    return r.returncode, open(log).read()
+
+code, text = run_shim('qdbus6 /usr/bin/qdbus')
+ok(code == 0 and 'builtin' not in text and 'exec /usr/bin/qdbus6 org.kde.KWin /Scripting' in text, 'the shim probes through sh -c and runs host qdbus6')
+ok('--host command ' not in text, 'command is not passed to flatpak-spawn as a program')
+code, text = run_shim('/usr/lib/qt6/bin/qdbus qdbus')
+ok(code == 0 and 'exec /usr/lib/qt6/bin/qdbus org.kde.KWin /Scripting' in text, 'the Qt6 qdbus is preferred over the qtchooser wrapper')
+code, text = run_shim('qdbus')
+ok(code == 0 and 'exec /usr/bin/qdbus org.kde.KWin /Scripting' in text, 'plain qdbus is only the last resort')
 sys.exit(1 if fails else 0)
