@@ -1,5 +1,5 @@
 // Dependency detection + consent-gated first-run installer.
-// Inside Flatpak, host programs are reached with `flatpak-spawn --host` (needs --talk-name=org.freedesktop.Flatpak).
+// Inside Flatpak, the agent uses flatpak-spawn --sandbox (the portal), never --host.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFile } from 'node:child_process'; import { promisify } from 'node:util'
 const run = promisify(execFile)
 export const IN_FLATPAK = fs.existsSync('/.flatpak-info')

@@ -11,7 +11,9 @@ sdk-extensions:
 command: aime-launch
 finish-args:
   - --share=network                       # Flatpak cannot limit this to TCP 8766. The app itself listens only on 127.0.0.1 and that one peer port.
+  - --share=ipc
   - --socket=wayland
+  - --socket=fallback-x11                 # X11 sessions. Wayland stays the default when the desktop offers it.
   - --socket=pulseaudio                   # optional voice (JARVIS Mode)
   - --device=dri
   - --filesystem=~/AIME-Projects:create   # agent workspace
@@ -34,7 +36,7 @@ finish-args:
   # This talk name is already the narrow permission for that. It is not root.
   # A folder on another drive is chosen with the desktop file chooser, which grants
   # that folder only. --filesystem=host is not used: it would expose the whole disk.
-  - --talk-name=org.freedesktop.Flatpak   # GUI and helper install only. The agent runs under bwrap with no session bus.
+  - --talk-name=org.freedesktop.portal.Flatpak   # agent sub-sandbox only. Never the host flatpak-spawn bus.
   - --talk-name=org.freedesktop.portal.Desktop   # xdg-open for About links. No network request from AIME.
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
