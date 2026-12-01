@@ -1,0 +1,17 @@
+[Unit]
+Description=Cyberdeck password check for the Nomad gate
+Before=cyberdeck-nomad-gate.service
+PartOf=cyberdeck-nomad-gate.service
+
+[Service]
+# Root on purpose. pam_unix will not check another user's password for
+# www-data, and www-data is not in the shadow group.
+Type=simple
+ExecStart=/usr/bin/python3 /usr/libexec/cyberdeck/nomad-gate-auth
+RuntimeDirectory=cyberdeck-nomad-gate
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=cyberdeck-nomad-gate.service

@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+Requires=cyberdeck-nomad-gate-auth.service
+After=cyberdeck-nomad-gate-auth.service
 ExecStartPre=/usr/sbin/cyberdeck-nomad-gate prepare
 ExecStart=/usr/sbin/nginx -c /etc/cyberdeck/nomad-gate/nginx.conf -g "daemon off;"
 Restart=on-failure

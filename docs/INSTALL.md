@@ -377,9 +377,9 @@ On this computer, open http://127.0.0.1:8080. That address does not ask for a pa
 
 From another computer on the same network, open https:// and this computer's address, port 8443. Accept the self-signed certificate once. The login is a Cyberdeck account that can use sudo, or an account in the `cyberdeck-admin` group. It is the same password as signing in to the desktop. The password is not sent in cleartext. The public internet cannot reach this port.
 
-`cyberdeck-nomad-gate status` prints that choice. `sudo cyberdeck-nomad-gate off` closes remote Nomad and also stops Open WebUI on port 3443. The local Nomad page at http://127.0.0.1:8080 keeps working.
+`cyberdeck-nomad-gate status` prints that choice. `sudo cyberdeck-nomad-gate off` closes remote Nomad and also stops Open WebUI on port 3443. The local Nomad page at http://127.0.0.1:8080 keeps working. `sudo cyberdeck-nomad-gate on` turns the gate back on.
 
-Open WebUI is https://127.0.0.1:3443 on this computer, and https://&lt;this-computer&gt;:3443 from the LAN. It uses that same Cyberdeck login. The first administrator to open it becomes the WebUI admin. Later accounts wait until that admin approves them. The desktop icon opens this address. Ordinary programs on this computer cannot open the WebUI backend on port 3000. The nginx gate and root can. The account created at install is not in the `docker` group. Docker commands ask for the administrator password.
+Open WebUI is https://127.0.0.1:3443 on this computer, and https://&lt;this-computer&gt;:3443 from the LAN. It uses that same Cyberdeck login. The browser asks once. After the password is accepted, the gate sets a cookie and tells Open WebUI who signed in on later requests, including its own API and websocket calls. Those calls carry Open WebUI's token instead of the password, so the password is not asked again. The first administrator to open it becomes the WebUI admin. Later accounts wait until that admin approves them. The desktop icon opens this address. Port 3000 is not a second way in: the firewall rejects it for every account except root and the gate. The nginx worker is not in the `shadow` group, because that group can read every password hash. A small root program checks the password instead. The account created at install is not in the `docker` group. Docker commands ask for the administrator password.
 
 ### Meshtastic
 
@@ -399,6 +399,8 @@ Open WebUI is https://127.0.0.1:3443 on this computer, and https://&lt;this-comp
 ### Black screen
 
 UEFI boots with GRUB. Legacy BIOS boots with Syslinux. The edit is the same idea on both, and it lasts for this boot only.
+
+The AMD64 menu also has **Live (safe graphics)**, which already adds `nomodeset`, and a failsafe entry. ARM64 and Raspberry Pi images do not use this menu.
 
 **UEFI (GRUB).** Highlight the Live system line and press `e`. Find the line that starts with `linux`. At the end of that line, add a space and `nomodeset`. Press Ctrl+X or F10 to boot.
 

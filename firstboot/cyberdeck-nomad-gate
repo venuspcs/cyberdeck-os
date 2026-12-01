@@ -4,6 +4,11 @@ set -u
 
 COMPOSE=/library/nomad/compose.yml
 UNIT=cyberdeck-nomad-gate.service
+AUTH_UNIT=cyberdeck-nomad-gate-auth.service
+AUTH_BIN=/usr/libexec/cyberdeck/nomad-gate-auth
+if [ ! -f "$AUTH_BIN" ]; then
+	AUTH_BIN="$(cd "$(dirname "$0")" && pwd)/nomad-gate-auth.py"
+fi
 
 prepare() {
 	mkdir -p /etc/cyberdeck/nomad-gate /var/log
@@ -17,20 +22,44 @@ prepare() {
 			-subj "/CN=cyberdeck-nomad" >/dev/null 2>&1
 		chmod 600 /etc/cyberdeck/nomad-gate/key.pem
 	fi
+	if [ ! -s /etc/cyberdeck/nomad-gate/session.key ]; then
+		old_umask=$(umask)
+		umask 077
+		openssl rand -out /etc/cyberdeck/nomad-gate/session.key 32
+		umask "$old_umask"
+		chmod 600 /etc/cyberdeck/nomad-gate/session.key
+	fi
+	# www-data in the shadow group can read every password hash. The root
+	# helper checks passwords, so the nginx worker does not need that group.
+	if id -nG www-data 2>/dev/null | tr ' ' '\n' | grep -qx shadow; then
+		gpasswd -d www-data shadow || true
+		echo "Removed www-data from the shadow group."
+	fi
 	touch /var/log/cyberdeck-nomad-gate.log
+}
+
+webui_mode() {
+	[ -f "$COMPOSE" ] || return 0
+	[ -f "$AUTH_BIN" ] || return 0
+	python3 "$AUTH_BIN" --webui-mode "$1" "$COMPOSE"
+}
+
+recreate_webui() {
+	[ -f "$COMPOSE" ] || return 0
+	command -v docker >/dev/null 2>&1 || return 0
+	docker info >/dev/null 2>&1 || return 0
+	docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx nomad_open_webui || return 0
+	if docker compose version >/dev/null 2>&1; then
+		docker compose -f "$COMPOSE" up -d --no-deps --force-recreate open-webui || true
+	elif command -v docker-compose >/dev/null 2>&1; then
+		docker-compose -f "$COMPOSE" up -d --no-deps --force-recreate open-webui || true
+	fi
 }
 
 apply_bind() {
 	[ -f "$COMPOSE" ] || return 0
 	python3 - "$COMPOSE" /library/nomad/supply.yml <<'PY'
 import pathlib, sys
-needed = [
-    "WEBUI_AUTH=true",
-    "ENABLE_SIGNUP=false",
-    "DEFAULT_USER_ROLE=pending",
-    "WEBUI_AUTH_TRUSTED_EMAIL_HEADER=X-Cyberdeck-Email",
-    "WEBUI_AUTH_TRUSTED_NAME_HEADER=X-Cyberdeck-Name",
-]
 changed = False
 for raw in sys.argv[1:]:
     path = pathlib.Path(raw)
@@ -42,20 +71,20 @@ for raw in sys.argv[1:]:
     text = text.replace("'8080:8080'", "'127.0.0.1:8080:8080'")
     text = text.replace('"3000:8080"', '"127.0.0.1:3000:8080"')
     text = text.replace("'3000:8080'", "'127.0.0.1:3000:8080'")
-    if "open-webui" in text or "open_webui" in text:
-        for item in needed:
-            if item in text:
-                continue
-            needle = "- OLLAMA_BASE_URL=http://ollama:11434\n"
-            if needle in text:
-                text = text.replace(needle, needle + "      - " + item + "\n", 1)
-            elif "environment:\n" in text:
-                text = text.replace("environment:\n", "environment:\n      - " + item + "\n", 1)
     if text != old:
         path.write_text(text)
         changed = True
 sys.exit(2 if changed else 0)
 PY
+	# The cookie gate still needs these lines. nginx sets
+	# X-Cyberdeck-Email and X-Cyberdeck-Name from the session cookie.
+	# cyberdeck-nomad-bind.path runs apply-bind whenever compose.yml
+	# changes, which puts the lines back if something removed them.
+	state="$(systemctl is-enabled "$UNIT" 2>/dev/null || true)"
+	case "$state" in
+		disabled|masked) webui_mode off ;;
+		*) webui_mode on ;;
+	esac
 	# Do not start containers here. Setup calls this before the user
 	# agrees to download images. Reload only after a container exists.
 	if docker info >/dev/null 2>&1 && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -Eq '^(nomad_admin|nomad_open_webui)$'; then
@@ -80,6 +109,7 @@ status_cmd() {
 	echo "Nomad from the LAN: https://<this-computer>:8443"
 	echo "Open WebUI, here and on the LAN: https://127.0.0.1:3443 or https://<this-computer>:3443"
 	echo "That login is a Cyberdeck account in the sudo or cyberdeck-admin group."
+	echo "The browser asks once. A cookie keeps that login for 7 days."
 	echo "Accept the self-signed certificate once. The password is not sent in cleartext."
 	if [ -f "$COMPOSE" ] && grep -q '127.0.0.1:8080:8080' "$COMPOSE"; then
 		echo "Admin container: localhost only"
@@ -96,16 +126,24 @@ case "${1:-status}" in
 	status) status_cmd ;;
 	on)
 		prepare
+		systemctl enable "$AUTH_UNIT" "$UNIT"
 		apply_bind
-		systemctl enable --now "$UNIT"
+		webui_mode on
+		recreate_webui
+		systemctl restart "$AUTH_UNIT"
+		systemctl restart "$UNIT"
 		status_cmd
 		;;
 	off)
+		webui_mode off
+		recreate_webui
 		systemctl disable --now "$UNIT" || true
+		systemctl disable --now "$AUTH_UNIT" || true
 		status_cmd
 		;;
 	*)
 		echo "Usage: cyberdeck-nomad-gate status|on|off" >&2
+		echo "on is the one-shot for an existing install: drop www-data from shadow, check the password once as root, and send Open WebUI's trusted headers from the session cookie." >&2
 		exit 1
 		;;
 esac

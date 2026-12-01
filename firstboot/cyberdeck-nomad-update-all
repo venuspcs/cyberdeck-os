@@ -1,0 +1,79 @@
+#!/bin/sh
+# Update every Supply Depot app that already has an available update.
+# One at a time, through POST /api/system/services/update, which is the
+# same call the admin uses for a single app (pull the image, recreate
+# that container). Apps with no update are skipped.
+set -u
+
+base=${CYBERDECK_NOMAD_URL:-http://127.0.0.1:8080}
+base=${base%/}
+
+python3 - "$base" <<'PY'
+import json, sys, urllib.error, urllib.request
+
+base = sys.argv[1]
+
+def call(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(
+        base + path,
+        data=data,
+        method=method,
+        headers={'Accept': 'application/json', 'Content-Type': 'application/json'},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=3600) as res:
+            raw = res.read().decode()
+            return res.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode()
+        try:
+            payload = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            payload = {'error': raw or exc.reason}
+        return exc.code, payload
+
+status, services = call('GET', '/api/system/services')
+if status != 200 or not isinstance(services, list):
+    print('Could not read the service list from ' + base, file=sys.stderr)
+    raise SystemExit(1)
+
+due = []
+skipped = 0
+for service in services:
+    if not isinstance(service, dict) or not service.get('installed') or service.get('is_link_tile'):
+        continue
+    if not service.get('available_update_version'):
+        skipped += 1
+        continue
+    due.append(service)
+
+due.sort(key=lambda s: (s.get('service_name') == 'nomad_admin', s.get('friendly_name') or s.get('service_name') or ''))
+if not due:
+    print('No app updates are waiting. ' + str(skipped) + ' installed app(s) are already up to date.')
+    raise SystemExit(0)
+
+print('Updating ' + str(len(due)) + ' app(s), one at a time. ' + str(skipped) + ' already up to date.')
+failed = 0
+for index, service in enumerate(due, start=1):
+    name = service.get('service_name')
+    label = service.get('friendly_name') or name
+    version = service.get('available_update_version')
+    print(str(index) + '/' + str(len(due)) + ' ' + label + ' -> ' + str(version), flush=True)
+    if service.get('is_custom'):
+        code, payload = call('POST', '/api/system/services/custom/update', {'service_name': name})
+    else:
+        code, payload = call('POST', '/api/system/services/update', {
+            'service_name': name,
+            'target_version': version,
+        })
+    ok = 200 <= code < 300 and payload.get('success') is not False and 'error' not in payload
+    if ok:
+        print('  ok: ' + str(payload.get('message') or 'updated'))
+    else:
+        failed += 1
+        print('  failed: ' + str(payload.get('error') or payload.get('message') or code))
+
+print('Done. ' + str(len(due) - failed) + ' updated, ' + str(failed) + ' failed, ' + str(skipped) + ' skipped.')
+raise SystemExit(1 if failed else 0)
+PY

@@ -1,0 +1,15 @@
+[Unit]
+Description=AIME offline AI agent (user service, never root)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/node %h/.local/opt/aime/src/server.mjs
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:%h/.local/bin
+Restart=on-failure
+# Privilege policy: no setuid/sudo/pkexec can ever gain privileges from inside this service or the agents it spawns.
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

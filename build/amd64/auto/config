@@ -11,9 +11,9 @@ cd "${HERE}"
 
 PROFILE="${CYBERDECK_PROFILE:-ci}"
 case "${PROFILE}" in
-	ci|full) ;;
+	lite|ci|full) ;;
 	*)
-		echo "Unknown CYBERDECK_PROFILE=${PROFILE} (use ci or full)" >&2
+		echo "Unknown CYBERDECK_PROFILE=${PROFILE} (use lite, ci, or full)" >&2
 		exit 1
 		;;
 esac
@@ -26,6 +26,11 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/usr/lib/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/applications \
+	config/includes.chroot_after_packages/usr/libexec/cyberdeck \
+	config/includes.chroot_after_packages/usr/share/polkit-1/actions \
+	config/includes.chroot_after_packages/etc/skel/Desktop \
+	config/includes.chroot_after_packages/usr/share/icons/hicolor/48x48/apps \
+	config/includes.chroot_after_packages/usr/share/icons/hicolor/256x256/apps \
 	config/includes.chroot_after_packages/etc/xdg/autostart \
 	config/includes.chroot_after_packages/etc/calamares/branding/cyberdeck \
 	config/includes.chroot_after_packages/etc/calamares/modules \
@@ -35,6 +40,7 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/etc/systemd/system \
 	config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants \
 	config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants \
+	config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants \
 	config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d \
 	config/includes.chroot_after_packages/etc/meshtasticd/config.d \
 	config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate \
@@ -53,7 +59,14 @@ mkdir -p config/package-lists \
 
 printf '%s\n' "${PROFILE}" > config/includes.chroot_after_packages/etc/cyberdeck/profile
 
-cp "${ROOT}/packages/amd64/ci.list.chroot" config/package-lists/ci.list.chroot
+# Firmware, signed boot, and old GPU drivers. Every AMD64 profile.
+cp "${ROOT}/packages/amd64/boot.list.chroot" config/package-lists/boot.list.chroot
+if [ "${PROFILE}" = "lite" ]; then
+	cp "${ROOT}/packages/amd64/lite.list.chroot" config/package-lists/lite.list.chroot
+	rm -f config/package-lists/ci.list.chroot
+else
+	cp "${ROOT}/packages/amd64/ci.list.chroot" config/package-lists/ci.list.chroot
+fi
 rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
 rm -f config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
 rm -f config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
@@ -78,7 +91,24 @@ cp "${ROOT}/installer/cyberdeck-nvidia-enable" config/includes.chroot_after_pack
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
 cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
+cp "${ROOT}/firstboot/cyberdeck-zram" config/includes.chroot_after_packages/usr/bin/cyberdeck-zram
+cp "${ROOT}/firstboot/cyberdeck-zram.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-zram.desktop
+install -m 0755 "${ROOT}/firstboot/cyberdeck-zram-apply" config/includes.chroot_after_packages/usr/libexec/cyberdeck/zram-apply
+install -m 0755 "${ROOT}/firstboot/cyberdeck-zram-ensure" config/includes.chroot_after_packages/usr/libexec/cyberdeck/zram-ensure
+install -m 0755 "${ROOT}/firstboot/cyberdeck-aime-open" config/includes.chroot_after_packages/usr/bin/cyberdeck-aime-open
+install -m 0644 "${ROOT}/firstboot/aime-url" config/includes.chroot_after_packages/usr/share/cyberdeck/aime-url
+install -m 0755 "${ROOT}/firstboot/AIME-Offline-AI-Agent.desktop" config/includes.chroot_after_packages/usr/share/applications/aime-offline-ai-agent.desktop
+install -m 0755 "${ROOT}/firstboot/AIME-Offline-AI-Agent.desktop" config/includes.chroot_after_packages/etc/skel/Desktop/AIME-Offline-AI-Agent.desktop
+install -m 0644 "${ROOT}/packages/aime/assets/icons/hicolor/48x48/apps/io.github.venuspcs.AIME.png" config/includes.chroot_after_packages/usr/share/icons/hicolor/48x48/apps/io.github.venuspcs.AIME.png
+install -m 0644 "${ROOT}/packages/aime/assets/icons/hicolor/256x256/apps/io.github.venuspcs.AIME.png" config/includes.chroot_after_packages/usr/share/icons/hicolor/256x256/apps/io.github.venuspcs.AIME.png
+cp "${ROOT}/firstboot/org.cyberdeck.zram.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.zram.policy
+cp "${ROOT}/firstboot/zram-generator.conf" config/includes.chroot_after_packages/etc/systemd/zram-generator.conf
+cp "${ROOT}/firstboot/cyberdeck-zram-ensure.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-zram-ensure.service
+ln -sfn ../cyberdeck-zram-ensure.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-zram-ensure.service
 cp "${ROOT}/firstboot/nomad-compose.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-compose.yml.in
+cp "${ROOT}/firstboot/nomad-ollama.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-ollama.sh
+cp "${ROOT}/firstboot/nomad-meshtastic.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-meshtastic.sh
+cp "${ROOT}/firstboot/nomad-supply.sh" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-supply-fix
 cp "${ROOT}/firstboot/live-sddm-autologin" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm
 cp "${ROOT}/installer/calamares/settings.conf" config/includes.chroot_after_packages/etc/calamares/settings.conf
 cp "${ROOT}/installer/calamares/modules/"*.conf config/includes.chroot_after_packages/etc/calamares/modules/
@@ -117,11 +147,18 @@ cp "${ROOT}/installer/cyberdeck-install-system" config/includes.chroot_after_pac
 cp "${ROOT}/firstboot/cyberdeck-nomad-launch" config/includes.chroot_after_packages/usr/bin/cyberdeck-nomad-launch
 cp "${ROOT}/firstboot/cyberdeck-multiwan" config/includes.chroot_after_packages/usr/sbin/cyberdeck-multiwan
 cp "${ROOT}/firstboot/meshtasticd-cyberdeck-web.yaml" config/includes.chroot_after_packages/etc/meshtasticd/config.d/cyberdeck-web.yaml
+mkdir -p config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d \
+	config/includes.chroot_after_packages/etc/udev/rules.d
+cp "${ROOT}/firstboot/meshtasticd.service.d.conf" config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
+cp "${ROOT}/firstboot/80-cyberdeck-meshtastic.rules" config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-gate
+install -m 0755 "${ROOT}/firstboot/nomad-gate-auth.py" config/includes.chroot_after_packages/usr/libexec/cyberdeck/nomad-gate-auth
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/nginx.conf
+cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth-locations.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/auth-locations.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad.pam" config/includes.chroot_after_packages/etc/pam.d/cyberdeck-nomad
 cp "${ROOT}/firstboot/access-cyberdeck-nomad.conf" config/includes.chroot_after_packages/etc/security/access-cyberdeck-nomad.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service
+cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-auth.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.path" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.path
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.filter" config/includes.chroot_after_packages/etc/fail2ban/filter.d/cyberdeck-nomad-gate.conf
@@ -132,7 +169,18 @@ cp "${ROOT}/firstboot/cyberdeck.sysusers" config/includes.chroot_after_packages/
 ln -sfn ../cyberdeck-nomad-bind.path config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.path
 ln -sfn ../cyberdeck-nomad-bind.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.service
 ln -sfn ../cyberdeck-nomad-gate.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-gate.service
+ln -sfn ../cyberdeck-nomad-gate-auth.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-auth.service
 cp "${ROOT}/firstboot/90-cyberdeck-multiwan" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/90-cyberdeck-multiwan
+cp "${ROOT}/firstboot/95-cyberdeck-docker-egress" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/95-cyberdeck-docker-egress
+mkdir -p config/includes.chroot_after_packages/etc/docker
+cp "${ROOT}/firstboot/docker-daemon.json" config/includes.chroot_after_packages/etc/docker/daemon.json
+cp "${ROOT}/firstboot/cyberdeck-docker-egress" config/includes.chroot_after_packages/usr/sbin/cyberdeck-docker-egress
+cp "${ROOT}/firstboot/cyberdeck-nomad-update-all" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-update-all
+cp "${ROOT}/firstboot/cyberdeck-nomad-update-ui" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-update-ui
+mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
+cp "${ROOT}/firstboot/cyberdeck-update-all.js" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-update-all.js
+cp "${ROOT}/firstboot/cyberdeck-nomad-update-ui.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-update-ui.service
+ln -sfn ../cyberdeck-nomad-update-ui.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-update-ui.service
 cp "${ROOT}/firstboot/cyberdeck-multiwan.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.service
 cp "${ROOT}/firstboot/cyberdeck-multiwan.timer" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.timer
 ln -sfn ../cyberdeck-multiwan.timer config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants/cyberdeck-multiwan.timer
@@ -140,11 +188,25 @@ cp "${ROOT}/firstboot/cyberdeck-theme.desktop" config/includes.chroot_after_pack
 chmod 755 config/includes.chroot_after_packages/usr/sbin/* \
 	config/includes.chroot_after_packages/usr/bin/* \
 	config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm \
-	config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/90-cyberdeck-multiwan
+	config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/90-cyberdeck-multiwan \
+	config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/95-cyberdeck-docker-egress
 
 cp "${ROOT}/installer/cyberdeck-backports.list" config/archives/backports.list.chroot
 cp "${ROOT}/installer/cyberdeck-kernel.pref" config/archives/backports.pref.chroot
 cp "${ROOT}/installer/preseed.cfg" config/preseed/cyberdeck.cfg.chroot
+install -m 0755 "${ROOT}/installer/cyberdeck-boot-repair" config/includes.chroot_after_packages/usr/sbin/cyberdeck-boot-repair
+cp "${ROOT}/firstboot/cyberdeck-live-ready.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-live-ready.service
+
+# Lite is the small live image. Full keeps the current package set and gzip.
+if [ "${PROFILE}" = "lite" ]; then
+	APT_RECOMMENDS=false
+	COMPRESSION=xz
+	printf '%s\n' lite > config/includes.chroot_after_packages/etc/cyberdeck/no-nomad
+else
+	APT_RECOMMENDS=true
+	COMPRESSION=gzip
+	rm -f config/includes.chroot_after_packages/etc/cyberdeck/no-nomad
+fi
 
 lb config noauto \
 	--mode debian \
@@ -161,12 +223,13 @@ lb config noauto \
 	--updates true \
 	--binary-images iso-hybrid \
 	--bootloaders "syslinux grub-efi" \
+	--uefi-secure-boot enable \
 	--debian-installer none \
 	--memtest none \
 	--win32-loader false \
 	--checksums sha256 \
-	--compression gzip \
-	--apt-recommends true \
+	--apt-recommends "${APT_RECOMMENDS}" \
+	--compression "${COMPRESSION}" \
 	--firmware-chroot false \
 	--firmware-binary false \
 	--zsync false \
@@ -179,7 +242,7 @@ lb config noauto \
 	--iso-volume "CYBERDECKOS" \
 	--image-name "cyberdeck-os-amd64" \
 	--bootappend-live "boot=live components username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
-	--bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nosplash username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
+	--bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nosplash nomodeset username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
 	"${@}"
 
 mkdir -p config/bootloaders/grub-pc/live-theme

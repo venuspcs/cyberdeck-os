@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.venuspcs.AIME</id>
+  <name>AIME</name>
+  <summary>Offline AI coding agent with an optional voice assistant</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description><p>AIME runs a coding agent entirely on your own hardware using free models through Ollama and DeepSeek Harness. Pick a model per project, use it from Open WebUI, and share models and jobs with other Cyberdeck OS machines on your network.</p></description>
+  <launchable type="desktop-id">io.github.venuspcs.AIME.desktop</launchable>
+  <url type="homepage">https://github.com/venuspcs/cyberdeck-os</url>
+  <releases>
+    <release version="1.0.0" date="2026-11-29" type="development"><description><p>Version 1, for testing. Separate X accounts on the official API, with a spend cap. Browser mode is one signed-in account and does not publish until you click.</p></description></release>
+    <release version="0.2.0-beta2" date="2026-11-29" type="development"><description><p>Beta 2, for testing only. Local API on loopback. One LAN peer port.</p></description></release>
+    <release version="0.1.0-beta1" date="2026-11-29" type="development"><description><p>Beta, for testing only.</p></description></release>
+  </releases>
+</component>

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the AMD64 hybrid ISO.
-# Usage: scripts/build-amd64.sh [ci|full]
+# Usage: scripts/build-amd64.sh [lite|ci|full]
 set -eu
 
 PROFILE="${1:-${CYBERDECK_PROFILE:-ci}}"
