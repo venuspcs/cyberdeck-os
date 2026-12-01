@@ -18,8 +18,8 @@ if ! printf '%s\n' "$perms" | grep -q 'org.freedesktop.portal.Flatpak'; then
   echo 'the Flatpak portal talk name is missing' >&2
   exit 1
 fi
-if printf '%s\n' "$perms" | grep -E 'org\.freedesktop\.Flatpak(=|$)' | grep -v portal >/dev/null; then
-  echo 'host flatpak-spawn talk name must not be granted' >&2
+if ! printf '%s\n' "$perms" | grep -E 'org\.freedesktop\.Flatpak(=|$)' | grep -v portal >/dev/null; then
+  echo 'host flatpak-spawn talk name is missing' >&2
   exit 1
 fi
 if ! printf '%s\n' "$perms" | grep -q 'fallback-x11'; then

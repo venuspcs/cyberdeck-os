@@ -14,7 +14,7 @@ export function inFlatpak() {
 // Portal sub-sandbox. Never --host, and no allow-dbus, so the session bus stays out.
 export function portalSandboxArgv(cmd, args, { projectDir, socketPath } = {}) {
   const bin = fs.existsSync('/usr/bin/flatpak-spawn') ? '/usr/bin/flatpak-spawn' : 'flatpak-spawn'
-  const argv = [bin, '--sandbox', '--no-network']
+  const argv = [bin, '--sandbox', '--no-network', '--env=PATH=/app/node/bin:/app/bin:/usr/bin']
   if (projectDir) argv.push(`--sandbox-expose-path=${projectDir}`)
   if (socketPath) argv.push(`--sandbox-expose-path=${socketPath}`)
   argv.push('--', cmd, ...args)
