@@ -80,6 +80,14 @@ export function readOnlyJob(name, flag) {
   return flag === true || (flag !== false && (!name || name === 'scratch'))
 }
 
+// AIME's own harness folders stay out of the project list. A person's project named aime-notes still shows.
+export function isListedProject(name) {
+  const n = String(name || '')
+  if (!n || n.startsWith('.')) return false
+  if (/^aime-(?:[0-9a-f]{6,}|b\d+-|xrig)/i.test(n)) return false
+  return true
+}
+
 export function peerPortEnabled(cfg) {
   return !!(pairingAcceptable(cfg.apiKey) && cfg.peer?.enabled === true && peerAllowlist(cfg).length > 0)
 }

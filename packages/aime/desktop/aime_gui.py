@@ -6,7 +6,7 @@ you explicitly approved, through an interactive pkexec prompt. By default the pa
 An opt-in Settings switch can remember the password in RAM only, with a timer, and only for AIME install/update/repair via the
 allowlisted helper. Chat, the coding agent, and agent root dialogs never use a remembered password."""
 import atexit, json, os, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
-from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name
+from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name, apply_still_delta, go_message, model_from_choice, pairing_label, busy_count
 from promptgate import allow_prompt, append_audit, note_root_requests, purpose_for_helper, purpose_for_request
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
@@ -116,7 +116,11 @@ def ensure_service():
             def fetch():
                 return http('GET', '/api/status', timeout=2)
             def stop():
-                service_build.stop_listeners(int(os.environ.get('AIME_PORT', '8765')))
+                service_build.stop_listeners(int(os.environ.get('AIME_PORT', '8765')), skip_host=True)
+            note = service_build.host_port_conflict(int(os.environ.get('AIME_PORT', '8765')))
+            if note:
+                service_build.write_port_warning(note)
+                return False
             service_build.ensure_matching_backend(service_build.local_build(), fetch, stop, _start_backend, sleep=lambda _s: None)
             try:
                 http('GET', '/api/status', timeout=2)
@@ -347,6 +351,7 @@ class Main(QMainWindow):
         self.page_defs = [(k, self.tabs.tabText(i), self.tabs.widget(i)) for i, k in enumerate(PAGE_KEYS)]
         self.statusBar().showMessage('starting…')
         self.build_tray()
+        self._show_port_warning()
         t0 = self.state.get('tab', 0); t0 = PAGE_KEYS.index(t0) if t0 in PAGE_KEYS else t0 if isinstance(t0, int) else 0
         self.tabs.setCurrentIndex(min(t0, self.tabs.count() - 1)); self.tabs.currentChanged.connect(lambda i: self.save())
         try: jarvis_on = bool(read_cfg().get('jarvis', {}).get('enabled'))
@@ -427,6 +432,10 @@ class Main(QMainWindow):
         self.c_newproj = QPushButton('New project…'); top.addWidget(self.c_newproj); top.addStretch(1)
         self.c_clear = QPushButton('Clear'); top.addWidget(self.c_clear); v.addLayout(top)
         self.banner = QPushButton(); self.banner.setVisible(False); self.banner.setStyleSheet('QPushButton { background: #5a3b00; color: #ffd27a; padding: 6px; border: 1px solid #b07400; }'); self.banner.clicked.connect(self.review_root); v.addWidget(self.banner)
+        self.talk_banner = QLabel('Press Esc to stop her talking'); self.talk_banner.setVisible(False)
+        self.talk_banner.setStyleSheet('QLabel { background: #1a3a4a; color: #d6f3ff; padding: 6px; }'); v.addWidget(self.talk_banner)
+        self.port_banner = QLabel(''); self.port_banner.setWordWrap(True); self.port_banner.setVisible(False)
+        self.port_banner.setStyleSheet('QLabel { background: #4a1a1a; color: #ffd0d0; padding: 6px; }'); v.addWidget(self.port_banner)
         self.zram_bar = QFrame(); zb = QHBoxLayout(self.zram_bar); zb.setContentsMargins(8, 4, 8, 4)
         self.zram_label = QLabel('No zram or swap is on. A large model is more likely to be killed.'); self.zram_label.setWordWrap(True)
         self.zram_btn = QPushButton('Compressed memory'); self.zram_btn.clicked.connect(self.open_zram)
@@ -448,7 +457,7 @@ class Main(QMainWindow):
         self.b_send.clicked.connect(lambda: self.send(self.inp.toPlainText().strip(), True))
         self.inp.installEventFilter(self)
         self.c_clear.clicked.connect(lambda: (self.turns.clear(), self.render()))
-        self.b_go.clicked.connect(lambda: self.send('go'))
+        self.b_go.clicked.connect(self.send_go)
         self.b_dl.clicked.connect(lambda: self.send(f'download {self.p_which.currentIndex() + 1}'))
         self.b_ex.clicked.connect(self.do_exclude)
         self.b_status.clicked.connect(lambda: self.send('status'))
@@ -472,7 +481,7 @@ class Main(QMainWindow):
         s = ChatStream(f'aime-agent/{self.project()}', text, voice); self.streams.append(s)
         if self.jv: self.jv.feed_user(text, voice) if show_user else self.jv.new_turn(voice)
         def on_delta(d):
-            turn['text'] += d; self.render()
+            turn['text'] = apply_still_delta(turn['text'], d); self.render()
             if self.jv: self.jv.feed_ai(turn['text'])
         def on_done(err):
             if err: turn['text'] += f'\n\n⚠️ connection problem: {err}'
@@ -520,8 +529,11 @@ class Main(QMainWindow):
         self.showNormal(); self.raise_(); self.activateWindow()
 
     def notify(self, title, text):
-        if self.tray and self.tray.supportsMessages(): self.tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Warning, 20000)
-        else: subprocess.Popen(['notify-send', '-a', 'AIME', '-u', 'critical', title, text])
+        try:
+            if self.tray and self.tray.supportsMessages(): self.tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Warning, 20000)
+            else: subprocess.Popen(['notify-send', '-a', 'AIME', '-u', 'critical', title, text])
+        except Exception:
+            pass
 
     def render(self):
         if self.render_pending: return
@@ -546,9 +558,24 @@ class Main(QMainWindow):
         n, ok = QInputDialog.getText(self, 'New project', 'Project name (folder under ~/AIME-Projects):')
         if ok and n.strip(): bg(lambda: http('POST', '/api/projects', {'name': n.strip().replace('/', '-')}), lambda r, e: (self.poll(), self.c_proj.setCurrentText(n.strip())))
 
+    def send_go(self):
+        sug = self.p_which.currentText() if self.p_which.isVisible() else ''
+        self.send(go_message(self.c_model.currentText(), sug, AUTO))
+
+    def show_talk_hint(self, on):
+        if hasattr(self, 'talk_banner'): self.talk_banner.setVisible(bool(on))
+
+    def _show_port_warning(self):
+        path = os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'aime-port-foreign.txt')
+        try: text = open(path, encoding='utf-8').read().strip()
+        except OSError: text = ''
+        if text and hasattr(self, 'port_banner'):
+            self.port_banner.setText(text)
+            self.port_banner.setVisible(True)
+            self.notify('AIME port in use', 'Another AIME is using port 8765. See the banner for the commands.')
+
     def model_changed(self):
-        name = self.project(); t = self.c_model.currentText()
-        model = {'provider': 'auto', 'model': 'auto'} if t == AUTO else {'provider': t.split('/')[0], 'model': t.split('/', 1)[1]}
+        name = self.project(); model = model_from_choice(self.c_model.currentText(), AUTO)
         bg(lambda: http('POST', '/api/projects', {'name': name, 'model': model}), lambda r, e: self.poll())
 
     # ---- projects
@@ -587,7 +614,7 @@ class Main(QMainWindow):
 
     def save_project(self):
         n = self.pj_name.text(); t = self.pj_model.currentText()
-        model = {'provider': 'auto', 'model': 'auto'} if t == AUTO else {'provider': t.split('/')[0], 'model': t.split('/', 1)[1]}
+        model = model_from_choice(t, AUTO)
         excl = [x.strip() for x in self.pj_excl.text().split(',') if x.strip()]
         def go():
             http('POST', '/api/projects', {'name': n, 'model': model, 'runOn': self.pj_run.currentText()})
@@ -601,8 +628,10 @@ class Main(QMainWindow):
     def build_jobs(self):
         w = QWidget(); v = QVBoxLayout(w); self.jt = table(['ID', 'Project', 'Status', 'Node', 'Model', 'Task']); sp = QSplitter(Qt.Orientation.Vertical); sp.addWidget(self.jt)
         self.jd = QPlainTextEdit(); self.jd.setReadOnly(True); self.jd.setFont(QFont('monospace', 9)); sp.addWidget(self.jd); v.addWidget(sp, 1)
-        row = QHBoxLayout(); self.j_re = QPushButton('Reattach in chat'); self.j_cancel = QPushButton('Cancel job'); row.addWidget(self.j_re); row.addWidget(self.j_cancel); row.addStretch(1); v.addLayout(row)
+        row = QHBoxLayout(); self.j_re = QPushButton('Reattach in chat'); self.j_cancel = QPushButton('Cancel job'); self.j_copy = QPushButton('Copy log'); self.j_save = QPushButton('Save log')
+        row.addWidget(self.j_re); row.addWidget(self.j_cancel); row.addWidget(self.j_copy); row.addWidget(self.j_save); row.addStretch(1); v.addLayout(row)
         self.tabs.addTab(w, 'Jobs'); self.jt.itemSelectionChanged.connect(self.show_job); self.j_re.clicked.connect(self.reattach); self.j_cancel.clicked.connect(self.cancel_selected)
+        self.j_copy.clicked.connect(self.copy_job_log); self.j_save.clicked.connect(self.save_job_log)
 
     def sel_job(self):
         r = self.jt.currentRow(); return self.jobs[r] if 0 <= r < len(self.jobs) else None
@@ -613,12 +642,33 @@ class Main(QMainWindow):
         def done(res, err):
             if err or not res: return
             lines = [e.get('text', '') for e in res.get('events', []) if e.get('type') in ('route', 'info', 'warn', 'error') and e.get('text')]
-            self.jd.setPlainText('\n'.join(lines) + ('\n\n=== RESULT ===\n' + res['result'] if res.get('result') else ''))
+            body = '\n'.join(lines)
+            if res.get('status') == 'error' and not res.get('result'):
+                body += '\n\n=== ERROR ===\nThis job failed and did not record a result.'
+            elif res.get('result'):
+                body += '\n\n=== RESULT ===\n' + res['result']
+            self.jd.setPlainText(body)
         bg(lambda: http('GET', f"/api/jobs/{j['id']}"), done)
 
     def reattach(self):
         j = self.sel_job()
         if j: self.goto('chat'); self.send(f"status {j['id'][:8]}")
+
+    def copy_job_log(self):
+        QApplication.clipboard().setText(self.jd.toPlainText())
+        self.statusBar().showMessage('Job log copied', 3000)
+
+    def save_job_log(self):
+        j = self.sel_job()
+        if not j: return
+        folder = os.path.join(self.proj_dir(j.get('project') or 'scratch'), '.aime')
+        os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, 'job-%s.log' % str(j.get('id') or 'log'))
+        try:
+            with open(dest, 'w', encoding='utf-8') as f: f.write(self.jd.toPlainText())
+        except OSError as e:
+            QMessageBox.warning(self, 'AIME', str(e)[:300]); return
+        self.statusBar().showMessage('Saved ' + dest, 5000)
 
     def cancel_selected(self):
         j = self.sel_job()
@@ -637,6 +687,7 @@ class Main(QMainWindow):
         self._pairing_shown = False
         self.b_show_code = QPushButton('Show')
         self.b_show_code.clicked.connect(self.toggle_pairing_code)
+        self.p_warn = QLabel(''); self.p_warn.setWordWrap(True); self.p_warn.setVisible(False); v.addWidget(self.p_warn)
         code_row.addWidget(self.p_code, 1); code_row.addWidget(self.b_show_code)
         v.addLayout(code_row)
         row = QHBoxLayout()
@@ -652,21 +703,28 @@ class Main(QMainWindow):
         self.tabs.addTab(w, 'Peers')
         QTimer.singleShot(0, self.refresh_peers)
 
-    def _paint_pairing_code(self, fingerprint=''):
-        code = self._pairing_code
-        shown = code if (code and self._pairing_shown) else ('••••••' if code else 'not set')
-        extra = f'  (fingerprint {fingerprint})' if fingerprint else ''
-        self.p_code.setText('Pairing code: ' + shown + extra)
-        self.b_show_code.setText('Hide' if self._pairing_shown and code else 'Show')
-        self.b_show_code.setEnabled(bool(code))
+    def _paint_pairing_code(self, fingerprint=None, has_key=None, warning=None):
+        if fingerprint is not None: self._pairing_fp = fingerprint
+        if has_key is not None: self._pairing_has_key = bool(has_key)
+        if warning is not None: self._pairing_warning = warning
+        secret = self._pairing_code if (self._pairing_shown and self._pairing_code) else ''
+        self.p_code.setText(pairing_label(getattr(self, '_pairing_has_key', False), getattr(self, '_pairing_fp', ''), secret))
+        self.b_show_code.setText('Hide' if secret else 'Show')
+        self.b_show_code.setEnabled(bool(secret or getattr(self, '_pairing_has_key', False)))
+        warn = getattr(self, '_pairing_warning', '') or ''
+        if hasattr(self, 'p_warn'):
+            self.p_warn.setText(warn)
+            self.p_warn.setVisible(bool(warn))
+        if hasattr(self, 'b_code'):
+            self.b_code.setText('Generate new code' if warn else 'Set pairing code…')
 
     def toggle_pairing_code(self):
+        if not self._pairing_code and getattr(self, '_pairing_has_key', False):
+            path = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or os.path.join('/tmp', 'aime-runtime-%s' % os.getuid()), 'aime', 'pairing-secret')
+            try: self._pairing_code = open(path, encoding='utf-8').read().strip()
+            except OSError: self._pairing_code = ''
         self._pairing_shown = not self._pairing_shown
-        fp = ''
-        text = self.p_code.text()
-        if 'fingerprint' in text:
-            fp = text.split('fingerprint', 1)[-1].strip(' )')
-        self._paint_pairing_code(fp)
+        self._paint_pairing_code()
 
     def refresh_peers(self):
         def paint(setup):
@@ -674,7 +732,7 @@ class Main(QMainWindow):
             if hasattr(self, 's_lan'):
                 self.s_lan.blockSignals(True); self.s_lan.setChecked(bool(setup.get('enabled'))); self.s_lan.blockSignals(False)
             self._pairing_code = setup.get('code') or ''
-            self._paint_pairing_code(setup.get('fingerprint') or '')
+            self._paint_pairing_code(setup.get('fingerprint') or '', bool(setup.get('hasKey') or setup.get('code')), setup.get('warning') or '')
             while self.peer_rows.count():
                 item = self.peer_rows.takeAt(0)
                 if item.widget(): item.widget().deleteLater()
@@ -692,7 +750,9 @@ class Main(QMainWindow):
             except Exception: c = {}
             allow = (c.get('peers') or {}).get('allow') or []
             names = (c.get('peers') or {}).get('names') or {}
-            paint({'enabled': bool((c.get('peer') or {}).get('enabled')), 'code': c.get('apiKey') or '', 'fingerprint': '', 'allow': [{'url': u, 'name': names.get(u, '')} for u in allow]})
+            key = c.get('apiKey') or ''
+            short = bool(key) and len(str(key)) < 64
+            paint({'enabled': bool((c.get('peer') or {}).get('enabled')), 'hasKey': bool(key), 'code': '', 'fingerprint': '', 'warning': 'This pairing code is the old short kind. Generate a new code. Port 8766 stays closed until you do.' if short else '', 'allow': [{'url': u, 'name': names.get(u, '')} for u in allow]})
 
     def lan_toggled(self, on):
         self.apply_peer_setup({'enabled': bool(on)})
@@ -792,7 +852,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.3' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.4' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -995,13 +1055,19 @@ class Main(QMainWindow):
 
     def svc(self, what):
         if in_flatpak():
+            # The Flatpak window starts its own server. These buttons do not call systemctl.
             if what in ('restart', 'start'):
                 active = [j for j in getattr(self, 'jobs', []) if j.get('status') in ('running', 'pending')]
                 if active:
                     QMessageBox.warning(self, 'AIME', 'A job is still running. Restart after it finishes so it is not stopped.')
                     return
                 import service_build
-                service_build.stop_listeners(int(os.environ.get('AIME_PORT', '8765')))
+                note = service_build.host_port_conflict(int(os.environ.get('AIME_PORT', '8765')))
+                if note:
+                    service_build.write_port_warning(note)
+                    QMessageBox.warning(self, 'AIME', note)
+                    return
+                service_build.stop_listeners(int(os.environ.get('AIME_PORT', '8765')), skip_host=True)
                 _start_backend()
                 self.statusBar().showMessage('Restarted the AIME service from this install.', 5000)
                 QTimer.singleShot(800, self.poll)
@@ -1106,8 +1172,8 @@ class Main(QMainWindow):
             self.pj_run.clear(); self.pj_run.addItems(['auto', 'local'] + [p['name'] for p in st.get('peers', [])])
         self.sync_project_model()
         resize = not getattr(self, '_tables_sized', False)
-        fill(self.jt, [(str(j.get('id') or '')[:8], j.get('project'), (j.get('status') or '') + (' ⏸' if j.get('awaiting') else ''), j.get('assignment') or j.get('node') or '', model_name(j.get('model')), str(j.get('task') or '')[:70]) for j in self.jobs], resize)
-        fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), me.get('busy', 0), me.get('load', ''))] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), p.get('busy', 0), p.get('load', '')) for p in st.get('peers', [])], resize)
+        fill(self.jt, [(str(j.get('id') or '')[:8], j.get('project'), ('waiting for you' if j.get('awaiting') else (j.get('status') or '')), j.get('assignment') or j.get('node') or '', model_name(j.get('model')), str(j.get('task') or '')[:70]) for j in self.jobs], resize)
+        fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), busy_count(me.get('busy', 0)), me.get('load', ''))] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), busy_count(p.get('busy', 0)), p.get('load', '')) for p in st.get('peers', [])], resize)
         self._tables_sized = True
         self.update_planbar()
         active = [j for j in self.jobs if j['status'] in ('running', 'pending')]

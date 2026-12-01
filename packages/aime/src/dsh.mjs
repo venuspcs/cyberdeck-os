@@ -226,17 +226,51 @@ export const CONTINUE_PROMPT = 'Continue. You have not finished: use your tools 
 const INTENT = /\b(create|build|make|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|clone|copy|generate|scaffold|install|run|execute|test|convert|port|migrate|deploy|scrape|download|set ?up|configure|rename|compile|replicate|recreate|reverse)\b/i
 const ARTIFACT = /\b(file|files|script|app|application|website|site|page|function|class|program|repo|repository|project|cli|api|module|test|tests|bug|error|\.py|\.js|\.ts|\.html|\.css|python|javascript|node|html|css|bash)\b/i
 const QUESTION = /^\s*((hi|hello|hey|yo|thanks|thank you)\b|what('s| is| are| can| do| does)\b|who\b|why\b|how (do|does|can|are|is)\b|can you (tell|explain|help me understand)|tell me|explain|describe|are you)/i
+// Tool, scan, audit, and evaluate requests are jobs. A how-to question stays chat.
+const TOOL_WORK = /\b(?:use (?:your |the |aime'?s )?tools|scan|audit|evaluate|find bugs?|re-?test)\b/i
 // true when the message has no build/edit intent and should just be answered, not run through the agent
 export function isConversational(text) {
   const t = (text || '').trim()
   if (!t) return true
+  const howTo = QUESTION.test(t) && /\?\s*$/.test(t)
+  if (TOOL_WORK.test(t) && !howTo) return false
   const intent = INTENT.test(t), artifact = ARTIFACT.test(t)
-  if (QUESTION.test(t) && /\?\s*$/.test(t)) return true     // "how do I create a file in bash?" is a question, not a job
+  if (howTo) return true     // "how do I create a file in bash?" is a question, not a job
   if (!intent) return !(artifact && !QUESTION.test(t) && t.length > 60)
   return QUESTION.test(t) && !artifact
 }
+
+const TEST_FILE = /\b((?:[\w.-]+\/)*?(?:test_[\w.-]+|[\w.-]+_test)\.py|(?:[\w.-]+\/)*?[\w.-]+\.(?:test|spec)\.(?:mjs|cjs|js|ts|py))\b/gi
+export function requestedTests(text) {
+  const out = []
+  const seen = new Set()
+  for (const m of String(text || '').matchAll(TEST_FILE)) {
+    const name = m[1].replace(/^\.\//, '')
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(name)
+  }
+  return out
+}
+export function testsAccountedFor(requested, runs) {
+  const missing = []
+  for (const name of requested || []) {
+    const base = name.split('/').pop().toLowerCase()
+    const hit = (runs || []).some(c => c?.ok && String(c.command || '').toLowerCase().includes(base))
+    if (!hit) missing.push(name)
+  }
+  return missing
+}
+export function missingRequestedTests(requested, runs, existing) {
+  const have = new Set((existing || []).map(n => String(n).split('/').pop().toLowerCase()))
+  const absent = (requested || []).filter(name => !have.has(name.split('/').pop().toLowerCase()))
+  return [...new Set([...testsAccountedFor(requested, runs), ...absent])]
+}
+
 export const CHAT_SYSTEM = `You are AIME, an offline AI coding assistant running entirely on the user's own machine with free local models (via Ollama). ` +
   `In agent mode you can: create, edit and fix code and files in a project folder; run shell commands and tests; clone or recreate small apps and websites; ` +
   `and (with the REA skill enabled) reverse-engineer apps. You can use a different local model per project, borrow models and hand jobs to other AIME machines on the LAN, ` +
   `and you also answer questions and chat. You work offline, so you cannot browse the internet. Local models are slower and less capable than cloud models, so large projects may need to be split into small steps. ` +
-  `If the user wants something built or changed, tell them to describe it (what, which language, which folder) and you will do it. Be concise and friendly.`
+  `If the user wants something built or changed, tell them to describe it (what, which language, which folder) and you will do it. Be concise and friendly. ` +
+  `This chat reply has not run any tools, tests, scans, or commands. Never claim that you did, and never invent scan results, test output, or file contents. If the user wants something scanned, tested, audited, or changed, say that a job has to do it.`

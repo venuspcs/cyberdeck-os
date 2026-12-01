@@ -2,6 +2,19 @@
 // endpoint, or a LAN peer's AIME), lists models, and proxies chat completions (streaming passthrough).
 import { post } from './http.mjs'
 import { peerFetch } from './peerlink.mjs'
+
+// "auto" and "aime" mean the local router. They are not provider ids.
+export function resolveProvider(provider, providers = {}) {
+  const name = String(provider || '')
+  if (providers[name]) return name
+  if (!name || name === 'auto' || name === 'aime' || name === 'aime-agent') return providers.ollama ? 'ollama' : name
+  return name
+}
+export function isAgentModel(id) {
+  const text = String(id || '').trim()
+  return text === 'aime' || text === 'auto' || text.startsWith('aime-agent/')
+}
+
 export class Router {
   constructor(global, peers) { this.global = global; this.peers = peers }
 
@@ -30,18 +43,24 @@ export class Router {
   }
 
   endpoint(provider, providers = this.global.providers) {
-    if (provider.startsWith('peer:')) {
-      const p = this.peers.get(provider.slice(5)); if (!p) throw new Error(`peer ${provider} not online`)
+    const resolved = resolveProvider(provider, providers)
+    if (resolved.startsWith('peer:')) {
+      const p = this.peers.get(resolved.slice(5)); if (!p) throw new Error(`peer ${resolved} not online`)
       return { baseURL: p.url + '/v1', headers: {}, viaPeer: true }
     }
-    const p = providers[provider]; if (!p) throw new Error(`unknown provider ${provider}`)
+    const p = providers[resolved]; if (!p) throw new Error(`unknown provider ${provider}`)
     return { baseURL: p.baseURL.replace(/\/$/, ''), headers: auth(p) }
   }
 
   // Model ids exposed on /v1 look like "ollama/qwen3-coder:30b" or "peer:desktop-pc/qwen3-coder:30b".
+  // "aime" and "auto" are the router, not a provider named auto.
   parse(id) {
-    const i = id.indexOf('/'); if (i < 0) return { provider: this.global.defaultModel.provider, model: id }
-    return { provider: id.slice(0, i), model: id.slice(i + 1) }
+    const text = String(id || '').trim()
+    if (!text || text === 'aime' || text === 'auto' || text === 'auto/auto' || text === 'auto/aime' || text === 'aime/auto') {
+      return { provider: 'ollama', model: 'auto' }
+    }
+    const i = text.indexOf('/'); if (i < 0) return { provider: 'ollama', model: text }
+    return { provider: resolveProvider(text.slice(0, i), this.global.providers), model: text.slice(i + 1) }
   }
 
   // Peer model calls use the pairing-key client. Local calls use plain HTTP.

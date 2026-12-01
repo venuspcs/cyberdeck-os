@@ -226,7 +226,15 @@ class Runtime(QObject):
         if self.mini: self.mini.set_state(s)
 
     def _refresh_state(self):
-        self.set_state('listening' if self.listening else 'speaking' if (self.speaking or self.tts) else 'thinking' if (self.busy or self.eyes_busy or getattr(self, 'transcribing', False)) else 'idle')
+        talking = bool(self.speaking or self.tts)
+        self.set_state('listening' if self.listening else 'speaking' if talking else 'thinking' if (self.busy or self.eyes_busy or getattr(self, 'transcribing', False)) else 'idle')
+        if talking and not getattr(self, '_esc_hinted', False):
+            self._esc_hinted = True
+            if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(True)
+            if hasattr(self.main, 'notify'): self.main.notify('AIME is talking', 'Press Esc to stop her talking')
+        elif not talking and getattr(self, '_esc_hinted', False):
+            self._esc_hinted = False
+            if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(False)
 
     def _stop_speaking(self): self.speaking = False; self._refresh_state()
 

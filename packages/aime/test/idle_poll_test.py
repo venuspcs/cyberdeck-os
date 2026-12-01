@@ -49,6 +49,13 @@ def main():
     expect("def showEvent" in page, "the browser waits until the X page is shown")
     orb = (DESKTOP / "jarvis" / "orb.py").read_text(encoding="utf-8")
     expect("orb_should_animate" in orb, "the orb asks before it starts its timer")
+    expect(idle_poll.busy_count(False) == 0 and idle_poll.busy_count(0) == 0, "peer False and local 0 are the same busy count")
+    expect(idle_poll.go_message("🧭 auto (router picks per task)", "qwen3:14b", "🧭 auto (router picks per task)") == "go qwen3:14b", "Go sends the picked model")
+    expect(idle_poll.model_from_choice("aime", "🧭 auto (router picks per task)")["provider"] == "auto", "model aime stays the router")
+    expect(idle_poll.pairing_label(True, "abcd") == "Pairing code: set  (fingerprint abcd)", "a key in config counts as set")
+    once = idle_poll.apply_still_delta("", "⏳ still working… 15s\n")
+    twice = idle_poll.apply_still_delta(once, "⏳ still working… 30s\n")
+    expect(twice.count("still working") == 1 and "30s" in twice, "the still-working line updates in place")
     print("idle poll checks passed")
 
 

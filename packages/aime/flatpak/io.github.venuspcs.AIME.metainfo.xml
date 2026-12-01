@@ -9,6 +9,7 @@
   <launchable type="desktop-id">io.github.venuspcs.AIME.desktop</launchable>
   <url type="homepage">https://github.com/venuspcs/cyberdeck-os</url>
   <releases>
+    <release version="1.0.4" date="2026-12-01" type="stable"><description><p>Tool and audit requests start a job, failed jobs keep a log, and a picked model is the one that runs.</p></description></release>
     <release version="1.0.3" date="2026-12-01" type="stable"><description><p>Chat sends the session token, and Piper voices on a chosen drive are found.</p></description></release>
     <release version="1.0.2" date="2026-12-01" type="stable"><description><p>The talk key calls the host qdbus6 directly, not the qtchooser wrapper.</p></description></release>
     <release version="1.0.1" date="2026-12-01" type="stable"><description><p>The talk key reaches the host qdbus6 from inside the Flatpak.</p></description></release>

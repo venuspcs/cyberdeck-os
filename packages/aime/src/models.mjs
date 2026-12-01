@@ -245,10 +245,17 @@ export async function unloadOthers(ollamaBase, keep) {
 }
 // Large-context copy of an Ollama model (dsh needs >4K context). Same weights, no extra disk.
 export async function ensureCtxVariant(ollamaBase, model, ctx = 16384) {
-  const [name, tag = 'latest'] = model.split(':'); const variant = `${name.replace(/\//g, '-')}-aime:${tag}`
-  const have = (await (await fetch(ollamaBase + '/api/tags')).json()).models.some(m => m.name === variant)
-  if (!have) await (await fetch(ollamaBase + '/api/create', { method: 'POST', body: JSON.stringify({ model: variant, from: model, parameters: { num_ctx: ctx }, stream: false }) })).text()
-  return variant
+  try {
+    const [name, tag = 'latest'] = String(model || '').split(':'); const variant = `${name.replace(/\//g, '-')}-aime:${tag}`
+    const tags = await fetch(ollamaBase + '/api/tags', { signal: AbortSignal.timeout(5000) })
+    if (!tags.ok) return model
+    const have = ((await tags.json()).models || []).some(m => m.name === variant)
+    if (!have) {
+      const made = await fetch(ollamaBase + '/api/create', { method: 'POST', body: JSON.stringify({ model: variant, from: model, parameters: { num_ctx: ctx }, stream: false }), signal: AbortSignal.timeout(20000) })
+      if (!made.ok) return model
+    }
+    return variant
+  } catch { return model }
 }
 
 // ---------- discovery ----------

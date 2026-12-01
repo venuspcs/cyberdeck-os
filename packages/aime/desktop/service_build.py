@@ -52,7 +52,92 @@ def pid_is_backend(cmdline):
     return 'server.mjs' in text or text.endswith(' aime') or '/aime' in text and 'server' in text
 
 
-def stop_listeners(port, *, proc_root='/proc', cmdline_of=None, kill=None, wait=None):
+def is_host_backend(cmdline):
+    """The old copy under ~/.local/opt/aime, not this Flatpak."""
+    text = cmdline or ''
+    if '/app/lib/aime/' in text:
+        return False
+    return '.local/opt/aime' in text or ('server.mjs' in text and 'aime' in text)
+
+
+PORT_COMMANDS = """systemctl --user stop aime.service
+systemctl --user disable aime.service
+mkdir -p ~/.config/systemd/user
+cp ~/.local/share/flatpak/app/io.github.venuspcs.AIME/current/active/files/share/aime/aime-flatpak.service ~/.config/systemd/user/aime-flatpak.service
+systemctl --user daemon-reload
+systemctl --user enable --now aime-flatpak.service"""
+
+
+def foreign_port_message(cmdline):
+    if not is_host_backend(cmdline):
+        return ''
+    return (
+        'Another AIME is already using port 8765 (the copy in ~/.local/opt/aime). '
+        'This Flatpak will not take the port and will not delete that copy. '
+        'After you review, run these commands:\n' + PORT_COMMANDS
+    )
+
+
+def listener_cmdlines(port, *, proc_root='/proc', cmdline_of=None):
+    """Command lines of AIME backends listening on port."""
+    inodes = set()
+    for name in ('tcp', 'tcp6'):
+        try:
+            text = open(os.path.join(proc_root, 'net', name)).read()
+        except OSError:
+            continue
+        inodes.update(inodes_for_port(text, port))
+    if not inodes:
+        return []
+    found = []
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        entries = []
+    for pid in entries:
+        if not pid.isdigit():
+            continue
+        fd_dir = os.path.join(proc_root, pid, 'fd')
+        try:
+            fds = os.listdir(fd_dir)
+        except OSError:
+            continue
+        hit = False
+        for fd in fds:
+            try:
+                target = os.readlink(os.path.join(fd_dir, fd))
+            except OSError:
+                continue
+            if target.startswith('socket:[') and target[8:-1] in inodes:
+                hit = True
+                break
+        if not hit:
+            continue
+        cmd = cmdline_of(proc_root, pid) if cmdline_of else _cmdline(proc_root, pid)
+        if pid_is_backend(cmd):
+            found.append(cmd)
+    return found
+
+
+def host_port_conflict(port, *, proc_root='/proc', cmdline_of=None):
+    for cmd in listener_cmdlines(port, proc_root=proc_root, cmdline_of=cmdline_of):
+        note = foreign_port_message(cmd)
+        if note:
+            return note
+    return ''
+
+
+def write_port_warning(text, path=None):
+    if not text:
+        return ''
+    dest = path or os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'aime-port-foreign.txt')
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, 'w', encoding='utf-8') as fh:
+        fh.write(text.strip() + '\n')
+    return dest
+
+
+def stop_listeners(port, *, proc_root='/proc', cmdline_of=None, kill=None, wait=None, skip_host=False):
     """SIGTERM, then SIGKILL, for AIME backends listening on port. Returns the pids signaled."""
     inodes = set()
     for name in ('tcp', 'tcp6'):
@@ -89,6 +174,8 @@ def stop_listeners(port, *, proc_root='/proc', cmdline_of=None, kill=None, wait=
             continue
         cmd = cmdline_of(pid) if cmdline_of else _cmdline(proc_root, pid)
         if pid_is_backend(cmd):
+            if skip_host and is_host_backend(cmd):
+                continue
             pids.append(int(pid))
     killer = kill or _kill
     pause = wait or time.sleep

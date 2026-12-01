@@ -2,7 +2,7 @@
 from __future__ import annotations
 import os, shutil
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialog, QHBoxLayout,
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QInputDialog,
                              QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget)
 from .hardware import probe, summary
@@ -163,12 +163,15 @@ class LocalAiPage(QWidget):
         self.b_refresh = QPushButton('Refresh hardware')
         self.b_license = QPushButton('Read license of selected row')
         self.b_install = QPushButton('Install ticked tools…')
+        self.b_find = QPushButton('Find models…')
         self.b_refresh.clicked.connect(self.refresh)
         self.b_license.clicked.connect(self.show_selected_license)
         self.b_install.clicked.connect(self.install_ticked)
+        self.b_find.clicked.connect(self.find_models)
         row.addWidget(self.b_refresh)
         row.addWidget(self.b_license)
         row.addWidget(self.b_install)
+        row.addWidget(self.b_find)
         row.addStretch(1)
         v.addLayout(row)
         self.log_label = QLabel('Install log: ' + install_log_path())
@@ -210,6 +213,54 @@ class LocalAiPage(QWidget):
         else:
             self.storage_label.setText(f'Storage: default folders  ({free} free)')
         self.log_label.setText('Install log: ' + install_log_path())
+
+    def find_models(self):
+        import urllib.parse
+        import aime_gui
+        q, ok = QInputDialog.getText(self, 'Find a model', 'Search installed catalog, the Ollama library cache, and Hugging Face GGUF models:')
+        if not ok:
+            return
+        task, ok2 = QInputDialog.getItem(self, 'Find a model', 'Task', ['any', 'code', 'chat'], 0, False)
+        if not ok2:
+            return
+        try:
+            res = aime_gui.http('GET', '/api/discover?q=%s&task=%s' % (urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task)), timeout=8)
+        except Exception as e:
+            QMessageBox.warning(self, 'AIME', str(e)[:300])
+            return
+        rows = [r for r in (res or {}).get('rows') or [] if isinstance(r, dict)]
+        if not rows:
+            QMessageBox.information(self, 'AIME', 'No models matched. The search also works from the saved catalog while offline.')
+            return
+        d = QDialog(self)
+        d.setWindowTitle('Models')
+        d.setMinimumWidth(640)
+        v = QVBoxLayout(d)
+        v.addWidget(QLabel('Size, quant, and license come from the catalog. Fit uses the same check as a job plan. Nothing downloads until you confirm.'))
+        pick = QComboBox()
+        for r in rows:
+            mark = 'fits' if r.get('fit') else 'too big'
+            pick.addItem('%s  ·  %s GB  ·  %s  ·  %s  ·  %s' % (r.get('model'), r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark), r)
+        v.addWidget(pick)
+        buttons = QHBoxLayout()
+        go = QPushButton('Download selected')
+        close = QPushButton('Close')
+        buttons.addWidget(go)
+        buttons.addWidget(close)
+        v.addLayout(buttons)
+        def pull():
+            row = pick.currentData() or {}
+            if QMessageBox.question(self, 'AIME', 'Download %s now?' % row.get('model')) != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                aime_gui.http('POST', '/api/discover/pull', {'model': row.get('model'), 'source': row.get('source') or '', 'confirm': True}, timeout=8)
+            except Exception as e:
+                QMessageBox.warning(self, 'AIME', str(e)[:300])
+                return
+            QMessageBox.information(self, 'AIME', 'Download started for %s.' % row.get('model'))
+        go.clicked.connect(pull)
+        close.clicked.connect(d.accept)
+        d.exec()
 
     def refresh(self):
         try:

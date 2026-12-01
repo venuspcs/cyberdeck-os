@@ -1,0 +1,11 @@
+[Unit]
+Description=AIME Flatpak (user service, never root)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/flatpak run --command=aime-launch io.github.venuspcs.AIME --daemon
+Restart=on-failure
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
