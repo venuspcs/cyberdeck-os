@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'desktop'))
 from jarvis.hotkey_script import shortcut_scripts
-from jarvis.kwin import block_reason
+from jarvis.kwin import block_reason, qdbus
 from jarvis.voice.worker import mic_gain_for
 
 fails = 0
@@ -26,4 +26,22 @@ ok(block_reason(session='wayland', platform='wayland', qdbus_path='/usr/bin/qdbu
 ok('offscreen' in block_reason(session='x11', platform='offscreen', qdbus_path='/usr/bin/qdbus6'), 'offscreen tests do not touch KWin')
 ok(block_reason(session='tty', platform='xcb', qdbus_path='/usr/bin/qdbus6').startswith('not a Plasma'), 'a non-Plasma session is skipped')
 ok('qdbus' in block_reason(session='x11', platform='xcb', qdbus_path=''), 'a missing qdbus is reported')
+os.environ['AIME_FLATPAK'] = '1'
+bin = os.path.join(os.environ.get('TMPDIR') or '/tmp', 'aime-qdbus-test')
+os.makedirs(bin, exist_ok=True)
+shim = os.path.join(bin, 'qdbus6')
+open(shim, 'w').write('#!/bin/sh\nexit 0\n')
+os.chmod(shim, 0o755)
+old = os.environ.get('PATH', '')
+os.environ['PATH'] = bin + ':/usr/bin'
+got = qdbus()
+ok(got == shim, 'inside Flatpak qdbus() uses the app shim, not /usr/bin')
+os.environ['PATH'] = '/usr/bin'
+ok(qdbus() is None, 'inside Flatpak a host qdbus6 on /usr/bin is not used')
+os.environ['PATH'] = old
+ok(block_reason(session='wayland', platform='wayland', qdbus_path=shim, host='ok') == '', 'a reachable host qdbus is accepted')
+ok(block_reason(session='wayland', platform='wayland', qdbus_path=shim, host='missing') == 'host has no qdbus6', 'a host without qdbus is named')
+ok(block_reason(session='wayland', platform='wayland', qdbus_path='', host='unreachable') == 'sandbox cannot reach host', 'a sandbox that cannot call the host is named')
+ok(block_reason(session='wayland', platform='wayland', qdbus_path=shim, host='unreachable') == 'sandbox cannot reach host', 'a failed host call is not reported as a missing qdbus')
+os.environ.pop('AIME_FLATPAK', None)
 sys.exit(1 if fails else 0)
