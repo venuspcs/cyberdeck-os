@@ -14,20 +14,58 @@ def shared_dir(sub='aime-kwin'):
 last_error = ''
 
 
+def _flatpak():
+    return os.environ.get('AIME_FLATPAK') == '1' or os.path.exists('/.flatpak-info')
+
+
 def qdbus():
-    """qdbus6 is preferred. Inside Flatpak it is the host shim, so KWin is reached on the host session bus."""
+    """qdbus6 is preferred. Inside Flatpak only the /app/bin host shim counts, so a runtime qdbus is never used."""
+    if _flatpak():
+        for directory in os.environ.get('PATH', '').split(':'):
+            if not directory or directory.startswith('/usr'): continue
+            for name in ('qdbus6', 'qdbus'):
+                path = os.path.join(directory, name)
+                if os.path.isfile(path) and os.access(path, os.X_OK): return path
+        return None
     return shutil.which('qdbus6') or shutil.which('qdbus')
 
 
-def block_reason(session=None, platform=None, qdbus_path=None, blocked=None):
+_host_state = None
+
+
+def host_qdbus(spawn=None):
+    """'ok', 'missing' (host has neither qdbus6 nor qdbus), or 'unreachable' (this sandbox cannot call the host)."""
+    global _host_state
+    cache = spawn is None
+    if cache and _host_state is not None: return _host_state
+    if cache:
+        spawn = '/app/bin/flatpak-spawn' if os.path.exists('/app/bin/flatpak-spawn') else (shutil.which('flatpak-spawn') or '')
+    if not spawn:
+        if cache: _host_state = 'unreachable'
+        return 'unreachable'
+    try:
+        r = subprocess.run([spawn, '--host', 'sh', '-c', 'command -v qdbus6 >/dev/null || command -v qdbus >/dev/null'], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        if cache: _host_state = 'unreachable'
+        return 'unreachable'
+    state = 'ok' if r.returncode == 0 else ('unreachable' if (r.stderr or '').strip() else 'missing')
+    if cache: _host_state = state
+    return state
+
+
+def block_reason(session=None, platform=None, qdbus_path=None, blocked=None, host=None):
     """Why hotkeys will not be registered. Empty string means try. X11 and Wayland both use KWin's script bus.
     Scripts are loaded over D-Bus from the shared runtime directory. They are not written under ~/.local/share/kwin/scripts."""
     if blocked if blocked is not None else os.environ.get('AIME_NO_KWIN') == '1': return 'hotkeys disabled'
     sess = (session if session is not None else os.environ.get('XDG_SESSION_TYPE') or '').lower()
     if sess not in ('x11', 'wayland'): return f'not a Plasma session ({sess or "unset"})'
     if qdbus_path is None: qdbus_path = qdbus()
-    if not qdbus_path: return 'qdbus6 is not available'
+    if not qdbus_path: return 'sandbox cannot reach host' if _flatpak() else 'host has no qdbus6'
     if platform == 'offscreen': return 'offscreen test'
+    if _flatpak():
+        state = host if host is not None else host_qdbus()
+        if state == 'missing': return 'host has no qdbus6'
+        if state == 'unreachable': return 'sandbox cannot reach host'
     return ''
 
 
