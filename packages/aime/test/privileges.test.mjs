@@ -2,7 +2,7 @@
 import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); const rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8')
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aime-priv-')); process.env.AIME_DATA_DIR = path.join(tmp, 'data'); process.env.AIME_SANDBOX = '0'
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aime-priv-')); process.env.AIME_DATA_DIR = path.join(tmp, 'data'); process.env.AIME_TEST = '1'
 
 // 1. the service is a hardened user unit
 const unit = rd('systemd/aime.service')
@@ -41,7 +41,7 @@ await assert.rejects(deps.install({ cmd: 'echo' }, false))
 const dshBin = path.join(tmp, 'fake-dsh-env'); fs.writeFileSync(dshBin, '#!/bin/sh\nenv > "$AIME_ENV_OUT"\necho \'{"type":"final","text":"ok","reason":{"kind":"completed"}}\'\n', { mode: 0o755 })
 const { runDsh } = await import('../src/dsh.mjs'); const out = path.join(tmp, 'env.txt')
 Object.assign(process.env, { SUDO_ASKPASS: '/bin/true', SSH_ASKPASS: '/bin/true', DISPLAY: ':1', WAYLAND_DISPLAY: 'wayland-0', AIME_ENV_OUT: out })
-await runDsh({ dsh: { bin: dshBin, profile: 'headless', permissionMode: 'workspace-write' }, listen: { port: 8765 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {}, {}, null, { jobId: 'abc' })
+await runDsh({ dsh: { bin: dshBin, profile: 'headless', permissionMode: 'workspace-write' }, listen: { port: 8765 } }, { dir: tmp, name: 'p', skills: [] }, '/dev/null', 'x', () => {}, {}, null, { jobId: 'abc', unsandboxed: true })
 const e = fs.readFileSync(out, 'utf8'); assert(!/^SUDO_ASKPASS=|^SSH_ASKPASS=|^DISPLAY=|^WAYLAND_DISPLAY=/m.test(e), 'no askpass/display for agents'); assert(/^AIME_JOB_ID=abc$/m.test(e)); assert(e.match(/^PATH=(.*)$/m)[1].startsWith(bin), 'shims first on PATH')
 
 // 6. the desktop app: never root; pkexec only inside the approval path; sudo only for the opt-in remembered-password helper

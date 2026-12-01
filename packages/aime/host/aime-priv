@@ -13,6 +13,11 @@ if [ "${AIME_PRIV_TEST:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
+chmod_nofollow() {
+	# chmod(1) follows a swapped symlink. Python does not.
+	python3 -c 'import os,sys; os.chmod(sys.argv[1], 0o700, follow_symlinks=False)' "$1"
+}
+
 usage() {
 	echo "usage: aime-priv update-flatpak|repair-flatpak|install-prereqs [pkg...]|prepare-storage PATH|container load FILE|container run-voicebox|setup-zram|install-ollama" >&2
 	exit 2
@@ -309,11 +314,12 @@ EOF
 			[ -d "$full" ] && [ ! -L "$full" ] || { echo "aime-priv: not a directory" >&2; exit 3; }
 			[ -z "$(ls -A "$full")" ] || { echo "aime-priv: directory is not empty; refusing to take ownership" >&2; exit 3; }
 			chown --no-dereference "$uid:$uid" "$full"
-			chmod 0700 "$full"
+			chmod_nofollow "$full"
 		else
 			mkdir -m 0700 "$full"
 			[ ! -L "$full" ] || { echo "aime-priv: refusing a symlink" >&2; exit 3; }
 			chown --no-dereference "$uid:$uid" "$full"
+			chmod_nofollow "$full"
 		fi
 		echo "prepared $full"
 		;;
