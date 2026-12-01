@@ -1,4 +1,4 @@
-AIME 1.0.0 is the first full release. It runs on your own computer.
+AIME 1.0.1 fixes the talk key on KDE Plasma. Inside the Flatpak, AIME uses a host qdbus6. If the computer has no qdbus, the message says that. If the app cannot reach the host, it says that instead.
 
 ## Install
 
