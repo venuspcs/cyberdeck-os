@@ -9,7 +9,7 @@ import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnable
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch } from './peerlink.mjs'
 import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
-import { writePatch, runDsh, isComplete, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
+import { writePatch, runDsh, isComplete, unparsedToolCall, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracked } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
 import { planWork, fallbackToLocal } from './balance.mjs'
@@ -473,6 +473,17 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
         if (out.code === 0) {
           const clean = t => (t || '').replace(/\s*TASK COMPLETE\W*$/i, '').trim()
           const coding = !M_isConv(task)
+          if (unparsedToolCall(out.final) && out.sessionId) {
+            emit(job, { type: 'warn', text: 'The model returned a tool call that did not run. Asking it once more without sandbox_permissions.' })
+            out = await runDsh(cfg, project, patch, 'Your previous reply was a tool call that did not run. Call the tool again and do not set sandbox_permissions.', onEv, {}, out.sessionId, dopts)
+            if (job.status === 'cancelled') return
+          }
+          if (unparsedToolCall(out.final)) {
+            job.status = 'error'
+            job.complete = false
+            job.result = 'The model returned a tool call that did not run.'
+            return
+          }
           if (coding && files.size === 0 && out.sessionId) {
             emit(job, { type: 'warn', text: 'The model finished without writing a file. Asking it to try again.' })
             out = await runDsh(cfg, project, patch, 'You have not written any file. Use the write tool now, then end with TASK COMPLETE.', onEv, {}, out.sessionId, dopts)

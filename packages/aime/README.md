@@ -33,6 +33,19 @@ Cyberdeck OS does not include AIME. The live session and the installed desktop h
 ## Model router (`aime-agent/auto`, the default)
 Discovers installed models (local Ollama, LAN peers, extra providers), tags capabilities, routes by task type (chat -> small fast model, coding -> best coder that fits, hard/failed -> escalate), and gates every pick on free RAM/VRAM (unloads the previous model first). Per-project `model` in `.aime/project.json` always wins. Capability table: `~/.config/aime/models.json`. `router.maxParamsB` caps model size per machine (e.g. 8 on a small machine; the shipped default is no cap).
 
+## Writable job
+
+A job in the `scratch` project is read-only unless you set the flag explicitly. Read-only mode also blocks `chmod`, `chown`, and the other metadata commands. To let the agent write `probe-results.txt`, post the job with `"readOnly": false`:
+
+```sh
+curl -s http://127.0.0.1:8765/api/jobs \
+  -H "Authorization: Bearer $(cat "${XDG_RUNTIME_DIR}/aime/api-token")" \
+  -H 'content-type: application/json' \
+  -d '{"project":"scratch","task":"Write probe-results.txt","readOnly":false}'
+```
+
+A named project is writable by default. The chat window uses the selected project and does not send `readOnly`, so scratch stays read-only there.
+
 ## Before every agent job: the model plan
 Streamed first as progress lines:
 1. **Suggested downloads** (newer/better models for this task, *not installed*), each marked `would download ~N GB` and fits / doesn't fit for this machine and each LAN peer. Models that fit nowhere are only counted, not listed.

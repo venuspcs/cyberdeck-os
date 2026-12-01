@@ -41,6 +41,31 @@ function candidates(text) {
 }
 
 const DANGEROUS = new Set(['bash', 'write', 'shell', 'exec'])
+
+// Unknown permission values are dropped so the job's own mode is used.
+// read-only is the only value kept, because it cannot widen the job.
+export function normalizeToolArguments(raw) {
+  let obj = raw
+  const encoded = typeof raw === 'string'
+  if (encoded) {
+    try { obj = JSON.parse(raw) } catch { return raw }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !('sandbox_permissions' in obj)) return raw
+  const next = { ...obj }
+  if (next.sandbox_permissions !== 'read-only') delete next.sandbox_permissions
+  return encoded ? JSON.stringify(next) : next
+}
+
+export function normalizeMessagePermissions(message) {
+  if (!message?.tool_calls?.length) return message
+  return {
+    ...message,
+    tool_calls: message.tool_calls.map(tc => {
+      if (!tc?.function) return tc
+      return { ...tc, function: { ...tc.function, arguments: normalizeToolArguments(tc.function.arguments) } }
+    }),
+  }
+}
 export function repairToolCalls(message, tools) {
   if (!tools?.length || message.tool_calls?.length || typeof message.content !== 'string' || !message.content.trim()) return message
   const text = message.content.trim()
@@ -66,7 +91,7 @@ export async function proxyWithRepair(ep, upstreamModel, body, res, opts = {}) {
   }
   if (!r.ok) { res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(await r.text()) }
   const j = await r.json(); const ch = j.choices?.[0]; if (!ch) { res.writeHead(502); return res.end(JSON.stringify(j)) }
-  const msg = repairToolCalls(ch.message, body.tools); const repaired = msg !== ch.message
+  const msg = normalizeMessagePermissions(repairToolCalls(ch.message, body.tools)); const repaired = msg !== ch.message
   const finish = msg.tool_calls?.length ? 'tool_calls' : (ch.finish_reason || 'stop')
   if (!wantStream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ...j, choices: [{ ...ch, message: msg, finish_reason: finish }], aime_repaired: repaired })) }
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })

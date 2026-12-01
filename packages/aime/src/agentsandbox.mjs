@@ -25,7 +25,7 @@ export function portalSandboxArgv(cmd, args, { projectDir, socketPath, homeDir }
 
 // Vars the bwrap child inherits and the portal sandbox would otherwise drop.
 // Display, bus, and askpass are removed before spawn on both paths.
-export const PORTAL_ENV_KEYS = ['AIME_LLM_KEY', 'AIME_JOB_ID', 'AIME_JOB_TOKEN', 'AIME_ROOT_URL', 'HOME', 'DSH_HOME', 'PATH']
+export const PORTAL_ENV_KEYS = ['AIME_LLM_KEY', 'AIME_JOB_ID', 'AIME_JOB_TOKEN', 'AIME_ROOT_URL', 'AIME_READ_ONLY', 'HOME', 'DSH_HOME', 'PATH']
 
 export function probeArgs() {
   const source = `

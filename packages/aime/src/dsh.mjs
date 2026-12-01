@@ -63,6 +63,9 @@ export function isolatedEnv(project) {
   const policy = fileURLToPath(new URL('./commandpolicy.mjs', import.meta.url))
   fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\nif [ "$1" = "-c" ]; then "${process.execPath}" "${policy}" "$2" || exit 126; fi\nexec /bin/bash "$@"\n`, { mode: 0o755 })
   fs.writeFileSync(path.join(bin, 'flatpak-spawn'), AGENT_SPAWN_SHIM, { mode: 0o755 })
+  for (const n of ['chmod', 'chown', 'chgrp']) {
+    fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nif [ "$AIME_READ_ONLY" = 1 ]; then echo "AIME blocked a metadata change in read-only mode." >&2; exit 126; fi\nexec /bin/${n} "$@"\n`, { mode: 0o755 })
+  }
   const real = os.homedir(), env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
   if (project.skills?.includes('rea')) {
     const link = path.join(home, '.agents'); try { fs.rmSync(link, { force: true }); fs.symlinkSync(path.join(real, '.agents'), link) } catch {}
@@ -113,6 +116,7 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SUDO_ASKPASS', 'SSH_ASKPASS']) delete env[k]
     for (const k of Object.keys(env)) if (k !== 'AIME_LLM_KEY' && k !== 'AIME_JOB_TOKEN' && /(_KEY|_TOKEN|_SECRET|_PASSWORD|PASSWD)$/i.test(k)) delete env[k]
     if (process.env.AIME_FLATPAK === '1') env.PATH = `/app/node/bin:${env.PATH || ''}`
+    if ((opts.permissionMode || cfg.dsh?.permissionMode) === 'read-only') env.AIME_READ_ONLY = '1'
     const watch = (p, proxy) => {
       if (proxy) p.on('close', () => { try { proxy.close() } catch { /* already closed */ } })
       let buf = '', final = '', lastText = '', reasonKind, sid = sessionId, toolCalls = 0
@@ -146,34 +150,49 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
       resolve({ code: 127, final: SANDBOX_REFUSAL, toolCalls: 0 })
       return
     }
+    const envFile = flatpak ? path.join(project.dir, '.aime', 'agent-env') : ''
+    let handed = false
     let proxy = null
-    try { proxy = startUnixProxy(sock, cfg.listen.port) } catch { proxy = null }
-    const job = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
-    let inner = job
-    if (flatpak) {
-      const envFile = path.join(project.dir, '.aime', 'agent-env')
-      const picked = {}
-      for (const key of PORTAL_ENV_KEYS) if (env[key]) picked[key] = env[key]
-      fs.writeFileSync(envFile, JSON.stringify(picked), { mode: 0o600 })
-      try { fs.chmodSync(envFile, 0o600) } catch { /* mode flag */ }
-      const loader = fileURLToPath(new URL('./agent-env.mjs', import.meta.url))
-      inner = [process.execPath, loader, envFile, '--', ...job]
-    }
-    const wrap = (c, a) => flatpak
-      ? portalSandboxArgv(c, a, { projectDir: project.dir, socketPath: proxy ? sock : '', homeDir: env.HOME })
-      : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
-    const [probeCmd, ...probeArgv] = probeArgs()
-    capture(wrap(probeCmd, probeArgv), env, project.dir).then(text => {
-      if (!probeClosed(text)) {
-        onEvent({ type: 'error', text: SANDBOX_LEAK })
+    const dropEnv = () => { if (!handed && envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } } }
+    ;(async () => {
+      try {
+        try { proxy = startUnixProxy(sock, cfg.listen.port) } catch { proxy = null }
+        const job = proxy ? [process.execPath, ...bridgeArgs(sock, cfg.listen.port), cmd, ...argv] : [cmd, ...argv]
+        let inner = job
+        if (flatpak) {
+          const picked = {}
+          for (const key of PORTAL_ENV_KEYS) if (env[key]) picked[key] = env[key]
+          fs.writeFileSync(envFile, JSON.stringify(picked), { mode: 0o600 })
+          try { fs.chmodSync(envFile, 0o600) } catch { /* mode flag */ }
+          const loader = fileURLToPath(new URL('./agent-env.mjs', import.meta.url))
+          inner = [process.execPath, loader, envFile, '--', ...job]
+        }
+        const wrap = (c, a) => flatpak
+          ? portalSandboxArgv(c, a, { projectDir: project.dir, socketPath: proxy ? sock : '', homeDir: env.HOME })
+          : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
+        const [probeCmd, ...probeArgv] = probeArgs()
+        const text = await capture(wrap(probeCmd, probeArgv), env, project.dir)
+        if (!probeClosed(text)) {
+          onEvent({ type: 'error', text: SANDBOX_LEAK })
+          if (proxy) { try { proxy.close() } catch { /* already closed */ } }
+          resolve({ code: 127, final: SANDBOX_LEAK, toolCalls: 0 })
+          return
+        }
+        const wrapped = wrap(inner[0], inner.slice(1))
+        const p = spawn(wrapped[0], wrapped.slice(1), { cwd: project.dir, env }); opts.onChild?.(p)
+        handed = true
+        const unlink = () => { if (envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } } }
+        p.on('close', unlink)
+        p.on('error', unlink)
+        watch(p, proxy)
+      } catch (e) {
         if (proxy) { try { proxy.close() } catch { /* already closed */ } }
-        resolve({ code: 127, final: SANDBOX_LEAK, toolCalls: 0 })
-        return
+        onEvent({ type: 'error', text: e.message })
+        resolve({ code: 127, final: e.message, toolCalls: 0 })
+      } finally {
+        dropEnv()
       }
-      const wrapped = wrap(inner[0], inner.slice(1))
-      const p = spawn(wrapped[0], wrapped.slice(1), { cwd: project.dir, env }); opts.onChild?.(p)
-      watch(p, proxy)
-    })
+    })()
   })
 }
 
@@ -189,6 +208,13 @@ function capture(argv, env, cwd) {
 }
 
 export const isComplete = text => /TASK COMPLETE\W*$/i.test(text || '')
+export function unparsedToolCall(text) {
+  const t = String(text || '').trim()
+  if (!t) return false
+  if (/sandbox_permissions/.test(t)) return true
+  if (/<tool_call>/.test(t)) return true
+  return /"name"\s*:\s*"(bash|write|edit|shell)"/.test(t) && /"arguments"/.test(t)
+}
 export const CONTINUE_PROMPT = 'Continue. You have not finished: use your tools now (do not just describe the next step), fix any failing tests or errors, re-run the tests, and when everything passes end your reply with the exact line: TASK COMPLETE.'
 
 // ---- conversational vs. coding requests ----
