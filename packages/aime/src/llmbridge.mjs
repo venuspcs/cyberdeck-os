@@ -5,29 +5,23 @@ import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-// Node rewrites /v1/../api and /v1/%2e%2e/api into /api before routing.
-// Decide on the normalized path, and forward only that path.
+// Allow only paths the real model routes use. No percent-encoding, so a
+// second decode in Node cannot turn the path into /api.
+const PATH_CHARS = /^[A-Za-z0-9/_.:-]+$/
 export function normalizeLlmPath(rawTarget) {
   const target = String(rawTarget || '')
   const q = target.indexOf('?')
   const pathOnly = q === -1 ? target : target.slice(0, q)
   const query = q === -1 ? '' : target.slice(q)
-  if (!pathOnly.startsWith('/') || pathOnly.includes('//')) return null
-  if (/%2e|%2f|%5c/i.test(pathOnly)) return null
-  let decoded
-  try { decoded = decodeURIComponent(pathOnly) } catch { return null }
-  if (decoded.includes('\\') || decoded.includes('\0') || decoded.includes('//')) return null
-  const parts = decoded.split('/')
-  if (parts[0] !== '') return null
-  const kept = []
-  for (let i = 1; i < parts.length; i++) {
-    const part = parts[i]
-    if (part === '' || part === '.' || part === '..') return null
-    kept.push(part)
-  }
-  const normalized = `/${kept.join('/')}`
-  if (!(normalized.startsWith('/llm/') || normalized.startsWith('/v1/'))) return null
-  return normalized + query
+  if (!pathOnly.startsWith('/')) return null
+  if (pathOnly.includes('%') || pathOnly.includes('\\') || pathOnly.includes('//')) return null
+  if (pathOnly.split('/').includes('..')) return null
+  if (!PATH_CHARS.test(pathOnly)) return null
+  let pathname
+  try { pathname = new URL(pathOnly, 'http://x').pathname } catch { return null }
+  if (pathname !== pathOnly) return null
+  if (!(pathname.startsWith('/llm/') || pathname.startsWith('/v1/'))) return null
+  return pathname + query
 }
 
 export function rewriteRequestHead(head) {

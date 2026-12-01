@@ -56,6 +56,9 @@ for (const blocked of [
   '/v1/%2e%2e/api/root-requests',
   '/v1/%2E%2E%2Fapi/peer/info',
   '//api/peers/setup',
+  '/v1/%252e%252e/api/peers/setup',
+  '/llm/%252e%252e/api/peers/setup',
+  '/v1/%25252e/api/peers/setup',
 ]) assert.equal(llmRequestAllowed(`GET ${blocked} HTTP/1.1`), false, blocked)
 const seen = []
 const api = net.createServer(socket => {
@@ -82,15 +85,24 @@ async function ask(request) {
   })
 }
 assert.match(await ask('GET /api/peers/setup HTTP/1.1\r\nHost: localhost\r\n\r\n'), /403/)
-for (const blocked of [
-  '/v1/../api/peers/setup',
-  '/llm/../api/peers/setup',
-  '/v1/%2e%2e/api/root-requests',
-  '/v1/%2E%2E%2Fapi/peer/info',
-  '//api/peers/setup',
-]) assert.match(await ask(`GET ${blocked} HTTP/1.1\r\nHost: localhost\r\n\r\n`), /403/, blocked)
+const blocked = [
+  ['GET', '/v1/../api/peers/setup'],
+  ['GET', '/llm/../api/peers/setup'],
+  ['GET', '/v1/%2e%2e/api/root-requests'],
+  ['GET', '/v1/%2E%2E%2Fapi/peer/info'],
+  ['GET', '//api/peers/setup'],
+  ['GET', '/v1/%252e%252e/api/peers/setup'],
+  ['GET', '/llm/%252e%252e/api/peers/setup'],
+  ['POST', '/v1/%252e%252e/api/root-requests'],
+  ['GET', '/v1/%25252e/api/peers/setup'],
+]
+for (const [method, path] of blocked) {
+  assert.match(await ask(`${method} ${path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n`), /403/, path)
+}
+assert.deepEqual(seen, [])
 assert.match(await ask('GET /v1/models HTTP/1.1\r\nHost: localhost\r\n\r\n'), /200/)
-assert.deepEqual(seen, ['GET /v1/models HTTP/1.1'])
+assert.match(await ask('POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n{}'), /200/)
+assert.deepEqual(seen, ['GET /v1/models HTTP/1.1', 'POST /v1/chat/completions HTTP/1.1'])
 proxy.close(); api.close()
 
 const vaultDir = path.join(tmp, 'vault')
