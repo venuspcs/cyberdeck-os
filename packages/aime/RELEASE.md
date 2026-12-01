@@ -1,4 +1,4 @@
-AIME 1.0.1 fixes the talk key on KDE Plasma. Inside the Flatpak, AIME uses a host qdbus6. If the computer has no qdbus, the message says that. If the app cannot reach the host, it says that instead.
+AIME 1.0.2 fixes the talk key on Debian and Cyberdeck OS. The Flatpak asks the host shell where qdbus6 is, then runs that program. It no longer falls through to the qtchooser qdbus, which cannot find Qt.
 
 ## Install
 
