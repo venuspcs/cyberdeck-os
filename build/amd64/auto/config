@@ -172,8 +172,6 @@ cp "${ROOT}/installer/cyberdeck-apply-image" config/includes.chroot_after_packag
 cp "${ROOT}/installer/cyberdeck-chrome-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-chrome-install
 cp "${ROOT}/firstboot/cyberdeck-theme" config/includes.chroot_after_packages/usr/bin/cyberdeck-theme
 cp "${ROOT}/firstboot/cyberdeck-theme-daemon" config/includes.chroot_after_packages/usr/bin/cyberdeck-theme-daemon
-cp "${ROOT}/firstboot/cyberdeck-support" config/includes.chroot_after_packages/usr/bin/cyberdeck-support
-cp "${ROOT}/firstboot/cyberdeck-support.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-support.desktop
 cp "${ROOT}/firstboot/cyberdeck-extras" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras
 cp "${ROOT}/firstboot/cyberdeck-extras.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-extras.desktop
 cp "${ROOT}/firstboot/cyberdeck-conky.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-conky.desktop
@@ -277,7 +275,7 @@ lb config noauto \
 	--linux-flavours amd64 \
 	--iso-application "Cyberdeck OS" \
 	--iso-preparer "Cyberdeck OS live-build" \
-	--iso-publisher "the Cyberdeck OS maintainers" \
+	--iso-publisher "Cyberdeck OS maintainers" \
 	--iso-volume "CYBERDECKOS" \
 	--image-name "cyberdeck-os-amd64" \
 	--bootappend-live "boot=live components username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \

@@ -3,13 +3,13 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Count 6 /Kids [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R] >>
+<< /Type /Pages /Count 7 /Kids [11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R] >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 4 0 obj
-<< /Length 2073 >>
+<< /Length 2007 >>
 stream
 BT
 /F1 11 Tf
@@ -27,8 +27,9 @@ BT
 () '
 (This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.) '
 () '
-(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\). Copyright \(c\) 2026 Project) '
-(authors. Credit the maintainers and Cyberdeck OS if you share or adapt it.) '
+(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\). Copyright \(c\) 2026 the) '
+(Cyberdeck OS maintainers. Credit the Cyberdeck OS maintainers and Cyberdeck OS if you) '
+(share or adapt it.) '
 () '
 (The behavior the guide describes is specified in [../SPEC.md]\(../SPEC.md\).) '
 () '
@@ -62,17 +63,17 @@ BT
 (Calamares asks for the account password. See [Disk encryption]\(encryption.md\).) '
 () '
 (The boot menu title is Cyberdeck OS Beta 2 \(Harrow\). It lists the 7.3 backports kernel,) '
-(the Debian 13 6.12 kernel, and a Safe graphics line \(nomodeset, Plasma on X11\). An NVIDIA) '
 ET
 endstream
 endobj
 5 0 obj
-<< /Length 2333 >>
+<< /Length 2375 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+(the Debian 13 6.12 kernel, and a Safe graphics line \(nomodeset, Plasma on X11\). An NVIDIA) '
 (card boots the 6.12 kernel, which is the one the packaged driver builds against. The) '
 (finish screen says to remove the USB drive, then restart.) '
 () '
@@ -93,9 +94,9 @@ BT
 (Setup does not auto-start on the live desktop.) '
 () '
 (The desktop uses Daybreak or Nightwatch from the clock. The manual icon is on the desktop.) '
-(Support Cyberdeck OS is in the application menu. The Conky HUD shows CPU, battery, and) '
-(network when those devices exist. System sounds use the Ocean theme. On AC the power) '
-(profile is Performance, on battery it is Balanced, and on low battery it is Power Saver.) '
+(The Conky HUD shows CPU, battery, and network when those devices exist. System sounds use) '
+(the Ocean theme. On AC the power profile is Performance, on battery it is Balanced, and on) '
+(low battery it is Power Saver.) '
 () '
 (The live firewall drops incoming traffic and allows outgoing traffic. Chrome installs) '
 (itself when the network is up. The larger Alpha 3 apps install from Install Extras or the) '
@@ -120,17 +121,17 @@ BT
 (their own signed repositories after Install Extras has added those repositories.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
-() '
 ET
 endstream
 endobj
 6 0 obj
-<< /Length 2014 >>
+<< /Length 2279 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+() '
 (repair-rollback.md) '
 () '
 (Repair and rollback) '
@@ -167,10 +168,34 @@ BT
 () '
 (Clock and wallpaper) '
 () '
-(Daybreak \(light\) runs from 06:30 until 18:30 in the timezone the desktop is using.) '
-(Nightwatch is every other time. The switch runs at login, again within 15 seconds of a) '
-(clock or timezone change, and after the machine resumes. The choice is logged in) '
-(~/.local/share/cyberdeck-theme.log.) '
+(Auto day/night stays on while the color scheme and the global theme are light. Daybreak) '
+(runs from 06:30 until 18:30 in the timezone the desktop is using, with the BreezeLight) '
+(colors. Nightwatch is every other time, with the BreezeDark colors. GTK follows that) '
+(change: gtk-theme is Breeze or Breeze-Dark, color-scheme is default or prefer-dark, and) '
+(~/.config/gtk-3.0/settings.ini and gtk-4.0/settings.ini get the same theme name and) '
+(gtk-application-prefer-dark-theme. Apps that follow the system, including Electron, then) '
+(match the desktop.) '
+() '
+(Choosing a dark color scheme or a dark global theme turns auto day/night off. The colors) '
+(you picked stay as they are. The wallpaper is set to Nightwatch) '
+(\(/usr/share/wallpapers/cyberdeck/nightwatch.jpg\) once, and GTK is set to Breeze-Dark so) '
+ET
+endstream
+endobj
+7 0 obj
+<< /Length 2088 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
+(those apps do not remain on the light Breeze theme. Choosing a light scheme or a light) '
+(global theme turns auto day/night back on. The watcher reads ColorScheme and) '
+(LookAndFeelPackage in ~/.config/kdeglobals. It does not treat the BreezeDark scheme it) '
+(applied itself as a manual choice. This has not been tested on hardware.) '
+() '
+(The switch runs at login, again within 15 seconds of a clock, timezone, or theme change,) '
+(and after the machine resumes. The choice is logged in ~/.local/share/cyberdeck-theme.log.) '
 () '
 (9:00 America/Chicago is Daybreak. 21:00 America/Chicago is Nightwatch.) '
 () '
@@ -179,16 +204,6 @@ BT
 (systemd-timesyncd is installed and enabled. System Settings can turn NTP on. If it still) '
 (says it cannot change NTP, run timedatectl set-ntp true.) '
 () '
-ET
-endstream
-endobj
-7 0 obj
-<< /Length 2079 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (Manual) '
 () '
 (The desktop icon Cyberdeck OS Manual opens the PDF in Okular. Okular is the default PDF) '
@@ -199,10 +214,16 @@ BT
 (Snapper keeps the 4 newest numbered snapshots \(NUMBER_LIMIT=4\), which is two pre/post) '
 (pairs from apt. Apt takes a snapshot before it changes packages.) '
 () '
-(Support) '
+(NVIDIA driver) '
 () '
-(Support Cyberdeck OS in the menu opens X Money, Cash App, and Venmo. Nothing is charged) '
-(from that window.) '
+(An installed system that still has Debian's 550 driver can move to the open 595.112.13) '
+(modules without a reinstall. The steps, the Wayland 2560x1440 desktop \(3840x2160 at 150%) '
+(when the panel has no 2560x1440 mode\), and the rollback that restores the X11 viewport) '
+(autostart are in [Install, section) '
+(7]\(../INSTALL.md#7-nvidia-driver-on-an-installed-system\). That driver update has not been) '
+(tested on hardware.) '
+() '
+(License) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -216,6 +237,16 @@ BT
 (non-free-firmware\), updates, security, and backports. Do not add Ubuntu, Sid, or Testing.) '
 () '
 (These are already in the full image: the network tools \(nmap, zenmap, Wireshark, tcpdump,) '
+ET
+endstream
+endobj
+8 0 obj
+<< /Length 2295 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (and the rest of that set except Kismet\), qBittorrent, Tor Browser launcher, KeePassXC,) '
 (Syncthing, GParted, Okular, BleachBit, Remmina, FileZilla, Ark, 7-Zip, Xarchiver, KCalc,) '
 (Qalculate!, Galculator, the build tools, Git, Rust from Debian, Node, Go, the radio tools) '
@@ -237,16 +268,6 @@ BT
 () '
 (containers.md) '
 () '
-ET
-endstream
-endobj
-8 0 obj
-<< /Length 2568 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (Other systems with Distrobox) '
 () '
 (Status: written for Beta 2 \(Harrow\).) '
@@ -257,10 +278,11 @@ BT
 (distrobox create --name ubuntu --image ubuntu:24.04) '
 (distrobox enter ubuntu) '
 () '
-(Ollama has no apt repository. Project Nomad runs the ollama/ollama container on) '
-(127.0.0.1:11434. The first-boot installer pulls llama3.2:3b. Tags containing -text- are) '
-(base models and produce gibberish. Do not select them. DeepSeek R1 remains available if) '
-(you pull it yourself.) '
+(Ollama has no apt repository. The image installs it as a system service on 127.0.0.1:11434) '
+(only, which is the backend AIME uses. No model is downloaded until you ask. Project) '
+(Nomad's Open WebUI uses that same service. The first-boot installer can pull llama3.2:3b.) '
+(Tags containing -text- are base models and produce gibberish. Do not select them. DeepSeek) '
+(R1 remains available if you pull it yourself.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -273,6 +295,16 @@ BT
 (Project Nomad Setup asks where /library lives, writes it to fstab by UUID, and orders) '
 (Docker after that mount. It then starts Nomad admin on port 8080 of this computer, with no) '
 (password. From another computer on the local network, use) '
+ET
+endstream
+endobj
+9 0 obj
+<< /Length 2734 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (https://&lt;this-computer&gt;:8443. Accept the certificate once and sign in with a) '
 (Cyberdeck administrator account. Open WebUI for people is https://127.0.0.1:3443 here and) '
 (https://&lt;this-computer&gt;:3443 on the LAN. The desktop icon opens the local address.) '
@@ -295,16 +327,6 @@ BT
 (upload a document in the Knowledge Base and ask the 3b model about it.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
-ET
-endstream
-endobj
-9 0 obj
-<< /Length 1443 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 () '
 (meshtastic.md) '
 () '
@@ -312,14 +334,15 @@ BT
 () '
 (Status: written for Beta 2 \(Harrow\).) '
 () '
-(meshtasticd is installed from the Meshtastic repository configured for Debian 13. Its web) '
-(server listens on port 9443 with a self-signed certificate that is created the first time) '
-(the service starts. Open https://localhost:9443 and accept that certificate once. The TCP) '
-(API listens on port 4403. Both ports are reachable from this computer and from the local) '
-(network, and the firewall drops them from the public internet. The Supply Depot Meshtastic) '
-(Web container, if you install it, is on port 9445 so it does not take 9443. MeshCore Web) '
-(is not installed. The registry would not serve that image; Beta 2 will try again.) '
-(Vaultwarden is left out on purpose.) '
+(meshtasticd is installed from the Meshtastic repository configured for Debian 13. It) '
+(starts when a USB radio is plugged in, and it stays off \(it does not fail boot\) when no) '
+(radio is attached. Its web server listens on port 9443 with a self-signed certificate that) '
+(is created the first time the service starts. Open https://localhost:9443 and accept that) '
+(certificate once. The TCP API listens on port 4403. Both ports are reachable from this) '
+(computer and from the local network, and the firewall drops them from the public internet.) '
+(The Supply Depot Meshtastic Web container, if you install it, is on port 9445 so it does) '
+(not take 9443. MeshCore Web is not installed. The registry would not serve that image;) '
+(Beta 2 will try again. Vaultwarden is left out on purpose.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -330,6 +353,16 @@ BT
 (Status: written for Beta 2 \(Harrow\).) '
 () '
 (The full image includes GQRX, WSJT-X, Fldigi, CHIRP, JS8Call, Pat, Dire Wolf, Xastir, and) '
+ET
+endstream
+endobj
+10 0 obj
+<< /Length 389 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (gpsd. FoxtrotGPS is not in Debian 13, so it is not installed. Map tiles you add yourself) '
 (belong under /library.) '
 () '
@@ -341,43 +374,48 @@ BT
 ET
 endstream
 endobj
-10 0 obj
+11 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-11 0 obj
+12 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-12 0 obj
+13 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-13 0 obj
+14 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-14 0 obj
+15 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-15 0 obj
+16 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 10 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
 xref
-0 16
+0 18
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000151 00000 n 
-0000000221 00000 n 
-0000002346 00000 n 
-0000004731 00000 n 
-0000006797 00000 n 
-0000008928 00000 n 
-0000011548 00000 n 
-0000013043 00000 n 
-0000013170 00000 n 
-0000013297 00000 n 
-0000013424 00000 n 
-0000013551 00000 n 
-0000013678 00000 n 
-trailer << /Size 16 /Root 1 0 R >>
+0000000158 00000 n 
+0000000228 00000 n 
+0000002287 00000 n 
+0000004714 00000 n 
+0000007045 00000 n 
+0000009185 00000 n 
+0000011532 00000 n 
+0000014318 00000 n 
+0000014759 00000 n 
+0000014886 00000 n 
+0000015013 00000 n 
+0000015140 00000 n 
+0000015267 00000 n 
+0000015394 00000 n 
+0000015521 00000 n 
+trailer << /Size 18 /Root 1 0 R >>
 startxref
-13805
+15649
 %%EOF

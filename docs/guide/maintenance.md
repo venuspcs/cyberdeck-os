@@ -36,8 +36,6 @@ Snapper keeps the 4 newest numbered snapshots (`NUMBER_LIMIT=4`), which is two p
 
 An installed system that still has Debian's 550 driver can move to the open 595.112.13 modules without a reinstall. The steps, the Wayland 2560x1440 desktop (3840x2160 at 150% when the panel has no 2560x1440 mode), and the rollback that restores the X11 viewport autostart are in [Install, section 7](../INSTALL.md#7-nvidia-driver-on-an-installed-system). That driver update has not been tested on hardware.
 
-## Support
-
-**Support Cyberdeck OS** in the menu opens X Money, Cash App, and Venmo. Nothing is charged from that window.
+## License
 
 This guide is licensed under [CC BY 4.0](../../LICENSE-docs).
