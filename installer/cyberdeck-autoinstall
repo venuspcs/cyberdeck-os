@@ -162,7 +162,7 @@ if [ "${LUKS}" = 1 ]; then
 	luks_uuid="$(blkid -s UUID -o value "${p4}")"
 	mkdir -p "${MNT}/etc"
 	cat > "${MNT}/etc/crypttab" <<EOF
-cryptroot UUID=${luks_uuid} none luks,discard
+cryptroot UUID=${luks_uuid} none luks,discard,initramfs
 EOF
 	cat > "${MNT}/etc/fstab" <<EOF
 /dev/mapper/cryptroot / btrfs defaults,compress=zstd,noatime 0 1
@@ -207,7 +207,17 @@ else
 fi
 if [ -f /etc/cyberdeck/luks-install ]; then
 	sed -i 's|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200 plymouth.enable=0"|' /etc/default/grub
-	update-initramfs -u
+	# The live image points update-initramfs at live-update-initramfs, which
+	# refuses to run unless the live medium is mounted. The installer has to
+	# rebuild the initrd or the LUKS root never asks for a passphrase.
+	initramfs=/usr/sbin/update-initramfs
+	if [ -x /usr/sbin/update-initramfs.orig.initramfs-tools ]; then
+		initramfs=/usr/sbin/update-initramfs.orig.initramfs-tools
+	fi
+	if ! "${initramfs}" -u -k all > /etc/cyberdeck/luks-initramfs.log 2>&1; then
+		echo "update-initramfs failed" >> /etc/cyberdeck/luks-initramfs.log
+	fi
+	ls -l /boot/initrd.img-* >> /etc/cyberdeck/luks-initramfs.log 2>&1 || true
 fi
 if ! id cyberdeck >/dev/null 2>&1; then
 	useradd -m -G sudo,netdev,audio,video,plugdev,cdrom -s /bin/bash cyberdeck || true
