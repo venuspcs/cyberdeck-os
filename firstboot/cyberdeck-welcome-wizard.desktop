@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cyberdeck Welcome
+Comment=Choose optional software. Nothing installs unless you check it.
+Exec=/usr/bin/cyberdeck-welcome
+Icon=start-here-kde
+Terminal=false
+Categories=System;
+StartupNotify=true

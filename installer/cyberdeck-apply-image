@@ -188,8 +188,7 @@ if [ "${1:-}" = "--packages" ]; then
 		flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	fi
 	systemctl enable cyberdeck-flatpak-update.timer || true
-	systemctl enable cyberdeck-chrome.timer || true
-	systemctl enable cyberdeck-extras.timer || true
+	# Extras and Chrome are Welcome checkboxes. Do not start them at boot.
 	systemctl enable unattended-upgrades.service || true
 	systemctl enable systemd-timesyncd.service || true
 	systemctl enable cyberdeck-lan-firewall.service || true

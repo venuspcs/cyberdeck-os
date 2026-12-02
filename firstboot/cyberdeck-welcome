@@ -1,29 +1,69 @@
-#!/bin/sh
-# TODO: full Welcome app (theme, Wi-Fi, password) is a later milestone.
-# Calamares already asks for the account password. NetworkManager is
-# available for Wi-Fi. This stub opens the Nomad installer when that
-# installer will actually run.
-cat <<'EOF'
-Cyberdeck Welcome is not finished.
+#!/bin/bash
+# First-run choices. Nothing here installs itself.
+set -u
 
-TODO for a later milestone:
-  - choose Daybreak or Nightwatch
-  - turn sunrise/sunset switching on or off
-  - join Wi-Fi from this screen
-  - set the account password here (Calamares asks for it today)
-EOF
+DONE_USER="${HOME}/.local/share/cyberdeck/welcome.done"
+
+if [ ! -t 1 ] && command -v konsole >/dev/null 2>&1; then
+	exec konsole --hold -e "$0" "$@"
+fi
 
 if [ "${1:-}" = "--autostart" ]; then
-	if [ -e /var/lib/cyberdeck/nomad.done ]; then
-		exit 0
-	fi
-	if grep -q 'cyberdeck.skip-nomad' /proc/cmdline 2>/dev/null; then
-		exit 0
-	fi
 	if [ -d /run/live/medium ]; then
+		exit 0
+	fi
+	if [ -f "$DONE_USER" ]; then
 		exit 0
 	fi
 fi
 
-echo "Opening the Project Nomad installer."
-exec /usr/sbin/cyberdeck-nomad-setup
+if ! command -v whiptail >/dev/null 2>&1; then
+	echo "Cyberdeck Welcome needs whiptail."
+	exit 1
+fi
+
+choices="$(whiptail --title "Cyberdeck Welcome" --checklist \
+	"Nothing is installed unless you check it. Preview rows are not in this image yet." \
+	22 78 8 \
+	extras "Install Extras: GIMP, KiCad, Brave, Signal, VS Code, and more" off \
+	chrome "Google Chrome, from Google's repository" off \
+	gamer "Gamer pack (Preview)" off \
+	windows "Windows compatibility (Preview)" off \
+	android "Android (Preview)" off \
+	3>&1 1>&2 2>&3)" || {
+	mkdir -p "$(dirname "$DONE_USER")"
+	touch "$DONE_USER"
+	echo "Welcome closed. You can open it again from the menu."
+	exit 0
+}
+
+run_root() {
+	if [ "$(id -u)" -eq 0 ]; then
+		"$@"
+	else
+		echo "Approve the prompt to continue. If it asks in this window, nothing will show as you type."
+		pkexec "$@"
+	fi
+}
+
+case " $choices " in
+	*" extras "*)
+		echo "-------- Install Extras --------"
+		run_root /usr/sbin/cyberdeck-extras || echo "Install Extras did not finish."
+		;;
+esac
+case " $choices " in
+	*" chrome "*)
+		echo "-------- Google Chrome --------"
+		run_root /usr/sbin/cyberdeck-chrome-install || echo "Chrome did not finish."
+		;;
+esac
+case " $choices " in
+	*" gamer "*|*" windows "*|*" android "*)
+		echo "Preview choices are listed so you can see them. They do not install anything in Beta 2 yet."
+		;;
+esac
+
+mkdir -p "$(dirname "$DONE_USER")"
+touch "$DONE_USER"
+echo "Welcome finished. Open Cyberdeck Welcome from the menu to choose again."
