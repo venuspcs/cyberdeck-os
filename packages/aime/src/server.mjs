@@ -5,7 +5,7 @@ import os from 'node:os'; import { execFileSync } from 'node:child_process'; imp
 import http from 'node:http'
 import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
 import { Router, isAgentModel } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
-import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject } from './guard.mjs'
+import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch } from './peerlink.mjs'
 import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
@@ -35,7 +35,8 @@ process.on('uncaughtException', e => { console.error('uncaughtException:', e?.st
 // ---------- job persistence: results survive client disconnects and daemon restarts ----------
 const JOBS_DIR = process.env.AIME_JOBS_DIR || path.join(os.homedir(), '.local', 'share', 'aime', 'jobs'); fs.mkdirSync(JOBS_DIR, { recursive: true, mode: 0o700 }); try { fs.chmodSync(JOBS_DIR, 0o700) } catch { /* already private */ }
 const saveJob = job => { try { const { subs, files, proc, _decide, _savedAs, ...j } = job; j.files = files ? [...files] : undefined; j.events = j.events.slice(-400); const file = path.join(JOBS_DIR, job.id + '.json'); fs.writeFileSync(file, JSON.stringify(j), { mode: 0o600 }); try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ } job._savedAs = job.status } catch {} }
-const sessionToken = loadSessionToken()
+const sessionToken = () => loadSessionToken()
+sessionToken()
 const jobTokens = new Map()
 for (const f of fs.existsSync(JOBS_DIR) ? fs.readdirSync(JOBS_DIR) : []) {
   try {
@@ -86,7 +87,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.4', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.5', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -625,8 +626,8 @@ function bearerOk(header, key) {
 }
 // The browser page at / receives an HttpOnly cookie. It counts only on a same-origin
 // fetch, so another local process still needs the bearer token.
-const browserCookie = req => req.headers['sec-fetch-site'] === 'same-origin' && tokenEquals(cookieValue(req.headers.cookie, 'aime_session'), sessionToken)
-const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken) || browserCookie(req)
+const browserCookie = req => req.headers['sec-fetch-site'] === 'same-origin' && tokenEquals(cookieValue(req.headers.cookie, 'aime_session'), sessionToken())
+const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken()) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken()) || browserCookie(req)
 
 async function v1Models() {
   const all = await router.allModels()
@@ -802,17 +803,28 @@ async function handle(req, res, surface) {
       const gate = localGate({ method: req.method, path: p, remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
       if (!gate.ok) return send(res, gate.status, { error: gate.error })
       if (req.method === 'OPTIONS') return send(res, 403, { error: 'forbidden origin' })
+      if (req.socket.remoteAddress) {
+        const uid = readClientUid(req.socket.remotePort, req.socket.localPort)
+        const mine = process.getuid?.()
+        if (uid != null && mine != null && uid !== mine) return send(res, 403, { error: 'forbidden' })
+        req.aimeSameUser = uid != null && uid === mine
+      } else req.aimeSameUser = true
     }
     if (p === '/assets/fonts/VT323-Regular.ttf') { res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=86400' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'assets', 'fonts', 'VT323-Regular.ttf'))) }
     if (p === '/' || p === '/index.html') {
-      res.writeHead(200, {
+      const headers = {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
-        'set-cookie': `aime_session=${sessionToken}; HttpOnly; SameSite=Strict; Path=/`,
-      })
+      }
+      // The cookie is the API token. Hand it only to this user's TCP connection or the 0600 socket.
+      if (req.aimeSameUser) headers['set-cookie'] = `aime_session=${sessionToken()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`
+      res.writeHead(200, headers)
       return res.end(fs.readFileSync(path.join(HERE, '..', 'gui', 'index.html')))
     }
-    if (p === '/api/peer/info') return send(res, 200, await selfInfo())
+    if (p === '/api/peer/info') {
+      if (surface !== 'peer' && !authed(req)) return send(res, 401, { error: 'unauthorized' })
+      return send(res, 200, await selfInfo())
+    }
     // loopback-only LLM endpoint used by dsh: /llm/<project>/<provider>/v1/chat/completions (adds tool-call repair)
     const lm = p.match(/^\/llm\/([^/]+)\/([^/]+)\/v1\/chat\/completions$/)
     if (lm && req.method === 'POST') {
@@ -848,17 +860,23 @@ async function handle(req, res, surface) {
     if (p === '/api/route' && req.method === 'POST') { const b = await body(req); const { cls, d } = await routeFor(b.task || '', M_isConv(b.task)); return send(res, 200, { class: cls, pick: d.pick && { provider: d.pick.provider, model: d.pick.model, node: d.pick.node, strength: d.pick.strength }, why: d.why, line: M.describe(d, cls), stronger: (d.stronger || []).map(c => c.model), skipped: (d.skipped || []).map(x => ({ model: x.c.model, why: x.fit.why })), candidates: (d.ranked || []).map(c => ({ model: c.model, node: c.node, strength: c.strength, caps: c.caps, fit: c.fit.why })) }) }
     if (p === '/api/models') return send(res, 200, await router.allModels())
     if (p === '/api/discover' && req.method === 'GET') {
+      const q = url.searchParams.get('q') || ''
+      const lib = await catalog.searchLibrary(q)
       let hf = readHfCache()
+      let online = !!lib.online
       if (process.env.AIME_CATALOG_OFFLINE !== '1') {
         try {
-          const q = url.searchParams.get('q') || 'gguf'
-          const r = await fetch('https://huggingface.co/api/models?search=' + encodeURIComponent(q) + '&filter=gguf&limit=20&sort=downloads', { signal: AbortSignal.timeout(3000) })
-          if (r.ok) { hf = parseHfModels(await r.json()); writeHfCache(hf) }
+          const term = q || 'gguf'
+          const r = await fetch('https://huggingface.co/api/models?search=' + encodeURIComponent(term) + '&filter=gguf&limit=30&sort=downloads', { signal: AbortSignal.timeout(4000) })
+          if (r.ok) { hf = parseHfModels(await r.json()); writeHfCache(hf); online = true }
         } catch { /* the cached catalog still answers */ }
       }
       const mem = { ...M.memInfo(), reclaimGB: 0 }
-      const rows = rowsFromCatalog([...catalog.load(), ...hf], { query: url.searchParams.get('q') || '', task: url.searchParams.get('task') || '', nodeMem: mem, rc: cfg.router || {} })
-      return send(res, 200, { rows: rows.slice(0, 40) })
+      const rows = rowsFromCatalog([...catalog.load(), ...hf], {
+        query: q, task: url.searchParams.get('task') || '', onlyFit: url.searchParams.get('fit') === '1',
+        nodeMem: mem, rc: cfg.router || {},
+      })
+      return send(res, 200, { rows: rows.slice(0, 80), offline: !online })
     }
     if (p === '/api/discover/pull' && req.method === 'POST') {
       const b = await body(req)

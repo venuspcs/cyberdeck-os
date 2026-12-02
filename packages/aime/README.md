@@ -1,18 +1,48 @@
-# AIME - offline AI coding agent for Cyberdeck OS
+# AIME
 
-Daemon (`src/server.mjs`, port 8765) + GUI (`/`) + OpenAI-compatible API (`/v1`, used by Open WebUI) + DeepSeek Harness agent + Ollama + LAN peers.
+AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.5 is the public-release build of the app that lives in this repository under `packages/aime`.
 
-## Other Linux distributions
+A job can write and edit a project, run tests, and show its work in the window. You pick the model. AIME plans which installed model fits the task and the free RAM or VRAM, and it does not download a model until you confirm. Optional JARVIS Mode adds a voice you can turn on, on-request screen description, and mouse or keyboard actions that each ask first. None of that starts on its own.
+
+The window talks to a user service on `127.0.0.1:8765`. The same port speaks a small OpenAI-compatible API for Open WebUI. Pairing with another AIME machine is off until you turn it on. AIME never gets root or sudo on its own host.
+
+## Features
+
+- Chat, projects, jobs, peers, Local AI tools, and an About tab.
+- Per-project model choice, with an automatic router that checks free memory before a load.
+- Job plan before each agent run: what fits, what would be downloaded, and a pause so you can go, download, exclude, or stop.
+- Model database in Local AI tools: live search of the Ollama library and Hugging Face GGUF models, saved for offline use, filtered by task and by what fits this machine. Size, quant, and license are shown. A download starts only after you confirm.
+- Local AI tools you tick and accept, each checked against this machine. Services stay on `127.0.0.1`.
+- Optional JARVIS Mode: theme, orb, mini window, captions, voice, screen vision, and approved input actions.
+- Flatpak for other Linux desktops. Cyberdeck OS is not required.
+
+The roadmap is [ROADMAP.md](ROADMAP.md). How the sandbox and the token work is [SECURITY.md](SECURITY.md).
+
+## Install the Flatpak
 
 The Flatpak is the install for a mainstream distro. It does not need Cyberdeck OS, its services, or Project NOMAD. NOMAD can still be installed beside it.
 
 Tested in CI, headless, on Ubuntu 24.04, Fedora, and Arch. The same package manager map covers Debian, Linux Mint, Zorin, Pop!_OS, and openSUSE. A real desktop on those distros has not been part of that check.
 
+1. Install Flatpak and add Flathub if you do not already have them.
+2. Download `AIME-1.0.5-x86_64.flatpak`.
+3. Install and start it:
+
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user AIME-beta2-x86_64.flatpak
+flatpak install --user AIME-1.0.5-x86_64.flatpak
 flatpak run io.github.venuspcs.AIME
 ```
+
+Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
+
+## Report a bug
+
+Use the AIME bug form: <https://github.com/venuspcs/cyberdeck-os/issues/new?template=aime_bug.yml>
+
+Include the version from the About tab. Do not paste an API token, a pairing code, or a password. A security report goes in a private advisory instead: <https://github.com/venuspcs/cyberdeck-os/security/advisories/new>
+
+## First launch
 
 The first window offers **Set up this computer**. Each step asks for your password. The remember-password switch stays off unless you turn it on, and that password stays in memory only for the allowlisted helper. AIME does not run as root.
 

@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: AIME bug
+    url: https://github.com/venuspcs/cyberdeck-os/issues/new?template=aime_bug.yml
+    about: Report a bug in the AIME app. Do not paste tokens, pairing codes, or passwords.
   - name: Tested it? Tell us how it went
     url: https://github.com/venuspcs/cyberdeck-os/issues/new?template=hardware_report.yml
     about: Open a Hardware report after you try a Cyberdeck OS image.

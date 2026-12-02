@@ -1,6 +1,6 @@
 # Contributing to Cyberdeck OS
 
-Thank you for helping. Cyberdeck OS is free for anyone building a cyberdeck. the Cyberdeck OS maintainers ([[handle removed]]([link removed]) on X) maintains the project.
+Thank you for helping. Cyberdeck OS is free for anyone building a cyberdeck. The Cyberdeck OS maintainers run the project.
 
 **Status: planning / pre-alpha.** The repository holds the spec and empty directories. It does not build an image.
 
@@ -55,4 +55,4 @@ Report vulnerabilities through [SECURITY.md](SECURITY.md). Please do not file an
 
 ## Conduct reports
 
-Report conduct issues in private, as the [Code of Conduct](CODE_OF_CONDUCT.md) describes: a direct message to the Cyberdeck OS maintainers on X at [[handle removed]]([link removed]), or a private security advisory on this repository. A public issue is the wrong place for that report.
+Report conduct issues in private, as the [Code of Conduct](CODE_OF_CONDUCT.md) describes: a private security advisory on this repository. A public issue is the wrong place for that report.

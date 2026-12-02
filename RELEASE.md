@@ -1,6 +1,6 @@
 Cyberdeck OS Beta 1 (Plow) is a public AMD64 pre-release. This is build 3, commit `f0bf725`. The joined ISO SHA256 is `d808c4cad1807eccc247b537668aca5582d076b6ef330fbd62f1ced83fb825c8`.
 
-the Cyberdeck OS maintainers tested it on an Asus Vivobook S16 (M5606WA), Ryzen AI 9 HX 370, with Secure Boot on and the factory Microsoft keys. The live USB booted, the install finished, the installed system booted, and the Nomad first-boot install completed clean.
+A maintainer tested it on an Asus Vivobook S16 (M5606WA), Ryzen AI 9 HX 370, with Secure Boot on and the factory Microsoft keys. The live USB booted, the install finished, the installed system booted, and the Nomad first-boot install completed clean.
 
 The USB starts from Debian's Microsoft-signed shim and Debian's signed GRUB. Build 3 shows a text menu on the USB so the entries stay readable with Secure Boot on. The installed system's boot path is unchanged.
 
@@ -137,11 +137,3 @@ These figures are estimates. RC1 testing will confirm them.
 The system identifies itself as Cyberdeck OS Beta 1 (Plow). Daybreak runs from 06:30 to 18:30 local time. Nightwatch is the other hours. The manual opens in Okular. Project Nomad setup can start Dozzle on 127.0.0.1:9999, Qdrant on 127.0.0.1:6333, and the Supply Depot apps except Vaultwarden. The model it pulls is `llama3.2:3b`. The firewall drops incoming traffic and allows outgoing traffic. Snapper keeps four numbered snapshots.
 
 GIMP, Krita, Kdenlive, Audacity, OBS, Calibre, KiCad, Arduino, PlatformIO, the KDE games, RetroArch, PeaZip, GitHub Desktop, Brave, Signal, VS Code, VirtualBox, and Grok Bot download on first boot when the network is up and you agree. They are not inside the ISO.
-
-## Support the creator
-
-Cyberdeck OS is free. Donations are welcome and never required.
-
-- Cash App: <[payment link removed]>
-- Venmo: <[payment link removed]>
-- X Money: visit [[handle removed]]([link removed]) on X and tap the $ icon

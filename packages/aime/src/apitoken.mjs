@@ -25,11 +25,14 @@ export function pairingSecretPath() {
   return path.join(runtimeDir(), 'pairing-secret')
 }
 
+export const TOKEN_MAX_AGE_MS = 12 * 60 * 60 * 1000
+
 export function loadSessionToken() {
   const file = tokenPath()
   try {
     const cur = fs.readFileSync(file, 'utf8').trim()
-    if (/^[0-9a-f]{64}$/.test(cur)) return cur
+    const age = Date.now() - fs.statSync(file).mtimeMs
+    if (/^[0-9a-f]{64}$/.test(cur) && age >= 0 && age < TOKEN_MAX_AGE_MS) return cur
   } catch { /* mint a new one */ }
   const token = crypto.randomBytes(32).toString('hex')
   fs.writeFileSync(file, token + '\n', { mode: 0o600 })
