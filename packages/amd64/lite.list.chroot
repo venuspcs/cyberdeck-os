@@ -34,6 +34,7 @@ e2fsprogs
 dosfstools
 ntfs-3g
 parted
+squashfs-tools
 gdisk
 gparted
 testdisk

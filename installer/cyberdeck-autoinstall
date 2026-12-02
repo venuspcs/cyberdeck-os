@@ -146,7 +146,15 @@ mkdir -p "${MNT}/boot/efi"
 mount "${p2}" "${MNT}/boot/efi"
 
 echo "Unpacking live filesystem..."
-unsquashfs -f -d "${MNT}" "${SQASH}"
+if command -v unsquashfs >/dev/null 2>&1; then
+	unsquashfs -f -d "${MNT}" "${SQASH}"
+else
+	sq=$(mktemp -d)
+	mount -o loop,ro -t squashfs "${SQASH}" "${sq}"
+	tar -C "${sq}" -cf - . | tar -C "${MNT}" -xf -
+	umount "${sq}"
+	rmdir "${sq}"
+fi
 
 efi_uuid="$(blkid -s UUID -o value "${p2}")"
 if [ "${LUKS}" = 1 ]; then

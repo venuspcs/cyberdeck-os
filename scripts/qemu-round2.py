@@ -119,6 +119,27 @@ def wait_for(sock, token, seconds):
     return data
 
 
+def wait_result(sock, seconds):
+    """Wait until the shell prints RESULT_CODE_<digit>, ignoring the typed command."""
+    sock.settimeout(1)
+    data = b""
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            chunk = sock.recv(16384)
+        except socket.timeout:
+            continue
+        if not chunk:
+            break
+        data += chunk
+        marker = data.rfind(b"RESULT_CODE_")
+        if marker >= 0 and marker + len(b"RESULT_CODE_") < len(data):
+            nxt = data[marker + len(b"RESULT_CODE_") : marker + len(b"RESULT_CODE_") + 1]
+            if nxt.isdigit():
+                return data
+    return data
+
+
 def send(sock, line):
     sock.sendall((line + "\n").encode())
     time.sleep(0.3)
@@ -201,19 +222,19 @@ def run(args):
         if args.mode == "live":
             return 0
         login(sock)
+        upload(sock, "/tmp/cyberdeck-autoinstall", AUTOINSTALL.read_bytes())
         if args.mode == "install":
-            send(sock, "sudo -n /usr/sbin/cyberdeck-autoinstall; echo AUTOINSTALL_EXIT:$?")
+            send(sock, "sudo -n sh /tmp/cyberdeck-autoinstall; printf '\\nRESULT_CODE_%s\\n' $?")
         else:
-            upload(sock, "/tmp/cyberdeck-autoinstall", AUTOINSTALL.read_bytes())
             send(
                 sock,
-                "sudo -n sh /tmp/cyberdeck-autoinstall --luks cyberdeck-luks; echo AUTOINSTALL_EXIT:$?",
+                "sudo -n sh /tmp/cyberdeck-autoinstall --luks cyberdeck-luks; printf '\\nRESULT_CODE_%s\\n' $?",
             )
-        done = wait_for(sock, "AUTOINSTALL_EXIT:", args.install_seconds)
+        done = wait_result(sock, args.install_seconds)
         (out / "install-serial.txt").write_bytes(done)
         shot(mon_path, out / "installer.png")
-        if b"AUTOINSTALL_EXIT:0" not in done:
-            print(done[-500:].decode("utf-8", "replace"))
+        if b"RESULT_CODE_0" not in done:
+            print(done[-800:].decode("utf-8", "replace"))
             print("FAIL install did not exit 0")
             return 1
         print("PASS install command", args.mode, args.firmware)
