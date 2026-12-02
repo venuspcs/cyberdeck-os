@@ -6,8 +6,14 @@ catalog=/usr/share/cyberdeck/extras-catalog.txt
 stamp=/var/lib/cyberdeck/extras-catalog.stamp
 if [ "${1:-}" = "--self-test" ]; then
 	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	inst="${root}/firstboot/cyberdeck-extras-install"
+	if [ ! -x "${inst}" ]; then
+		echo "installer missing or not executable: ${inst}" >&2
+		exit 1
+	fi
 	grep -q 'Graphics' "${root}/branding/image/extras-catalog.txt"
-	grep -q 'pkexec' "$0"
+	grep -q 'pkexec /usr/sbin/cyberdeck-extras-install' "$0"
+	grep -q 'For Testing Purposes Only' "$0"
 	echo "extras gui self-test passed"
 	exit 0
 fi
@@ -36,5 +42,10 @@ done < "${catalog}"
 # shellcheck disable=SC2086
 picked=$(kdialog --checklist "Install Extras" ${args} --title "Install Extras") || exit 0
 for pkg in ${picked}; do
-	pkexec /usr/sbin/cyberdeck-extras-install "${pkg}"
+	if [ "${pkg}" = artex ]; then
+		kdialog --warningyesno "For Testing Purposes Only - use only on your own hardware and network" --title "Artex" || continue
+		pkexec /usr/sbin/cyberdeck-extras-install "${pkg}" --i-acknowledge
+	else
+		pkexec /usr/sbin/cyberdeck-extras-install "${pkg}"
+	fi
 done

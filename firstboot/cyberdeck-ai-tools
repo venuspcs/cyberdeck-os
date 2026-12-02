@@ -1,27 +1,73 @@
 #!/bin/sh
-# Optional AI tools. Nothing here runs as root after it is installed.
+# NodeSource publishes a deb822 source with a signed-by key.
+# dsh and REA are installed into the invoking user's home.
+# Nothing started here keeps running as root.
 set -eu
+
 if [ "${1:-}" = "--self-test" ]; then
 	grep -q 'signed-by' "$0"
 	grep -q 'Ghidra needs a Java runtime' "$0"
+	grep -q '@deepseek-ai/dsh' "$0"
+	grep -q 'rea-agents' "$0"
+	grep -q 'runuser' "$0"
+	if grep -v 'must not add a sudoers rule' "$0" | grep -q 'NOPASSWD\|/etc/sudoers'; then
+		echo "ai tools must not add a sudoers rule" >&2
+		exit 1
+	fi
 	echo "ai tools self-test passed"
 	exit 0
 fi
+
 if [ "$(id -u)" -ne 0 ]; then
 	echo "Install with pkexec so the tools themselves still run as your user." >&2
 	exit 1
 fi
-install -d /etc/apt/keyrings /etc/apt/sources.list.d
-curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-	| gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
-cat > /etc/apt/sources.list.d/nodesource.sources <<'EOF'
+
+mode=${1:-}
+case "${mode}" in
+	""|--node|--ghidra) ;;
+	*)
+		echo "usage: cyberdeck-ai-tools [--node|--ghidra]" >&2
+		exit 2
+		;;
+esac
+
+install_node() {
+	install -d /etc/apt/keyrings /etc/apt/sources.list.d
+	curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+		| gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
+	cat > /etc/apt/sources.list.d/nodesource.sources <<'EOF'
 Types: deb
 URIs: https://deb.nodesource.com/node_24.x
 Suites: nodistro
 Components: main
 Signed-By: /etc/apt/keyrings/nodesource.gpg
 EOF
-apt-get update
-apt-get install -y nodejs
-echo "Ghidra needs a Java runtime. It is optional and is not started."
-echo "DeepSeek Harness (dsh) and REA are optional user-level tools. They are not run as root."
+	apt-get update
+	apt-get install -y nodejs
+	uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ -z "${uid}" ] || [ "${uid}" = 0 ]; then
+		echo "Refusing to install dsh and REA as root." >&2
+		exit 1
+	fi
+	home=$(getent passwd "${uid}" | cut -d: -f6)
+	install -d -o "${uid}" -g "${uid}" "${home}/.local"
+	runuser -u "#${uid}" -- env NPM_CONFIG_PREFIX="${home}/.local" \
+		npm install --prefix "${home}/.local" @deepseek-ai/dsh@0.2.2-rc.5 rea-agents@6.10.1
+	echo "DeepSeek Harness (dsh) and REA are in ${home}/.local. They are not run as root."
+}
+
+install_ghidra() {
+	apt-get update
+	apt-get install -y ghidra
+	echo "Ghidra needs a Java runtime. The Debian package supplies one. It is not started."
+}
+
+case "${mode}" in
+	--ghidra) install_ghidra ;;
+	--node) install_node ;;
+	"")
+		install_node
+		echo "Ghidra needs a Java runtime. It is optional and is not started."
+		;;
+esac

@@ -69,19 +69,25 @@ if [ "${PROFILE}" = "lite" ]; then
 else
 	cp "${ROOT}/packages/amd64/ci.list.chroot" config/package-lists/ci.list.chroot
 fi
-rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
+# The Open Build Service repo has to be in config/archives so live-build
+# refreshes apt before it installs package lists. The deb822 file below
+# stays in the image after live-build removes the archive list.
 rm -f config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
 rm -f config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
 rm -rf config/includes.chroot/etc/apt/sources.list.d/meshtastic.sources \
 	config/includes.chroot/usr/share/keyrings/meshtastic-archive-keyring.gpg
 if [ "${PROFILE}" = "full" ]; then
+	mkdir -p config/archives config/includes.chroot/usr/share/keyrings config/includes.chroot/etc/apt/sources.list.d
+	install -m 0644 "${ROOT}/installer/meshtastic-obs.key" config/archives/meshtastic.key.chroot
+	printf '%s\n' 'deb http://download.opensuse.org/repositories/network:/Meshtastic:/beta/Debian_13/ ./' \
+		> config/archives/meshtastic.list.chroot
 	cp "${ROOT}/packages/amd64/full.list.chroot" config/package-lists/full.list.chroot
 	cp "${ROOT}/packages/amd64/alpha3.list.chroot" config/package-lists/alpha3.list.chroot
-	mkdir -p config/includes.chroot/usr/share/keyrings config/includes.chroot/etc/apt/sources.list.d
 	gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" \
 		> config/includes.chroot/usr/share/keyrings/meshtastic-archive-keyring.gpg
 	cp "${ROOT}/installer/meshtastic.sources" config/includes.chroot/etc/apt/sources.list.d/meshtastic.sources
 else
+	rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
 	rm -f config/package-lists/full.list.chroot config/package-lists/alpha3.list.chroot
 fi
 
@@ -202,6 +208,8 @@ cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packag
 cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
 cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
 cp "${ROOT}/firstboot/cyberdeck-extras-gui" config/includes.chroot_after_packages/usr/bin/cyberdeck-extras-gui
+install -m 0755 "${ROOT}/firstboot/cyberdeck-extras-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras-install
+cp "${ROOT}/branding/image/org.cyberdeck.extras.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.extras.policy
 cp "${ROOT}/firstboot/cyberdeck-artex-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-install
 cp "${ROOT}/firstboot/cyberdeck-ai-tools" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ai-tools
 cp "${ROOT}/branding/image/org.cyberdeck.secureboot.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.secureboot.policy

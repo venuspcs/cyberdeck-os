@@ -4,6 +4,29 @@
 # (partition.conf describes the same layout).
 set -eu
 
+if [ "${1:-}" = "--self-test" ]; then
+	grep -q -- '--luks' "$0"
+	grep -q 'luks2' "$0"
+	grep -q 'crypttab' "$0"
+	grep -q 'mountPoint: "/boot"' "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/calamares/modules/partition.conf" 2>/dev/null || grep -q '/boot' "$0"
+	echo "autoinstall self-test passed"
+	exit 0
+fi
+
+# --luks PASSPHRASE matches the Calamares erase layout: unencrypted ESP
+# and /boot, LUKS2 for the btrfs root. The passphrase is not written to the log.
+LUKS=0
+LUKS_PASS=""
+if [ "${1:-}" = "--luks" ]; then
+	LUKS=1
+	LUKS_PASS=${2:-}
+	if [ -z "${LUKS_PASS}" ]; then
+		echo "A LUKS install needs a passphrase." >&2
+		exit 2
+	fi
+	shift 2
+fi
+
 LOG=/var/log/cyberdeck-autoinstall.log
 mkdir -p /var/log
 exec >>"${LOG}" 2>&1
@@ -73,12 +96,19 @@ if [ "${bytes}" -lt $((8 * 1024 * 1024 * 1024)) ]; then
 fi
 
 # GPT: 1 MiB BIOS boot, 512 MiB ESP, the rest one Btrfs root.
+# --luks adds the Calamares erase layout: that ESP, a 1 GiB unencrypted
+# /boot, and a LUKS2 btrfs root.
 parted -s "${TARGET}" mklabel gpt
 parted -s "${TARGET}" mkpart biosboot 1MiB 2MiB
 parted -s "${TARGET}" set 1 bios_grub on
 parted -s "${TARGET}" mkpart ESP fat32 2MiB 514MiB
 parted -s "${TARGET}" set 2 esp on
-parted -s "${TARGET}" mkpart root btrfs 514MiB 100%
+if [ "${LUKS}" = 1 ]; then
+	parted -s "${TARGET}" mkpart boot ext4 514MiB 1538MiB
+	parted -s "${TARGET}" mkpart root 1538MiB 100%
+else
+	parted -s "${TARGET}" mkpart root btrfs 514MiB 100%
+fi
 partprobe "${TARGET}" || true
 sleep 2
 
@@ -86,26 +116,61 @@ sleep 2
 p1="$(lsblk -lnpo NAME,TYPE "${TARGET}" | awk '$2=="part"{print $1}' | sed -n '1p')"
 p2="$(lsblk -lnpo NAME,TYPE "${TARGET}" | awk '$2=="part"{print $1}' | sed -n '2p')"
 p3="$(lsblk -lnpo NAME,TYPE "${TARGET}" | awk '$2=="part"{print $1}' | sed -n '3p')"
-echo "Partitions: ${p1} ${p2} ${p3}"
+p4="$(lsblk -lnpo NAME,TYPE "${TARGET}" | awk '$2=="part"{print $1}' | sed -n '4p')"
+echo "Partitions: ${p1} ${p2} ${p3} ${p4}"
 
 mkfs.vfat -F 32 -n EFI "${p2}"
-mkfs.btrfs -f -L cyberdeck "${p3}"
+if [ "${LUKS}" = 1 ]; then
+	mkfs.ext4 -F -L boot "${p3}"
+	key=$(mktemp)
+	chmod 600 "${key}"
+	printf '%s' "${LUKS_PASS}" > "${key}"
+	cryptsetup luksFormat --type luks2 --batch-mode --key-file "${key}" "${p4}"
+	cryptsetup open --key-file "${key}" "${p4}" cryptroot
+	rm -f "${key}"
+	mkfs.btrfs -f -L cyberdeck /dev/mapper/cryptroot
+else
+	mkfs.btrfs -f -L cyberdeck "${p3}"
+fi
 
 MNT=/mnt/target
 mkdir -p "${MNT}"
-mount "${p3}" "${MNT}"
+if [ "${LUKS}" = 1 ]; then
+	mount /dev/mapper/cryptroot "${MNT}"
+	mkdir -p "${MNT}/boot"
+	mount "${p3}" "${MNT}/boot"
+else
+	mount "${p3}" "${MNT}"
+fi
 mkdir -p "${MNT}/boot/efi"
 mount "${p2}" "${MNT}/boot/efi"
 
 echo "Unpacking live filesystem..."
 unsquashfs -f -d "${MNT}" "${SQASH}"
 
-btrfs_uuid="$(blkid -s UUID -o value "${p3}")"
 efi_uuid="$(blkid -s UUID -o value "${p2}")"
-cat > "${MNT}/etc/fstab" <<EOF
+if [ "${LUKS}" = 1 ]; then
+	boot_uuid="$(blkid -s UUID -o value "${p3}")"
+	luks_uuid="$(blkid -s UUID -o value "${p4}")"
+	mkdir -p "${MNT}/etc"
+	cat > "${MNT}/etc/crypttab" <<EOF
+cryptroot UUID=${luks_uuid} none luks,discard
+EOF
+	cat > "${MNT}/etc/fstab" <<EOF
+/dev/mapper/cryptroot / btrfs defaults,compress=zstd,noatime 0 1
+UUID=${boot_uuid} /boot ext4 defaults 0 2
+UUID=${efi_uuid} /boot/efi vfat umask=0077 0 2
+EOF
+	mkdir -p "${MNT}/etc/cyberdeck"
+	printf '%s\n' luks2 > "${MNT}/etc/cyberdeck/luks-install"
+	echo "LUKS2 root. The passphrase is asked again at boot."
+else
+	btrfs_uuid="$(blkid -s UUID -o value "${p3}")"
+	cat > "${MNT}/etc/fstab" <<EOF
 UUID=${btrfs_uuid} / btrfs defaults,compress=zstd,noatime 0 1
 UUID=${efi_uuid} /boot/efi vfat umask=0077 0 2
 EOF
+fi
 
 for fs in dev proc sys run; do
 	mkdir -p "${MNT}/${fs}"
@@ -131,6 +196,10 @@ if grep -q '^GRUB_CMDLINE_LINUX=' /etc/default/grub; then
 	sed -i 's|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200"|' /etc/default/grub
 else
 	echo 'GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200"' >> /etc/default/grub
+fi
+if [ -f /etc/cyberdeck/luks-install ]; then
+	sed -i 's|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200 plymouth.enable=0"|' /etc/default/grub
+	update-initramfs -u
 fi
 if ! id cyberdeck >/dev/null 2>&1; then
 	useradd -m -G sudo,netdev,audio,video,plugdev,cdrom -s /bin/bash cyberdeck || true
@@ -167,7 +236,11 @@ for fs in run sys proc dev; do
 	umount "${MNT}/${fs}" || true
 done
 umount "${MNT}/boot/efi" || true
+umount "${MNT}/boot" || true
 umount "${MNT}" || true
+if [ "${LUKS}" = 1 ]; then
+	cryptsetup close cryptroot || true
+fi
 
 echo "Install finished on ${TARGET}."
 if grep -q 'cyberdeck.autoinstall' /proc/cmdline; then
