@@ -9,7 +9,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 4 0 obj
-<< /Length 1909 >>
+<< /Length 1871 >>
 stream
 BT
 /F1 11 Tf
@@ -27,8 +27,9 @@ BT
 () '
 (This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.) '
 () '
-(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\). Copyright \(c\) 2026 Project) '
-(authors. Credit the maintainers and Cyberdeck OS if you share or adapt it.) '
+(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\). Copyright \(c\) 2026 the) '
+(Cyberdeck OS maintainers. Credit the Cyberdeck OS maintainers and Cyberdeck OS if you) '
+(share or adapt it.) '
 () '
 (The behavior the guide describes is specified in [../SPEC.md]\(../SPEC.md\).) '
 () '
@@ -62,17 +63,17 @@ BT
 (The boot menu title is Cyberdeck OS Beta 1 \(Plow\). It lists the 7.3 backports kernel and) '
 (the Debian 13 6.12 kernel.) '
 () '
-(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 ET
 endstream
 endobj
 5 0 obj
-<< /Length 1987 >>
+<< /Length 2001 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
 (live-use.md) '
 () '
@@ -87,9 +88,9 @@ BT
 (desktop.) '
 () '
 (The desktop uses Daybreak or Nightwatch from the clock. The manual icon is on the desktop.) '
-(Support Cyberdeck OS is in the application menu. The Conky HUD shows CPU, battery, and) '
-(network when those devices exist. System sounds use the Ocean theme. On AC the power) '
-(profile is Performance, on battery it is Balanced, and on low battery it is Power Saver.) '
+(The Conky HUD shows CPU, battery, and network when those devices exist. System sounds use) '
+(the Ocean theme. On AC the power profile is Performance, on battery it is Balanced, and on) '
+(low battery it is Power Saver.) '
 () '
 (The live firewall drops incoming traffic and allows outgoing traffic. Chrome installs) '
 (itself when the network is up. The larger Alpha 3 apps install from Install Extras or the) '
@@ -120,17 +121,17 @@ BT
 (Repair and rollback) '
 () '
 (Status: written for Beta 1 \(Plow\).) '
-() '
 ET
 endstream
 endobj
 6 0 obj
-<< /Length 2051 >>
+<< /Length 2042 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+() '
 (At the installed GRUB menu, the advanced or main list includes snapshot entries from) '
 (grub-btrfs after apt has taken a snapshot. Booting a snapshot returns the Btrfs root to) '
 (that moment. Data you stored only on /library is not inside the root snapshot.) '
@@ -178,25 +179,22 @@ BT
 (The desktop icon Cyberdeck OS Manual opens the PDF in Okular. Okular is the default PDF) '
 (application.) '
 () '
-(Snapshots) '
 ET
 endstream
 endobj
 7 0 obj
-<< /Length 2122 >>
+<< /Length 2078 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+(Snapshots) '
 () '
 (Snapper keeps the 4 newest numbered snapshots \(NUMBER_LIMIT=4\), which is two pre/post) '
 (pairs from apt. Apt takes a snapshot before it changes packages.) '
 () '
-(Support) '
-() '
-(Support Cyberdeck OS in the menu opens X Money, Cash App, and Venmo. Nothing is charged) '
-(from that window.) '
+(License) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -237,18 +235,18 @@ BT
 () '
 (The image includes Distrobox and Podman. Use them when a program is packaged for Ubuntu or) '
 (Arch.) '
+() '
+(distrobox create --name ubuntu --image ubuntu:24.04) '
 ET
 endstream
 endobj
 8 0 obj
-<< /Length 2452 >>
+<< /Length 2502 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-() '
-(distrobox create --name ubuntu --image ubuntu:24.04) '
 (distrobox enter ubuntu) '
 () '
 (Ollama has no apt repository. Project Nomad runs the ollama/ollama container on) '
@@ -275,11 +273,11 @@ BT
 () '
 (It also starts the Supply Depot apps except Vaultwarden: Kiwix \(8090\), Kolibri, Flatnotes,) '
 (CyberChef, Stirling PDF, File Browser, Calibre Web, IT Tools, Excalidraw, Homebox,) '
-(Jellyfin \(8490\), LibreTranslate, Meshtastic Web container \(9445\), and MeshCore Web \(9444\).) '
-(The meshtasticd web page itself is https://localhost:9443. Accept its certificate once.) '
-(Each image is pulled on its own, with retries, and a failure is listed at the end instead) '
-(of cancelling the others. Their data directories are under /library/nomad/storage.) '
-(Qdrant's directory is mode 777 so the container can write it.) '
+(Jellyfin \(8490\), LibreTranslate, and the Meshtastic Web container \(9445\). MeshCore Web is) '
+(not installed. The meshtasticd web page itself is https://localhost:9443. Accept its) '
+(certificate once. Each image is pulled on its own, with retries, and a failure is listed) '
+(at the end instead of cancelling the others. Their data directories are under) '
+(/library/nomad/storage. Qdrant's directory is mode 777 so the container can write it.) '
 () '
 (The firewall allows those published LAN ports, plus Nomad on 8443 and Open WebUI on 3443,) '
 (only from 192.168.0.0/16 and 10.0.0.0/8. Ollama, Dozzle, and Qdrant stay on localhost.) '
@@ -295,24 +293,25 @@ BT
 (Meshtastic) '
 () '
 (Status: written for Beta 1 \(Plow\).) '
+() '
+(meshtasticd is installed from the Meshtastic repository configured for Debian 13. Its web) '
 ET
 endstream
 endobj
 9 0 obj
-<< /Length 1304 >>
+<< /Length 1251 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-() '
-(meshtasticd is installed from the Meshtastic repository configured for Debian 13. Its web) '
 (server listens on port 9443 with a self-signed certificate that is created the first time) '
 (the service starts. Open https://localhost:9443 and accept that certificate once. The TCP) '
 (API listens on port 4403. Both ports are reachable from this computer and from the local) '
 (network, and the firewall drops them from the public internet. The Supply Depot Meshtastic) '
 (Web container, if you install it, is on port 9445 so it does not take 9443. MeshCore Web) '
-(is on port 9444 when its image can be pulled. Vaultwarden is not installed.) '
+(is not installed. The registry would not serve that image; Beta 2 will try again.) '
+(Vaultwarden is left out on purpose.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -359,18 +358,18 @@ xref
 0000000058 00000 n 
 0000000151 00000 n 
 0000000221 00000 n 
-0000002182 00000 n 
-0000004221 00000 n 
-0000006324 00000 n 
-0000008498 00000 n 
-0000011002 00000 n 
-0000012358 00000 n 
-0000012485 00000 n 
-0000012612 00000 n 
-0000012739 00000 n 
-0000012866 00000 n 
-0000012993 00000 n 
+0000002144 00000 n 
+0000004197 00000 n 
+0000006291 00000 n 
+0000008421 00000 n 
+0000010975 00000 n 
+0000012278 00000 n 
+0000012405 00000 n 
+0000012532 00000 n 
+0000012659 00000 n 
+0000012786 00000 n 
+0000012913 00000 n 
 trailer << /Size 16 /Root 1 0 R >>
 startxref
-13120
+13040
 %%EOF

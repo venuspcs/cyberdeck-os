@@ -11,7 +11,6 @@ The product requirements are in [SPEC.md](SPEC.md).
 - [x] How-To outline and chapter stubs in `docs/guide/`
 - [x] Directory skeleton with a README in each future work area
 - [x] Contributing guide, code of conduct, security policy, issue templates, pull request template
-- [x] Funding links (Cash App and Venmo only)
 - [x] `.gitignore` for live-build and image output
 - [x] Homestead themes, Welcome, Field Dashboard, offline maps, and release codenames recorded in the spec
 - [ ] Maintainer pass over the spec before any build config is added
@@ -89,10 +88,9 @@ These are part of the spec. They land with the earliest milestone that can carry
 
 - [ ] How-To guide written in `docs/guide/`
 - [ ] Guide exported to PDF, Kiwix ZIM, and ODT, and included for offline reading
-- [ ] Cyberdeck Control Panel (update, repair, backup, drive health, move `/library`, restart Nomad, theme and display modes, support-the-creator link)
+- [ ] Cyberdeck Control Panel (update, repair, backup, drive health, move `/library`, restart Nomad, theme and display modes)
 - [ ] Final Daybreak and Nightwatch artwork, plus the shared logo, in `branding/`
 - [ ] Release 1.0 named Axe. Later numbered releases take the next homestead-tool codename
 
 ## Explicitly later
 
-- [ ] GitHub Sponsors, only after the Cyberdeck OS maintainers enrolls. Until then, funding stays on the custom links in `.github/FUNDING.yml`.
