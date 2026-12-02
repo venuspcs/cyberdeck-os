@@ -74,18 +74,24 @@ fi
 # stays in the image after live-build removes the archive list.
 rm -f config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
 rm -f config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
-rm -rf config/includes.chroot/etc/apt/sources.list.d/meshtastic.sources \
-	config/includes.chroot/usr/share/keyrings/meshtastic-archive-keyring.gpg
+rm -rf config/includes.chroot
 if [ "${PROFILE}" = "full" ]; then
-	mkdir -p config/archives config/includes.chroot/usr/share/keyrings config/includes.chroot/etc/apt/sources.list.d
+	mkdir -p config/archives \
+		config/includes.chroot_after_packages/usr/share/keyrings \
+		config/includes.chroot_after_packages/etc/apt/sources.list.d
 	install -m 0644 "${ROOT}/installer/meshtastic-obs.key" config/archives/meshtastic.key.chroot
 	printf '%s\n' 'deb http://download.opensuse.org/repositories/network:/Meshtastic:/beta/Debian_13/ ./' \
 		> config/archives/meshtastic.list.chroot
 	cp "${ROOT}/packages/amd64/full.list.chroot" config/package-lists/full.list.chroot
 	cp "${ROOT}/packages/amd64/alpha3.list.chroot" config/package-lists/alpha3.list.chroot
+	# live-build rejects files in both includes.chroot and
+	# includes.chroot_after_packages. The signed source stays with the
+	# other image files, after packages are installed.
+	rm -rf config/includes.chroot
 	gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" \
-		> config/includes.chroot/usr/share/keyrings/meshtastic-archive-keyring.gpg
-	cp "${ROOT}/installer/meshtastic.sources" config/includes.chroot/etc/apt/sources.list.d/meshtastic.sources
+		> config/includes.chroot_after_packages/usr/share/keyrings/meshtastic-archive-keyring.gpg
+	cp "${ROOT}/installer/meshtastic.sources" \
+		config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.sources
 else
 	rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
 	rm -f config/package-lists/full.list.chroot config/package-lists/alpha3.list.chroot
