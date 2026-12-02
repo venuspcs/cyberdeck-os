@@ -2,15 +2,17 @@
 
 Each release fixes bugs found in the prior version before adding new features.
 
-## 1.0.5 - Public release
+## 1.0.5 - Test only
+Not a public release. It stays test-only and is not tagged or published.
 - Fix bugs and issues found in 1.0.4, including the three failing tests (GPU memory check on AMD, GUI tab count and orb timer, privileged-package symlink check).
-- Security pass before going public: API token and session handling, jobs API, and application file-access scope.
-- Remove any private data from the repository before it is made public.
+- Security pass: API token and session handling, jobs API, and application file-access scope.
+- Remove any private data from the repository.
 - Model Database: discover and download user-selected models from the Ollama library and Hugging Face (GGUF), filtered by what fits each machine; one-click pull with confirm, cached for offline use.
-- Publish to the public repository with a full app description, install instructions, and a bug-reporting path.
 
-## 1.0.6 - Themes
-- User-definable custom themes.
+## 1.0.6 - First public release
+- Fix the 1.0.5 test notes: Local AI layout, batch download with a size confirm, hide models that do not fit, live install progress, uninstall for tools and models, memory and jobs kept across upgrades, Home model returns to Auto, Eyes and Hands activation, larger settings sections, and the load-balancing wording.
+- User-definable custom themes, with the Jarvis theme still built in.
+- Install instructions, a bug-reporting path, and draft release notes for this first public release.
 
 ## 1.0.7 - Build from a reference
 - Stronger coding: rebuild an application or website from a reference, screenshot, or spec.

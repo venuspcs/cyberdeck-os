@@ -19,7 +19,8 @@ import { loadSessionToken, bearerMatches, tokenEquals, cookieValue, newJobToken 
 import { appendAudit, splitRootRequests } from './rootqueue.mjs'
 import { pairingAcceptable, pairingProblem, newPairingSecret } from './pairing.mjs'
 import { goRequest, statusRequest, chooseGoModel, dedupeChain, chatPrefix, summaryWithSteps, tidySummary, formatJobLog, jobLogName, LIGHT_PEER_TIMEOUT_MS, activeJobReport } from './jobtext.mjs'
-import { rowsFromCatalog, parseHfModels, readHfCache, writeHfCache, pullAllowed } from './discover.mjs'
+import { rowsFromCatalog, parseHfModels, readHfCache, writeHfCache, pullAllowed, formatPullLine, removalPlan } from './discover.mjs'
+import { jobsDir } from './jobsdir.mjs'
 import { socketPath, pairingSecretPath } from './apitoken.mjs'
 import { xWriteBlocked } from './xgate.mjs'
 
@@ -28,12 +29,75 @@ const cfg = loadGlobal()
 const x = createService({ port: cfg.listen.port })
 fs.mkdirSync(cfg.projectsRoot, { recursive: true })
 const jobs = new Map()
+const pullState = { model: '', lines: [], done: true, error: '' }
+const pullQueue = []
+let pullActive = false
+function enqueuePull(model) {
+  pullQueue.push(model)
+  pullState.done = false
+  if (!pullActive) pumpPull()
+}
+function pumpPull() {
+  if (pullActive) return
+  const model = pullQueue.shift()
+  if (!model) { pullState.done = true; return }
+  pullActive = true
+  pullState.model = model
+  pullState.done = false
+  pullState.error = ''
+  pullState.lines.push('Starting download of ' + model)
+  readPull(model).catch(e => {
+    pullState.error = e.message || String(e)
+    pullState.lines.push('Download failed: ' + pullState.error)
+  }).finally(() => {
+    pullActive = false
+    if (!pullState.error) pullState.lines.push('Download finished: ' + model)
+    if (pullState.lines.length > 400) pullState.lines.splice(0, pullState.lines.length - 400)
+    if (pullQueue.length) pumpPull()
+    else pullState.done = true
+  })
+}
+async function readPull(model) {
+  const res = await fetch(ollamaBase() + '/api/pull', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model, stream: true }),
+  })
+  if (!res.ok || !res.body) {
+    pullState.error = 'HTTP ' + res.status
+    pullState.lines.push('Download failed: ' + pullState.error)
+    return
+  }
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  while (true) {
+    const step = await reader.read()
+    if (step.done) break
+    buf += dec.decode(step.value, { stream: true })
+    let nl
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (!line) continue
+      let obj = { status: line }
+      try { obj = JSON.parse(line) } catch { /* status text */ }
+      const text = formatPullLine(obj)
+      if (text) pullState.lines.push(text)
+      if (pullState.lines.length > 400) pullState.lines.splice(0, pullState.lines.length - 400)
+      if (obj && obj.error) {
+        pullState.error = String(obj.error)
+        return
+      }
+    }
+  }
+}
 // A crash must never take running work or open streams with it: log and keep serving.
 process.on('unhandledRejection', e => console.error('unhandledRejection:', e?.stack || e))
 process.on('uncaughtException', e => { console.error('uncaughtException:', e?.stack || e); for (const j of jobs.values()) if (isActive(j)) saveJob(j); process.exit(1) })
 
 // ---------- job persistence: results survive client disconnects and daemon restarts ----------
-const JOBS_DIR = process.env.AIME_JOBS_DIR || path.join(os.homedir(), '.local', 'share', 'aime', 'jobs'); fs.mkdirSync(JOBS_DIR, { recursive: true, mode: 0o700 }); try { fs.chmodSync(JOBS_DIR, 0o700) } catch { /* already private */ }
+const JOBS_DIR = process.env.AIME_JOBS_DIR || jobsDir(DATA_DIR); fs.mkdirSync(JOBS_DIR, { recursive: true, mode: 0o700 }); try { fs.chmodSync(JOBS_DIR, 0o700) } catch { /* already private */ }
 const saveJob = job => { try { const { subs, files, proc, _decide, _savedAs, ...j } = job; j.files = files ? [...files] : undefined; j.events = j.events.slice(-400); const file = path.join(JOBS_DIR, job.id + '.json'); fs.writeFileSync(file, JSON.stringify(j), { mode: 0o600 }); try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ } job._savedAs = job.status } catch {} }
 const sessionToken = () => loadSessionToken()
 sessionToken()
@@ -87,7 +151,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.5', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.6', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -882,8 +946,31 @@ async function handle(req, res, surface) {
       const b = await body(req)
       const name = b.source === 'huggingface' && !String(b.model || '').startsWith('hf.co/') ? `hf.co/${b.model}` : String(b.model || '')
       if (!pullAllowed(name, b.confirm === true)) return send(res, 400, { error: 'confirm the download first' })
-      void post(ollamaBase() + '/api/pull', {}, { model: name, stream: false }).catch(e => console.error('model pull failed:', e.message))
+      enqueuePull(name)
       return send(res, 200, { started: true, model: name })
+    }
+    if (p === '/api/discover/progress' && req.method === 'GET') {
+      const since = Math.max(0, Number(url.searchParams.get('since') || 0) || 0)
+      return send(res, 200, {
+        lines: pullState.lines.slice(since),
+        next: pullState.lines.length,
+        done: pullState.done && !pullActive && pullQueue.length === 0,
+        model: pullState.model,
+        error: pullState.error,
+      })
+    }
+    if (p === '/api/models/remove' && req.method === 'POST') {
+      const b = await body(req)
+      const plan = removalPlan(b.model, b.confirm === true, DATA_DIR)
+      if (!plan.ok) return send(res, 400, { error: plan.error })
+      if (plan.kind === 'gguf') {
+        try { fs.unlinkSync(plan.path) } catch { return send(res, 400, { error: 'could not delete the file' }) }
+        return send(res, 200, { removed: true, kind: 'gguf' })
+      }
+      const gone = await post(ollamaBase() + '/api/delete', {}, { model: plan.model })
+      const text = await gone.text()
+      if (!gone.ok) return send(res, 400, { error: (text || 'ollama did not remove it').slice(0, 200) })
+      return send(res, 200, { removed: true, kind: 'ollama' })
     }
     if (p === '/api/deps') { const s = await deps.check(cfg); return send(res, 200, { status: s, plan: deps.plan(s) }) }
     if (p === '/api/deps/install' && req.method === 'POST') { const b = await body(req); const st = (deps.plan(await deps.check(cfg))).find(x => x.cmd === b.step?.cmd); if (!st) return send(res, 400, { error: 'unknown step: only steps from /api/deps are accepted' }); return send(res, 200, await deps.install(st, b.consent === true)) }
