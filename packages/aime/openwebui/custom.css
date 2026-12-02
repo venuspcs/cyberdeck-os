@@ -1,0 +1,17 @@
+/* AIME HUD theme for Open WebUI. Near-black surfaces, cyan accents, pixel headings (VT323, SIL OFL).
+   Loaded from /static/custom.css (Open WebUI already links it). Install with apply-theme.sh; undo with apply-theme.sh --restore. */
+@font-face { font-family: 'VT323'; src: url('/static/VT323-Regular.ttf'); }
+:root, html.dark, html.oled-dark, .dark {
+  --color-gray-50: #d3efe9; --color-gray-100: #bfe3dc; --color-gray-200: #9fc8c0; --color-gray-300: #7ea39b; --color-gray-400: #5d7f78;
+  --color-gray-500: #3f5d57; --color-gray-600: #26443e; --color-gray-700: #173a34; --color-gray-800: #0f2a26; --color-gray-850: #0b1b1c;
+  --color-gray-900: #0b1115; --color-gray-950: #06090b;
+}
+html.dark body, html.oled-dark body, .dark body { background: #06090b !important; color: #d3efe9; }
+html.dark #sidebar, html.oled-dark #sidebar { background: #0b1115 !important; border-right: 1px solid #134039; }
+html.dark .bg-white, html.dark [class*='dark:bg-gray-900'] { background-color: #06090b !important; }
+html.dark button[type='submit'], html.dark .bg-black { background-color: #00ffcc !important; color: #00130f !important; }
+html.dark a { color: #00ffcc; }
+html.dark ::selection { background: #00ffcc; color: #00130f; }
+html.dark h1, html.dark h2, html.dark .text-2xl, html.dark .text-3xl, html.dark .text-4xl { font-family: 'VT323', monospace; letter-spacing: 2px; color: #00ffcc; }
+html.dark textarea:focus, html.dark input:focus, html.dark button:focus-visible { outline: 2px solid #7dffe6; outline-offset: 1px; }
+html.dark pre, html.dark code { border: 1px solid #134039; }

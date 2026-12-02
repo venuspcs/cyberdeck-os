@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Compressed memory (zram)
+Comment=Turn compressed swap on or off, or pick 25, 50, or 75 percent of RAM. Asks for your password.
+Exec=/usr/bin/cyberdeck-zram
+Terminal=true
+Categories=System;Settings;

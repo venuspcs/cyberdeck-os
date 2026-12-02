@@ -1,7 +1,10 @@
 # Project Nomad services for Cyberdeck OS.
 # Secrets marked __NAME__ are filled in by cyberdeck-nomad-setup.
-# Storage is /library. Ollama is the host service on 127.0.0.1:11434.
-# Open WebUI uses that service. A second container would take the same port.
+# Storage is /library. Ollama is published only on 127.0.0.1:11434
+# when that port is free. If the host already listens there (AIME's
+# ollama.service), the ollama service below is omitted and Open WebUI
+# and Nomad use the host via host.docker.internal. Nothing depends on
+# the ollama container, so a port clash cannot stop the other services.
 name: project-nomad
 
 services:
@@ -33,6 +36,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - LOG_LEVEL=info
+      - OLLAMA_BASE_URL=__OLLAMA_BASE_URL__
     depends_on:
       - mysql
       - redis
@@ -56,6 +60,19 @@ services:
     volumes:
       - /library/nomad/redis:/data
 
+# OLLAMA_SERVICE
+  ollama:
+    image: ollama/ollama:latest
+    container_name: nomad_ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+    volumes:
+      - /library/ollama:/root/.ollama
+# OLLAMA_SERVICE
+
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
     container_name: nomad_open_webui
@@ -65,7 +82,7 @@ services:
     ports:
       - "127.0.0.1:3000:8080"
     environment:
-      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - OLLAMA_BASE_URL=__OLLAMA_BASE_URL__
       - DEFAULT_MODELS=llama3.2:3b
       - WEBUI_AUTH=true
       - ENABLE_SIGNUP=false

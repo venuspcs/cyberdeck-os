@@ -1,0 +1,12 @@
+#!/bin/sh
+# Open the AIME download page. The address lives only in aime-url.
+set -eu
+url=$(tr -d '[:space:]' < /usr/share/cyberdeck/aime-url)
+case "$url" in
+	https://*) ;;
+	*)
+		echo "The AIME link must be an https address." >&2
+		exit 1
+		;;
+esac
+exec xdg-open "$url"

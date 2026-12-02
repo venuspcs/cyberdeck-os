@@ -10,7 +10,7 @@ The system is a Debian 13 live and installable OS. Its job is to run Project Nom
 
 Build 3 boots with Secure Boot left on and the factory Microsoft keys. The USB and the installed system start from Debian's Microsoft-signed shim, then Debian's signed GRUB, then the signed kernel. An earlier image used unsigned GRUB as `BOOTX64.EFI`, and factory Secure Boot rejected that stick.
 
-This image also adds automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual and one Install Cyberdeck OS icon. The installed desktop has the manual, Install Extras, Project Nomad Setup, and Open WebUI, and no installer icon.
+This image also adds automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual, one Install Cyberdeck OS icon, and AIME - Offline AI Agent. The installed desktop has the manual, Install Extras, Project Nomad Setup, Open WebUI, and AIME - Offline AI Agent, and no installer icon. AIME itself is not installed. The shortcut opens the download page.
 
 Nomad on this computer stays open at http://127.0.0.1:8080. From another computer on the local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is https://127.0.0.1:3443 here and on port 3443 from the LAN. Both remote pages use your Cyberdeck login. The install account is not in the `docker` group. The NVIDIA 550 driver is not in this image.
 
@@ -77,6 +77,8 @@ The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist
 These figures are estimates. RC1 testing will confirm them.
 
 **Bare minimum to boot and install:** a machine sold as 4 GB of RAM and 64 GB of disk. That is basic use only. Turn off Ask Cyberdeck AI, Android, and modern games. The installer counts gibibytes and stops a little under those labels, so that machine still passes. A 32 GB disk or 2 GB of RAM does not.
+
+**AMD64 boot:** the Lite and Full ISOs are hybrid images meant to start on x86-64 PCs from about 2009 through current machines, from USB or a disc, in legacy BIOS or UEFI, including Secure Boot and 32-bit UEFI. That rule does not apply to ARM64 or Raspberry Pi images.
 
 **Minimum (all features work, a bit slower):** a 64-bit 4-core Intel or AMD CPU from about 2015 or newer; 8 GB RAM; a 128 GB SSD, not counting the offline library; a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer); UEFI firmware.
 

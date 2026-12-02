@@ -1,0 +1,3 @@
+# Elecrow ST1262 and other CH341 SX1262 sticks (1a86:5512).
+# Start meshtasticd when the radio appears. No match, no action.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", ATTR{idProduct}=="5512", TAG+="systemd", ENV{SYSTEMD_WANTS}="meshtasticd.service"

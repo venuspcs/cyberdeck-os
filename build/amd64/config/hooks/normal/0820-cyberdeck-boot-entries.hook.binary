@@ -1,0 +1,59 @@
+#!/bin/sh
+# Safe-graphics menu entry, and a 32-bit UEFI bootloader for early machines.
+# Working directory is binary/. This does not run for ARM images.
+set -eu
+
+if [ -f boot/grub/live.cfg ] && ! grep -q 'safe graphics' boot/grub/live.cfg; then
+	linux=$(grep -m1 '^[[:space:]]*linux ' boot/grub/live.cfg || true)
+	initrd=$(grep -m1 '^[[:space:]]*initrd ' boot/grub/live.cfg || true)
+	if [ -n "${linux}" ] && [ -n "${initrd}" ]; then
+		cat >> boot/grub/live.cfg <<EOF
+
+menuentry "Live (safe graphics)" {
+${linux} nomodeset
+${initrd}
+}
+EOF
+	fi
+fi
+
+for cfg in isolinux/live.cfg syslinux/live.cfg isolinux/menu.cfg; do
+	if [ -f "${cfg}" ] && ! grep -q 'safe graphics' "${cfg}"; then
+		kernel=$(grep -m1 '^[[:space:]]*kernel ' "${cfg}" || true)
+		append=$(grep -m1 '^[[:space:]]*append ' "${cfg}" || true)
+		if [ -n "${kernel}" ] && [ -n "${append}" ]; then
+			cat >> "${cfg}" <<EOF
+
+label safe
+	menu label Live (safe graphics)
+	${kernel}
+	${append} nomodeset
+EOF
+		fi
+	fi
+done
+
+if ! command -v grub-mkimage >/dev/null 2>&1; then
+	echo "grub-mkimage is required to build bootia32.efi" >&2
+	exit 1
+fi
+mkdir -p EFI/boot
+grub-mkimage -O i386-efi -o EFI/boot/bootia32.efi -p /boot/grub \
+	part_gpt part_msdos fat ext2 iso9660 \
+	normal configfile linux boot chain \
+	search search_fs_file search_label search_fs_uuid \
+	efi_gop all_video gfxterm gzio
+# The live efi.img is only large enough for bootx64.efi. Rebuild it so bootia32.efi fits.
+if [ -f boot/grub/efi.img ]; then
+	extract=$(mktemp -d)
+	mcopy -i boot/grub/efi.img -s ::/EFI "${extract}/" 2>/dev/null || true
+	mkdir -p "${extract}/EFI/boot"
+	cp -f EFI/boot/bootia32.efi "${extract}/EFI/boot/bootia32.efi"
+	new=$(mktemp)
+	dd if=/dev/zero of="${new}" bs=1M count=16 status=none
+	mkfs.vfat -n CYBERDECK "${new}" >/dev/null
+	mcopy -i "${new}" -s "${extract}/EFI" ::/
+	mv "${new}" boot/grub/efi.img
+	rm -rf "${extract}"
+fi
+test -s EFI/boot/bootia32.efi

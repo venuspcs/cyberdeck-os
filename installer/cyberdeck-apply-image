@@ -155,6 +155,10 @@ if [ -f "$B/Cyberdeck-OS-Manual.pdf" ]; then
 	install -m 0755 "$B/desktop/Open-WebUI.desktop" /etc/skel/Desktop/Open-WebUI.desktop
 	install -m 0755 "$B/desktop/Install-System.desktop" /usr/share/applications/cyberdeck-install-system.desktop
 fi
+# AIME is not installed. The shortcut only opens the download page.
+if [ -f /usr/share/applications/aime-offline-ai-agent.desktop ]; then
+	install -m 0755 /usr/share/applications/aime-offline-ai-agent.desktop /etc/skel/Desktop/AIME-Offline-AI-Agent.desktop
+fi
 # One installer icon on the live desktop, added by the live session.
 # The installed desktop does not get one.
 rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop \
@@ -200,7 +204,15 @@ install -m 0644 "$B/cyberdeck-extras.service" /etc/systemd/system/cyberdeck-extr
 install -m 0644 "$B/cyberdeck-extras.timer" /etc/systemd/system/cyberdeck-extras.timer
 
 if [ "${1:-}" = "--packages" ]; then
+	profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)
 	apt-get update
+	if [ "${profile}" = lite ]; then
+		apt-get install -y --no-install-recommends power-profiles-daemon || true
+		systemctl enable power-profiles-daemon.service || true
+		apt-get install -y --allow-downgrades firmware-mediatek || true
+		systemctl enable systemd-timesyncd.service || true
+		systemctl enable cyberdeck-lan-firewall.service || true
+	else
 	apt-get remove -y docker.io docker-cli docker-compose docker-buildx podman-docker 2>/dev/null || true
 	apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 	# containerd.io replaces Debian containerd. Put Podman back if that removal took it.
@@ -404,4 +416,5 @@ if [ "${1:-}" = "--packages" ]; then
 	systemctl disable nginx.service || true
 	systemctl mask nginx.service || true
 	systemctl enable fail2ban.service || true
+	fi
 fi

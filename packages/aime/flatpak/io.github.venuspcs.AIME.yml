@@ -1,0 +1,125 @@
+# AIME Flatpak (Beta, for testing). Lives at packages/aime/flatpak/ in github.com/venuspcs/cyberdeck-os.
+# Build + bundle (needs network during the build for npm and pip):
+#   flatpak-builder --user --force-clean --repo=repo build-dir io.github.venuspcs.AIME.yml
+#   flatpak build-bundle repo AIME.flatpak io.github.venuspcs.AIME --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+id: io.github.venuspcs.AIME
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.node24
+command: aime-launch
+finish-args:
+  - --share=network                       # Flatpak cannot limit this to TCP 8766. The app itself listens only on 127.0.0.1 and that one peer port.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11                 # X11 sessions. Wayland stays the default when the desktop offers it.
+  - --socket=pulseaudio                   # optional voice (JARVIS Mode)
+  - --device=dri
+  - --filesystem=~/AIME-Projects:create   # agent workspace
+  # Do not grant xdg-data/aime or xdg-config/aime. Flatpak would bind the host
+  # directories over this app's own data and config (~/.var/app/<id>/data/aime
+  # and .../config/aime). An empty host folder then hides installed.json,
+  # downloaded tools, logs, and settings. The per-app directories need no
+  # extra permission.
+  # Extra disks are chosen with the desktop file chooser, one folder at a time.
+  - --filesystem=xdg-config/kdeglobals:ro # KDE scale factor, read at startup. Xft.dpi on X11 needs no file.
+  # Read-only editor config and extension folders, so a hand-installed Cline can be seen.
+  # These are not xdg-config/aime: that mount would hide this app's own settings.
+  - --filesystem=xdg-config/Code/User:ro
+  - --filesystem=xdg-config/VSCodium/User:ro
+  - --filesystem=xdg-config/Code - OSS/User:ro
+  - --filesystem=~/.vscode/extensions:ro
+  - --filesystem=~/.vscode-oss/extensions:ro
+  - --filesystem=~/.vscode-server/extensions:ro
+  # Host podman, docker, and VS Code are reached with flatpak-spawn --host.
+  # This talk name is already the narrow permission for that. It is not root.
+  # A folder on another drive is chosen with the desktop file chooser, which grants
+  # that folder only. --filesystem=host is not used: it would expose the whole disk.
+  - --talk-name=org.freedesktop.Flatpak          # GUI and daemon host tools. The agent sub-sandbox does not get this bus.
+  - --talk-name=org.freedesktop.portal.Flatpak   # flatpak-spawn --sandbox for the agent. Never --host from there.
+  - --talk-name=org.freedesktop.portal.Desktop   # xdg-open for About links. No network request from AIME.
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.kde.KWin               # optional: mini window keep-above and global hotkeys on KDE
+  - --talk-name=org.kde.kglobalaccel
+  - --own-name=io.github.venuspcs.AIME     # session bus name the KWin hotkey scripts call
+  - --env=AIME_FLATPAK=1
+  - --env=AIME_BUNDLED_NODE_MODULES=/app/lib/aime/node_modules
+build-options:
+  append-path: /usr/lib/sdk/node24/bin
+modules:
+  - name: node24
+    buildsystem: simple
+    build-commands:
+      - /usr/lib/sdk/node24/install.sh
+  - name: krb5                            # libgssapi_krb5 for QtNetwork (not in the freedesktop runtime)
+    subdir: src
+    build-options:
+      cflags: -std=gnu17                  # krb5 1.21 predates GCC 15's C23 default
+    config-opts: [--disable-static, --disable-rpath, --without-system-verto, --without-ldap, --without-keyutils]
+    cleanup: [/bin, /sbin, /share/man, /share/examples, /include, /lib/pkgconfig, /var]
+    sources:
+      - type: archive
+        url: https://kerberos.org/dist/krb5/1.21/krb5-1.21.3.tar.gz
+        sha256: b7a4cd5ead67fb08b980b21abd150ff7217e85ea320c9ed0c6dadd304840ad35
+  - name: pyqt6
+    buildsystem: simple
+    build-options:
+      build-args: [--share=network]
+    build-commands:
+      - pip3 install --no-cache-dir --prefix=/app 'PyQt6==6.8.*' 'PyQt6-Qt6==6.8.*' 'PyQt6-WebEngine==6.8.*' 'PyQt6-WebEngine-Qt6==6.8.*'
+  - name: bubblewrap
+    buildsystem: meson
+    config-opts:
+      - -Dman=disabled
+      - -Dtests=false
+      - -Dbash_completion=disabled
+      - -Dzsh_completion=disabled
+    sources:
+      - type: archive
+        url: https://github.com/containers/bubblewrap/releases/download/v0.11.0/bubblewrap-0.11.0.tar.xz
+        sha256: 988fd6b232dafa04b8b8198723efeaccdb3c6aa9c1c7936219d5791a8b7a8646
+  - name: aime
+    buildsystem: simple
+    build-options:
+      build-args: [--share=network]
+    build-commands:
+      - mkdir -p /app/lib/aime
+      - cp -r src gui desktop assets package.json README.md /app/lib/aime/
+      - |
+        set -eu
+        if [ -n "${AIME_BUILD:-}" ]; then
+          id=$(printf '%s' "$AIME_BUILD" | tr -cd '0-9a-fA-F' | head -c 7)
+        elif [ -s BUILD ]; then
+          id=$(tr -cd '0-9a-fA-F' < BUILD | head -c 7)
+        else
+          echo 'packages/aime/BUILD is missing. Stamp the short commit before the Flatpak build.' >&2
+          exit 1
+        fi
+        printf '%s\n' "$id" | grep -Eq '^[0-9a-f]{7}$'
+        printf '%s\n' "$id" > /app/lib/aime/BUILD
+      - rm -rf /app/lib/aime/desktop/__pycache__ /app/lib/aime/desktop/jarvis/__pycache__ /app/lib/aime/assets/aime-icon-source.jpg /app/lib/aime/assets/make-icons.py
+      - cd /app/lib/aime && PATH=/app/node/bin:$PATH npm install --omit=dev --no-audit --no-fund --ignore-scripts
+      - test -x /app/lib/aime/node_modules/.bin/dsh
+      - test -x /app/lib/aime/node_modules/.bin/rea
+      - /app/lib/aime/node_modules/.bin/dsh --version
+      - /app/lib/aime/node_modules/.bin/rea --version || /app/lib/aime/node_modules/.bin/rea --help
+      - install -Dm755 host/aime-priv /app/share/aime/aime-priv
+      - install -Dm644 host/io.github.venuspcs.AIME.policy /app/share/aime/io.github.venuspcs.AIME.policy
+      - install -Dm755 flatpak/aime-launch.sh /app/bin/aime-launch
+      - install -Dm755 flatpak/host-tool.sh /app/libexec/aime/host-tool
+      - install -Dm755 flatpak/approved-root.sh /app/libexec/aime/approved-root
+      - test -x /app/bin/bwrap
+      - install -Dm755 flatpak/flatpak-spawn-guard.sh /app/bin/flatpak-spawn
+      - for t in parecord paplay pactl spectacle ydotool notify-send ollama; do ln -sf /app/libexec/aime/host-tool /app/bin/$t; done
+      - install -Dm755 flatpak/qdbus-host.sh /app/bin/qdbus6
+      - ln -sfn qdbus6 /app/bin/qdbus
+      - install -Dm644 flatpak/io.github.venuspcs.AIME.desktop -t /app/share/applications
+      - install -Dm644 flatpak/io.github.venuspcs.AIME.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 flatpak/io.github.venuspcs.AIME.svg -t /app/share/icons/hicolor/scalable/apps
+      - for s in 16 24 32 48 64 128 256 512; do install -Dm644 assets/icons/hicolor/${s}x${s}/apps/io.github.venuspcs.AIME.png -t /app/share/icons/hicolor/${s}x${s}/apps; done
+    sources:
+      - type: dir
+        path: ..
+        skip: [node_modules, test, build-dir, repo, .flatpak-builder]

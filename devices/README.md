@@ -1,6 +1,6 @@
 # devices/
 
-Per-device ARM images. The generic ARM64 UEFI image for laptops, desktops, and boards is [build/arm64/](../build/arm64/README.md), not a directory here.
+Per-device ARM images. The generic ARM64 UEFI image for laptops, desktops, and boards is [build/arm64/](../build/arm64/README.md), not a directory here. The AMD64 BIOS, 32-bit UEFI, and Secure Boot work is not applied to ARM64 or Raspberry Pi images. Those use UEFI or U-Boot, and the Pi uses its own firmware.
 
 | Device | Session | Starting point |
 | --- | --- | --- |

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in for `dsh headless --json`: echoes the patch it was given and the task, as NDJSON.
+PATCH=""; while [ $# -gt 1 ]; do [ "$1" = "--patch" ] && PATCH="$2"; shift; done
+echo "{\"type\":\"info\",\"text\":\"fake dsh cwd=$(pwd)\"}"
+echo "{\"type\":\"tool\",\"text\":\"model=$(grep -m1 'model:' "$PATCH" | tail -1 | sed 's/.*model: //' | tr -d '\"')\"}"
+echo "{\"type\":\"final\",\"text\":\"done: $(echo "$1" | tr -d "\n\"\\\\" | cut -c1-400)\",\"reason\":{\"kind\":\"completed\"}}"

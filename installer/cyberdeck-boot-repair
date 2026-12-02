@@ -1,0 +1,23 @@
+#!/bin/sh
+# Reinstall GRUB for the firmware mode this system was booted in.
+# Usage: cyberdeck-boot-repair DISK
+# DISK is the whole disk, for example /dev/sda. Not a partition.
+set -eu
+disk=${1:-}
+if [ -z "${disk}" ] || [ ! -b "${disk}" ]; then
+	echo "usage: cyberdeck-boot-repair /dev/sdX" >&2
+	exit 2
+fi
+if [ -d /sys/firmware/efi ]; then
+	esp=$(findmnt -n -o SOURCE /boot/efi || true)
+	if [ -z "${esp}" ]; then
+		echo "cyberdeck-boot-repair: /boot/efi is not mounted" >&2
+		exit 1
+	fi
+	grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=cyberdeck --removable
+	grub-install --target=i386-efi --efi-directory=/boot/efi --removable --no-nvram || true
+else
+	grub-install --target=i386-pc "${disk}"
+fi
+update-grub
+echo "GRUB reinstalled for this boot mode."

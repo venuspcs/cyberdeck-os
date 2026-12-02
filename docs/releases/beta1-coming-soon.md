@@ -11,7 +11,7 @@ This note is licensed under [CC BY 4.0](../../LICENSE-docs). Copyright (c) 2026 
 - **Power profiles.** Plugged in is Performance. On battery is Balanced. Low battery is Power Saver, and the panel dims.
 - **Ocean sound theme.** Ocean is the sound theme for the live session and for a new account, including login and logout, when that account has not picked a different theme.
 - **Boot screens.** The live splash says Cyberdeck OS Beta 1 (Plow) and sits above the menu. GRUB uses the Cyberdeck theme at 1024x768, waits 15 seconds, and the countdown is readable. The installed system uses that theme too.
-- **Desktop icons.** The live desktop has the manual and Install Cyberdeck OS. The installed desktop has the manual, Install Extras, Project Nomad Setup, and Open WebUI.
+- **Desktop icons.** The live desktop has the manual, Install Cyberdeck OS, and AIME - Offline AI Agent. The installed desktop has the manual, Install Extras, Project Nomad Setup, Open WebUI, and AIME - Offline AI Agent. The AIME icon opens the download page. AIME is not installed.
 
 Also in this image: the Daybreak and Nightwatch photographs as the wallpapers, the live account and the host name `cyberdeck`, Num Lock on, Visual Studio Code filed under Development, LibreOffice as the default for office documents, a Conky on/off switch, and a Blowfish KWallet.
 
