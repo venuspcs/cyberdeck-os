@@ -199,6 +199,6 @@ Issue templates:
 Cyberdeck OS is free for anyone building a cyberdeck. If you want to support the work:
 
 - X Money: open [@VeteranPrepper](https://x.com/VeteranPrepper) and tap the $ icon
-- Build notes: [Cyberdeck OS on veteranprepper.org](https://www.veteranprepper.org/p/cyberdeck-os.html)
+- Build notes: [Cyberdeck OS blog](https://disablednavyvet.blogspot.com/p/cyberdeck-os.html)
 
 GitHub Sponsors is not set up yet. The funding link in this repository is the X profile above.
