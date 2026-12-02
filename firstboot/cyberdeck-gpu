@@ -1,50 +1,108 @@
 #!/bin/sh
+# shellcheck disable=SC2154
 # Pick a session and a kernel this GPU can actually start.
 # Live-config calls this on the ISO. cyberdeck-gpu.service calls it
 # on the installed system, before SDDM.
+# NVIDIA driver major >= 565 uses Plasma Wayland. Older drivers, an
+# unknown version, nomodeset, and cyberdeck.session=x11 use Plasma (X11).
+# A greeter choice that differs from the last automatic choice is kept.
+# This script does not switch the session by itself during a driver update;
+# the updater does not run it. The next boot does.
 set -u
 
-session=plasma
-force_x11=0
-nvidia=0
+decide=""
+for cand in \
+	"${CYBERDECK_GPU_DECIDE:-}" \
+	/usr/lib/cyberdeck/cyberdeck-gpu-decide.sh \
+	"$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/cyberdeck-gpu-decide.sh"
+do
+	if [ -n "${cand}" ] && [ -f "${cand}" ]; then
+		decide=${cand}
+		break
+	fi
+done
+if [ -z "${decide}" ]; then
+	echo "cyberdeck-gpu: session helper is missing" >&2
+	exit 1
+fi
+# shellcheck disable=SC1090
+. "${decide}"
 
-for arg in $(cat /proc/cmdline 2>/dev/null); do
+force_x11=0
+cmdline=${CYBERDECK_CMDLINE-}
+if [ -z "${CYBERDECK_CMDLINE+x}" ]; then
+	cmdline=$(cat /proc/cmdline 2>/dev/null || true)
+fi
+for arg in ${cmdline}; do
 	case "${arg}" in
 		nomodeset|cyberdeck.session=x11) force_x11=1 ;;
 	esac
 done
 
-if command -v lspci >/dev/null 2>&1; then
+nvidia=0
+if [ -n "${CYBERDECK_NVIDIA+x}" ]; then
+	nvidia=${CYBERDECK_NVIDIA}
+elif command -v lspci >/dev/null 2>&1; then
 	if lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -qi nvidia; then
 		nvidia=1
 	fi
 fi
 
-x11_session=""
-for cand in plasmax11 plasma-x11; do
-	if [ -f "/usr/share/xsessions/${cand}.desktop" ]; then
-		x11_session="${cand}"
-		break
+nvidia_version=${CYBERDECK_NVIDIA_VERSION-}
+if [ -z "${CYBERDECK_NVIDIA_VERSION+x}" ]; then
+	nvidia_version=""
+	if [ -r /proc/driver/nvidia/version ]; then
+		nvidia_version=$(awk '{
+			for (i = 1; i <= NF; i++)
+				if ($i ~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/) { print $i; exit }
+		}' /proc/driver/nvidia/version)
 	fi
-done
+	if [ -z "${nvidia_version}" ] && command -v nvidia-smi >/dev/null 2>&1; then
+		nvidia_version=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | awk 'NR==1 { print; exit }')
+	fi
+	if [ -z "${nvidia_version}" ] && command -v dpkg-query >/dev/null 2>&1; then
+		for pkg in nvidia-kernel-open-dkms nvidia-driver; do
+			got=$(dpkg-query -W -f '${Version}' "${pkg}" 2>/dev/null || true)
+			got=${got%%-*}
+			got=${got%%+*}
+			case "${got}" in
+				[0-9]*) nvidia_version=${got}; break ;;
+			esac
+		done
+	fi
+fi
 
-display_server=""
-if [ "${force_x11}" = 1 ] || [ "${nvidia}" = 1 ]; then
-	# The stock "Plasma (X11)" session is the one that reached the
-	# desktop on the 3060 Ti. The wrapper is only a fallback name.
-	if [ -n "${x11_session}" ]; then
-		session="${x11_session}"
+state_session=${CYBERDECK_STATE_SESSION-}
+if [ -z "${CYBERDECK_STATE_SESSION+x}" ] && [ -f /var/lib/sddm/state.conf ]; then
+	state_session=$(awk -F= '/^Session=/{ print $2; exit }' /var/lib/sddm/state.conf)
+fi
+auto_session=${CYBERDECK_AUTO_SESSION-}
+if [ -z "${CYBERDECK_AUTO_SESSION+x}" ] && [ -f /var/lib/cyberdeck/gpu-session-auto ]; then
+	auto_session=$(tr -d '[:space:]' < /var/lib/cyberdeck/gpu-session-auto)
+fi
+
+cyberdeck_session_plan "${nvidia}" "${force_x11}" "${nvidia_version}" "${state_session}" "${auto_session}"
+session=${plan_session}
+display_server=${plan_display}
+
+if [ "${CYBERDECK_GPU_DRY:-}" != 1 ] && [ "${session}" = plasmax11 ] && [ ! -f /usr/share/xsessions/plasmax11.desktop ]; then
+	if [ -f /usr/share/xsessions/plasma-x11.desktop ]; then
+		session=plasma-x11
 	elif [ -f /usr/share/xsessions/cyberdeck.desktop ]; then
 		session=cyberdeck
 	else
-		echo "cyberdeck-gpu: X11 session package is missing; leaving ${session}." >&2
+		echo "cyberdeck-gpu: X11 session package is missing; leaving plasma." >&2
+		session=plasma
 	fi
-	# Greeter stays on X11. Plasma (Wayland) remains in the session list.
-	# X11 is the session that is preselected. Wayland is untested on the 3060 Ti.
-	display_server=x11
 fi
 
-mkdir -p /etc/sddm.conf.d /var/lib/sddm /etc/modprobe.d /run/cyberdeck
+if [ "${CYBERDECK_GPU_DRY:-}" = 1 ]; then
+	printf 'session=%s\ndisplay=%s\nwrite_state=%s\nnvidia=%s\nversion=%s\n' \
+		"${session}" "${display_server}" "${plan_write_state}" "${nvidia}" "${nvidia_version}"
+	exit 0
+fi
+
+mkdir -p /etc/sddm.conf.d /var/lib/sddm /var/lib/cyberdeck /etc/modprobe.d /run/cyberdeck
 printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
 	"${session}" "${display_server}" "${nvidia}" >/run/cyberdeck/gpu.env
 
@@ -62,13 +120,35 @@ printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
 	echo "RememberLastUser=true"
 } >/etc/sddm.conf.d/zzz-cyberdeck-gpu.conf
 
+if [ "${plan_write_state}" = 1 ]; then
+	case "${session}" in
+		plasma) session_file=/usr/share/wayland-sessions/plasma.desktop ;;
+		plasmax11|plasma-x11|cyberdeck|cyberdeck-safe)
+			session_file=/usr/share/xsessions/${session}.desktop
+			;;
+		*) session_file=${session} ;;
+	esac
+	if [ -f /var/lib/sddm/state.conf ] && grep -q '^Session=' /var/lib/sddm/state.conf; then
+		sed -i "s|^Session=.*|Session=${session_file}|" /var/lib/sddm/state.conf
+	elif [ -f /var/lib/sddm/state.conf ]; then
+		printf 'Session=%s\n' "${session_file}" >> /var/lib/sddm/state.conf
+	else
+		printf '[Last]\nSession=%s\n' "${session_file}" > /var/lib/sddm/state.conf
+	fi
+	printf '%s\n' "${session}" > /var/lib/cyberdeck/gpu-session-auto
+fi
+
 # modeset=1 fbdev=1 matches the working live USB. Do not also put the
-# NVIDIA modules in the initramfs; that early load is what froze the Rig.
+# NVIDIA modules in the initramfs; that early load froze a tested desktop.
+# PreserveVideoMemoryAllocations needs a tmp path or suspend cannot save
+# the screen. The 595 package sets the same option in nvidia.conf.
 rm -f /etc/modprobe.d/cyberdeck-nvidia.conf
 cat > /etc/modprobe.d/zz-cyberdeck-nvidia.conf <<'EOF'
 options nvidia-drm modeset=1 fbdev=1
 options nvidia_drm modeset=1 fbdev=1
 options nvidia-current-drm modeset=1 fbdev=1
+options nvidia NVreg_PreserveVideoMemoryAllocations=1 NVreg_TemporaryFilePath=/var/tmp
+options nvidia-current NVreg_PreserveVideoMemoryAllocations=1 NVreg_TemporaryFilePath=/var/tmp
 EOF
 
 # Never let nouveau bind an NVIDIA GPU. This does not name amdgpu or i915.
@@ -82,7 +162,15 @@ EOF
 # pin X to the NVIDIA PCI device. AMD and Intel do not get this file.
 mkdir -p /etc/X11/xorg.conf.d /etc/modules-load.d
 if [ "${nvidia}" = 1 ]; then
-	for mod in nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm; do
+	# Open modules (nvidia.ko) are the Ampere path. Debian 550 still
+	# ships nvidia-current. Load whichever package is installed.
+	if dpkg -s nvidia-kernel-open-dkms >/dev/null 2>&1; then
+		nvmods="nvidia nvidia-modeset nvidia-drm nvidia-uvm"
+	else
+		nvmods="nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm"
+	fi
+	# shellcheck disable=SC2086
+	for mod in ${nvmods}; do
 		modprobe "${mod}" 2>/dev/null || true
 	done
 	i=0
@@ -93,12 +181,9 @@ if [ "${nvidia}" = 1 ]; then
 		sleep 0.5
 		i=$((i + 1))
 	done
-	printf '%s\n' \
-		nvidia-current \
-		nvidia-current-modeset \
-		nvidia-current-drm \
-		nvidia-current-uvm \
-		> /etc/modules-load.d/nvidia.conf
+	# Module names are a fixed list built above, not a glob.
+	# shellcheck disable=SC2086
+	printf '%s\n' ${nvmods} > /etc/modules-load.d/nvidia.conf
 	# Suspend hooks. Not loaded from the initramfs.
 	for unit in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do
 		if [ -e "/usr/lib/systemd/system/${unit}" ] || [ -e "/lib/systemd/system/${unit}" ]; then

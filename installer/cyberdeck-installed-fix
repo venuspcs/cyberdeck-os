@@ -96,12 +96,32 @@ if [ "${nvidia}" = 1 ]; then
 	acct=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)
 	if [ -n "${acct}" ]; then
 		mkdir -p /var/lib/sddm
+		# cyberdeck-gpu already chose the session from the installed driver.
+		# 565 and newer preselect Plasma Wayland. Older drivers stay on
+		# /usr/share/xsessions/plasmax11.desktop. Do not overwrite a newer
+		# choice with X11.
+		session_file=/usr/share/xsessions/plasmax11.desktop
+		session_label="Plasma X11"
+		if [ -f /run/cyberdeck/gpu.env ]; then
+			# shellcheck disable=SC1091
+			. /run/cyberdeck/gpu.env
+			case "${SESSION:-}" in
+				plasma)
+					session_file=/usr/share/wayland-sessions/plasma.desktop
+					session_label="Plasma Wayland"
+					;;
+				plasmax11|plasma-x11)
+					session_file=/usr/share/xsessions/${SESSION}.desktop
+					session_label="Plasma X11"
+					;;
+			esac
+		fi
 		cat > /var/lib/sddm/state.conf <<EOF
 [Last]
 User=${acct}
-Session=/usr/share/xsessions/plasmax11.desktop
+Session=${session_file}
 EOF
-		echo "cyberdeck-installed-fix: greeter preselects ${acct} on Plasma X11"
+		echo "cyberdeck-installed-fix: greeter preselects ${acct} on ${session_label}"
 	fi
 	if command -v update-grub >/dev/null 2>&1; then
 		update-grub

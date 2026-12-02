@@ -54,10 +54,16 @@ check "$ROOT/packages/amd64/ci.list.chroot" "intel-media-va-driver"
 check "$ROOT/branding/image/cyberdeck-hardware.pref" "linux-headers-"
 check "$ROOT/firstboot/cyberdeck-gpu" "plasmax11"
 check "$ROOT/firstboot/cyberdeck-gpu" "modeset=1 fbdev=1"
+check "$ROOT/firstboot/cyberdeck-gpu" "NVreg_PreserveVideoMemoryAllocations=1"
 check "$ROOT/firstboot/cyberdeck-gpu" "nvidia-suspend.service"
+check "$ROOT/firstboot/cyberdeck-gpu-decide.sh" "565"
 check "$ROOT/installer/cyberdeck-apply-image" "libnvidia-egl-wayland1"
-check "$ROOT/installer/cyberdeck-apply-image" "libnvidia-allocator1"
-check "$ROOT/installer/cyberdeck-apply-image" "nvidia-suspend-common"
+check "$ROOT/packages/nvidia-update/lib.sh" "libnvidia-allocator1"
+check "$ROOT/packages/nvidia-update/lib.sh" "nvidia-driver-pinning-595"
+check "$ROOT/installer/cyberdeck-nvidia-install" "cyberdeck_nv_apt_install"
+check "$ROOT/packages/nvidia-update/lib.sh" "nvidia-kernel-open-dkms"
+check "$ROOT/packages/nvidia-update/nvidia-driver.env" "595.112.13"
+check "$ROOT/packages/nvidia-update/lib.sh" "cyberdeck_nv_packages"
 check "$ROOT/installer/cyberdeck-apply-image" "nvidia-drm_gbm.so"
 check "$ROOT/branding/image/cyberdeck-blacklist-nouveau.conf" "blacklist nouveau"
 check "$ROOT/branding/image/cyberdeck-blacklist-nouveau.conf" "options nouveau modeset=0"
@@ -139,6 +145,24 @@ if grep -q '/etc/apt/sources.list.d/brave.sources' "$ROOT/firstboot/cyberdeck-ex
 	fail=1
 fi
 if ! "$ROOT/firstboot/cyberdeck-display-refresh" --self-test; then
+	fail=1
+fi
+if ! "$ROOT/scripts/test-nvidia-session.sh"; then
+	fail=1
+fi
+if ! python3 "$ROOT/scripts/test-alpha3.py"; then
+	fail=1
+fi
+if ! "$ROOT/packages/nvidia-update/cyberdeck-nvidia-update" --self-test; then
+	fail=1
+fi
+if ! "$ROOT/packages/nvidia-update/cyberdeck-display-scale" --self-test; then
+	fail=1
+fi
+check "$ROOT/packages/nvidia-update/cyberdeck-nvidia-rollback" "restore-home"
+check "$ROOT/packages/nvidia-update/cyberdeck-display-scale" "2560x1440"
+if grep -Rns 'NOPASSWD' "$ROOT/packages/nvidia-update" "$ROOT/installer/cyberdeck-nvidia-install" >/dev/null 2>&1; then
+	echo "NVIDIA updater must not install passwordless sudo" >&2
 	fail=1
 fi
 if [ "$fail" -ne 0 ]; then

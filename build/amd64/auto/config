@@ -81,8 +81,18 @@ install -m 0755 "${ROOT}/installer/cyberdeck-installed-fix" config/includes.chro
 install -m 0755 "${ROOT}/installer/cyberdeck-nvidia-xorg" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-xorg
 install -m 0755 "${ROOT}/installer/cyberdeck-sddm-x11-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-sddm-x11-fallback
 install -m 0755 "${ROOT}/installer/initramfs-hook-cyberdeck-nouveau" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nouveau
+install -m 0755 "${ROOT}/installer/initramfs-hook-zz-cyberdeck-nvidia-omit" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/zz-cyberdeck-nvidia-omit
 rm -f config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nvidia
 cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/sbin/cyberdeck-gpu
+install -m 0755 "${ROOT}/firstboot/cyberdeck-gpu-decide.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-gpu-decide.sh
+install -m 0755 "${ROOT}/packages/nvidia-update/lib.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/nvidia-update.sh
+install -m 0644 "${ROOT}/packages/nvidia-update/nvidia-driver.env" config/includes.chroot_after_packages/usr/lib/cyberdeck/nvidia-driver.env
+install -m 0644 "${ROOT}/packages/nvidia-update/cuda-archive-keyring.gpg" config/includes.chroot_after_packages/usr/share/cyberdeck/cuda-archive-keyring.gpg
+install -m 0755 "${ROOT}/installer/cyberdeck-nvidia-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-install
+install -m 0755 "${ROOT}/packages/nvidia-update/cyberdeck-nvidia-update" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-update
+install -m 0755 "${ROOT}/packages/nvidia-update/cyberdeck-display-scale" config/includes.chroot_after_packages/usr/bin/cyberdeck-display-scale
+install -m 0755 "${ROOT}/packages/nvidia-update/cyberdeck-nvidia-rollback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-rollback
+install -m 0755 "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-gpu.new
 install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-plasma-session
 install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session
 install -m 0755 "${ROOT}/installer/cyberdeck-session-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-session-fallback

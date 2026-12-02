@@ -218,17 +218,16 @@ if [ "${1:-}" = "--packages" ]; then
 		/usr/sbin/cyberdeck-kernel-boot-clean
 	fi
 	# egl-wayland, the GBM backend (nvidia-drm_gbm.so), and the suspend
-	# units are what Plasma Wayland needs. X11 stays the fallback session.
+	# units are what Plasma Wayland needs. Driver major >= 565 selects
+	# Wayland on the next boot. Older drivers stay on X11.
 	# Do not add the kernel modules to the initramfs.
-	if apt-get install -y nvidia-driver nvidia-kernel-dkms libnvidia-egl-wayland1 libnvidia-egl-gbm1 libnvidia-allocator1 nvidia-suspend-common libgl1-nvidia-glvnd-glx xserver-xorg-video-nvidia firmware-misc-nonfree; then
-		:
+	if [ -x /usr/sbin/cyberdeck-nvidia-install ]; then
+		/usr/sbin/cyberdeck-nvidia-install
 	else
-		apt-get -f install -y || true
-		dpkg --configure -a || true
-		echo "NVIDIA DKMS did not build. Refusing an image with a broken dpkg." >&2
+		echo "cyberdeck-nvidia-install is missing." >&2
 		exit 1
 	fi
-	# Debian installs the module as nvidia-current.ko, not nvidia.ko.
+	# Open modules install nvidia.ko. Debian 550 installed nvidia-current.ko.
 	ko=$(find /lib/modules -path '*6.12*' \( -name 'nvidia.ko' -o -name 'nvidia.ko.*' -o -name 'nvidia-current.ko' -o -name 'nvidia-current.ko.*' \) -print -quit)
 	if [ -z "${ko}" ]; then
 		echo "The NVIDIA kernel module is missing for the 6.12 kernel." >&2
@@ -243,15 +242,15 @@ if [ "${1:-}" = "--packages" ]; then
 		echo "6.12 initrd is missing after update-initramfs." >&2
 		exit 1
 	fi
-	if lsinitramfs "/boot/initrd.img-${kver612}" | grep -q 'updates/dkms/nvidia-current.ko'; then
-		echo "6.12 initrd contains nvidia-current.ko. The working live USB does not." >&2
+	if lsinitramfs "/boot/initrd.img-${kver612}" | grep -E 'updates/dkms/nvidia\.ko|updates/dkms/nvidia-current\.ko' >/dev/null; then
+		echo "6.12 initrd contains an NVIDIA module. The working live USB does not." >&2
 		exit 1
 	fi
 	echo "6.12 initrd does not contain the NVIDIA module."
 	for kv in /lib/modules/*; do
 		[ -d "${kv}" ] || continue
-		if ! find "${kv}" -name 'nvidia-current.ko*' | grep -q .; then
-			echo "Kernel ${kv} has no nvidia-current module." >&2
+		if ! find "${kv}" \( -name 'nvidia.ko*' -o -name 'nvidia-current.ko*' \) | grep -q .; then
+			echo "Kernel ${kv} has no NVIDIA module." >&2
 			exit 1
 		fi
 	done
@@ -259,18 +258,25 @@ if [ "${1:-}" = "--packages" ]; then
 	update-alternatives --auto nvidia || true
 	glx_status=$(update-alternatives --query glx 2>/dev/null | awk '/^Status:/ {print $2; exit}')
 	glx_value=$(update-alternatives --query glx 2>/dev/null | awk '/^Value:/ {print $2; exit}')
-	if [ "${glx_status}" != auto ] || [ "${glx_value}" != /usr/lib/nvidia ]; then
-		echo "glx alternative is ${glx_status:-missing} -> ${glx_value:-missing}, want auto -> /usr/lib/nvidia" >&2
+	glvnd=$(find /usr/lib -name 'libGLX_nvidia.so.0' -print -quit)
+	drv=$(find /usr/lib/xorg -name 'nvidia_drv.so' -print -quit)
+	# Debian 550 registers a glx alternative at /usr/lib/nvidia.
+	# The 595 packages install GLVND libraries directly and have no alternative.
+	if [ "${glx_status}" = auto ] && [ "${glx_value}" = /usr/lib/nvidia ]; then
+		echo "glx alternative is auto -> /usr/lib/nvidia"
+	elif [ -n "${glvnd}" ] && [ -n "${drv}" ]; then
+		echo "GLVND NVIDIA libraries: ${glvnd} and ${drv}"
+	else
+		echo "glx alternative is ${glx_status:-missing} -> ${glx_value:-missing}, and GLVND files are missing" >&2
 		exit 1
 	fi
-	echo "glx alternative is auto -> /usr/lib/nvidia"
-	gbm_so=$(find /usr/lib -name 'nvidia-drm_gbm.so' -print -quit)
+	gbm_so=$(find /usr/lib \( -name 'nvidia-drm_gbm.so' -o -name 'libnvidia-egl-gbm.so.1' \) -print -quit)
 	if [ -z "${gbm_so}" ]; then
-		echo "nvidia-drm_gbm.so is not installed." >&2
+		echo "The NVIDIA GBM library is not installed." >&2
 		exit 1
 	fi
 	gbm_dir=/usr/lib/x86_64-linux-gnu/gbm
-	if [ ! -e "${gbm_dir}/nvidia-drm_gbm.so" ]; then
+	if [ ! -e "${gbm_dir}/nvidia-drm_gbm.so" ] && [ "$(basename "${gbm_so}")" = nvidia-drm_gbm.so ]; then
 		mkdir -p "${gbm_dir}"
 		ln -s "${gbm_so}" "${gbm_dir}/nvidia-drm_gbm.so"
 	fi
