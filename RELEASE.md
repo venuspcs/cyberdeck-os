@@ -142,6 +142,5 @@ GIMP, Krita, Kdenlive, Audacity, OBS, Calibre, KiCad, Arduino, PlatformIO, the K
 
 Cyberdeck OS is free. Donations are welcome and never required.
 
-- Cash App: <[payment link removed]>
-- Venmo: <[payment link removed]>
-- X Money: visit [[handle removed]]([link removed]) on X and tap the $ icon
+- X Money: open [@VeteranPrepper](https://x.com/VeteranPrepper) and tap the $ icon
+- Build notes: <https://disablednavyvet.blogspot.com/p/cyberdeck-os.html>

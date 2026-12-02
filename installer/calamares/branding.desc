@@ -18,7 +18,7 @@ strings:
     supportUrl: "https://github.com/venuspcs/cyberdeck-os"
     knownIssuesUrl: "https://github.com/venuspcs/cyberdeck-os/issues"
     releaseNotesUrl: "https://github.com/venuspcs/cyberdeck-os"
-    donateUrl: "[payment link removed]"
+    donateUrl: "https://x.com/VeteranPrepper"
 
 sidebar: widget
 navigation: widget

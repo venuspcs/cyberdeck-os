@@ -1,24 +1,29 @@
 # Cyberdeck OS
 
-Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. the Cyberdeck OS maintainers, a disabled Navy veteran ([[handle removed]]([link removed]) on X, [[handle removed]]([link removed]) on YouTube), is building it for anyone who wants a deck that can carry an offline library.
+Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. It is built by a disabled Navy veteran ([@VeteranPrepper](https://x.com/VeteranPrepper) on X, [@Disabled_Vet_72](https://www.youtube.com/@Disabled_Vet_72) on YouTube) for anyone who wants a deck that can carry an offline library.
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 1 (Plow) is a public pre-release,** [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
+**Status: Beta 3 (Scythe) is in progress.** The ISO is coming soon. The planned tag is `v0.6.0-beta3`. That tag is not a release, and this page does not link a download for it.
 
-## Beta 1 (Plow)
+## Beta 3 (Scythe)
 
-Build 3 boots with Secure Boot left on and the factory Microsoft keys. The USB and the installed system start from Debian's Microsoft-signed shim, then Debian's signed GRUB, then the signed kernel. An earlier image used unsigned GRUB as `BOOTX64.EFI`, and factory Secure Boot rejected that stick.
+Work is on branch [`beta3-scythe`](https://github.com/venuspcs/cyberdeck-os/tree/beta3-scythe). Nothing in this list is in the public ISO yet.
 
-This image also adds automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual, one Install Cyberdeck OS icon, and AIME - Offline AI Agent. The installed desktop has the manual, Install Extras, Project Nomad Setup, Open WebUI, and AIME - Offline AI Agent, and no installer icon. AIME itself is not installed. The shortcut opens the download page.
+- **Apt updates without reflashing (planned).** `scripts/apt-repo.sh` and `.github/workflows/apt-repo.yml` can build a signed Cyberdeck OS apt repository. The workflow does not publish unless a signing key is supplied outside the repository, and GitHub Pages stays off. Installs cannot update from that repo yet.
+- **Debian branding.** The branch replaces Debian logos, the Plasma theme, Plymouth, and the login banner with Cyberdeck OS. A source check fails when those user-visible Debian marks remain.
+- **NVIDIA.** Module options turn `nvidia-drm` modeset and fbdev on. Plasma Wayland is the automatic session when the installed driver major version is 565 or newer. An in-place updater is in `packages/nvidia-update`. Open 595 modules are in the test-image notes, and this page has no hardware result for 595. The Beta 2 desktop row below is separate: that machine booted Plasma Wayland on kernel 6.12 with NVIDIA 550. Automatic Wayland selection in this branch starts at driver major 565.
+- **Conky** reads the battery and network adapters that are actually present. It does not assume `BAT0` and `wlan0`.
+- **Project Nomad.** `/var/lib/cyberdeck/nomad.done` stops first-run setup from starting again. The branch adds a Project Nomad menu entry and a desktop icon after setup has finished.
+- **Nomad fixes in the tree.** Setup reuses an Ollama that is already listening on port 11434. `meshtasticd` retries until the CH341 USB radio (`1a86:5512`) enumerates. A NetworkManager hook refreshes container networking after a link or DHCP change. Supply Depot has an Install All Updates action.
+- **Secure Boot module signing.** `cyberdeck-secureboot-sign` (menu name: Set up VirtualBox for Secure Boot) signs VirtualBox and NVIDIA DKMS modules with a machine-local Machine Owner Key. The next reboot still enrolls that key on the blue MokManager screen.
+- **Artex (optional).** Install Extras lists it under Security. It is not part of the base image. It binds to loopback and refuses any model URL that is not local Ollama on port 11434. The installer prints: "For Testing Purposes Only - use only on your own hardware and network".
 
-Nomad on this computer stays open at http://127.0.0.1:8080. From another computer on the local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is https://127.0.0.1:3443 here and on port 3443 from the LAN. Both remote pages use your Cyberdeck login. The install account is not in the `docker` group. The NVIDIA 550 driver is not in this image.
-
-ARM64 and Raspberry Pi support is on hold, planned for RC1. Ask Cyberdeck AI, a Security Center, TPM disk encryption, touch features, gaming, Windows apps, and Android are later images. Version 1.0 is aimed at before Christmas 2026.
+Until the Beta 3 ISO is posted, the current download is **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). [Alpha 3 (Hatchet)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3) stays published as well. Those assets stay up until Beta 3 ships.
 
 ## Install
 
-Download every file from [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1): `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. The joined ISO is about 4.5 GB.
+Download every file from [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1): `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, `part-ac`, and `SHA256SUMS`. The joined ISO is about 4.5 GB. This is the only public ISO. There is no Beta 2 or Beta 3 image to download.
 
 Linux, in the folder that contains the parts:
 
@@ -49,6 +54,27 @@ Checksum commands, firmware notes, and fixes are in [docs/INSTALL.md](docs/INSTA
 
 The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Beta 2 (Harrow)
+
+Beta 2 has no public ISO and no `v0.5.0-beta2` tag. It was rolled out as an in-place upgrade on the maintainer's test machines, and both booted to KDE Plasma on Wayland:
+
+- Asus Vivobook S16 cyberdeck, Ryzen AI 9 HX 370. Wi-Fi (MT7922) stayed up on WPA2 after the powersave fix. Wayland works.
+- AMD64 desktop with an RTX 3060 Ti. Wayland works on kernel 6.12 with NVIDIA 550.
+
+## What the Beta 1 ISO contains
+
+[Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) is build 3. It boots with Secure Boot left on and the factory Microsoft keys. The USB and the installed system start from Debian's Microsoft-signed shim, then Debian's signed GRUB, then the signed kernel.
+
+That image also has automatic multi-WAN load balancing (Ethernet, Wi-Fi, and a USB tether share new connections; `cyberdeck-multiwan status`), Meshtastic web on https://localhost:9443, power profiles (plugged in Performance, battery Balanced, low battery Power Saver), the Ocean sound theme, a readable GRUB menu, and a corrected live splash. The live desktop has the manual, one Install Cyberdeck OS icon, and AIME - Offline AI Agent. The installed desktop has the manual, Install Extras, Project Nomad Setup, Open WebUI, and AIME - Offline AI Agent, and no installer icon. AIME itself is not installed. The shortcut opens the download page.
+
+Nomad on this computer stays open at http://127.0.0.1:8080. From another computer on the local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is https://127.0.0.1:3443 here and on port 3443 from the LAN. Both remote pages use your Cyberdeck login. The install account is not in the `docker` group. The NVIDIA 550 driver is not in this image.
+
+## AIME
+
+AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 1.0.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.2) (`aime-v1.0.2`). It is a Flatpak. It uses Ollama on the same computer, it does not run as root, and 1.0.2 fixes the talk key so the Flatpak runs the host `qdbus6`. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
+
+The Beta 3 full-image work can bundle a Flatpak built from the `aime-1.0.6` branch. That version has no published `aime-v*` tag.
+
 ## Features
 
 - Debian 13 base with a newer backported kernel, so newer hardware (including the AMD XDNA NPU on Ryzen AI HX370) can work.
@@ -62,15 +88,15 @@ The full locked spec is in [docs/SPEC.md](docs/SPEC.md). The milestone checklist
 - Firefox ESR, Google Chrome (from Google's apt repository, installed when online), full media codecs, VLC, a Jellyfin client, LibreOffice, Flatpak with Flathub, firmware, Mesa/Vulkan, Meshtastic tools, and a ham/SDR set (GQRX, WSJT-X, Fldigi, CHIRP).
 - A host firewall enabled by default.
 - Automatic multi-WAN load balancing. When Ethernet, Wi-Fi, and a USB tether are up together, new connections are spread across the healthy links and a dead link is dropped. This is per-flow routing, not single-stream bonding. The kernel hashes each connection, including its ports. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Set `ENABLED=no` in `/etc/cyberdeck/multiwan.conf` to turn it off.
-- In-kernel AMD and Intel NPU support. The NVIDIA 550 driver is not installed. It does not build on kernel 7.3. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
+- In-kernel AMD and Intel NPU support. The public Beta 1 ISO does not include the NVIDIA 550 driver. It does not build on kernel 7.3. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image. NVIDIA module options and Wayland selection for driver 565 and newer are Beta 3 work, described above.
 - An offline package cache on `/library`, a Cyberdeck Control Panel, and a low-power/solar mode toggle.
 - Two themes, with working names Daybreak (light) and Nightwatch (dark). Each has its own rural homestead / off-grid wallpaper. Boot splash and login follow the selected theme. The theme can switch automatically at sunrise and sunset, by location or by set times.
 - A red night-vision mode (red-only screen filter) and a high-contrast sunlight mode for outdoor screens.
 - A Field Dashboard on the desktop, built as a KDE Plasma widget. Tiles can be added, removed, rearranged, and resized, with settings per tile: internal battery, multiple Bluetooth batteries, multiple Bluetooth solar charge controllers, drive space, Nomad status, Meshtastic node count, and GPS time. New BLE batteries and controllers are added as drivers.
 - Offline OpenStreetMap maps, with tiles stored on `/library`.
-- Custom boot splash, wallpaper, and logo. Artwork is not in the tree yet.
+- Custom boot splash, wallpaper, and logo. Daybreak and Nightwatch wallpapers are in the tree.
 - Release codenames taken from homestead tools. Version 1.0 is Axe.
-- A How-To guide, shipped offline as PDF, Kiwix ZIM, and ODT. The guide is outlined and not written yet.
+- A How-To under [docs/guide/](docs/guide/README.md), written for the Beta 1 image, and an offline manual shipped with that image. PDF, Kiwix ZIM, and ODT exports of the full guide are still the spec's offline set.
 
 ## System requirements
 
@@ -82,7 +108,7 @@ These figures are estimates. RC1 testing will confirm them.
 
 **Minimum (all features work, a bit slower):** a 64-bit 4-core Intel or AMD CPU from about 2015 or newer; 8 GB RAM; a 128 GB SSD, not counting the offline library; a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer); UEFI firmware.
 
-**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4–6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot, which Beta 2 will use for disk encryption. This image's encryption is a passphrase.
+**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4–6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot. The public image's disk encryption is a passphrase. TPM unlock is later.
 
 **Offline library (Project Nomad):** a separate drive of 1 TB or larger. 4 TB is a comfortable size.
 
@@ -94,7 +120,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Public ISO is Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Beta 3 (Scythe) is in progress |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
@@ -109,17 +135,21 @@ Reports use the columns in [docs/HARDWARE.md](docs/HARDWARE.md). Add a row by op
 
 | Device | CPU/GPU | Build/version | Live boot | Install | Wi-Fi | Audio | Notes | Tester |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | Build 2 | Works | Works | Stable | Not reported | Installs and boots, feels fast, Wi-Fi and Ethernet stayed up, no Debian branding. Chrome, Discover, both kernels, and ufw were OK | [[handle removed]]([link removed]) |
-| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX370, Radeon 890M | Cyberdeck OS Version 1 (Alpha), pre-fix ISO | Works | Works | Starlink 5 GHz fails | Unknown | MT7922 (`mt7921e`) on kernel `7.3.4+deb13` dropped every few minutes, then failed immediately at 802.11 authenticate on a Starlink Mini SSID (5 GHz, Ethernet plugged into that router, `CONN_FAILED`). Another SSID worked. The same laptop worked on Zorin OS and Linux Mint. The image after this report keeps MediaTek firmware on Debian 13, disables scan MAC randomization, uses a stable connection MAC, leaves powersave off, and lists the Debian 13 6.12 kernel on the GRUB menu. Branding, wallpaper, manual, and Nomad autorun issues were also found on the pre-fix ISO | [[handle removed]]([link removed]) |
+| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | Beta 2 (Harrow), in-place upgrade, no public ISO | Not part of this report | Upgrade booted | Stable on WPA2 after the powersave fix | Not reported | Plasma Wayland works | [@VeteranPrepper](https://x.com/VeteranPrepper) |
+| AMD64 desktop | RTX 3060 Ti | Beta 2 (Harrow), in-place upgrade, no public ISO | Not part of this report | Upgrade booted | Not reported | Not reported | Plasma Wayland works on kernel 6.12 with NVIDIA 550 | [@VeteranPrepper](https://x.com/VeteranPrepper) |
+| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | History: Build 2 | Works | Works | Stable | Not reported | Installs and boots, feels fast, Wi-Fi and Ethernet stayed up, no Debian branding. Chrome, Discover, both kernels, and ufw were OK | [@VeteranPrepper](https://x.com/VeteranPrepper) |
+| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX370, Radeon 890M | History: Cyberdeck OS Version 1 (Alpha), pre-fix ISO | Works | Works | Starlink 5 GHz fails | Unknown | MT7922 (`mt7921e`) on kernel `7.3.4+deb13` dropped every few minutes, then failed immediately at 802.11 authenticate on a Starlink Mini SSID (5 GHz, Ethernet plugged into that router, `CONN_FAILED`). Another SSID worked. The same laptop worked on Zorin OS and Linux Mint. The image after this report keeps MediaTek firmware on Debian 13, disables scan MAC randomization, uses a stable connection MAC, leaves powersave off, and lists the Debian 13 6.12 kernel on the GRUB menu. Branding, wallpaper, manual, and Nomad autorun issues were also found on the pre-fix ISO | [@VeteranPrepper](https://x.com/VeteranPrepper) |
 | QEMU (BIOS and UEFI) | Virtual machine, no GPU | Local full ISO `4d1a64bf8b7652401d24b3a4f1f87afd1f0fa4c85d10ecd91a86fe54462ecdc4` | Works, BIOS and UEFI, Plasma Wayland | Erase install boots to SDDM under UEFI. Snapper snapshots appear in the GRUB menu after an update | n/a | n/a | Calamares opened after the launcher fix was applied in the live session. Install alongside kept an existing ext4 file, then GRUB stopped at a prompt | Project QEMU test |
 
 ## Roadmap
 
-1. AMD64 live and installer ISO.
-2. Generic ARM64 UEFI image.
-3. The first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2).
+1. **Alpha 3 (Hatchet)** is published: [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3).
+2. **Beta 1 (Plow)** is published and is the current download: [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
+3. **Beta 2 (Harrow)** was an in-place test upgrade. It has no public ISO.
+4. **Beta 3 (Scythe)** is in progress on `beta3-scythe`. The planned tag is `v0.6.0-beta3`. The ISO is not posted.
+5. **After Beta 3,** [docs/ROADMAP.md](docs/ROADMAP.md) still calls for a generic ARM64 UEFI image (on hold, planned for RC1), then the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2), then the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
-Further device images, including the Raspberry Pi 5, follow that first handheld image. Finished images will be published on GitHub Releases with SHA256 checksums. Files larger than 2 GB will also be mirrored on SourceForge. Numbered releases take a homestead-tool codename. Version 1.0 is Axe. GitHub Actions builds the AMD64 ISO. The checklist is in [docs/ROADMAP.md](docs/ROADMAP.md).
+Finished images are published on GitHub Releases with SHA256 checksums. Files larger than 2 GB are split, and the plan is still to mirror those on SourceForge. Numbered releases take a homestead-tool codename.
 
 ## Build the AMD64 image
 
@@ -133,7 +163,7 @@ sudo scripts/build-amd64.sh ci
 
 ## Repository layout
 
-| Path | What it will hold |
+| Path | What it holds |
 | --- | --- |
 | [build/](build/README.md) | live-build configuration, split by architecture |
 | [installer/](installer/README.md) | Calamares configuration |
@@ -142,15 +172,13 @@ sudo scripts/build-amd64.sh ci
 | [packages/](packages/README.md) | Package lists for the image |
 | [devices/](devices/README.md) | Per-device ARM images |
 | [control-panel/](control-panel/README.md) | Cyberdeck Control Panel |
-| [branding/](branding/README.md) | Daybreak and Nightwatch art, boot splash, login, and logo (assets later) |
-| [scripts/](scripts/README.md) | Maintainer scripts, when there is something to automate |
+| [branding/](branding/README.md) | Daybreak and Nightwatch art, boot splash, login, and logo |
+| [scripts/](scripts/README.md) | Maintainer scripts |
 | [docs/](docs/README.md) | Spec, roadmap, and the How-To guide |
-
-Each of those directories currently contains a README and no build files.
 
 ## Contributing
 
-The useful work right now is spec review, hardware reports, and writing the How-To. Build scripts, live-build config, and GitHub Actions workflows belong with the milestone that produces a real image.
+Hardware reports and the How-To are the most useful contributions right now.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security reports go through [SECURITY.md](SECURITY.md).
 
@@ -168,10 +196,9 @@ Issue templates:
 
 ## Support the Creator
 
-Cyberdeck OS is free for anyone building a cyberdeck. If you want to support the Cyberdeck OS maintainers:
+Cyberdeck OS is free for anyone building a cyberdeck. If you want to support the work:
 
-- Cash App: <[payment link removed]>
-- Venmo: <[payment link removed]>
-- X Money: visit [[handle removed]]([link removed]) on X and tap the $ icon
+- X Money: open [@VeteranPrepper](https://x.com/VeteranPrepper) and tap the $ icon
+- Build notes: [Cyberdeck OS blog](https://disablednavyvet.blogspot.com/p/cyberdeck-os.html)
 
-GitHub Sponsors is not set up yet. The funding links in this repository are the Cash App and Venmo URLs above.
+GitHub Sponsors is not set up yet. The funding link in this repository is the X profile above.

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Support Cyberdeck OS
-Comment=X Money, Cash App, and Venmo links for the Cyberdeck OS maintainers
+Comment=X Money link for @VeteranPrepper
 Exec=/usr/bin/cyberdeck-support
 Icon=help-donate
 Terminal=false

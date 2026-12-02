@@ -5,7 +5,7 @@ title: "[Feature] "
 labels: enhancement
 ---
 
-The locked spec is [docs/SPEC.md](https://github.com/venuspcs/cyberdeck-os/blob/main/docs/SPEC.md). The project is planning / pre-alpha and does not build an image yet.
+The locked spec is [docs/SPEC.md](https://github.com/venuspcs/cyberdeck-os/blob/main/docs/SPEC.md). Cyberdeck OS is in public beta on AMD64. Beta 1 (Plow) is the current ISO.
 
 ## What you need
 
