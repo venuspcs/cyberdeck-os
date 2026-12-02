@@ -2,8 +2,8 @@
 from __future__ import annotations
 import os, shutil
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QInputDialog,
-                             QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QGroupBox, QHBoxLayout,
+                             QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget)
 from .hardware import probe, summary
 from .catalog import offerings, special_note
@@ -174,6 +174,40 @@ class LocalAiPage(QWidget):
         row.addWidget(self.b_find)
         row.addStretch(1)
         v.addLayout(row)
+        db = QGroupBox('Model database')
+        dv = QVBoxLayout(db)
+        dv.addWidget(QLabel('Search the live Ollama library and Hugging Face GGUF models. The list is saved on this computer and still opens with no connection. Nothing is downloaded until you confirm.'))
+        filters = QHBoxLayout()
+        self.model_q = QLineEdit()
+        self.model_q.setPlaceholderText('Search models, or leave blank to browse')
+        self.model_task = QComboBox()
+        self.model_task.addItems(['any', 'code', 'chat', 'reason', 'vision'])
+        self.model_fit = QCheckBox('Only models that fit this machine')
+        self.model_fit.setChecked(True)
+        self.b_model_search = QPushButton('Search')
+        self.b_model_search.clicked.connect(self.find_models)
+        filters.addWidget(self.model_q, 1)
+        filters.addWidget(self.model_task)
+        filters.addWidget(self.model_fit)
+        filters.addWidget(self.b_model_search)
+        dv.addLayout(filters)
+        self.model_note = QLabel('')
+        self.model_note.setWordWrap(True)
+        dv.addWidget(self.model_note)
+        self.model_table = QTableWidget(0, 6)
+        self.model_table.setHorizontalHeaderLabels(['Model', 'Source', 'Size', 'Quant', 'License', 'This machine'])
+        self.model_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.model_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.model_table.verticalHeader().setVisible(False)
+        self.model_table.setAlternatingRowColors(True)
+        self.model_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.model_table.setMinimumHeight(160)
+        dv.addWidget(self.model_table)
+        self.b_model_pull = QPushButton('Download selected…')
+        self.b_model_pull.clicked.connect(self.pull_selected_model)
+        dv.addWidget(self.b_model_pull)
+        self.model_rows = []
+        v.addWidget(db)
         self.log_label = QLabel('Install log: ' + install_log_path())
         self.log_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.log_label.setWordWrap(True)
@@ -217,50 +251,49 @@ class LocalAiPage(QWidget):
     def find_models(self):
         import urllib.parse
         import aime_gui
-        q, ok = QInputDialog.getText(self, 'Find a model', 'Search installed catalog, the Ollama library cache, and Hugging Face GGUF models:')
-        if not ok:
-            return
-        task, ok2 = QInputDialog.getItem(self, 'Find a model', 'Task', ['any', 'code', 'chat'], 0, False)
-        if not ok2:
-            return
+        q = self.model_q.text().strip()
+        task = self.model_task.currentText()
+        fit = '1' if self.model_fit.isChecked() else '0'
         try:
-            res = aime_gui.http('GET', '/api/discover?q=%s&task=%s' % (urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task)), timeout=8)
+            res = aime_gui.http('GET', '/api/discover?q=%s&task=%s&fit=%s' % (
+                urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task), fit), timeout=12)
         except Exception as e:
             QMessageBox.warning(self, 'AIME', str(e)[:300])
             return
         rows = [r for r in (res or {}).get('rows') or [] if isinstance(r, dict)]
-        if not rows:
-            QMessageBox.information(self, 'AIME', 'No models matched. The search also works from the saved catalog while offline.')
-            return
-        d = QDialog(self)
-        d.setWindowTitle('Models')
-        d.setMinimumWidth(640)
-        v = QVBoxLayout(d)
-        v.addWidget(QLabel('Size, quant, and license come from the catalog. Fit uses the same check as a job plan. Nothing downloads until you confirm.'))
-        pick = QComboBox()
-        for r in rows:
+        self.model_rows = rows
+        offline = bool((res or {}).get('offline'))
+        self.model_note.setText('Showing the saved catalog. There is no connection right now.' if offline else 'Live results from the Ollama library and Hugging Face.')
+        self.model_table.setRowCount(len(rows))
+        for i, r in enumerate(rows):
             mark = 'fits' if r.get('fit') else 'too big'
-            pick.addItem('%s  ·  %s GB  ·  %s  ·  %s  ·  %s' % (r.get('model'), r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark), r)
-        v.addWidget(pick)
-        buttons = QHBoxLayout()
-        go = QPushButton('Download selected')
-        close = QPushButton('Close')
-        buttons.addWidget(go)
-        buttons.addWidget(close)
-        v.addLayout(buttons)
-        def pull():
-            row = pick.currentData() or {}
-            if QMessageBox.question(self, 'AIME', 'Download %s now?' % row.get('model')) != QMessageBox.StandardButton.Yes:
-                return
-            try:
-                aime_gui.http('POST', '/api/discover/pull', {'model': row.get('model'), 'source': row.get('source') or '', 'confirm': True}, timeout=8)
-            except Exception as e:
-                QMessageBox.warning(self, 'AIME', str(e)[:300])
-                return
-            QMessageBox.information(self, 'AIME', 'Download started for %s.' % row.get('model'))
-        go.clicked.connect(pull)
-        close.clicked.connect(d.accept)
-        d.exec()
+            vals = (r.get('model') or '', r.get('source') or '', '%s GB' % r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark)
+            for col, val in enumerate(vals):
+                item = QTableWidgetItem(str(val))
+                if col == 5 and not r.get('fit'):
+                    item.setForeground(Qt.GlobalColor.darkRed)
+                if r.get('why'):
+                    item.setToolTip(str(r.get('why')))
+                self.model_table.setItem(i, col, item)
+        self.model_table.resizeRowsToContents()
+        if not rows:
+            self.model_note.setText('No models matched. The search also works from the saved catalog while offline.')
+
+    def pull_selected_model(self):
+        import aime_gui
+        row_i = self.model_table.currentRow()
+        if row_i < 0 or row_i >= len(self.model_rows):
+            QMessageBox.information(self, 'AIME', 'Select a model first. Nothing is downloaded on its own.')
+            return
+        row = self.model_rows[row_i]
+        if QMessageBox.question(self, 'AIME', 'Download %s now? This is the only step that starts a download.' % row.get('model')) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            aime_gui.http('POST', '/api/discover/pull', {'model': row.get('model'), 'source': row.get('source') or '', 'confirm': True}, timeout=8)
+        except Exception as e:
+            QMessageBox.warning(self, 'AIME', str(e)[:300])
+            return
+        QMessageBox.information(self, 'AIME', 'Download started for %s.' % row.get('model'))
 
     def refresh(self):
         try:

@@ -106,7 +106,7 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
   try { [cmd, argv] = hostCmd(cfg.dsh.bin, args) }
   catch (e) { return Promise.resolve({ code: 127, final: e.message, toolCalls: 0 }) }
   return new Promise(resolve => {
-    const env = { ...process.env, AIME_LLM_KEY: process.env.AIME_LLM_KEY || 'ollama', ...isolatedEnv(project), ...extraEnv }
+    const env = { ...process.env, ...extraEnv, AIME_LLM_KEY: process.env.AIME_LLM_KEY || 'ollama', ...isolatedEnv(project) }
     if (opts.jobId) env.AIME_JOB_ID = opts.jobId
     if (opts.jobToken) {
       env.AIME_JOB_TOKEN = opts.jobToken

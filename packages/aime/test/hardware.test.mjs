@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { buildProfile, cpuFromProc, nvidiaFromCsv, stepCheck, openCheck, thermalGuard, verifyBuffer, unsafeAfterCrash, limitsFrom, openLog, CHECK_TIERS, profileText, swapFromProc, applyLiveSwap, refreshVolatile } from '../src/hardware.mjs'
+import { buildProfile, cpuFromProc, nvidiaFromCsv, amdFromSysfs, stepCheck, openCheck, thermalGuard, verifyBuffer, unsafeAfterCrash, limitsFrom, openLog, CHECK_TIERS, profileText, swapFromProc, applyLiveSwap, refreshVolatile } from '../src/hardware.mjs'
 import { machineFits } from '../src/balance.mjs'
 
 const cpuinfo = 'processor\t: 0\nmodel name\t: Test CPU\nprocessor\t: 1\n'
@@ -39,6 +39,10 @@ assert.equal(refreshed.swap.zram, true)
 assert.match(profileText(refreshed), /including zram/)
 assert.equal(refreshVolatile(stale, { swap: zram, temps: { cpuC: 40 } }).swap.zram, true)
 assert.equal(nvidiaFromCsv(''), null)
+const apu = amdFromSysfs({ discrete: false, vramTotal: 0, vramUsed: 0, gttTotal: 8 * 1024 ** 3, gttUsed: 1024 ** 3, model: 'AMD APU' })
+assert.equal(apu.vramFreeGB, 7)
+assert.equal(apu.vramTotalGB, 8)
+assert.equal(apu.gttFreeGB, 7)
 
 let state = openCheck(0)
 state = stepCheck(state, { cpuC: 96, gpuC: 40 }, 1000)

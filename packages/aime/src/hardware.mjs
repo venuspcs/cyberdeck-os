@@ -75,12 +75,18 @@ export function nvidiaFromCsv(text) {
 export function amdFromSysfs(card) {
   if (!card) return null
   const gb = n => +((Number(n) || 0) / (1024 ** 3)).toFixed(1)
+  const vramFree = Math.max(0, (card.vramTotal || 0) - (card.vramUsed || 0))
+  const gttFree = Math.max(0, (card.gttTotal || 0) - (card.gttUsed || 0))
+  // A card with no dedicated VRAM keeps its usable memory in GTT. Report that pool.
+  const shared = !card.discrete || !(card.vramTotal > 0)
+  const free = shared ? Math.max(vramFree, gttFree) : vramFree
+  const total = shared ? (vramFree >= gttFree ? (card.vramTotal || card.gttTotal || 0) : (card.gttTotal || 0)) : (card.vramTotal || 0)
   return {
     vendor: 'amd',
     model: card.model || (card.discrete ? 'AMD GPU' : 'AMD APU'),
-    vramTotalGB: gb(card.vramTotal),
-    vramFreeGB: gb(Math.max(0, (card.vramTotal || 0) - (card.vramUsed || 0))),
-    gttFreeGB: gb(Math.max(0, (card.gttTotal || 0) - (card.gttUsed || 0))),
+    vramTotalGB: gb(total),
+    vramFreeGB: gb(free),
+    gttFreeGB: gb(gttFree),
     discrete: !!card.discrete,
     pcie: card.pcie || '',
     powerLimitW: Number(card.powerCapW) || 0,
@@ -192,11 +198,12 @@ function runNvidia() {
 
 function readAmdCard() {
   let cards = []
-  try { cards = fs.readdirSync('/sys/class/drm').filter(n => /^card\d+$/.test(n)) } catch { return null }
+  const root = process.env.AIME_DRM_ROOT || '/sys/class/drm'
+  try { cards = fs.readdirSync(root).filter(n => /^card\d+$/.test(n)) } catch { return null }
   const num = p => { try { return Number(fs.readFileSync(p, 'utf8')) } catch { return 0 } }
   const text = p => { try { return fs.readFileSync(p, 'utf8').trim() } catch { return '' } }
   for (const card of cards) {
-    const dev = `/sys/class/drm/${card}/device`
+    const dev = path.join(root, card, 'device')
     const vramTotal = num(`${dev}/mem_info_vram_total`)
     const gttTotal = num(`${dev}/mem_info_gtt_total`)
     if (!vramTotal && !gttTotal) continue

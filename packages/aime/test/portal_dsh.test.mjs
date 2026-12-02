@@ -35,7 +35,9 @@ const child = spawnSync(argv[dash + 1], argv.slice(dash + 2), {
 })
 assert.equal(child.status, 0, child.stderr)
 assert.match(child.stdout, /dsh-entry/)
-const direct = spawnSync(dsh, ['--json'], { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin' } })
+const noNode = path.join(tmp, 'no-node')
+fs.mkdirSync(noNode)
+const direct = spawnSync(dsh, ['--json'], { encoding: 'utf8', env: { ...process.env, PATH: noNode } })
 assert.notEqual(direct.status, 0)
 
 const key = ['llm', 'test', 'value'].join('-')

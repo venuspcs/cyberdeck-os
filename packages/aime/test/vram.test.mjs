@@ -24,10 +24,13 @@ printf '7234, 8192\\n'
 exit 0
 `, { mode: 0o755 })
 
+const emptyDrm = path.join(dir, 'drm-empty')
+fs.mkdirSync(emptyDrm)
 const env = {
   ...process.env,
   AIME_FLATPAK: '1',
   AIME_DATA_DIR: path.join(dir, 'data'),
+  AIME_DRM_ROOT: emptyDrm,
   PATH: `${bin}:${process.env.PATH}`,
   NVIDIA_MODE: 'ok'
 }
@@ -64,4 +67,20 @@ assert.equal(failed.info.vramFreeGB, 0)
 const failLog = fs.readFileSync(path.join(dir, 'data', 'logs', 'install.log'), 'utf8')
 assert.match(failLog, /exit=1/)
 assert.match(failLog, /NVML: library not found/)
-console.log('PASS vram (host nvidia-smi argv, parse, and failure log)')
+
+const amd = path.join(dir, 'drm-amd')
+const amdDev = path.join(amd, 'card0', 'device')
+fs.mkdirSync(amdDev, { recursive: true })
+const gib = 1024 ** 3
+fs.writeFileSync(path.join(amdDev, 'mem_info_vram_total'), '0\n')
+fs.writeFileSync(path.join(amdDev, 'mem_info_vram_used'), '0\n')
+fs.writeFileSync(path.join(amdDev, 'mem_info_gtt_total'), String(8 * gib) + '\n')
+fs.writeFileSync(path.join(amdDev, 'mem_info_gtt_used'), String(gib) + '\n')
+const apu = run({ NVIDIA_MODE: 'fail', AIME_DRM_ROOT: amd, AIME_DATA_DIR: path.join(dir, 'amd-data') })
+assert.equal(apu.status, 0, apu.stderr)
+const amdInfo = JSON.parse(apu.stdout).info
+assert.equal(amdInfo.gpuKind, 'apu')
+assert.equal(amdInfo.vramFreeGB, 7)
+assert.equal(amdInfo.vramTotalGB, 8)
+assert.equal(amdInfo.gttFreeGB, 7)
+console.log('PASS vram (host nvidia-smi argv, parse, failure log, and AMD GTT)')

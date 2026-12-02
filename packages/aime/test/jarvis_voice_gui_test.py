@@ -16,7 +16,7 @@ from piper import PiperVoice
 v = PiperVoice.load({os.path.join(DATA, 'voices', voice)!r})
 with wave.open({tmp!r} + '/ask.wav', 'wb') as wf: v.synthesize_wav('Hello, can you tell me a joke?', wf)"""], check=True, capture_output=True)
 os.environ.update(QT_QPA_PLATFORM='offscreen', AIME_GUI_NOSINGLE='1', AIME_CONFIG_DIR=tmp + '/cfg', XDG_DATA_HOME=tmp + '/data', AIME_VOICE_DIR=DATA, AIME_VOICE_TEST='1', AIME_VOICE_NULL_PLAY='1', AIME_VOICE_SAVE_TTS=tmp + '/tts.wav')
-json.dump({'jarvis': {'voice': {'voice': voice[:-5], 'sttModel': 'tiny.en'}}}, open(tmp + '/cfg/config.json', 'w'))
+json.dump({'jarvis': {'features': {'wake': False}, 'voice': {'voice': voice[:-5], 'sttModel': 'tiny.en', 'bargeIn': True}}}, open(tmp + '/cfg/config.json', 'w'))
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
