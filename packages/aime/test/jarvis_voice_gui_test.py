@@ -66,9 +66,16 @@ ok(pump(40, lambda: tts and tts[-1] is False and os.path.exists(tmp + '/tts.wav'
 ok(pump(5, lambda: not rt.mic_live), 'microphone closes when done')
 rt.set_muted(True); w.send('another one'); pump(3); n = len(tts)
 ok(len(tts) == n and rt.captions_active(), 'muted: no speech, captions on')
+spawned = int(rt.voice.proc.processId()) if rt.voice and rt.voice.proc else 0
 rt.set_voice_feature(False); pump(1)
 ok(rt.voice is None and rt.j['features']['voice'] is False, 'turning Voice off stops the worker')
-out = subprocess.run(['pgrep', '-f', 'jarvis/voice/worker.py'], capture_output=True, text=True).stdout.strip()
-ok(out == '', 'no voice worker process left behind')
+def _alive(pid):
+    if not pid: return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+ok(spawned > 0 and not _alive(spawned), 'the voice worker this test started has exited')
 w.jv_toggle.setChecked(False); pump(0.5)
 sys.exit(1 if fails else 0)

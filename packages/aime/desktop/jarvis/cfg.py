@@ -5,12 +5,14 @@ CONFIG = os.path.join(os.environ.get('AIME_CONFIG_DIR') or os.path.join(os.envir
 DEFAULTS = {
     'enabled': False,                                   # master switch: everything below is inert while this is False
     'features': {'theme': True, 'orb': True, 'mini': True, 'captions': True, 'voice': False, 'wake': True, 'vision': False, 'control': False},
+    'themeName': 'Jarvis',
+    'customThemes': {},
     'orb': {'style': 'dots', 'size': 150},              # style: dots | rings
     'mini': {'alwaysOnTop': False, 'visible': False},   # always-on-top is OFF by default (focus-stealing bug)
     'captions': {'enabled': False, 'autoWhenMuted': True, 'size': 22, 'position': 'bottom-center', 'contrast': 'normal'},
     'voice': {'muted': False, 'voice': '', 'speed': 1.0, 'volume': 0.8, 'pttHotkey': 'Meta+Space', 'textHotkey': 'Ctrl+Alt+T', 'micDevice': 'default', 'micGain': 'auto', 'bargeIn': True, 'sttModel': 'base.en', 'wakeEngine': 'whisper', 'wakeThreshold': 0.6,
               'wakeWord': False, 'wakePhrase': 'AIME', 'wakeSpelling': 'amy'},   # AIME is pronounced "Amy" (/ˈeɪmi/)
-    'vision': {'model': '', 'region': 'full', 'keep': False, 'ollama': '', 'minFreeGB': 0, 'maxTokens': 400, 'timeoutSec': 180},
+    'vision': {'model': '', 'region': 'full', 'keep': False, 'ollama': '', 'minFreeGB': 0, 'maxTokens': 400, 'timeoutSec': 180, 'hotkey': 'Meta+E', 'voicePhrase': 'activate eyes'},
     'control': {'approval': 'every-action'},            # mouse/keyboard control is OFF unless features.control is on; every action is approved first
     'a11y': {'highContrast': False, 'reducedMotion': False},
 }

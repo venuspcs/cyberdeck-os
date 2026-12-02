@@ -1,6 +1,6 @@
 # AIME
 
-AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.5 is the public-release build of the app that lives in this repository under `packages/aime`.
+AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.6 is the first public release of the app that lives in this repository under `packages/aime`. Version 1.0.5 stays test-only.
 
 A job can write and edit a project, run tests, and show its work in the window. You pick the model. AIME plans which installed model fits the task and the free RAM or VRAM, and it does not download a model until you confirm. Optional JARVIS Mode adds a voice you can turn on, on-request screen description, and mouse or keyboard actions that each ask first. None of that starts on its own.
 
@@ -11,9 +11,11 @@ The window talks to a user service on `127.0.0.1:8765`. The same port speaks a s
 - Chat, projects, jobs, peers, Local AI tools, and an About tab.
 - Per-project model choice, with an automatic router that checks free memory before a load.
 - Job plan before each agent run: what fits, what would be downloaded, and a pause so you can go, download, exclude, or stop.
-- Model database in Local AI tools: live search of the Ollama library and Hugging Face GGUF models, saved for offline use, filtered by task and by what fits this machine. Size, quant, and license are shown. A download starts only after you confirm.
+- Model database in Local AI tools: live search of the Ollama library and Hugging Face GGUF models, saved for offline use, filtered by task and by what fits this machine. Size, quant, and license are shown. Tick several models and confirm once; the confirm lists the total size. A download starts only after that.
+- Installed models and installed tools stay visible when the window is small, refresh when a download finishes, and can be uninstalled after a confirm.
 - Local AI tools you tick and accept, each checked against this machine. Services stay on `127.0.0.1`.
-- Optional JARVIS Mode: theme, orb, mini window, captions, voice, screen vision, and approved input actions.
+- Optional JARVIS Mode: the Jarvis theme, themes you create yourself, orb, mini window, captions, voice, screen vision, and approved input actions.
+- Memory and jobs are stored in the user data folder (`$XDG_DATA_HOME/aime`, or `~/.local/share/aime` when that variable is unset). Inside Flatpak that folder is the per-app data directory, which an upgrade does not replace. 1.0.6 copies a 1.0.5 memory file, chat transcript, and jobs folder from `~/.local/share/aime` the first time it starts.
 - Flatpak for other Linux desktops. Cyberdeck OS is not required.
 
 The roadmap is [ROADMAP.md](ROADMAP.md). How the sandbox and the token work is [SECURITY.md](SECURITY.md).
@@ -25,12 +27,12 @@ The Flatpak is the install for a mainstream distro. It does not need Cyberdeck O
 Tested in CI, headless, on Ubuntu 24.04, Fedora, and Arch. The same package manager map covers Debian, Linux Mint, Zorin, Pop!_OS, and openSUSE. A real desktop on those distros has not been part of that check.
 
 1. Install Flatpak and add Flathub if you do not already have them.
-2. Download `AIME-1.0.5-x86_64.flatpak`.
+2. Download `AIME-1.0.6-x86_64.flatpak`.
 3. Install and start it:
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user AIME-1.0.5-x86_64.flatpak
+flatpak install --user AIME-1.0.6-x86_64.flatpak
 flatpak run io.github.venuspcs.AIME
 ```
 
@@ -58,7 +60,7 @@ If pkexec is missing, the window names the package and does not pretend the setu
 - Arch: `sudo pacman -S --needed polkit`
 - openSUSE: `sudo zypper install -y polkit`
 
-Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the download page in the browser. The address is `firstboot/aime-url`. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
+Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the GitHub releases search for AIME. The address is `firstboot/aime-url`. A build shows up on that page only after a release is published. The notes for 1.0.6 are `RELEASE-NOTES-1.0.6.md` in this folder. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
 
 ## Model router (`aime-agent/auto`, the default)
 Discovers installed models (local Ollama, LAN peers, extra providers), tags capabilities, routes by task type (chat -> small fast model, coding -> best coder that fits, hard/failed -> escalate), and gates every pick on free RAM/VRAM (unloads the previous model first). Per-project `model` in `.aime/project.json` always wins. Capability table: `~/.config/aime/models.json`. `router.maxParamsB` caps model size per machine (e.g. 8 on a small machine; the shipped default is no cap).
@@ -92,7 +94,7 @@ Replies (send as the next chat message, or use the GUI buttons / `POST /api/jobs
 Bundled curated list `src/catalog.default.json` (task tags, sizes) < your `~/.config/aime/catalog.json` (same format; edit/add freely) < Ollama library, refreshed when online (cached 24 h in `~/.local/share/aime/catalog-online.json`, 2-3 s timeout). Offline: the plan says `offline: using installed models` and skips the check. Config: `catalog.{enabled,ttlHours,maxSuggestions,betterFactor,newDays}`.
 
 ## Long jobs
-Jobs run in the daemon, not in the HTTP request: a dropped client never stops a job. Results are saved in `~/.local/share/aime/jobs/` (survive restarts; interrupted jobs are marked). Chat UIs cut a reply after ~5 min (Open WebUI `AIOHTTP_CLIENT_TIMEOUT`, default 300), so the stream detaches cleanly at `streamWindowSec` (270) with the job ID; send `status <id>` to reattach. Every stream ends with `[DONE]`, even on error. LLM calls use a timeout-free HTTP client (Node's `fetch` aborts after 300 s without headers, which is what crashed the daemon on the first long audit); the process also survives stray rejections.
+Jobs run in the daemon, not in the HTTP request: a dropped client never stops a job. Results are saved in the user data folder `jobs/` directory (`$XDG_DATA_HOME/aime/jobs`, default `~/.local/share/aime/jobs`). They survive restarts and upgrades; interrupted jobs are marked. A 1.0.5 jobs folder at `~/.local/share/aime/jobs` is copied in on first launch when the data folder is somewhere else. Chat UIs cut a reply after ~5 min (Open WebUI `AIOHTTP_CLIENT_TIMEOUT`, default 300), so the stream detaches cleanly at `streamWindowSec` (270) with the job ID; send `status <id>` to reattach. Every stream ends with `[DONE]`, even on error. LLM calls use a timeout-free HTTP client (Node's `fetch` aborts after 300 s without headers, which is what crashed the daemon on the first long audit); the process also survives stray rejections.
 
 ## Safety
 - Small models (< 14B) get no subagent tools (`subagentMinParamsB`).
@@ -101,7 +103,7 @@ Jobs run in the daemon, not in the HTTP request: a dropped client never stops a 
 ## Desktop app (native, no browser)
 `desktop/aime_gui.py` (PyQt6 from Debian's `python3-pyqt6`, ~200 MB RSS, offline). Install for your user, no sudo: `bash desktop/install.sh` (copies to `~/.local/opt/aime`, installs the icons, `io.github.venuspcs.AIME.desktop` (app menu: AIME) and the hardened user service). It starts `aime.service` if it is down.
 Tabs: Chat (live streamed progress, model plan bar with Go / Download / Exclude / STOP / Status, project + model pickers incl. auto), Projects (open/create, per-project model, run-on, excludes), Jobs (status, reattach, cancel, details), Peers, Settings (plan pause, catalog check, size cap, free-RAM margin, excludes, stream window, service start/restart/log, dependency check).
-**Focus policy:** the window never raises itself, is never always-on-top, and polling never opens a dialog. Only an explicit user action (tray click, app-menu launch while it is already running, "Review") shows it; a second launch just reveals the existing window (single instance). `--minimized` starts it minimized. Root approvals arrive as a desktop notification plus a banner in the window. The chat transcript is saved to `~/.local/share/aime/gui-state.json`; reopening during a job reattaches to it instead of showing a blank chat.
+**Focus policy:** the window never raises itself, is never always-on-top, and polling never opens a dialog. Only an explicit user action (tray click, app-menu launch while it is already running, "Review") shows it; a second launch just reveals the existing window (single instance). `--minimized` starts it minimized. Root approvals arrive as a desktop notification plus a banner in the window. The chat transcript is saved to the user data folder (`gui-state.json` under `$XDG_DATA_HOME/aime`, which is `~/.local/share/aime` when that variable is unset, and the Flatpak per-app data directory inside a Flatpak). Reopening during a job reattaches to it instead of showing a blank chat. An upgrade keeps that file.
 Icon: `assets/aime-icon-source.jpg` -> `assets/make-icons.py` -> `assets/icons/hicolor/*/apps/io.github.venuspcs.AIME.png` (16-32 px use a brain-only tile).
 
 ## Security policy: no root, ever
@@ -122,7 +124,7 @@ Settings → **Enable JARVIS Mode**. One master switch; every feature below also
 **Off means off:** the `desktop/jarvis` package is not even imported, there are no timers, extra windows, microphone or screen processes, and the normal tabbed window is shown.
 
 **Phase 1 - Look** (`desktop/jarvis/`)
-- HUD theme: near-black surfaces, cyan accents, pixel headings (VT323, SIL OFL, bundled in `assets/fonts`), clean sans body text. High-contrast variant, visible focus ring, full keyboard use (Ctrl+1..7 pages, F6 mini window, Esc hides it).
+- HUD theme: near-black surfaces, cyan accents, pixel headings (VT323, SIL OFL, bundled in `assets/fonts`), clean sans body text. High-contrast variant, visible focus ring, full keyboard use (Ctrl+1..7 pages, F6 mini window, Esc hides it). Settings → Look → New theme saves a named palette and fonts in the config file. Jarvis stays in the list. The choice is still there after a restart.
 - Glowing dot-matrix 3D orb (`orb.py`, plain QPainter, no GL) with idle / thinking / speaking / listening states, a `rings` style, adjustable size, reduced-motion mode (static). It only animates while visible and not minimised.
 - Mini window (`mini.py`): small frameless floating window with orb, live transcript and mic / speaker / settings / quit icons. Never shown by itself, never takes focus, **not** always-on-top unless you opt in.
 - Two-pane main window: Home (chat), Projects, Jobs, Models, Peers, Memory (local notes file), Settings.
@@ -133,13 +135,14 @@ Settings → **Enable JARVIS Mode**. One master switch; every feature below also
 - Settings -> Voice -> **Voice**. The first time, a dialog lists exactly what will be downloaded (about 450 MB: a private Python environment, whisper tiny/base models, one Piper voice) and installs it for your user only under `~/.local/share/aime` after you click **Download and install**. Nothing needs root and nothing is sent anywhere: speech-to-text (whisper.cpp) and text-to-speech (Piper) run on this computer.
 - Voice off = no worker process and the microphone is never opened. The microphone is open only while you are talking to AIME (push-to-talk), while the optional wake word is on, or while AIME speaks with barge-in on. A red **MIC LIVE** marker shows whenever it is open (main window and mini window).
 - Push-to-talk: global hotkey (default Meta+Space, one hand; any single key such as F9 or a combo can be set in Settings). On KDE Wayland a tiny KWin script owns the key and calls AIME over the session D-Bus; KWin reports key presses only, so the key starts listening and listening stops on its own after you pause. Other desktops: the hotkey works while an AIME window is focused, and the mic buttons always work. A second hotkey (default Ctrl+Alt+T) opens a small text box to type to AIME.
+- Eyes and hands: Settings → Eyes and hands. The activation hotkey defaults to **Meta+E** (it cannot be Meta+Space, the talk key). The voice phrase defaults to **activate eyes**. That turns screen vision on. Mouse and keyboard control stays off until you tick it and confirm.
 - Optional offline wake word (off by default), default **"AIME"** said as "Amy" ("Amy, what is the weather?" in one breath works). It is spotted locally by whisper-tiny on voice-activity segments, with openWakeWord/Silero VAD as the gate. There is no custom trained "Amy" openWakeWord model, so a keyword-spotting fallback is used.
 - Barge-in: start talking while AIME speaks and it stops and listens. AIME knows exactly what it is playing, learns how loud and how late that comes back through your microphone, and only reacts to speech clearly louder than its own echo. A headset works best.
 - Speech output skips code blocks, status lines and markdown, and says "Amy" for AIME. Voice, speed, volume, microphone and the speech model are in Settings. Muted voice turns captions on automatically.
 - Test with real audio and no sound: `python3 test/voice_loopback_test.py` uses a PipeWire null sink as both speaker and microphone (skips without PipeWire).
 
 **Phase 3 - Eyes and hands** (`desktop/jarvis/eyes/`, both off until you turn them on)
-- **Screen vision on request.** Settings -> Eyes and hands -> *Screen vision*, then say or type "look at my screen", "what is on my screen?", "describe this window" or press the eye button. AIME takes one screenshot with the desktop's own tool (spectacle, grim, gnome-screenshot or ImageMagick), a small local vision model answers through Ollama, and the picture is deleted right away (it lives in a private folder, files 0600; "keep screenshots" is an opt-in). Nothing leaves this computer. A red **LOOKING AT SCREEN** marker shows while it happens and the orb shows *thinking*.
+- **Screen vision on request.** Settings -> Eyes and hands -> *Screen vision*, or press **Meta+E**, or say **activate eyes**. Then say or type "look at my screen", "what is on my screen?", "describe this window" or press the eye button. AIME takes one screenshot with the desktop's own tool (spectacle, grim, gnome-screenshot or ImageMagick), a small local vision model answers through Ollama, and the picture is deleted right away (it lives in a private folder, files 0600; "keep screenshots" is an opt-in). Nothing leaves this computer. A red **LOOKING AT SCREEN** marker shows while it happens and the orb shows *thinking*.
 - **Region select.** Choose *Whole screen*, *Active window*, *Ask me each time* (a full-screen picture appears; drag a rectangle, Esc cancels) or a *Saved region* (set with "Choose region now").
 - **Model plan with consent.** If no vision-capable model is installed, AIME posts a plan in the chat (like the job plan): small models only (moondream ~1.7 GB, qwen2.5vl:3b ~3.2 GB, gemma3:4b ~3.3 GB). Tested: moondream works but is weak at screens (it can invent names and repeat itself); qwen2.5vl:3b is the better pick for reading on-screen text, whether they fit in free RAM, and waits. **Nothing is downloaded until you reply `download`** (or `download <name>`; `skip` declines). The model is loaded for one question and unloaded right after (`keep_alive: 0`); if memory is short it politely refuses instead of loading. Ollama address: `jarvis.vision.ollama`, `AIME_OLLAMA_URL` or `OLLAMA_HOST` (default `http://127.0.0.1:11434`).
 - **Mouse and keyboard control (off by default).** Turning it on shows a confirmation. Then, in the chat: `do: click 400,300`, `do: double click 400,300`, `do: right click 400,300`, `do: move 400,300`, `do: type hello`, `do: press ctrl+s`, `do: scroll down 3`. **Every action** opens an approval window naming exactly what will happen; *Deny* is the default (Esc, closing, or 60 s of silence also deny), *Approve once* is disabled for a moment so a stray Enter cannot approve, and there is no "always allow". Actions run as you (never root; AIME refuses if started as root, and never uses a shell) and are logged to `~/.local/share/aime/control.log` (typed text by length only). A **CONTROL ENABLED** marker shows while it is on.

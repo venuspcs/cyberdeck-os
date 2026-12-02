@@ -11,6 +11,7 @@ from promptgate import allow_prompt, append_audit, note_root_requests, purpose_f
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+from disclose import wrap_box
 from PyQt6.QtWidgets import (QApplication, QGroupBox, QScrollArea, QSizePolicy, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
                              QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                              QSpinBox, QSplitter, QSystemTrayIcon, QMenu, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
@@ -18,7 +19,9 @@ from PyQt6.QtWidgets import (QApplication, QGroupBox, QScrollArea, QSizePolicy, 
 APP_ID = 'io.github.venuspcs.AIME'
 API = os.environ.get('AIME_URL', 'http://127.0.0.1:8765').rstrip('/')
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATE = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'), 'aime', 'gui-state.json')
+def state_path():
+    from userdata import data_dir
+    return os.path.join(data_dir(), 'gui-state.json')
 def config_dir():
     base = os.environ.get('AIME_CONFIG_DIR') or os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config'), 'aime')
     return base
@@ -248,14 +251,20 @@ def write_cfg(c):
 
 def load_state():
     try:
-        with open(STATE) as f: return json.load(f)
+        from userdata import migrate_legacy
+        migrate_legacy()
+    except Exception:
+        pass
+    try:
+        with open(state_path()) as f: return json.load(f)
     except Exception: return {}
 
 
 def save_state(d):
     try:
-        os.makedirs(os.path.dirname(STATE), mode=0o700, exist_ok=True)
-        fd = os.open(STATE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        path = state_path()
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, 'w') as f: json.dump(d, f)
     except Exception: pass
 
@@ -342,6 +351,10 @@ class Main(QMainWindow):
             except Exception:
                 pass
         self.turns = []; self.streams = []; self.projects = []; self.models = []; self.jobs = []; self.status = {}
+        self._model_picked = False
+        self._conversation = False
+        self._work_active = False
+        self._work_seen = False
         self.shown_root = set(); self.root_open = False; self.render_pending = False; self.busy_poll = False; self.root_waiting = {}; self.reattached = False
         self.state = load_state(); self.turns = [t for t in self.state.get('turns', []) if isinstance(t, dict) and 'text' in t][-60:]
         self.tabs = QTabWidget(); self.setCentralWidget(self.tabs)
@@ -476,7 +489,9 @@ class Main(QMainWindow):
         if not text: return
         if from_input: self.inp.clear()
         if self.jv and self.jv.intercept(text, show_user): return     # JARVIS features that answer themselves (look at my screen, do: click ...)
-        if show_user: self.turns.append({'role': 'user', 'text': text})
+        if show_user:
+            self._conversation = True
+            self.turns.append({'role': 'user', 'text': text})
         turn = {'role': 'assistant', 'text': ''}; self.turns.append(turn)
         s = ChatStream(f'aime-agent/{self.project()}', text, voice); self.streams.append(s)
         if self.jv: self.jv.feed_user(text, voice) if show_user else self.jv.new_turn(voice)
@@ -574,7 +589,49 @@ class Main(QMainWindow):
             self.port_banner.setVisible(True)
             self.notify('AIME port in use', 'Another AIME is using port 8765. See the banner for the commands.')
 
+    def _want_home_auto(self):
+        return not self._model_picked
+
+    def _apply_home_auto(self):
+        if self.c_model.findText(AUTO) < 0:
+            self.c_model.insertItem(0, AUTO)
+        if self.c_model.currentText() != AUTO:
+            self.c_model.blockSignals(True)
+            self.c_model.setCurrentText(AUTO)
+            self.c_model.blockSignals(False)
+        if self._work_active:
+            return
+        project = next((p for p in self.projects if p.get('name') == self.project()), None)
+        model = (project or {}).get('model') or {}
+        if model.get('provider', 'auto') == 'auto' or getattr(self, '_auto_inflight', False):
+            return
+        self._auto_inflight = True
+        name = self.project()
+        def done(res, _err):
+            self._auto_inflight = False
+            if isinstance(res, dict) and ((res.get('model') or {}).get('provider') == 'auto'):
+                for item in self.projects:
+                    if item.get('name') == name:
+                        item['model'] = {'provider': 'auto', 'model': 'auto'}
+        bg(lambda: http('POST', '/api/projects', {'name': name, 'model': {'provider': 'auto', 'model': 'auto'}}), done)
+
+    def note_work(self, active):
+        active = bool(active)
+        if self._work_seen and self._work_active and not active:
+            self._model_picked = False
+            self._conversation = False
+            self._work_active = False
+            self._work_seen = True
+            self._apply_home_auto()
+            return
+        self._work_seen = True
+        self._work_active = active
+
     def model_changed(self):
+        self._model_picked = self.c_model.currentText() != AUTO
+        if not self._model_picked:
+            self._apply_home_auto()
+            return
         name = self.project(); model = model_from_choice(self.c_model.currentText(), AUTO)
         bg(lambda: http('POST', '/api/projects', {'name': name, 'model': model}), lambda r, e: self.poll())
 
@@ -852,7 +909,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.5' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.6' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -879,7 +936,7 @@ class Main(QMainWindow):
         self.s_lan = QCheckBox('Let paired machines on this network connect (off by default)')
         self.s_lan.toggled.connect(self.lan_toggled)
         hint = QLabel('Off until you turn it on. The window and the API stay on 127.0.0.1. The peer port is TCP 8766, and discovery is UDP 8767, local network only. If the other machine cannot see this one, allow those in the firewall. Do not open them to the internet. Both machines must enter the same pairing code and add each other.')
-        hint.setWordWrap(True); lv.addWidget(self.s_lan); lv.addWidget(hint); v.addWidget(lan)
+        hint.setWordWrap(True); lv.addWidget(self.s_lan); lv.addWidget(hint); v.addWidget(wrap_box(lan))
         row = QHBoxLayout()
         for text, fn in (('Save && restart service', self.save_settings), ('Start service', lambda: self.svc('start')), ('Restart service', lambda: self.svc('restart')), ('View log', self.show_log), ('Check dependencies', self.check_deps)):
             b = QPushButton(text.replace('&&', '&')); b.clicked.connect(fn); row.addWidget(b)
@@ -889,13 +946,13 @@ class Main(QMainWindow):
         self.s_mem = QCheckBox('Before a model that will not fit, offer to close my largest apps (off by default)')
         self.s_mem_mode = QComboBox(); self.s_mem_mode.addItem('Ask first', 'ask'); self.s_mem_mode.addItem('Automatic', 'auto')
         note = QLabel('AIME unloads its other models first. It then asks those apps to quit (it never force-kills them, never touches another user, and never uses sudo). If that is still not enough, the model is not loaded.')
-        note.setWordWrap(True); mv.addWidget(self.s_mem); mv.addWidget(self.s_mem_mode); mv.addWidget(note); v.addWidget(mem)
+        note.setWordWrap(True); mv.addWidget(self.s_mem); mv.addWidget(self.s_mem_mode); mv.addWidget(note); v.addWidget(wrap_box(mem))
         bal = QGroupBox('Multi-machine load balancing')
         bv = QVBoxLayout(bal)
-        self.s_balance = QCheckBox('Split a job across paired machines (on when two or more are paired)')
+        self.s_balance = QCheckBox('Split a job across paired machines when two or more are paired')
         self.s_balance.setChecked(True)
         bnote = QLabel('Heavy steps go to the machine with the most free VRAM and the highest score. Summaries, tests, lint, and small models go to a less powerful machine. A CPU-only machine with no swap stays at one 4B-class model. Turn this off to keep every step on this computer.')
-        bnote.setWordWrap(True); bv.addWidget(self.s_balance); bv.addWidget(bnote); v.addWidget(bal)
+        bnote.setWordWrap(True); bv.addWidget(self.s_balance); bv.addWidget(bnote); v.addWidget(wrap_box(bal))
         hw = QGroupBox('Hardware')
         hv = QVBoxLayout(hw)
         self.hw_text = QLabel('The service reads the CPU, RAM, swap, and GPU on startup. No password is used.')
@@ -903,7 +960,7 @@ class Main(QMainWindow):
         self.hw_btn = QPushButton('Hardware check')
         self.hw_btn.setToolTip('Opt-in. Steps through CPU, a checked RAM sample, then the smallest installed model at larger contexts. It stops if a sensor gets too hot.')
         self.hw_btn.clicked.connect(self.start_hardware_check)
-        hv.addWidget(self.hw_text); hv.addWidget(self.hw_btn); v.addWidget(hw)
+        hv.addWidget(self.hw_text); hv.addWidget(self.hw_btn); v.addWidget(wrap_box(hw))
         self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True); v.addWidget(self.s_info, 1)
         rp = QGroupBox('Remember administrator password (optional, off by default)')
         rpv = QVBoxLayout(rp)
@@ -932,7 +989,7 @@ class Main(QMainWindow):
         forget_row.addStretch(1)
         rpv.addLayout(forget_row)
         self.s_remember.toggled.connect(self.remember_toggled)
-        v.addWidget(rp)
+        v.addWidget(wrap_box(rp))
         self.remember_timer = QTimer(self)
         self.remember_timer.timeout.connect(self.refresh_remember_label)
         self.s_setup = QPushButton('Set up this computer')
@@ -948,7 +1005,7 @@ class Main(QMainWindow):
         except Exception: self.jv_toggle.setChecked(False)
         gv.addWidget(self.jv_toggle)
         self.jv_state = QLabel('Off: normal AIME window. No orb, voice or vision code is running.'); gv.addWidget(self.jv_state)
-        self.jv_box = QVBoxLayout(); gv.addLayout(self.jv_box); self.jv_toggle.toggled.connect(self.set_jarvis); v.insertWidget(0, g)
+        self.jv_box = QVBoxLayout(); gv.addLayout(self.jv_box); self.jv_toggle.toggled.connect(self.set_jarvis); v.insertWidget(0, wrap_box(g))
         sc = self.settings_scroll = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.Shape.NoFrame); sc.setWidget(w)
         sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         w.setMinimumWidth(0)
@@ -1158,12 +1215,16 @@ class Main(QMainWindow):
             self._names = names
             for cb in (self.pj_model,): cb.clear(); cb.addItems([AUTO] + names)
             cur = self.c_model.currentText(); self.c_model.clear(); self.c_model.addItems([AUTO] + names)
-            if cur: self.c_model.setCurrentText(cur)
+            if cur and not self._want_home_auto(): self.c_model.setCurrentText(cur)
+            elif self.c_model.findText(AUTO) >= 0: self.c_model.setCurrentText(AUTO)
+            if hasattr(self, 'tools_page'): self.tools_page.refresh()
         pn = [p['name'] for p in self.projects]
         if pn != getattr(self, '_pn', None):
             self._pn = pn; cur = self.c_proj.currentText(); self.c_proj.blockSignals(True); self.c_proj.clear(); self.c_proj.addItems(pn); self.c_proj.setCurrentText(cur or 'scratch'); self.c_proj.blockSignals(False)
             self.pl.blockSignals(True); self.pl.clear(); self.pl.addItems(pn); self.pl.blockSignals(False)
             self.pj_run.clear(); self.pj_run.addItems(['auto', 'local'] + [p['name'] for p in st.get('peers', [])])
+        active_now = [j for j in self.jobs if j['status'] in ('running', 'pending')]
+        self.note_work(bool(active_now) or bool(self.streams))
         self.sync_project_model()
         resize = not getattr(self, '_tables_sized', False)
         fill(self.jt, [(str(j.get('id') or '')[:8], j.get('project'), ('waiting for you' if j.get('awaiting') else (j.get('status') or '')), j.get('assignment') or j.get('node') or '', model_name(j.get('model')), str(j.get('task') or '')[:70]) for j in self.jobs], resize)
@@ -1201,10 +1262,16 @@ class Main(QMainWindow):
             if act and not self.streams: self.send(f"status {act['id'][:8]}", show_user=False)
 
     def sync_project_model(self):
+        if self._want_home_auto():
+            self._apply_home_auto()
+            return
         p = next((p for p in self.projects if p['name'] == self.project()), None)
         if p and not self.c_model.view().isVisible():
             m = p.get('model') or {}; t = AUTO if m.get('provider') == 'auto' else f"{m.get('provider')}/{m.get('model')}"
-            if self.c_model.findText(t) >= 0: self.c_model.setCurrentText(t)
+            if self.c_model.findText(t) >= 0 and not self._want_home_auto():
+                self.c_model.blockSignals(True)
+                self.c_model.setCurrentText(t)
+                self.c_model.blockSignals(False)
 
     def update_planbar(self):
         pend = next((j for j in self.jobs if j['status'] == 'pending'), None); run = next((j for j in self.jobs if j['status'] == 'running'), None)

@@ -86,3 +86,43 @@ const MODEL_NAME = /^[\w./:-]+$/
 export function pullAllowed(model, confirm) {
   return confirm === true && MODEL_NAME.test(String(model || ''))
 }
+
+export function formatPullLine(obj) {
+  if (!obj || typeof obj !== 'object') return ''
+  if (obj.error) return 'error: ' + obj.error
+  const total = Number(obj.total) || 0
+  const done = Number(obj.completed) || 0
+  const pct = total > 0 ? ` ${Math.min(100, Math.round((100 * done) / total))}%` : ''
+  const status = String(obj.status || '')
+  if (!status && !pct) return ''
+  return `${status}${pct}`.trim()
+}
+
+export function notePullLine(state, line) {
+  const next = { model: state?.model || '', lines: [...(state?.lines || [])], done: !!state?.done, error: state?.error || '' }
+  let obj = line
+  if (typeof line === 'string') {
+    try { obj = JSON.parse(line) } catch { obj = { status: line } }
+  }
+  const text = formatPullLine(obj)
+  if (text) next.lines.push(text)
+  if (next.lines.length > 400) next.lines = next.lines.slice(-400)
+  if (obj && obj.error) {
+    next.error = String(obj.error)
+    next.done = true
+  }
+  return next
+}
+
+export function removalPlan(model, confirm, dataDir) {
+  if (confirm !== true) return { ok: false, error: 'confirm the removal first' }
+  const name = String(model || '').trim()
+  if (name.toLowerCase().endsWith('.gguf')) {
+    const root = dataDir ? path.resolve(dataDir) : ''
+    const file = path.resolve(name)
+    if (!root || (file !== root && !file.startsWith(root + path.sep))) return { ok: false, error: 'refusing to delete that file' }
+    return { ok: true, kind: 'gguf', path: file }
+  }
+  if (name.startsWith('/') || name.includes('..') || !MODEL_NAME.test(name)) return { ok: false, error: 'bad model name' }
+  return { ok: true, kind: 'ollama', model: name }
+}

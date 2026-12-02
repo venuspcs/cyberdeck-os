@@ -1,0 +1,157 @@
+"""1.0.6 checks: fit filter, download confirm, uninstall, eyes hotkey, themes, wording, layout, Home model, settings chevrons."""
+import json, os, sys, tempfile
+td = tempfile.mkdtemp()
+os.environ.update(
+    QT_QPA_PLATFORM='offscreen', AIME_GUI_NOSINGLE='1', AIME_NO_MIGRATE='1',
+    AIME_CONFIG_DIR=td + '/cfg', XDG_DATA_HOME=td + '/data', XDG_CONFIG_HOME=td + '/config',
+    HOME=td + '/home', OLLAMA_HOST='127.0.0.1:1',
+)
+os.makedirs(td + '/cfg', exist_ok=True)
+os.makedirs(td + '/home', exist_ok=True)
+json.dump({}, open(td + '/cfg/config.json', 'w'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'desktop'))
+fails = 0
+
+def ok(c, m):
+    global fails
+    print(('ok   ' if c else 'FAIL ') + m)
+    fails += 0 if c else 1
+
+from local_ai.manage import batch_download_prompt, installed_tool_rows, plan_model_removal, plan_uninstall, visible_model_rows
+from jarvis.eyes_activate import DEFAULT_HOTKEY, DEFAULT_PHRASE, accept_eyes_hotkey, is_eyes_phrase
+from jarvis.hotkey_script import shortcut_scripts
+from jarvis import cfg, theme
+
+rows = [
+    {'model': 'small:1b', 'fit': True, 'sizeGB': 1.2},
+    {'model': 'huge:70b', 'fit': False, 'sizeGB': 40},
+]
+shown = visible_model_rows(rows, True)
+ok(len(shown) == 1 and shown[0]['model'] == 'small:1b', 'a too-big model is absent when the fit filter is on')
+ok(len(visible_model_rows(rows, False)) == 2, 'the filter off still lists the model that does not fit')
+prompt = batch_download_prompt(rows)
+ok('41.2 GB' in prompt and 'huge:70b' in prompt and 'confirm' in prompt.lower(), 'the download confirm shows the total size')
+ok(plan_model_removal([{'provider': 'ollama', 'model': 'qwen'}], False)['ok'] is False, 'model uninstall without confirm does nothing')
+plan = plan_model_removal([{'provider': 'ollama', 'model': 'qwen'}, {'provider': 'peer:other', 'model': 'remote'}], True)
+ok(plan['remove'] == ['qwen'], 'a peer model is not removed on this machine')
+
+catalog = [
+    {'id': 'big-tool', 'name': 'Big tool', 'kind': 'appimage', 'fit_status': 'no', 'fit_reason': 'needs a GPU this machine does not have'},
+    {'id': 'small-tool', 'name': 'Small tool', 'kind': 'ollama-model', 'model': 'qwen3:4b', 'fit_status': 'yes', 'fit_reason': 'fits'},
+]
+state = {
+    'big-tool': {'id': 'big-tool', 'path': '/tmp/not-in-tools/big'},
+    'small-tool': {'id': 'small-tool', 'kind': 'ollama-model', 'model': 'qwen3:4b', 'path': td + '/data/aime/tools/voice.onnx'},
+}
+listed = installed_tool_rows(catalog, state)
+ok(any(r['id'] == 'big-tool' and r['fit_status'] == 'no' for r in listed), 'a tool that does not fit this machine stays in Installed Tools')
+blocked = plan_uninstall(listed, ['big-tool', 'small-tool'], False, [td + '/data/aime/tools'])
+ok(blocked['ok'] is False and blocked['delete'] == [], 'tool uninstall without confirm deletes nothing')
+allowed = plan_uninstall(listed, ['big-tool', 'small-tool'], True, [td + '/data/aime/tools'])
+ok('big-tool' in allowed['ids'] and '/tmp/not-in-tools/big' not in allowed['delete'], 'a path outside the tools folder is not deleted')
+ok(any(p.endswith('voice.onnx') for p in allowed['delete']), 'a file inside the tools folder is the one that would be removed')
+ok('qwen3:4b' in allowed['ollama'], 'an Ollama tool is removed with the model')
+
+ok(DEFAULT_HOTKEY == 'Meta+E' and DEFAULT_PHRASE == 'activate eyes', 'eyes default to Meta+E and the phrase activate eyes')
+ok(accept_eyes_hotkey('Meta+Space', 'Meta+Space') == '', 'Meta+Space cannot activate eyes')
+ok(accept_eyes_hotkey('Meta+E', 'F9') == 'Meta+E', 'Meta+E is accepted when talk is another key')
+ok(accept_eyes_hotkey('Meta+E', 'Meta+E') == '', 'eyes cannot reuse the current talk key')
+ok(is_eyes_phrase('Activate eyes!') and not is_eyes_phrase('look at my screen'), 'the voice phrase matches, a look request does not')
+scripts = dict(shortcut_scripts('Meta+Space', 'Ctrl+Alt+T', 'Meta+E'))
+ok('aime-hotkey-eyes' in scripts and 'activateEyes' in scripts['aime-hotkey-eyes'], 'the eyes hotkey is its own shortcut script')
+
+root = os.path.join(os.path.dirname(__file__), '..')
+gui = open(os.path.join(root, 'desktop', 'aime_gui.py')).read()
+ok('(on when two or more are paired' not in gui, 'the old load-balancing wording is gone')
+ok('when two or more are paired' in gui, 'the load-balancing wording says when two or more are paired')
+ok('Version 1.0.6' in gui, 'About says 1.0.6')
+ok(json.load(open(os.path.join(root, 'package.json')))['version'] == '1.0.6', 'package version is 1.0.6')
+ok("version: '1.0.6'" in open(os.path.join(root, 'src', 'server.mjs')).read(), 'the service reports 1.0.6')
+
+j = cfg.load()
+theme.store_custom_theme(j, 'Night', {'bg': '#101820', 'accent': '#ff8800', 'text': '#f4f7f8'}, 'VT323', 'Noto Sans', 18)
+cfg.save(j)
+again = cfg.load()
+spec = theme.theme_spec(again)
+ok(again.get('themeName') == 'Night' and spec and spec['colors']['accent'] == '#ff8800', 'a saved custom theme reloads')
+custom_css = theme.stylesheet(False, spec)
+ok('#ff8800' in custom_css and 'Noto Sans' in custom_css, 'the custom theme reaches the stylesheet')
+jarvis_css = theme.stylesheet(False, None)
+ok('#00ffcc' in jarvis_css and 'VT323' in jarvis_css, 'Jarvis colors and the heading font stay in place')
+try:
+    theme.store_custom_theme(again, 'Jarvis', {'bg': '#000', 'accent': '#fff'})
+    ok(False, 'Jarvis cannot be overwritten')
+except ValueError:
+    ok(True, 'Jarvis cannot be overwritten')
+
+try:
+    import PyQt6  # noqa
+except ImportError:
+    print('SKIP qt portion (PyQt6 not installed)')
+    print('PASS aime 1.0.6' if not fails else 'FAIL aime 1.0.6')
+    sys.exit(1 if fails else 0)
+
+from PyQt6.QtCore import QEvent, QPointF, Qt
+from PyQt6.QtGui import QEnterEvent, QMouseEvent
+from PyQt6.QtWidgets import QApplication
+import aime_gui
+aime_gui.ensure_service = lambda: True
+aime_gui.http = lambda *a, **k: {}
+app = QApplication([])
+aime_gui.DISP = aime_gui.Dispatcher()
+from disclose import Disclosure
+from local_ai.page import LocalAiPage
+
+page = LocalAiPage()
+page.resize(480, 520)
+page.show()
+app.processEvents()
+ok(page.installed_box.title() == 'Installed Models', 'Installed Models is labeled')
+ok(page.tools_box.title() == 'Installed Tools', 'Installed Tools is labeled')
+ok(page.database_box.title() == 'Model database', 'Model database is labeled')
+ok(page.installed_box.minimumHeight() >= 120 and page.database_box.minimumHeight() >= 160, 'both panes have a minimum height')
+ok(page.split.childrenCollapsible() is False, 'the splitter cannot collapse a pane')
+page.split.setSizes([200, 200])
+app.processEvents()
+ok(page.installed_box.height() >= 80 and page.database_box.height() >= 80, 'a small window keeps both areas visible')
+ok(page.log.minimumHeight() >= 80, 'the install log keeps a visible height')
+page.find_models = lambda: None
+page.model_rows = rows
+page.model_fit.setChecked(True)
+kept = visible_model_rows(page.model_rows, page.model_fit.isChecked())
+ok(all(r.get('fit') for r in kept) and not any(r['model'] == 'huge:70b' for r in kept), 'the page filter hides the too-big model')
+
+w = aime_gui.Main()
+w.show()
+app.processEvents()
+headers = w.findChildren(Disclosure)
+ok(len(headers) >= 6, 'settings sections are disclosures')
+sample = headers[0]
+ok(sample.header.minimumHeight() >= 44, 'the settings header is tall enough to hit')
+ok('28px' in sample.header.styleSheet() and 'discloseChevron' in sample.header.styleSheet(), 'the chevron is large')
+ok(sample.is_open() and not sample.body.isHidden(), 'a section starts open')
+sample.header.enterEvent(QEnterEvent(QPointF(8, 8), QPointF(8, 8), QPointF(8, 8)))
+ok(sample.header.property('hover') is True, 'the header has a hover state')
+click = QMouseEvent(QEvent.Type.MouseButtonRelease, QPointF(12, 12), QPointF(12, 12), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+sample.header.mouseReleaseEvent(click)
+ok(not sample.is_open() and sample.body.isHidden(), 'clicking the header toggles the whole section')
+sample.header.mouseReleaseEvent(click)
+
+w.c_model.addItem(aime_gui.AUTO)
+w.c_model.addItem('ollama/qwen')
+w.c_model.setCurrentText('ollama/qwen')
+w.projects = [{'name': 'scratch', 'model': {'provider': 'ollama', 'model': 'qwen'}}]
+w.c_proj.addItem('scratch')
+w._model_picked = False
+w._work_active = False
+w.sync_project_model()
+ok(w.c_model.currentText() == aime_gui.AUTO, 'Home model defaults to Auto on launch')
+w._model_picked = True
+w.c_model.setCurrentText('ollama/qwen')
+w._work_seen = True
+w._work_active = True
+w.note_work(False)
+ok(w.c_model.currentText() == aime_gui.AUTO and w._model_picked is False, 'Home model returns to Auto when the work ends')
+
+print('PASS aime 1.0.6' if not fails else 'FAIL aime 1.0.6')
+sys.exit(1 if fails else 0)
