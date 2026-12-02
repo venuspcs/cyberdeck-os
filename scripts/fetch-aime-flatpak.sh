@@ -30,6 +30,36 @@ metadata_has_version() {
 	return 1
 }
 
+# flatpak build-import-bundle opens an existing ostree repo. A fresh
+# mktemp directory has no objects/ and fails with:
+#   error: opening repo: opendir(objects): No such file or directory
+# archive-z2 is the mode that import accepts for this bundle. If that
+# mode is rejected, bare-user is the next one to try.
+import_bundle() {
+	flatpak_file=$1
+	repo=$2
+	work=$3
+	ostree init --repo="${repo}" --mode=archive-z2
+	if flatpak build-import-bundle "${repo}" "${flatpak_file}"; then
+		IMPORT_MODE=archive-z2
+	else
+		echo "flatpak build-import-bundle rejected ostree mode archive-z2; trying bare-user." >&2
+		rm -rf "${repo}"
+		mkdir -p "${repo}"
+		ostree init --repo="${repo}" --mode=bare-user
+		flatpak build-import-bundle "${repo}" "${flatpak_file}"
+		IMPORT_MODE=bare-user
+	fi
+	ref=$(ostree --repo="${repo}" refs | head -n 1)
+	if [ -z "${ref}" ]; then
+		echo "The AIME bundle has no OSTree ref." >&2
+		return 1
+	fi
+	# ostree checkout requires a destination that does not exist yet.
+	# --user-mode keeps the GitHub runner from needing root to chown files.
+	ostree --repo="${repo}" checkout --user-mode "${ref}" "${work}"
+}
+
 if [ "${1:-}" = "--self-test" ]; then
 	got=$(printf '%s\n' 'flatpak	Record bundle checksum	0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  AIME-1.0.6-x86_64.flatpak' | parse_recorded_sha)
 	[ "${got}" = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" ]
@@ -42,6 +72,32 @@ if [ "${1:-}" = "--self-test" ]; then
 		exit 1
 	fi
 	rm -rf "${tmp}"
+	if command -v ostree >/dev/null 2>&1; then
+		uninit=$(mktemp -d)
+		if ostree --repo="${uninit}" refs >/dev/null 2>"${uninit}/err"; then
+			echo "an uninitialized directory opened as an ostree repo" >&2
+			exit 1
+		fi
+		grep -q 'opendir(objects)' "${uninit}/err"
+		repo=$(mktemp -d)
+		ostree init --repo="${repo}" --mode=archive-z2
+		test -d "${repo}/objects"
+		ostree --repo="${repo}" refs >/dev/null
+		if [ -n "${AIME_IMPORT_BUNDLE:-}" ]; then
+			command -v flatpak >/dev/null 2>&1
+			parent=$(mktemp -d)
+			rm -rf "${repo}"
+			repo=$(mktemp -d)
+			import_bundle "${AIME_IMPORT_BUNDLE}" "${repo}" "${parent}/tree"
+			metadata_has_version "${parent}/tree" "${WANT_VERSION}"
+			echo "imported bundle with ostree mode ${IMPORT_MODE}"
+			rm -rf "${parent}"
+		fi
+		rm -rf "${uninit}" "${repo}"
+		echo "ostree init archive-z2 ok"
+	else
+		echo "ostree is not installed; repo init check skipped"
+	fi
 	echo "aime checksum parser ok"
 	exit 0
 fi
@@ -99,19 +155,16 @@ if ! command -v flatpak >/dev/null 2>&1 || ! command -v ostree >/dev/null 2>&1; 
 	sudo DEBIAN_FRONTEND=noninteractive apt-get install -y flatpak ostree
 fi
 repo=$(mktemp -d)
-work=$(mktemp -d)
-flatpak build-import-bundle "${repo}" "${flatpak}"
-ref=$(ostree --repo="${repo}" refs | head -n 1)
-if [ -z "${ref}" ]; then
-	echo "The AIME bundle has no OSTree ref." >&2
-	exit 1
-fi
-ostree --repo="${repo}" checkout "${ref}" "${work}"
-if ! metadata_has_version "${work}" "${WANT_VERSION}"; then
+parent=$(mktemp -d)
+import_bundle "${flatpak}" "${repo}" "${parent}/tree"
+echo "ostree repo mode ${IMPORT_MODE}"
+if ! metadata_has_version "${parent}/tree" "${WANT_VERSION}"; then
 	echo "AIME bundle metadata is not ${WANT_VERSION}." >&2
+	rm -rf "${repo}" "${parent}"
 	exit 1
 fi
-rm -rf "${repo}" "${work}"
+echo "AIME metadata version ${WANT_VERSION}"
+rm -rf "${repo}" "${parent}"
 
 printf '%s  %s\n' "${actual}" "${base}" > "${DEST}/SHA256SUMS"
 printf '%s\n' "${sha}" > "${DEST}/SOURCE-SHA"
