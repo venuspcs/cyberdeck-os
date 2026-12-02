@@ -22,7 +22,7 @@ def expect(cond, message):
 
 
 def main():
-    # 9:00 AM and 9:00 PM are the times the maintainer checked, in 24-hour form.
+    # 9:00 AM and 9:00 PM are the times the tester checked, in 24-hour form.
     expect(theme.slot(9, 0) == "day", "09:00 must be Daybreak")
     expect(theme.slot(9, 24) == "day", "09:24 must be Daybreak")
     expect(theme.slot(21, 0) == "night", "21:00 must be Nightwatch")

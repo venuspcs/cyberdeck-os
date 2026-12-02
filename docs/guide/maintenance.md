@@ -28,8 +28,6 @@ The desktop icon **Cyberdeck OS Manual** opens the PDF in Okular. Okular is the 
 
 Snapper keeps the 4 newest numbered snapshots (`NUMBER_LIMIT=4`), which is two pre/post pairs from apt. Apt takes a snapshot before it changes packages.
 
-## Support
-
-**Support Cyberdeck OS** in the menu opens X Money, Cash App, and Venmo. Nothing is charged from that window.
+## License
 
 This guide is licensed under [CC BY 4.0](../../LICENSE-docs).
