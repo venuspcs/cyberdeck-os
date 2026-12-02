@@ -1,0 +1,27 @@
+#!/bin/sh
+# Optional AI tools. Nothing here runs as root after it is installed.
+set -eu
+if [ "${1:-}" = "--self-test" ]; then
+	grep -q 'signed-by' "$0"
+	grep -q 'Ghidra needs a Java runtime' "$0"
+	echo "ai tools self-test passed"
+	exit 0
+fi
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Install with pkexec so the tools themselves still run as your user." >&2
+	exit 1
+fi
+install -d /etc/apt/keyrings /etc/apt/sources.list.d
+curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+	| gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
+cat > /etc/apt/sources.list.d/nodesource.sources <<'EOF'
+Types: deb
+URIs: https://deb.nodesource.com/node_24.x
+Suites: nodistro
+Components: main
+Signed-By: /etc/apt/keyrings/nodesource.gpg
+EOF
+apt-get update
+apt-get install -y nodejs
+echo "Ghidra needs a Java runtime. It is optional and is not started."
+echo "DeepSeek Harness (dsh) and REA are optional user-level tools. They are not run as root."

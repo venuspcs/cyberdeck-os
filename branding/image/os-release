@@ -1,11 +1,11 @@
 NAME="Cyberdeck OS"
-PRETTY_NAME="Cyberdeck OS Beta 2 (Harrow)"
-VERSION="Beta 2 (Harrow)"
-VERSION_ID=beta2
+PRETTY_NAME="Cyberdeck OS Beta 3 (Scythe)"
+VERSION="Beta 3 (Scythe)"
+VERSION_ID=beta3
 VERSION_CODENAME=trixie
-VARIANT="Beta 2"
-VARIANT_ID=beta2
-BUILD_ID=1
+VARIANT="Beta 3 (Scythe)"
+VARIANT_ID=beta3
+BUILD_ID=beta3
 ID=cyberdeck
 ID_LIKE=debian
 HOME_URL="https://github.com/venuspcs/cyberdeck-os"

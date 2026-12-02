@@ -1,6 +1,6 @@
 # Maintaining the OS and Nomad
 
-**Status: written for Beta 2 (Harrow).**
+**Status: written for Beta 3 (Scythe).**
 
 ## Wi-Fi
 

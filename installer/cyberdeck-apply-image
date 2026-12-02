@@ -44,6 +44,24 @@ install -d -m 0755 /etc/xdg /etc/skel/.config /etc/cyberdeck
 install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
 install -m 0644 "$B/conky.conf" /etc/cyberdeck/conky.conf
+if [ -f "$B/ksmserverrc" ]; then
+	install -m 0644 "$B/ksmserverrc" /etc/xdg/ksmserverrc
+	install -m 0644 "$B/ksmserverrc" /etc/skel/.config/ksmserverrc
+fi
+if [ -f "$B/cyberdeck-efi-label" ]; then
+	install -m 0755 "$B/cyberdeck-efi-label" /usr/local/sbin/cyberdeck-efi-label
+fi
+if [ -f "$B/world-monitor/cyberdeck-world-monitor" ]; then
+	install -m 0755 "$B/world-monitor/cyberdeck-world-monitor" /usr/bin/cyberdeck-world-monitor
+	install -m 0644 "$B/world-monitor/world-monitor.desktop" /usr/share/applications/world-monitor.desktop
+	install -D -m 0644 "$B/world-monitor/world-monitor.png" /usr/share/icons/hicolor/256x256/apps/world-monitor.png
+	if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+		gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+	fi
+fi
+if [ -f "$B/99cyberdeck-efi-label" ]; then
+	install -m 0644 "$B/99cyberdeck-efi-label" /etc/apt/apt.conf.d/99cyberdeck-efi-label
+fi
 install -m 0644 "$B/cyberdeck-lan-firewall.service" /etc/systemd/system/cyberdeck-lan-firewall.service
 install -m 0644 "$B/ollama.service" /etc/systemd/system/ollama.service
 install -m 0644 "$B/kwinrc" /etc/xdg/kwinrc
@@ -85,6 +103,9 @@ if [ -f /etc/lsb-release ] || dpkg -S /etc/lsb-release >/dev/null 2>&1; then
 	divert /etc/lsb-release || true
 fi
 install -m 0644 "$B/os-release" /usr/lib/os-release
+if [ -f /etc/cyberdeck/commit ]; then
+	sed -i "s/^BUILD_ID=.*/BUILD_ID=$(tr -cd '0-9a-f' < /etc/cyberdeck/commit)/" /usr/lib/os-release
+fi
 ln -sfn ../usr/lib/os-release /etc/os-release
 install -m 0644 "$B/issue" /etc/issue
 install -m 0644 "$B/issue.net" /etc/issue.net
@@ -110,7 +131,7 @@ if [ -f "$B/wallpapers/daybreak-2560x1600.jpg" ]; then
 	install -m 0644 "$B/wallpapers/daybreak-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
 	install -m 0644 "$B/wallpapers/nightwatch-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/nightwatch-2560x1600.jpg
 fi
-ln -sfn /usr/share/wallpapers/cyberdeck/daybreak.jpg /usr/share/images/desktop-base/desktop-background || true
+rm -f /usr/share/images/desktop-base/desktop-background
 
 if [ -f /usr/share/sddm/themes/breeze/theme.conf ]; then
 	divert /usr/share/sddm/themes/breeze/theme.conf || true
@@ -126,6 +147,9 @@ fi
 install -m 0644 "$B/plymouth/cyberdeck.plymouth" /usr/share/plymouth/themes/cyberdeck/cyberdeck.plymouth
 install -m 0644 "$B/plymouth/cyberdeck.script" /usr/share/plymouth/themes/cyberdeck/cyberdeck.script
 install -m 0644 "$B/logo.png" /usr/share/plymouth/themes/cyberdeck/logo.png
+if [ -x /usr/sbin/cyberdeck-debrand ]; then
+	/usr/sbin/cyberdeck-debrand
+fi
 if [ "${1:-}" = "--packages" ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
 	plymouth-set-default-theme cyberdeck || true
 	# Show the splash immediately so the disk passphrase is not missed,
@@ -175,16 +199,8 @@ install -m 0644 "$B/powerdevilrc" /etc/skel/.config/powerdevilrc
 install -m 0644 "$B/powerdevilrc" /etc/xdg/powerdevilrc
 install -d -m 0755 /etc/xdg/plasma-workspace/env /usr/share/grub/themes/cyberdeck
 install -m 0755 "$B/plasma-workspace-env-sound.sh" /etc/xdg/plasma-workspace/env/cyberdeck-sound-theme.sh
-if [ -f /usr/share/desktop-base/kf5-settings/kdeglobals ]; then
-	if ! grep -q '^\[Sounds\]' /usr/share/desktop-base/kf5-settings/kdeglobals; then
-		printf '\n[Sounds]\nEnable=true\nTheme=ocean\n' >> /usr/share/desktop-base/kf5-settings/kdeglobals
-	fi
-fi
-for defaults in /usr/share/plasma/look-and-feel/*/contents/defaults; do
-	if [ -f "$defaults" ] && ! grep -q '\[kdeglobals\]\[Sounds\]' "$defaults"; then
-		printf '\n[kdeglobals][Sounds]\nTheme=ocean\nEnable=true\n' >> "$defaults"
-	fi
-done
+# Sounds and the global theme live in /etc/xdg/kdeglobals and
+# org.cyberdeck.desktop. Package files are not edited in place.
 if [ -f "$B/grub/theme.txt" ]; then
 	install -m 0644 "$B/grub/theme.txt" /usr/share/grub/themes/cyberdeck/theme.txt
 	install -m 0644 "$B/grub/background.png" /usr/share/grub/themes/cyberdeck/background.png
@@ -246,6 +262,9 @@ if [ "${1:-}" = "--packages" ]; then
 		exit 1
 	fi
 	echo "NVIDIA DKMS module: ${ko}"
+	if [ -x /usr/sbin/cyberdeck-nvidia-kernel-73 ]; then
+		/usr/sbin/cyberdeck-nvidia-kernel-73 || true
+	fi
 	# Every shipped initramfs needs the nouveau blacklist. 6.12 also
 	# needs the proprietary module that was just built.
 	update-initramfs -u -k all
@@ -313,11 +332,21 @@ if [ "${1:-}" = "--packages" ]; then
 	if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
 		/usr/sbin/cyberdeck-kernel-boot-clean
 	fi
-	if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
-		echo "7.x headers are installed. DKMS would fail on 7.3." >&2
-		exit 1
+	kernel73=$(cat /etc/cyberdeck/nvidia-kernel-73.txt 2>/dev/null || true)
+	case "${kernel73}" in
+		pass:*) ;;
+		*)
+			if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
+				echo "7.x headers are installed and the 595 module did not build for them." >&2
+				exit 1
+			fi
+			;;
+	esac
+	if [ "${kernel73#pass:}" != "${kernel73}" ]; then
+		left=$(find /boot -maxdepth 1 \( -name 'vmlinuz-*' -o -name 'config-*' -o -name 'System.map-*' -o -name 'initrd.img-*' \) ! -name '*-6.12*' ! -name '*-7.*' -print)
+	else
+		left=$(find /boot -maxdepth 1 \( -name 'vmlinuz-*' -o -name 'config-*' -o -name 'System.map-*' -o -name 'initrd.img-*' \) ! -name '*-6.12*' -print)
 	fi
-	left=$(find /boot -maxdepth 1 \( -name 'vmlinuz-*' -o -name 'config-*' -o -name 'System.map-*' -o -name 'initrd.img-*' \) ! -name '*-6.12*' -print)
 	if [ -n "${left}" ]; then
 		echo "kernel files outside 6.12 remain in /boot:" >&2
 		printf '%s\n' "${left}" >&2
@@ -360,13 +389,19 @@ if [ "${1:-}" = "--packages" ]; then
 	if command -v flatpak >/dev/null 2>&1; then
 		flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	fi
-	# AIME is the system Flatpak from the aime-beta1 artifact. No sudoers entry.
-	aime_fp=/usr/share/cyberdeck/AIME-beta2-x86_64.flatpak
-	if [ ! -f "${aime_fp}" ] || [ ! -f /usr/share/cyberdeck/AIME-SHA256SUMS ]; then
-		echo "The AIME Flatpak was not copied into the image." >&2
+	# Full image: AIME 1.0.6 from the aime-1.0.6 workflow. No sudoers entry.
+	# Lite keeps the download shortcut installed earlier.
+	aime_fp=$(find /usr/share/cyberdeck -maxdepth 1 -name '*.flatpak' -print -quit)
+	if [ "${profile}" = full ]; then
+	if [ -z "${aime_fp}" ] || [ ! -f /usr/share/cyberdeck/AIME-SHA256SUMS ]; then
+		echo "The AIME 1.0.6 Flatpak was not copied into the full image." >&2
 		exit 1
 	fi
 	( cd /usr/share/cyberdeck && sha256sum -c AIME-SHA256SUMS )
+	if [ -f /usr/share/cyberdeck/AIME-VERSION ] && ! grep -qx '1.0.6' /usr/share/cyberdeck/AIME-VERSION; then
+		echo "AIME bundle is not version 1.0.6." >&2
+		exit 1
+	fi
 	flatpak install -y --system --noninteractive "${aime_fp}"
 	# flatpak info needs /proc/sys/kernel/random/boot_id. The app tree
 	# is the check that works in the live-build chroot.
@@ -375,6 +410,11 @@ if [ "${1:-}" = "--packages" ]; then
 		exit 1
 	fi
 	rm -f "${aime_fp}"
+	if [ -f /usr/share/cyberdeck/branding/flatpak-override ]; then
+		install -D -m 0644 /usr/share/cyberdeck/branding/flatpak-override \
+			/var/lib/flatpak/overrides/io.github.venuspcs.AIME
+	fi
+	fi
 	# Ollama on loopback only, so AIME has a backend. It is not given root.
 	apt-get install -y zstd
 	if ! id ollama >/dev/null 2>&1; then

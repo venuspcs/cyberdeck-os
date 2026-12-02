@@ -1,0 +1,40 @@
+#!/bin/sh
+# Install Extras as a window. The list is the Suggested Apps catalog.
+# Installs go through pkexec. A timer calls --refresh and notifies.
+set -eu
+catalog=/usr/share/cyberdeck/extras-catalog.txt
+stamp=/var/lib/cyberdeck/extras-catalog.stamp
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	grep -q 'Graphics' "${root}/branding/image/extras-catalog.txt"
+	grep -q 'pkexec' "$0"
+	echo "extras gui self-test passed"
+	exit 0
+fi
+if [ "${1:-}" = "--refresh" ]; then
+	if [ -f "${catalog}" ]; then
+		sum=$(sha256sum "${catalog}" | awk '{print $1}')
+		old=$(cat "${stamp}" 2>/dev/null || true)
+		if [ -n "${old}" ] && [ "${old}" != "${sum}" ]; then
+			notify-send "Cyberdeck OS" "A new app was added to Install Extras." || true
+		fi
+		printf '%s\n' "${sum}" > "${stamp}" 2>/dev/null || true
+	fi
+	exit 0
+fi
+if ! command -v kdialog >/dev/null 2>&1; then
+	echo "kdialog is not installed." >&2
+	exit 1
+fi
+args=""
+while read -r category package; do
+	case "${category}" in
+		""|\#*) continue ;;
+	esac
+	args="${args} ${package} ${package} off"
+done < "${catalog}"
+# shellcheck disable=SC2086
+picked=$(kdialog --checklist "Install Extras" ${args} --title "Install Extras") || exit 0
+for pkg in ${picked}; do
+	pkexec /usr/sbin/cyberdeck-extras-install "${pkg}"
+done

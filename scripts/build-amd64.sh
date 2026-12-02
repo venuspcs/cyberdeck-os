@@ -9,11 +9,17 @@ cd "${ROOT}/build/amd64"
 
 export CYBERDECK_PROFILE="${PROFILE}"
 aime_dir="${ROOT}/build/amd64/aime-flatpak"
-if [ ! -f "${aime_dir}/AIME-beta2-x86_64.flatpak" ] || [ ! -f "${aime_dir}/SHA256SUMS" ]; then
-	echo "The fixed AIME Flatpak is not in ${aime_dir}. Run scripts/fetch-aime-flatpak.sh." >&2
-	exit 1
+if [ "${PROFILE}" = full ]; then
+	if [ ! -f "${aime_dir}/SHA256SUMS" ] || ! find "${aime_dir}" -maxdepth 1 -name '*.flatpak' | grep -q .; then
+		echo "The AIME 1.0.6 Flatpak is not in ${aime_dir}. Run scripts/fetch-aime-flatpak.sh." >&2
+		exit 1
+	fi
+	( cd "${aime_dir}" && sha256sum -c SHA256SUMS )
+	if [ -f "${aime_dir}/VERSION" ] && ! grep -qx '1.0.6' "${aime_dir}/VERSION"; then
+		echo "AIME bundle is not version 1.0.6." >&2
+		exit 1
+	fi
 fi
-( cd "${aime_dir}" && sha256sum -c SHA256SUMS )
 chmod +x auto/config auto/build auto/clean config/hooks/normal/*.hook.chroot config/hooks/normal/*.hook.binary
 
 ./auto/config
@@ -49,25 +55,31 @@ do
 		exit 1
 	fi
 done
-if ! grep -q 'Cyberdeck OS Beta 2 (Harrow)' chroot/usr/lib/os-release; then
-	echo "os-release is not Cyberdeck OS Beta 2 (Harrow)." >&2
+if ! grep -q 'Cyberdeck OS Beta 3 (Scythe)' chroot/usr/lib/os-release; then
+	echo "os-release is not Cyberdeck OS Beta 3 (Scythe)." >&2
 	exit 1
 fi
 if grep -q '^deb ' chroot/etc/apt/sources.list; then
 	echo "sources.list still has deb lines." >&2
 	exit 1
 fi
-if [ ! -d chroot/var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
-	echo "AIME is not installed system-wide." >&2
+if [ "${PROFILE}" = full ] && [ ! -d chroot/var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
+	echo "AIME 1.0.6 is not installed system-wide." >&2
 	exit 1
 fi
-if [ ! -x chroot/usr/bin/ollama ]; then
-	echo "Ollama is not installed." >&2
+if [ "${PROFILE}" != full ] && [ -d chroot/var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
+	echo "Lite and ci images keep the AIME download shortcut." >&2
 	exit 1
 fi
-if ! grep -q 'OLLAMA_HOST=127.0.0.1:11434' chroot/etc/systemd/system/ollama.service; then
-	echo "Ollama is not bound to localhost." >&2
-	exit 1
+if [ "${PROFILE}" != lite ]; then
+	if [ ! -x chroot/usr/bin/ollama ]; then
+		echo "Ollama is not installed." >&2
+		exit 1
+	fi
+	if ! grep -q 'OLLAMA_HOST=127.0.0.1:11434' chroot/etc/systemd/system/ollama.service; then
+		echo "Ollama is not bound to localhost." >&2
+		exit 1
+	fi
 fi
 if grep -Rqs 'NOPASSWD' chroot/etc/sudoers chroot/etc/sudoers.d 2>/dev/null && grep -Rqs -i 'aime' chroot/etc/sudoers chroot/etc/sudoers.d 2>/dev/null; then
 	echo "AIME must not have passwordless root." >&2

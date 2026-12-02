@@ -40,7 +40,11 @@ parse_kscreen() {
 		}
 		if (best_id == "") return
 		if (cur_res == target && cur_rate + 0 >= best) return
-		print "kscreen " name " " best_id
+		scale = ""
+		if (target == "2560x1440") scale = "1.25"
+		else if (target == "3840x2160") scale = "1.5"
+		if (scale != "") print "kscreen " name " " best_id " " scale
+		else print "kscreen " name " " best_id
 	}
 	function reset_out() {
 		n = 0
@@ -139,7 +143,7 @@ self_test() {
 		'	connected' \
 		'	Modes: 1:3840x2160@30.00*! 2:3840x2160@59.94 3:1920x1080@60.00' \
 		| parse_kscreen)
-	printf '%s\n' "${ks}" | grep -qx 'kscreen HDMI-A-1 2' || { echo "missing kscreen set: ${ks}" >&2; return 1; }
+	printf '%s\n' "${ks}" | grep -qx 'kscreen HDMI-A-1 2 1.5' || { echo "missing kscreen set: ${ks}" >&2; return 1; }
 	printf '%s\n' "${ks}" | grep -qx 'ready' || { echo "missing ready: ${ks}" >&2; return 1; }
 
 	ks2=$(printf '%s\n' \
@@ -217,7 +221,11 @@ failed=0
 while read -r kind a b c; do
 	case "${kind}" in
 		kscreen)
-			kscreen-doctor "output.${a}.mode.${b}" || failed=1
+			if [ -n "${c}" ]; then
+				kscreen-doctor "output.${a}.mode.${b}" "output.${a}.scale.${c}" || failed=1
+			else
+				kscreen-doctor "output.${a}.mode.${b}" || failed=1
+			fi
 			;;
 		xrandr)
 			xrandr --output "${a}" --mode "${b}" --rate "${c}" || failed=1

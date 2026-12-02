@@ -1,3 +1,6 @@
+[KDE]
+LookAndFeelPackage=org.cyberdeck.desktop
+
 [Sounds]
 Enable=true
 Theme=ocean

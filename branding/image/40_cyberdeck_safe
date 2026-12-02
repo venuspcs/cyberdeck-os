@@ -1,35 +1,123 @@
 #!/bin/sh
 # Installed GRUB entry. nomodeset uses simpledrm. cyberdeck.session=x11
 # makes SDDM start the Plasma X11 session.
+#
+# The kernel path and rootflags come from findmnt and grub-mkrelpath at
+# update-grub time, so a btrfs subvolume @ with /boot inside it gets
+# rootflags=subvol=@ and a path such as /@/boot/vmlinuz-*.
 set -eu
 
-img=$(ls /boot/vmlinuz-* 2>/dev/null | sort -V | head -n 1 || true)
-if [ -z "${img}" ] || [ ! -f "${img}" ]; then
-	exit 0
-fi
-ver=${img#/boot/vmlinuz-}
-if [ ! -f "/boot/initrd.img-${ver}" ]; then
-	exit 0
-fi
-root=$(awk '$2=="/" && $1 !~ /^#/ { print $1; exit }' /etc/fstab)
-if [ -z "${root}" ]; then
-	exit 0
-fi
-if awk '$2=="/boot" && $1 !~ /^#/ { found=1 } END { exit !found }' /etc/fstab; then
-	kpath="/vmlinuz-${ver}"
-	ipath="/initrd.img-${ver}"
-else
-	kpath="/boot/vmlinuz-${ver}"
-	ipath="/boot/initrd.img-${ver}"
-fi
+cyberdeck_safe_rootflags() {
+	opts=${1:-}
+	subvol=$(printf '%s\n' "${opts}" | tr ',' '\n' | sed -n 's/^subvol=//p' | head -n 1)
+	case "${subvol}" in
+		""|"/") printf '%s\n' "" ;;
+		*) printf 'rootflags=subvol=%s\n' "${subvol}" ;;
+	esac
+}
 
-cat <<EOF
+cyberdeck_safe_entry() {
+	fstype=${1:-ext4}
+	root_uuid=${2:-}
+	rootflags=${3:-}
+	rel_kernel=${4:-}
+	rel_initrd=${5:-}
+	boot_uuid=${6:-}
+	mods="	insmod gzio
+	insmod part_gpt
+	insmod part_msdos"
+	case "${fstype}" in
+		btrfs) mods="${mods}
+	insmod btrfs" ;;
+		*) mods="${mods}
+	insmod ext2" ;;
+	esac
+	extra=""
+	if [ -n "${rootflags}" ]; then
+		extra=" ${rootflags}"
+	fi
+	cat <<EOF
 menuentry 'Safe graphics (nomodeset, X11)' --class gnu-linux --class gnu --class os {
 	load_video
-	insmod gzio
-	insmod part_gpt
-	insmod ext2
-	linux ${kpath} root=${root} ro nomodeset cyberdeck.session=x11 quiet
-	initrd ${ipath}
+${mods}
+	search --no-floppy --fs-uuid --set=root ${boot_uuid}
+	linux ${rel_kernel} root=UUID=${root_uuid} ro${extra} nomodeset cyberdeck.session=x11 quiet
+	initrd ${rel_initrd}
 }
 EOF
+}
+
+cyberdeck_safe_collect() {
+	if ! command -v findmnt >/dev/null 2>&1; then
+		return 1
+	fi
+	if ! command -v grub-mkrelpath >/dev/null 2>&1; then
+		return 1
+	fi
+	if ! command -v grub-probe >/dev/null 2>&1; then
+		return 1
+	fi
+	img=$(ls /boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1 || true)
+	if [ -z "${img}" ] || [ ! -f "${img}" ]; then
+		return 1
+	fi
+	ver=${img#/boot/vmlinuz-}
+	if [ ! -f "/boot/initrd.img-${ver}" ]; then
+		return 1
+	fi
+	# shellcheck disable=SC2046
+	set -- $(findmnt -n -o FSTYPE,UUID,OPTIONS /)
+	safe_fstype=${1:-}
+	safe_uuid=${2:-}
+	shift 2 || true
+	safe_opts=$*
+	if [ -z "${safe_fstype}" ] || [ -z "${safe_uuid}" ]; then
+		return 1
+	fi
+	safe_flags=$(cyberdeck_safe_rootflags "${safe_opts}")
+	safe_relk=$(grub-mkrelpath "/boot/vmlinuz-${ver}")
+	safe_reli=$(grub-mkrelpath "/boot/initrd.img-${ver}")
+	safe_boot_uuid=$(grub-probe --target=fs_uuid "/boot/vmlinuz-${ver}")
+	[ -n "${safe_relk}" ] && [ -n "${safe_reli}" ] && [ -n "${safe_boot_uuid}" ]
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	fail=0
+	flags=$(cyberdeck_safe_rootflags "rw,relatime,subvol=@")
+	[ "${flags}" = "rootflags=subvol=@" ] || fail=1
+	flags=$(cyberdeck_safe_rootflags "rw,subvol=/")
+	[ -z "${flags}" ] || fail=1
+	sep=$(cyberdeck_safe_entry ext4 ROOTUUID "" /vmlinuz-6.12.0 /initrd.img-6.12.0 BOOTUUID)
+	printf '%s\n' "${sep}" | grep -q 'linux /vmlinuz-6.12.0 root=UUID=ROOTUUID ro nomodeset' || fail=1
+	if printf '%s\n' "${sep}" | grep -q 'rootflags='; then
+		fail=1
+	fi
+	printf '%s\n' "${sep}" | grep -q 'insmod ext2' || fail=1
+	btrfs=$(cyberdeck_safe_entry btrfs ROOTUUID "rootflags=subvol=@" /@/boot/vmlinuz-6.12.0 /@/boot/initrd.img-6.12.0 BOOTUUID)
+	printf '%s\n' "${btrfs}" | grep -q 'linux /@/boot/vmlinuz-6.12.0 root=UUID=ROOTUUID ro rootflags=subvol=@ nomodeset' || fail=1
+	printf '%s\n' "${btrfs}" | grep -q 'initrd /@/boot/initrd.img-6.12.0' || fail=1
+	printf '%s\n' "${btrfs}" | grep -q 'insmod btrfs' || fail=1
+	printf '%s\n' "${btrfs}" | grep -q 'search --no-floppy --fs-uuid --set=root BOOTUUID' || fail=1
+	if command -v grub-script-check >/dev/null 2>&1; then
+		tmp=$(mktemp)
+		{
+			printf '%s\n' 'set timeout=1'
+			printf '%s\n' "${sep}"
+			printf '%s\n' "${btrfs}"
+		} > "${tmp}"
+		grub-script-check "${tmp}" || fail=1
+		rm -f "${tmp}"
+	fi
+	if [ "${fail}" -ne 0 ]; then
+		echo "safe graphics self-test failed" >&2
+		exit 1
+	fi
+	echo "safe graphics self-test passed"
+	exit 0
+fi
+
+if ! cyberdeck_safe_collect; then
+	exit 0
+fi
+cyberdeck_safe_entry "${safe_fstype}" "${safe_uuid}" "${safe_flags}" \
+	"${safe_relk}" "${safe_reli}" "${safe_boot_uuid}"

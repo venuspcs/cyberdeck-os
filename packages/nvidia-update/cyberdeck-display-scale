@@ -4,15 +4,17 @@
 # X11 used nvidia-settings GPU scaling because the TV EDID has no
 # 2560x1440 mode and a custom xrandr mode was rejected. That command
 # does not work on Wayland. On Wayland this asks KWin for a real
-# 2560x1440 mode when the output lists one, and otherwise for
-# 3840x2160 at 150% scale. 3840/1.5 is 2560 and 2160/1.5 is 1440.
+# 2560x1440 mode at 125% when the output lists one, and otherwise for
+# 3840x2160 at the highest refresh (60 Hz or above, never 30 when a
+# faster mode exists) and 150% scale.
 #
 # The login session is not changed here. Untested on hardware.
 set -eu
 
 # Print one plan line per connected output:
 #   kscreen NAME MODEID SCALE
-# SCALE is 1 when 2560x1440 is listed, otherwise 1.5 on 3840x2160.
+# SCALE is 1.25 at 2560x1440, otherwise 1.5 on 3840x2160.
+# The mode id is the highest refresh at that resolution.
 plan_scale() {
 	awk '
 	function consider(token,    colon, at, id, res, rate) {
@@ -29,17 +31,14 @@ plan_scale() {
 		ress[n] = res
 		rates[n] = rate + 0
 	}
-	function pick(want,    i, best, best_id, dist, d) {
-		best = 999
+	function pick(want,    i, best, best_id) {
+		best = -1
 		best_id = ""
 		for (i = 1; i <= n; i++) {
 			if (ress[i] != want) continue
-			d = rates[i] - 60
-			if (d < 0) d = -d
-			if (best_id == "" || d < best || (d == best && rates[i] > best_rate)) {
-				best = d
+			if (best_id == "" || rates[i] > best) {
+				best = rates[i]
 				best_id = ids[i]
-				best_rate = rates[i]
 			}
 		}
 		return best_id
@@ -48,7 +47,7 @@ plan_scale() {
 		if (name == "" || connected != 1) return
 		id = pick("2560x1440")
 		if (id != "") {
-			print "kscreen " name " " id " 1"
+			print "kscreen " name " " id " 1.25"
 			return
 		}
 		id = pick("3840x2160")
@@ -211,7 +210,7 @@ apply_wayland() {
 		return 1
 	fi
 	failed=0
-	# 1.5 of 3840x2160 is 2560x1440. A listed 2560x1440 mode uses scale 1.
+	# 2560x1440 uses 125 percent. 3840x2160 uses 150 percent.
 	while read -r kind name id scale; do
 		[ "${kind}" = kscreen ] || continue
 		LC_ALL=C kscreen-doctor "output.${name}.mode.${id}" "output.${name}.scale.${scale}" \
@@ -255,9 +254,15 @@ self_test() {
 	plan=$(printf '%s\n' \
 		'Output: 1 HDMI-A-1' \
 		'	connected' \
-		'	Modes: 4:2560x1440@60.00 5:3840x2160@60.00' \
+		'	Modes: 4:2560x1440@60.00 6:2560x1440@144.00 5:3840x2160@30.00' \
 		| plan_scale)
-	printf '%s\n' "${plan}" | grep -qx 'kscreen HDMI-A-1 4 1' || fail=1
+	printf '%s\n' "${plan}" | grep -qx 'kscreen HDMI-A-1 6 1.25' || fail=1
+	plan=$(printf '%s\n' \
+		'Output: 1 HDMI-A-1' \
+		'	connected' \
+		'	Modes: 1:3840x2160@30.00 2:3840x2160@60.00 3:3840x2160@120.00' \
+		| plan_scale)
+	printf '%s\n' "${plan}" | grep -qx 'kscreen HDMI-A-1 3 1.5' || fail=1
 	plan=$(printf '%s\n' \
 		'Output: 2 DP-1' \
 		'	disconnected' \

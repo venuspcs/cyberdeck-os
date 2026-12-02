@@ -70,6 +70,12 @@ jobs:
       - name: Check package lists
         run: bash packages/amd64/profiles.test.sh
 
+      - name: Personal-info check
+        run: node scripts/check-personal-info.mjs
+
+      - name: Debian branding source check
+        run: bash scripts/check-debian-branding.sh --source
+
       - name: Fetch the AIME 1.0.6 Flatpak for the full image
         if: matrix.profile == 'full'
         env:

@@ -2,6 +2,16 @@
 
 Draft notes for the next image. Nothing here is a published GitHub Release until that image is tagged.
 
+## Beta 3 (Scythe)
+
+Test image. Planned tag `v0.6.0-beta3` (not created here).
+
+- NVIDIA open 595 driver, Plasma Wayland from driver 565, Safe graphics entry for a btrfs `@` root, and `quiet splash` on NVIDIA.
+- Debian logos, themes, and the login banner are replaced with Cyberdeck OS through alternatives and `dpkg-divert`.
+- Full image installs AIME 1.0.6 from the `aime-1.0.6` workflow. Lite keeps the download shortcut.
+- Kate is the default text editor. Conky reads the product name and the live network devices. World Monitor is in the menu.
+- VirtualBox under Secure Boot is not left failed. A helper signs the modules with a machine-local key.
+
 ## Beta 1 (Plow)
 
 ### Automatic multi-WAN load balancing

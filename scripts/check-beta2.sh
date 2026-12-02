@@ -9,8 +9,8 @@ check() {
 		fail=1
 	fi
 }
-check "$ROOT/branding/image/os-release" "Cyberdeck OS Beta 2 (Harrow)"
-check "$ROOT/branding/image/issue" "Cyberdeck OS Beta 2 (Harrow)"
+check "$ROOT/branding/image/os-release" "Cyberdeck OS Beta 3 (Scythe)"
+check "$ROOT/branding/image/issue" "Cyberdeck OS Beta 3 (Scythe)"
 check "$ROOT/branding/image/plymouth/cyberdeck.script" "SetDisplayPasswordFunction"
 if grep -q 'password cyberdeck' "$ROOT/branding/image/issue" "$ROOT/branding/image/issue.net" "$ROOT/branding/image/motd"; then
 	echo "installed banner still mentions the live password" >&2
@@ -41,6 +41,12 @@ check "$ROOT/installer/cyberdeck-installed-fix" "6\\.12"
 check "$ROOT/installer/calamares/modules/partition.conf" "noEncrypt: true"
 check "$ROOT/installer/calamares/modules/finished.conf" "Remove the USB drive, then restart"
 check "$ROOT/branding/image/mimeapps.list" "text/plain=org.kde.kate.desktop"
+check "$ROOT/branding/image/mimeapps.list" "text/markdown=org.kde.kate.desktop"
+check "$ROOT/branding/image/mimeapps.list" "application/json=org.kde.kate.desktop"
+check "$ROOT/packages/amd64/ci.list.chroot" "kate"
+check "$ROOT/packages/amd64/lite.list.chroot" "kate"
+check "$ROOT/packages/amd64/ci.list.chroot" "notepadqq"
+check "$ROOT/firstboot/cyberdeck-gpu" "modeset=1 fbdev=1"
 check "$ROOT/branding/image/mimeapps.list" "application/pdf=okularApplication_pdf.desktop"
 check "$ROOT/branding/image/mimeapps.list" "application/vnd.oasis.opendocument.text=libreoffice-writer.desktop"
 check "$ROOT/branding/image/mimeapps.list" "image/jpeg=org.kde.gwenview.desktop"
@@ -100,7 +106,7 @@ check "$ROOT/firstboot/cyberdeck-extras" "apt-get update failed"
 check "$ROOT/firstboot/cyberdeck-extras" "/opt/Grok Bot/chrome-sandbox"
 check "$ROOT/firstboot/cyberdeck-extras" "chmod 4755"
 check "$ROOT/firstboot/cyberdeck-extras" "appimage.bak"
-check "$ROOT/scripts/fetch-aime-flatpak.sh" "14b96cc5c68335eccafefe5aa27c4cb892e42667"
+check "$ROOT/scripts/fetch-aime-flatpak.sh" "aime-1.0.6"
 check "$ROOT/.github/workflows/build-amd64.yml" "fetch-aime-flatpak.sh"
 check "$ROOT/installer/cyberdeck-apply-image" "flatpak install -y --system"
 check "$ROOT/installer/cyberdeck-apply-image" "io.github.venuspcs.AIME"

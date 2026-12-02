@@ -1,0 +1,70 @@
+#!/bin/sh
+# Keep the shim fallback label as Cyberdeck OS after grub or shim upgrades.
+# The CSV is UTF-16LE. EFI/BOOT is the removable fallback and is left alone.
+set -eu
+
+LABEL='shimx64.efi,Cyberdeck OS,,This is the boot entry for Cyberdeck OS'
+
+cyberdeck_efi_write() {
+	dest=$1
+	csv_tmp=$(mktemp)
+	{
+		printf '\377\376'
+		printf '%s\n' "${LABEL}" | iconv -f UTF-8 -t UTF-16LE
+	} > "${csv_tmp}"
+	mv "${csv_tmp}" "${dest}"
+}
+
+cyberdeck_efi_csv() {
+	found=0
+	for c in /boot/efi/EFI/*/BOOTX64.CSV /boot/efi/EFI/*/*/BOOTX64.CSV; do
+		[ -f "${c}" ] || continue
+		case "${c}" in
+			*/EFI/[Bb][Oo][Oo][Tt]/*) continue ;;
+		esac
+		cyberdeck_efi_write "${c}"
+		found=1
+	done
+	return 0
+}
+
+cyberdeck_efi_nvram() {
+	command -v efibootmgr >/dev/null 2>&1 || return 0
+	efibootmgr 2>/dev/null | awk '
+		/^Boot[0-9A-Fa-f]{4}/ {
+			id = substr($1, 5, 4)
+			label = $0
+			sub(/^Boot[0-9A-Fa-f]{4}\*?[[:space:]]*/, "", label)
+			if (label ~ /^Cyberdeck_OS/) print id
+		}
+	' | while read -r id; do
+		[ -n "${id}" ] || continue
+		loader=$(efibootmgr -v 2>/dev/null | awk -v id="${id}" '
+			$0 ~ "^Boot" id { print; exit }
+		')
+		path=$(printf '%s\n' "${loader}" | sed -n 's/.*File(\([^)]*\)).*/\1/p')
+		[ -n "${path}" ] || continue
+		efibootmgr -b "${id}" -B >/dev/null 2>&1 || continue
+		efibootmgr -c -b "${id}" -L "Cyberdeck OS" -l "${path}" >/dev/null 2>&1 || true
+	done
+	return 0
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	tmp=$(mktemp -d)
+	cyberdeck_efi_write "${tmp}/BOOTX64.CSV"
+	got=$(iconv -f UTF-16 -t UTF-8 "${tmp}/BOOTX64.CSV" | tr -d '\r')
+	rm -rf "${tmp}"
+	printf '%s\n' "${got}" | grep -qx "${LABEL}" || {
+		echo "efi label self-test failed: ${got}" >&2
+		exit 1
+	}
+	echo "efi label self-test passed"
+	exit 0
+fi
+
+cyberdeck_efi_csv
+if [ "${1:-}" = "--nvram" ]; then
+	cyberdeck_efi_nvram
+fi
+exit 0

@@ -1,6 +1,6 @@
 # Other systems with Distrobox
 
-**Status: written for Beta 2 (Harrow).**
+**Status: written for Beta 3 (Scythe).**
 
 The image includes Distrobox and Podman. Use them when a program is packaged for Ubuntu or Arch.
 

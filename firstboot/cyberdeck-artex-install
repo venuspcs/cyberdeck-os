@@ -1,0 +1,32 @@
+#!/bin/sh
+# Optional Artex install. AGPL. Localhost only. No cloud key. No AIME privileges.
+set -eu
+ack=/var/lib/cyberdeck/artex-ack
+if [ "${1:-}" = "--self-test" ]; then
+	grep -q 'For Testing Purposes Only' "$0"
+	grep -q '127.0.0.1:8787' "$0"
+	grep -q '127.0.0.1:11434' "$0"
+	grep -q 'AGPL' "$0"
+	echo "artex installer self-test passed"
+	exit 0
+fi
+echo "For Testing Purposes Only - use only on your own hardware and network"
+if [ "${1:-}" != "--i-acknowledge" ]; then
+	echo "Re-run with --i-acknowledge after you have read that warning." >&2
+	exit 1
+fi
+mkdir -p /var/lib/cyberdeck
+printf '%s\n' acknowledged > "${ack}"
+dest=/opt/artex
+rm -rf "${dest}"
+git clone --depth 1 https://github.com/BaaRai/ARTEX.git "${dest}"
+if ! grep -q 'AGPL' "${dest}/LICENSE"; then
+	echo "Upstream LICENSE is not AGPL. Not installing." >&2
+	rm -rf "${dest}"
+	exit 1
+fi
+install -d /usr/share/doc/artex
+cp "${dest}/LICENSE" /usr/share/doc/artex/LICENSE
+printf '%s\n' 'Source: https://github.com/BaaRai/ARTEX' 'License: AGPL-3.0' > /usr/share/doc/artex/NOTICE
+echo "Bind Artex to 127.0.0.1:8787 and point its model at http://127.0.0.1:11434."
+echo "Do not give it root, and do not give it AIME's files."

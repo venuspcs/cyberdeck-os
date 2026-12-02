@@ -59,6 +59,7 @@ mkdir -p config/package-lists \
 	config/hooks/normal
 
 printf '%s\n' "${PROFILE}" > config/includes.chroot_after_packages/etc/cyberdeck/profile
+git -C "${ROOT}" rev-parse --short HEAD > config/includes.chroot_after_packages/etc/cyberdeck/commit
 
 # Firmware, signed boot, and old GPU drivers. Every AMD64 profile.
 cp "${ROOT}/packages/amd64/boot.list.chroot" config/package-lists/boot.list.chroot
@@ -71,14 +72,15 @@ fi
 rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
 rm -f config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
 rm -f config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
+rm -rf config/includes.chroot/etc/apt/sources.list.d/meshtastic.sources \
+	config/includes.chroot/usr/share/keyrings/meshtastic-archive-keyring.gpg
 if [ "${PROFILE}" = "full" ]; then
 	cp "${ROOT}/packages/amd64/full.list.chroot" config/package-lists/full.list.chroot
 	cp "${ROOT}/packages/amd64/alpha3.list.chroot" config/package-lists/alpha3.list.chroot
-	cp "${ROOT}/installer/meshtastic.list" config/archives/meshtastic.list.chroot
-	cp "${ROOT}/installer/meshtastic-obs.key" config/archives/meshtastic.key.chroot
-	mkdir -p config/includes.chroot_after_packages/etc/apt/trusted.gpg.d
-	cp "${ROOT}/installer/meshtastic.list" config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
-	cp "${ROOT}/installer/meshtastic-obs.key" config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
+	mkdir -p config/includes.chroot/usr/share/keyrings config/includes.chroot/etc/apt/sources.list.d
+	gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" \
+		> config/includes.chroot/usr/share/keyrings/meshtastic-archive-keyring.gpg
+	cp "${ROOT}/installer/meshtastic.sources" config/includes.chroot/etc/apt/sources.list.d/meshtastic.sources
 else
 	rm -f config/package-lists/full.list.chroot config/package-lists/alpha3.list.chroot
 fi
@@ -164,11 +166,37 @@ cp "${ROOT}/dashboard/TODO-dashboard.txt" config/includes.chroot_after_packages/
 rm -rf config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 cp -a "${ROOT}/branding/image/." config/includes.chroot_after_packages/usr/share/cyberdeck/branding/
-install -m 0644 "${ROOT}/build/amd64/aime-flatpak/AIME-beta2-x86_64.flatpak" \
-	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-beta2-x86_64.flatpak
-install -m 0644 "${ROOT}/build/amd64/aime-flatpak/SHA256SUMS" \
-	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS
+rm -f config/includes.chroot_after_packages/usr/share/cyberdeck/*.flatpak \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-VERSION
+if [ "${PROFILE}" = full ]; then
+	aime_fp=$(find "${ROOT}/build/amd64/aime-flatpak" -maxdepth 1 -name '*.flatpak' -print -quit)
+	if [ -z "${aime_fp}" ]; then
+		echo "Full image needs the AIME 1.0.6 bundle. Run scripts/fetch-aime-flatpak.sh." >&2
+		exit 1
+	fi
+	install -m 0644 "${aime_fp}" "config/includes.chroot_after_packages/usr/share/cyberdeck/$(basename "${aime_fp}")"
+	install -m 0644 "${ROOT}/build/amd64/aime-flatpak/SHA256SUMS" \
+		config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS
+	if [ -f "${ROOT}/build/amd64/aime-flatpak/VERSION" ]; then
+		install -m 0644 "${ROOT}/build/amd64/aime-flatpak/VERSION" \
+			config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-VERSION
+	fi
+fi
 cp "${ROOT}/installer/cyberdeck-apply-image" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apply-image
+cp "${ROOT}/installer/cyberdeck-debrand" config/includes.chroot_after_packages/usr/sbin/cyberdeck-debrand
+cp "${ROOT}/installer/cyberdeck-nvidia-kernel-73" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-kernel-73
+cp "${ROOT}/firstboot/cyberdeck-conky-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-session
+cp "${ROOT}/firstboot/cyberdeck-meshtastic-tls" config/includes.chroot_after_packages/usr/sbin/cyberdeck-meshtastic-tls
+cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-icons
+cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
+cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
+cp "${ROOT}/firstboot/cyberdeck-extras-gui" config/includes.chroot_after_packages/usr/bin/cyberdeck-extras-gui
+cp "${ROOT}/firstboot/cyberdeck-artex-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-install
+cp "${ROOT}/firstboot/cyberdeck-ai-tools" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ai-tools
+cp "${ROOT}/branding/image/org.cyberdeck.secureboot.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.secureboot.policy
+mkdir -p config/includes.chroot_after_packages/etc/systemd/system/vboxdrv.service.d
+cp "${ROOT}/branding/image/vboxdrv.service.d/cyberdeck.conf" config/includes.chroot_after_packages/etc/systemd/system/vboxdrv.service.d/cyberdeck.conf
 cp "${ROOT}/installer/cyberdeck-chrome-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-chrome-install
 cp "${ROOT}/firstboot/cyberdeck-theme" config/includes.chroot_after_packages/usr/bin/cyberdeck-theme
 cp "${ROOT}/firstboot/cyberdeck-theme-daemon" config/includes.chroot_after_packages/usr/bin/cyberdeck-theme-daemon

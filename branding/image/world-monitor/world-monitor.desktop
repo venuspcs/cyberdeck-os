@@ -1,0 +1,19 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Terminal=false
+Name=World Monitor
+Comment=AI-Powered Global Intelligence and Situation Awareness
+Exec=/usr/bin/cyberdeck-world-monitor
+Icon=world-monitor
+Categories=Network;News;
+StartupWMClass=WorldMonitor
+Actions=Dashboard;Stocks;
+
+[Desktop Action Dashboard]
+Name=Dashboard
+Exec=/usr/bin/cyberdeck-world-monitor https://www.worldmonitor.app/dashboard
+
+[Desktop Action Stocks]
+Name=Stocks
+Exec=/usr/bin/cyberdeck-world-monitor https://www.worldmonitor.app/stocks

@@ -78,19 +78,9 @@ if [ "${nvidia}" = 1 ]; then
 	if [ -x /usr/sbin/cyberdeck-gpu ]; then
 		/usr/sbin/cyberdeck-gpu || true
 	fi
-	# quiet splash is not on the working live command line. Drop both
-	# on NVIDIA. Leave modeset=1 fbdev=1 and the nouveau blacklist.
-	if [ -f "${grub}" ]; then
-		sed -i '/^GRUB_CMDLINE_LINUX_DEFAULT=/{
-			s/"quiet /"/
-			s/"quiet"/"/
-			s/ quiet / /g
-			s/ quiet"/"/
-			s/"splash /"/
-			s/"splash"/"/
-			s/ splash / /g
-			s/ splash"/"/
-		}' "${grub}"
+	# modeset=1 fbdev=1 is already set. Quiet splash stays on NVIDIA too.
+	if [ -f "${grub}" ] && ! grep -q 'splash' "${grub}"; then
+		printf '%s\n' 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"' >> "${grub}"
 	fi
 	rm -f /etc/default/grub.d/zz-cyberdeck-default.cfg
 	acct=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)

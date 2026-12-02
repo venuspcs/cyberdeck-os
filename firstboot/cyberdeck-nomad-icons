@@ -1,0 +1,35 @@
+#!/bin/sh
+# Show Project Nomad once it is installed. Until then show Setup.
+set -eu
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	grep -q 'Project Nomad' "${root}/branding/image/desktop/Project-Nomad.desktop"
+	grep -q '127.0.0.1:8080' "${root}/branding/image/desktop/Project-Nomad.desktop"
+	grep -q 'Categories=Network;Education;Utility;' "${root}/branding/image/desktop/Project-Nomad.desktop"
+	echo "nomad icon self-test passed"
+	exit 0
+fi
+marker=/var/lib/cyberdeck/nomad.done
+installed=0
+if [ -f "${marker}" ]; then
+	installed=1
+fi
+if [ -f /library/nomad/compose.yml ] || [ -d /library/nomad ]; then
+	installed=1
+fi
+if command -v docker >/dev/null 2>&1 && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q '^nomad_'; then
+	installed=1
+fi
+setup=/usr/share/applications/cyberdeck-nomad-setup.desktop
+nomad=/usr/share/applications/cyberdeck-nomad.desktop
+if [ "${installed}" = 1 ]; then
+	mkdir -p /var/lib/cyberdeck
+	touch "${marker}"
+	rm -f /etc/xdg/autostart/cyberdeck-nomad-setup.desktop
+	if [ -f "${nomad}" ]; then
+		install -m 0755 "${nomad}" /etc/skel/Desktop/Project-Nomad.desktop
+	fi
+	rm -f /etc/skel/Desktop/Project-Nomad-Setup.desktop
+else
+	rm -f /etc/skel/Desktop/Project-Nomad.desktop
+fi
