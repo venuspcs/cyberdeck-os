@@ -128,7 +128,7 @@ for w in /usr/share/wallpapers/*; do
 	esac
 	base=$(basename "${w}")
 	case "${base}" in
-		ceratopsian|emerald|homeworld|FuturePrototype*|Joy*|Lines*|moonlight*|SoftWaves*|SpaceFun)
+		ceratopsian*|emerald*|homeworld*|FuturePrototype*|Joy*|Lines*|moonlight*|Moonlight*|SoftWaves*|SpaceFun*)
 			divert "${w}" "${hide}/${base}" || true
 			;;
 	esac

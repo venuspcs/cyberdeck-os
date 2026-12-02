@@ -28,6 +28,7 @@ OVMF_VARS = [
 ]
 ROOT = Path(__file__).resolve().parents[1]
 AUTOINSTALL = ROOT / "installer" / "cyberdeck-autoinstall"
+BRANDING = ROOT / "scripts" / "check-debian-branding.sh"
 
 
 def first_existing(paths):
@@ -213,7 +214,7 @@ def run(args):
         sock = connect(port)
         boot = wait_for(sock, "login:", args.boot_seconds)
         (out / "live-serial.txt").write_bytes(boot)
-        time.sleep(8)
+        time.sleep(35)
         shot(mon_path, out / "live.png")
         if b"login:" not in boot and b"sddm" not in boot.lower():
             print("FAIL live boot did not reach a login prompt")
@@ -269,15 +270,19 @@ def run(args):
         print("PASS installed boot", args.mode, args.firmware)
         if args.checks:
             login(sock)
+            time.sleep(20)
+            upload(sock, "/tmp/check-debian-branding.sh", BRANDING.read_bytes())
             send(
                 sock,
                 "systemctl --failed --no-legend; echo FAILED_DONE; "
                 "flatpak info --system io.github.venuspcs.AIME 2>/dev/null | head -n 20; echo AIME_DONE; "
                 "test ! -e /etc/sudoers.d/aime && echo NO_AIME_SUDOERS; "
-                "test ! -e /usr/share/polkit-1/actions/io.github.venuspcs.AIME.policy && echo NO_AIME_POLKIT; "
+                "find /usr/share/polkit-1 /etc/polkit-1 -iname '*aime*' 2>/dev/null | head; echo POLKIT_DONE; "
                 "command -v kate >/dev/null && echo HAVE_KATE; "
-                "test -e /usr/bin/cyberdeck-conky-session && echo HAVE_CONKY; "
-                "find /usr -name 'world-monitor*' -o -name 'World-Monitor*' 2>/dev/null | head; echo CHECKS_DONE",
+                "echo CONKY_DESKTOPS:$(find /etc /usr/share -name '*conky*.desktop' 2>/dev/null | wc -l); "
+                "echo CONKY_PROCS:$(pgrep -c conky || true); "
+                "find /usr -name 'world-monitor*' -o -name 'World-Monitor*' 2>/dev/null | head; "
+                "sh /tmp/check-debian-branding.sh; echo BRANDING_EXIT:$?; echo CHECKS_DONE",
             )
             checks = wait_for(sock, "CHECKS_DONE", 90)
             (out / "checks.txt").write_bytes(checks)
