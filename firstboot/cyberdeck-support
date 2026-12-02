@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Support Cyberdeck OS. Three donation buttons. Nothing is charged from here."""
+"""Support Cyberdeck OS. Opens the public X profile. Nothing is charged from here."""
 
 import subprocess
 import tkinter as tk
 from tkinter import font as tkfont
 
 LINKS = (
-    ("X Money", "[link removed]"),
-    ("Cash App", "[payment link removed]"),
-    ("Venmo", "[payment link removed]"),
+    ("X Money", "https://x.com/VeteranPrepper"),
 )
 
 
@@ -34,8 +32,8 @@ def main():
     ).pack()
     tk.Label(
         root,
-        text="Alpha 3 (Hatchet) is free. These links open in the browser.\n"
-        "X Money is the $ icon on [handle removed].",
+        text="Cyberdeck OS is free. This link opens in the browser.\n"
+        "X Money is the $ icon on @VeteranPrepper.",
         fg="#d5e2e8",
         bg="#1c3140",
         font=body,

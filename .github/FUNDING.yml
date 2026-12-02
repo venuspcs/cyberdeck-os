@@ -1,6 +1,6 @@
 # Custom donation links only.
-# GitHub Sponsors is intentionally omitted until the Cyberdeck OS maintainers enrolls.
+# GitHub Sponsors is intentionally omitted until the maintainer enrolls.
 # Do not add a github: key before that.
+# Cash App and Venmo URLs are not in this tree. X Money is the $ icon on the public X profile.
 custom:
-  - "[payment link removed]"
-  - "[payment link removed]"
+  - "https://x.com/VeteranPrepper"
