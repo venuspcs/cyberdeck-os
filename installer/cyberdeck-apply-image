@@ -189,8 +189,8 @@ if [ -f "$B/Cyberdeck-OS-Manual.pdf" ]; then
 	install -m 0755 "$B/desktop/Cyberdeck-OS-Manual.desktop" /etc/skel/Desktop/Cyberdeck-OS-Manual.desktop
 	install -m 0755 "$B/desktop/Install-Extras.desktop" /etc/skel/Desktop/Install-Extras.desktop
 	install -m 0755 "$B/desktop/Project-Nomad-Setup.desktop" /etc/skel/Desktop/Project-Nomad-Setup.desktop
-	install -m 0755 "$B/desktop/Open-WebUI.desktop" /usr/share/applications/cyberdeck-open-webui.desktop
-	install -m 0755 "$B/desktop/Open-WebUI.desktop" /etc/skel/Desktop/Open-WebUI.desktop
+	# Open WebUI is part of Project Nomad. cyberdeck-nomad-icons adds its
+	# menu and desktop icons once Nomad is installed.
 	install -m 0755 "$B/desktop/Install-System.desktop" /usr/share/applications/cyberdeck-install-system.desktop
 fi
 # AIME is not installed. The shortcut only opens the download page.

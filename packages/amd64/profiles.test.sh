@@ -41,4 +41,9 @@ if printf '%s\n' "$cfg" | grep -q 'cyberdeck-welcome-autostart.desktop'; then
 	exit 1
 fi
 grep -q 'cyberdeck-nomad-setup --force' "$root/branding/image/desktop/Project-Nomad-Setup.desktop"
+if grep -q 'Open-WebUI.desktop" /etc/skel' "$root/installer/cyberdeck-apply-image"; then
+	echo 'Open WebUI icon must wait for Project Nomad' >&2
+	exit 1
+fi
+grep -q 'cyberdeck-nomad-icons' "$root/firstboot/cyberdeck-nomad-setup"
 echo PASS amd64 profiles

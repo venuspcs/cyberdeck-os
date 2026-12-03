@@ -21,6 +21,8 @@ if command -v docker >/dev/null 2>&1 && docker ps -a --format '{{.Names}}' 2>/de
 	installed=1
 fi
 setup=/usr/share/applications/cyberdeck-nomad-setup.desktop
+webui_src=/usr/share/cyberdeck/branding/desktop/Open-WebUI.desktop
+webui=/usr/share/applications/cyberdeck-open-webui.desktop
 nomad=/usr/share/applications/cyberdeck-nomad.desktop
 if [ "${installed}" = 1 ]; then
 	mkdir -p /var/lib/cyberdeck
@@ -30,6 +32,17 @@ if [ "${installed}" = 1 ]; then
 		install -m 0755 "${nomad}" /etc/skel/Desktop/Project-Nomad.desktop
 	fi
 	rm -f /etc/skel/Desktop/Project-Nomad-Setup.desktop
+	# Open WebUI only appears once Nomad is installed.
+	if [ -f "${webui_src}" ]; then
+		install -m 0755 "${webui_src}" "${webui}"
+		install -m 0755 "${webui_src}" /etc/skel/Desktop/Open-WebUI.desktop
+		getent passwd | awk -F: '$3 >= 1000 && $3 < 65000 { print $1 ":" $6 }' | while IFS=: read -r u h; do
+			if [ -d "${h}/Desktop" ]; then
+				install -m 0755 -o "${u}" "${webui_src}" "${h}/Desktop/Open-WebUI.desktop" || true
+			fi
+		done
+	fi
 else
 	rm -f /etc/skel/Desktop/Project-Nomad.desktop
+	rm -f "${webui}" /etc/skel/Desktop/Open-WebUI.desktop
 fi

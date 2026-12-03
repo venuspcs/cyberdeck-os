@@ -509,4 +509,5 @@ if ask_yes "$start_prompt"; then
 fi
 
 date -Is > /var/lib/cyberdeck/nomad.done
+/usr/sbin/cyberdeck-nomad-icons || true
 echo "Nomad installer finished. Compose file: /library/nomad/compose.yml"
