@@ -1,3 +1,6 @@
 [Plugins]
 aime-hotkey-talkEnabled=true
 aime-hotkey-typeEnabled=true
+
+[Wayland]
+InputMethod=/usr/share/applications/com.github.maliit.keyboard.desktop
