@@ -145,6 +145,12 @@ if [ -f "$B/wallpapers/daybreak-2560x1600.jpg" ]; then
 	install -m 0644 "$B/wallpapers/daybreak-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
 	install -m 0644 "$B/wallpapers/nightwatch-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/nightwatch-2560x1600.jpg
 fi
+# Breeze login screen: Cyberdeck wallpaper instead of KDE's stock one.
+if [ -d /usr/share/sddm/themes/breeze ]; then
+	bg=/usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
+	[ -f "$bg" ] || bg=/usr/share/wallpapers/cyberdeck/daybreak.jpg
+	printf '[General]\nbackground=%s\ntype=image\n' "$bg" > /usr/share/sddm/themes/breeze/theme.conf.user
+fi
 rm -f /usr/share/images/desktop-base/desktop-background
 
 if [ -f /usr/share/sddm/themes/breeze/theme.conf ]; then

@@ -56,4 +56,5 @@ grep -qx sddm-theme-breeze "$here/ci.list.chroot"
 grep -q "themes/breeze/Main.qml" "$root/build/amd64/config/hooks/normal/0600-cyberdeck-apply.hook.chroot"
 for f in firstboot/cyberdeck-gpu installer/cyberdeck-installed-fix build/amd64/config/hooks/normal/0600-cyberdeck-apply.hook.chroot; do grep -q "install -d -o sddm -g sddm /var/lib/sddm" "$root/$f"; done
 grep -q "cyberdeck-sddm.conf" "$root/build/amd64/auto/config"
+grep -q "theme.conf.user" "$root/installer/cyberdeck-apply-image"
 echo PASS amd64 profiles
