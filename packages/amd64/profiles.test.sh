@@ -51,4 +51,7 @@ grep -q -- '--separate-output' "$root/firstboot/cyberdeck-extras-gui"
 grep -q 'package}" = artex ] && state=on' "$root/firstboot/cyberdeck-extras-gui"
 grep -q "InputMethod=/usr/share/applications/com.github.maliit.keyboard.desktop" "$root/branding/image/kwinrc"
 grep -q "aime-hotkey-talkEnabled" "$root/branding/image/kwinrc"
+for pk in sddm-theme-breeze qtwayland5 hunspell-en-us; do printf "%s\n" "$lite" | grep -qx $pk; done
+grep -qx sddm-theme-breeze "$here/ci.list.chroot"
+grep -q "themes/breeze/Main.qml" "$root/build/amd64/config/hooks/normal/0600-cyberdeck-apply.hook.chroot"
 echo PASS amd64 profiles

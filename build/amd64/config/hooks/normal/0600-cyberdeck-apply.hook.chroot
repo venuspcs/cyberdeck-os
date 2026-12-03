@@ -6,3 +6,8 @@ if [ ! -d /etc/calamares/branding/cyberdeck ]; then
 	mkdir -p /etc/calamares/branding/cyberdeck
 fi
 /usr/sbin/cyberdeck-apply-image --packages
+# The SDDM config names the breeze theme. Without it the greeter freezes after logout.
+if [ ! -f /usr/share/sddm/themes/breeze/Main.qml ]; then
+	echo "ERROR: /usr/share/sddm/themes/breeze/Main.qml is missing (install sddm-theme-breeze)." >&2
+	exit 1
+fi
