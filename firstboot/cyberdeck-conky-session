@@ -3,6 +3,38 @@
 # The battery and the network devices are detected here, never hard-coded.
 set -eu
 
+if [ "${1:-}" = "--single-instance-test" ]; then
+	tmp=$(mktemp -d)
+	trap 'kill "${fake_pid:-}" 2>/dev/null || true; rm -rf "${tmp}"' EXIT
+	cp /bin/sleep "${tmp}/conky"
+	"${tmp}/conky" 60 &
+	fake_pid=$!
+	# The process name is the file name. Wait until this user owns one.
+	seen=0
+	i=0
+	while [ "${i}" -lt 25 ]; do
+		if pgrep -u "$(id -u)" -x conky >/dev/null 2>&1; then
+			seen=1
+			break
+		fi
+		i=$((i + 1))
+		sleep 0.1
+	done
+	if [ "${seen}" -ne 1 ]; then
+		echo "conky single-instance test could not start a conky process" >&2
+		exit 1
+	fi
+	before=$(pgrep -u "$(id -u)" -x conky | wc -l)
+	env XDG_CONFIG_HOME="${tmp}/config" CYBERDECK_SYS="${tmp}/sys" "$0" >/dev/null
+	after=$(pgrep -u "$(id -u)" -x conky | wc -l)
+	if [ "${before}" -ne "${after}" ]; then
+		echo "conky single-instance test started another conky (${before} -> ${after})" >&2
+		exit 1
+	fi
+	echo "conky single-instance test passed"
+	exit 0
+fi
+
 if [ "${1:-}" = "--self-test" ]; then
 	fake=$(mktemp -d)
 	mkdir -p "${fake}/class/power_supply/BAT1" \
@@ -110,6 +142,11 @@ if [ "${1:-}" = "--print" ] || [ "${1:-}" = "--self-test" ]; then
 		echo "conky session self-test passed"
 	fi
 	printf '%s\n' "${out}"
+	exit 0
+fi
+# One HUD per user. Session restore and a second autostart must not add another.
+if command -v pgrep >/dev/null 2>&1 && pgrep -u "$(id -u)" -x conky >/dev/null 2>&1; then
+	echo "cyberdeck-conky-session: already running" >&2
 	exit 0
 fi
 exec /usr/bin/conky -c "${out}"

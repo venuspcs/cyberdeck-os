@@ -47,6 +47,20 @@ install -m 0644 "$B/conky.conf" /etc/cyberdeck/conky.conf
 if [ -f "$B/ksmserverrc" ]; then
 	install -m 0644 "$B/ksmserverrc" /etc/xdg/ksmserverrc
 	install -m 0644 "$B/ksmserverrc" /etc/skel/.config/ksmserverrc
+	# Re-running cyberdeck-apply-image is the in-place path. A user
+	# ksmserverrc overrides /etc/xdg, so existing accounts get the
+	# same empty session or a restored login launches stale apps.
+	for home in /home/*; do
+		if [ ! -d "${home}" ]; then
+			continue
+		fi
+		install -d -m 0755 "${home}/.config"
+		install -m 0644 "$B/ksmserverrc" "${home}/.config/ksmserverrc"
+		owner=$(stat -c '%U' "${home}" 2>/dev/null || true)
+		if [ -n "${owner}" ] && [ "${owner}" != "UNKNOWN" ]; then
+			chown "${owner}:${owner}" "${home}/.config/ksmserverrc" || true
+		fi
+	done
 fi
 if [ -f "$B/cyberdeck-efi-label" ]; then
 	install -m 0755 "$B/cyberdeck-efi-label" /usr/local/sbin/cyberdeck-efi-label

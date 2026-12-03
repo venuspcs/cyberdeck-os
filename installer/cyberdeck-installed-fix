@@ -145,4 +145,24 @@ EOF
 		fi
 	fi
 fi
+
+# Empty the restored session on the installed system. /etc/xdg covers
+# new logins; an account created before this file existed keeps its own copy.
+ksm=/usr/share/cyberdeck/branding/ksmserverrc
+if [ -f "${ksm}" ]; then
+	install -d -m 0755 /etc/xdg /etc/skel/.config
+	install -m 0644 "${ksm}" /etc/xdg/ksmserverrc
+	install -m 0644 "${ksm}" /etc/skel/.config/ksmserverrc
+	for home in /home/*; do
+		if [ ! -d "${home}" ]; then
+			continue
+		fi
+		install -d -m 0755 "${home}/.config"
+		install -m 0644 "${ksm}" "${home}/.config/ksmserverrc"
+		owner=$(stat -c '%U' "${home}" 2>/dev/null || true)
+		if [ -n "${owner}" ] && [ "${owner}" != "UNKNOWN" ]; then
+			chown "${owner}:${owner}" "${home}/.config/ksmserverrc" || true
+		fi
+	done
+fi
 exit 0
