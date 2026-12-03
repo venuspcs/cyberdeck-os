@@ -103,6 +103,7 @@ if [ "${CYBERDECK_GPU_DRY:-}" = 1 ]; then
 fi
 
 mkdir -p /etc/sddm.conf.d /var/lib/sddm /var/lib/cyberdeck /etc/modprobe.d /run/cyberdeck
+if getent passwd sddm >/dev/null 2>&1; then install -d -o sddm -g sddm /var/lib/sddm /var/lib/sddm/.config && chown -R sddm:sddm /var/lib/sddm || true; fi
 printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
 	"${session}" "${display_server}" "${nvidia}" >/run/cyberdeck/gpu.env
 

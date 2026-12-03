@@ -70,6 +70,7 @@ if [ -f "${BACKUP}/bin/cyberdeck-gpu" ]; then
 fi
 
 mkdir -p /var/lib/sddm /var/lib/cyberdeck
+if getent passwd sddm >/dev/null 2>&1; then install -d -o sddm -g sddm /var/lib/sddm /var/lib/sddm/.config && chown -R sddm:sddm /var/lib/sddm || true; fi
 session_file=/usr/share/xsessions/plasmax11.desktop
 if [ -f /var/lib/sddm/state.conf ] && grep -q '^Session=' /var/lib/sddm/state.conf; then
 	sed -i "s|^Session=.*|Session=${session_file}|" /var/lib/sddm/state.conf

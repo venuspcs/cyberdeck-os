@@ -216,6 +216,9 @@ for pol in etc/opt/chrome etc/brave etc/chromium; do
 	mkdir -p "config/includes.chroot_after_packages/${pol}/policies/managed"
 	cp "${ROOT}/branding/image/browser-policies/cyberdeck-local-http.json" "config/includes.chroot_after_packages/${pol}/policies/managed/cyberdeck-local-http.json"
 done
+# Keep /var/lib/sddm owned by sddm at every boot, whatever created it.
+mkdir -p config/includes.chroot_after_packages/usr/lib/tmpfiles.d
+printf 'd /var/lib/sddm 0750 sddm sddm -\nd /var/lib/sddm/.config 0755 sddm sddm -\nZ /var/lib/sddm - sddm sddm -\n' > config/includes.chroot_after_packages/usr/lib/tmpfiles.d/cyberdeck-sddm.conf
 # System-wide GTK default so Chrome/Brave show minimize and maximize on Wayland.
 for gtkv in gtk-3.0 gtk-4.0; do
 	mkdir -p "config/includes.chroot_after_packages/etc/${gtkv}"

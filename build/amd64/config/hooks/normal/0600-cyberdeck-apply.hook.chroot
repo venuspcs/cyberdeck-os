@@ -11,3 +11,7 @@ if [ ! -f /usr/share/sddm/themes/breeze/Main.qml ]; then
 	echo "ERROR: /usr/share/sddm/themes/breeze/Main.qml is missing (install sddm-theme-breeze)." >&2
 	exit 1
 fi
+# Give the SDDM home to the sddm user so the greeter can save its settings.
+if getent passwd sddm >/dev/null 2>&1; then
+	install -d -o sddm -g sddm /var/lib/sddm /var/lib/sddm/.config && chown -R sddm:sddm /var/lib/sddm || true
+fi

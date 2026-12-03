@@ -165,4 +165,8 @@ if [ -f "${ksm}" ]; then
 		fi
 	done
 fi
+# The SDDM greeter writes its settings here as the sddm user.
+if getent passwd sddm >/dev/null 2>&1; then
+	install -d -o sddm -g sddm /var/lib/sddm /var/lib/sddm/.config && chown -R sddm:sddm /var/lib/sddm || true
+fi
 exit 0
