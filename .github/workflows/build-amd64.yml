@@ -83,6 +83,8 @@ jobs:
           python3 scripts/calamares-bootloader-module.py --self-test
           firstboot/cyberdeck-conky-session --self-test
           firstboot/cyberdeck-conky-session --single-instance-test
+          scripts/check-ksmserverrc.sh --self-test
+          scripts/check-ksmserverrc.sh
 
       - name: Fetch the AIME 1.0.6 Flatpak for the full image
         if: matrix.profile == 'full'

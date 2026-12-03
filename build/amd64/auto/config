@@ -244,6 +244,9 @@ cp "${ROOT}/firstboot/cyberdeck-theme-daemon" config/includes.chroot_after_packa
 cp "${ROOT}/firstboot/cyberdeck-extras" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras
 cp "${ROOT}/firstboot/cyberdeck-extras.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-extras.desktop
 cp "${ROOT}/firstboot/cyberdeck-conky.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-conky.desktop
+# System KDE default. A normal Conky window is saved at logout and restored
+# on top of the autostart HUD. excludeApps=conky stops that restore.
+cp "${ROOT}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc
 cp "${ROOT}/installer/cyberdeck-lan-firewall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lan-firewall
 cp "${ROOT}/firstboot/nomad-supply.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-supply.yml.in
 cp "${ROOT}/firstboot/cyberdeck-verbose.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/verbose.sh
