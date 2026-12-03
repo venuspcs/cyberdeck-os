@@ -64,3 +64,11 @@ systemd-timesyncd
 systemd-zram-generator
 power-profiles-daemon
 xdg-utils
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+plasma-pa
+alsa-utils
+alsa-ucm-conf
+firmware-sof-signed
