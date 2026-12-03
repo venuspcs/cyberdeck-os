@@ -76,6 +76,14 @@ jobs:
       - name: Debian branding source check
         run: bash scripts/check-debian-branding.sh --source
 
+      - name: Calamares bootloader command check
+        run: |
+          python3 scripts/check-calamares-bootloader.py --self-test
+          python3 scripts/check-calamares-bootloader.py
+          python3 scripts/calamares-bootloader-module.py --self-test
+          firstboot/cyberdeck-conky-session --self-test
+          firstboot/cyberdeck-conky-session --single-instance-test
+
       - name: Fetch the AIME 1.0.6 Flatpak for the full image
         if: matrix.profile == 'full'
         env:
