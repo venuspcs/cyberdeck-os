@@ -28,8 +28,17 @@ if [ "${installed}" = 1 ]; then
 	mkdir -p /var/lib/cyberdeck
 	touch "${marker}"
 	rm -f /etc/xdg/autostart/cyberdeck-nomad-setup.desktop
+	nomad_src=/usr/share/cyberdeck/branding/desktop/Project-Nomad.desktop
+	if [ -f "${nomad_src}" ]; then
+		install -m 0755 "${nomad_src}" "${nomad}"
+	fi
 	if [ -f "${nomad}" ]; then
 		install -m 0755 "${nomad}" /etc/skel/Desktop/Project-Nomad.desktop
+		getent passwd | awk -F: '$3 >= 1000 && $3 < 65000 { print $1 ":" $6 }' | while IFS=: read -r u h; do
+			if [ -d "${h}/Desktop" ]; then
+				install -m 0755 -o "${u}" "${nomad}" "${h}/Desktop/Project-Nomad.desktop" || true
+			fi
+		done
 	fi
 	rm -f /etc/skel/Desktop/Project-Nomad-Setup.desktop
 	# Open WebUI only appears once Nomad is installed.
