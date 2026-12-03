@@ -43,7 +43,6 @@ rm -f /etc/sudoers.d/cyberdeck-session /etc/sudoers.d/10-installer
 install -d -m 0755 /etc/xdg /etc/skel/.config /etc/cyberdeck
 install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
-install -m 0644 "$B/conky.conf" /etc/cyberdeck/conky.conf
 if [ -f "$B/ksmserverrc" ]; then
 	install -m 0644 "$B/ksmserverrc" /etc/xdg/ksmserverrc
 	install -m 0644 "$B/ksmserverrc" /etc/skel/.config/ksmserverrc

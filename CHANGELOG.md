@@ -10,7 +10,7 @@ The HUD window is a normal window, so KDE's session manager saved it at logout a
 
 The Conky autostart files and this session file are copied into the image. They are not in a Discover package, so an in-place machine does not receive the file from Discover.
 
-`/etc/cyberdeck/conky.conf` stays. The Conky switch launches that file, and the image installer still copies it into place.
+The Conky switch starts `/usr/bin/cyberdeck-conky-session`, the same program the autostart entry runs. The static `/etc/cyberdeck/conky.conf` is no longer installed.
 
 ## Beta 3 (Scythe)
 
