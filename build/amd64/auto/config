@@ -211,6 +211,11 @@ cp "${ROOT}/installer/cyberdeck-debrand" config/includes.chroot_after_packages/u
 cp "${ROOT}/installer/cyberdeck-nvidia-kernel-73" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-kernel-73
 cp "${ROOT}/firstboot/cyberdeck-conky-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-session
 cp "${ROOT}/firstboot/cyberdeck-meshtastic-tls" config/includes.chroot_after_packages/usr/sbin/cyberdeck-meshtastic-tls
+# System-wide GTK default so Chrome/Brave show minimize and maximize on Wayland.
+for gtkv in gtk-3.0 gtk-4.0; do
+	mkdir -p "config/includes.chroot_after_packages/etc/${gtkv}"
+	printf '[Settings]\ngtk-decoration-layout=icon:minimize,maximize,close\n' > "config/includes.chroot_after_packages/etc/${gtkv}/settings.ini"
+done
 cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-icons
 cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
 cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
