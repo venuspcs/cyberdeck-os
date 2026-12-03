@@ -4,11 +4,20 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. It is bui
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
 
-**Status: Beta 3 (Scythe) is in progress.** The ISO is coming soon. The planned tag is `v0.6.0-beta3`. That tag is not a release, and this page does not link a download for it.
+**Status: Beta 3 (Scythe) has booted on real hardware. The public ISO is coming shortly.** The planned tag is `v0.6.0-beta3`. That tag is not a release yet. Download buttons and install steps on this page still point at the current public ISO, **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). There is no public Beta 2 ISO and no `v0.5.0-beta2` tag. When the Beta 3 pre-release is published, it will be at [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Do not treat that URL as a download until the release exists.
 
 ## Beta 3 (Scythe)
 
-Work is on branch [`beta3-scythe`](https://github.com/venuspcs/cyberdeck-os/tree/beta3-scythe). Nothing in this list is in the public ISO yet.
+Work is on branch [`beta3-scythe`](https://github.com/venuspcs/cyberdeck-os/tree/beta3-scythe). The public ISO is not posted yet.
+
+Hardware results from 2 December 2026 (America/Chicago), on test images, not on a published `v0.6.0-beta3` ISO:
+
+- **Getac F110 G5** (UEFI, NVMe, capacitive touchscreen): a first Calamares install failed at the bootloader step (the installer tried to run a command named `True`, because `grubInstall` was a boolean). After the live-session `bootloader.conf` was corrected, a fresh graphical install completed and the installed system booted. That configuration is being built into the public ISO. This page does not call a published ISO hardware-verified until that exact image is installed on this tablet.
+- **In-place upgrades from Beta 2** (no wipe) booted on an Asus Vivobook S16 and on an AMD64 desktop with an RTX 3060 Ti. The desktop is running Plasma Wayland on kernel 6.12 with the NVIDIA 550 driver. Those upgrades used a maintainer script, not a package on GitHub Releases. There is no public in-place upgrade to download. A fresh install from the official ISO is the documented path for a new disk.
+
+Still unconfirmed on hardware: display scaling and refresh at 1440p and 4K, an encrypted (LUKS) install on a real NVMe drive, and Meshtastic with a radio attached.
+
+What is in the branch, and is not all in a public ISO yet:
 
 - **Apt updates without reflashing (planned).** `scripts/apt-repo.sh` and `.github/workflows/apt-repo.yml` can build a signed Cyberdeck OS apt repository. The workflow does not publish unless a signing key is supplied outside the repository, and GitHub Pages stays off. Installs cannot update from that repo yet.
 - **Debian branding.** The branch replaces Debian logos, the Plasma theme, Plymouth, and the login banner with Cyberdeck OS. A source check fails when those user-visible Debian marks remain.
@@ -19,7 +28,7 @@ Work is on branch [`beta3-scythe`](https://github.com/venuspcs/cyberdeck-os/tree
 - **Secure Boot module signing.** `cyberdeck-secureboot-sign` (menu name: Set up VirtualBox for Secure Boot) signs VirtualBox and NVIDIA DKMS modules with a machine-local Machine Owner Key. The next reboot still enrolls that key on the blue MokManager screen.
 - **Artex (optional).** Install Extras lists it under Security. It is not part of the base image. It binds to loopback and refuses any model URL that is not local Ollama on port 11434. The installer prints: "For Testing Purposes Only - use only on your own hardware and network".
 
-Until the Beta 3 ISO is posted, the current download is **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). [Alpha 3 (Hatchet)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3) stays published as well. Those assets stay up until Beta 3 ships.
+Until the Beta 3 ISO is posted, the current download is **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). [Alpha 3 (Hatchet)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3) stays published as well. Those assets stay up until Beta 3 ships. The planned Beta 3 Release URL is [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3); it is not a download until that pre-release exists. Release-day wording is noted in [docs/releases/beta3.md](docs/releases/beta3.md).
 
 ## Install
 
@@ -120,7 +129,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Public ISO is Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Beta 3 (Scythe) is in progress |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Public ISO is Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Beta 3 (Scythe) has booted on real hardware; the public ISO, planned as [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), is not posted yet |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
@@ -135,6 +144,9 @@ Reports use the columns in [docs/HARDWARE.md](docs/HARDWARE.md). Add a row by op
 
 | Device | CPU/GPU | Build/version | Live boot | Install | Wi-Fi | Audio | Notes | Tester |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Getac F110 G5 | Intel-based rugged tablet, capacitive touchscreen, UEFI, NVMe | Beta 3 (Scythe), fresh Calamares install, 2 December 2026. Public ISO not posted. Test image after a live-session bootloader.conf correction | Not separately reported | Fresh install completed and the installed system booted | Not reported | Not reported | First attempt failed at the Calamares bootloader step (`grubInstall: true` ran as the command `True`). After that configuration was corrected in the live session, the install booted. The forthcoming public ISO should include that fix; this exact published image has not been retested on this tablet | Project maintainer |
+| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | Beta 3 (Scythe), in-place upgrade from Beta 2, 2 December 2026. No public ISO for that upgrade | Not part of this report | Upgrade booted | Not reported | Not reported | Maintainer in-place upgrade, no wipe. Not a GitHub Release package | Project maintainer |
+| AMD64 desktop | RTX 3060 Ti | Beta 3 (Scythe), in-place upgrade from Beta 2, 2 December 2026. No public ISO for that upgrade | Not part of this report | Upgrade booted | Not reported | Not reported | Maintainer in-place upgrade, no wipe. Plasma Wayland on kernel 6.12 with NVIDIA 550. Open 595 is in the test branch; there is no hardware result for 595 | Project maintainer |
 | Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | Beta 2 (Harrow), in-place upgrade, no public ISO | Not part of this report | Upgrade booted | Stable on WPA2 after the powersave fix | Not reported | Plasma Wayland works | [@VeteranPrepper](https://x.com/VeteranPrepper) |
 | AMD64 desktop | RTX 3060 Ti | Beta 2 (Harrow), in-place upgrade, no public ISO | Not part of this report | Upgrade booted | Not reported | Not reported | Plasma Wayland works on kernel 6.12 with NVIDIA 550 | [@VeteranPrepper](https://x.com/VeteranPrepper) |
 | Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | History: Build 2 | Works | Works | Stable | Not reported | Installs and boots, feels fast, Wi-Fi and Ethernet stayed up, no Debian branding. Chrome, Discover, both kernels, and ufw were OK | [@VeteranPrepper](https://x.com/VeteranPrepper) |
@@ -146,7 +158,7 @@ Reports use the columns in [docs/HARDWARE.md](docs/HARDWARE.md). Add a row by op
 1. **Alpha 3 (Hatchet)** is published: [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3).
 2. **Beta 1 (Plow)** is published and is the current download: [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1).
 3. **Beta 2 (Harrow)** was an in-place test upgrade. It has no public ISO.
-4. **Beta 3 (Scythe)** is in progress on `beta3-scythe`. The planned tag is `v0.6.0-beta3`. The ISO is not posted.
+4. **Beta 3 (Scythe)** has booted on real hardware (see the table above). Work remains on `beta3-scythe`. The planned tag is `v0.6.0-beta3`. The ISO is not posted.
 5. **After Beta 3,** [docs/ROADMAP.md](docs/ROADMAP.md) still calls for a generic ARM64 UEFI image (on hold, planned for RC1), then the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2), then the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 Finished images are published on GitHub Releases with SHA256 checksums. Files larger than 2 GB are split, and the plan is still to mirror those on SourceForge. Numbered releases take a homestead-tool codename.
@@ -199,6 +211,6 @@ Issue templates:
 Cyberdeck OS is free for anyone building a cyberdeck. If you want to support the work:
 
 - X Money: open [@VeteranPrepper](https://x.com/VeteranPrepper) and tap the $ icon
-- Build notes: [Cyberdeck OS blog](https://disablednavyvet.blogspot.com/p/cyberdeck-os.html)
+- Build notes: [Cyberdeck OS blog](https://www.veteranprepper.org/p/cyberdeck-os.html)
 
 GitHub Sponsors is not set up yet. The funding link in this repository is the X profile above.

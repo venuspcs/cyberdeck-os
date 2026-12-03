@@ -2,7 +2,9 @@
 
 Cyberdeck OS is a Debian 13 live system for 64-bit PCs (AMD64). The image file is one hybrid ISO, `cyberdeck-os-amd64-amd64.hybrid.iso`. It boots on UEFI and on legacy BIOS, and it can install to a disk with Calamares. The desktop icon is **Install Cyberdeck OS**.
 
-Beta 1 (Plow) is tag [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Alpha 3 (Hatchet) remains at `v0.3.0-alpha3`. The ISO filename is still `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub Release files are limited to 2 GB, so the release splits the ISO into parts named `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, and `part-ac`. `SHA256SUMS` covers the joined ISO and each part.
+The current public download is Beta 1 (Plow), tag [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Alpha 3 (Hatchet) remains at `v0.3.0-alpha3`. There is no public Beta 2 ISO. Beta 3 (Scythe) has booted on real hardware; the public ISO is not posted yet. The planned tag is [`v0.6.0-beta3`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Do not use that URL as a download until the pre-release exists. When it does, these same install steps apply to that official ISO (join any split parts, check `SHA256SUMS`, write a spare USB, boot, then open **Install Cyberdeck OS**). There is no public in-place upgrade package on GitHub Releases.
+
+The Beta 1 ISO filename is `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub Release files are limited to 2 GB, so the Beta 1 release splits the ISO into parts named `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, and `part-ac`. `SHA256SUMS` covers the joined ISO and each part.
 
 This ISO is about 4.5 GB. Use a USB drive of **8 GB or larger**. Writing the USB erases that drive.
 
