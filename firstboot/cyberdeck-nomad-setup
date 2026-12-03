@@ -351,6 +351,13 @@ else
 	start_prompt="Pull and start Nomad, Open WebUI, and Ollama now? This needs a network. Nomad admin is port 8080, Open WebUI is port 3000, Ollama listens on 127.0.0.1:11434."
 fi
 if ask_yes "$start_prompt"; then
+	# Lite ships without Docker. Install the engine and Compose before starting the stack.
+	if ! command -v docker >/dev/null 2>&1 || { ! docker compose version >/dev/null 2>&1 && ! command -v docker-compose >/dev/null 2>&1; }; then
+		echo "Installing Docker and Docker Compose..."
+		apt-get -o DPkg::Lock::Timeout=600 update
+		apt-get -o DPkg::Lock::Timeout=600 install -y docker.io docker-compose || echo "ERROR: Docker install failed" >&2
+		systemctl daemon-reload || true
+	fi
 	systemctl enable --now docker.service || true
 	if docker compose version >/dev/null 2>&1; then
 		compose() { docker compose "$@"; }
