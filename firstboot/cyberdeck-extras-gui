@@ -32,6 +32,10 @@ if ! command -v kdialog >/dev/null 2>&1; then
 	echo "kdialog is not installed." >&2
 	exit 1
 fi
+if [ ! -f "${catalog}" ]; then
+	kdialog --error "The Install Extras list is missing (${catalog})." --title "Install Extras" || true
+	exit 1
+fi
 args=""
 while read -r category package; do
 	case "${category}" in
