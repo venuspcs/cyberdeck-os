@@ -211,6 +211,11 @@ cp "${ROOT}/installer/cyberdeck-debrand" config/includes.chroot_after_packages/u
 cp "${ROOT}/installer/cyberdeck-nvidia-kernel-73" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-kernel-73
 cp "${ROOT}/firstboot/cyberdeck-conky-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-session
 cp "${ROOT}/firstboot/cyberdeck-meshtastic-tls" config/includes.chroot_after_packages/usr/sbin/cyberdeck-meshtastic-tls
+# Chrome, Brave and Chromium upgrade http to https. Allow plain http to this computer only.
+for pol in etc/opt/chrome etc/brave etc/chromium; do
+	mkdir -p "config/includes.chroot_after_packages/${pol}/policies/managed"
+	cp "${ROOT}/branding/image/browser-policies/cyberdeck-local-http.json" "config/includes.chroot_after_packages/${pol}/policies/managed/cyberdeck-local-http.json"
+done
 # System-wide GTK default so Chrome/Brave show minimize and maximize on Wayland.
 for gtkv in gtk-3.0 gtk-4.0; do
 	mkdir -p "config/includes.chroot_after_packages/etc/${gtkv}"
