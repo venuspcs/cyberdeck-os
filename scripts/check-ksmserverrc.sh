@@ -59,6 +59,8 @@ active_install() {
 	grep -E "$pattern" "$file" >/dev/null
 }
 
+chroot_install='^cp "\$\{ROOT\}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc$'
+
 if [ "${1:-}" = "--self-test" ]; then
 	tmp=$(mktemp -d)
 	trap 'rm -rf "$tmp"' EXIT
@@ -84,12 +86,12 @@ if [ "${1:-}" = "--self-test" ]; then
 		exit 1
 	fi
 	printf '%s\n' '# cp "${ROOT}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc' > "${tmp}/commented"
-	if active_install "${tmp}/commented" '^cp "\$\{ROOT\}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc$'; then
+	if active_install "${tmp}/commented" "${chroot_install}"; then
 		echo "ksmserverrc self-test accepted a commented install" >&2
 		exit 1
 	fi
 	printf '%s\n' 'cp "${ROOT}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc' > "${tmp}/active"
-	active_install "${tmp}/active" '^cp "\$\{ROOT\}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc$'
+	active_install "${tmp}/active" "${chroot_install}"
 	echo "ksmserverrc self-test passed"
 	exit 0
 fi
@@ -100,7 +102,7 @@ if ! check_file "${shipped}"; then
 	exit 1
 fi
 config="${root}/build/amd64/auto/config"
-if ! active_install "${config}" '^cp "\$\{ROOT\}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc$'; then
+if ! active_install "${config}" "${chroot_install}"; then
 	echo "ksmserverrc: auto/config does not install /etc/xdg/ksmserverrc with the Conky autostart" >&2
 	exit 1
 fi
