@@ -108,14 +108,33 @@ def bind_mounts(root: Path):
             stderr=subprocess.DEVNULL,
             check=False,
         )
-        if already.returncode == 0:
-            continue
-        subprocess.check_call(["mount", "--bind", str(source), str(target)])
+        if already.returncode != 0:
+            subprocess.check_call(["mount", "--bind", str(source), str(target)])
+    # /sys is not recursive. grub-install needs efivarfs or it cannot
+    # create the cyberdeck boot entry and firmware falls through to a
+    # grub binary that drops to a prompt.
+    efi_src = Path("/sys/firmware/efi/efivars")
+    efi_dst = root / "sys/firmware/efi/efivars"
+    if efi_src.is_dir():
+        efi_dst.mkdir(parents=True, exist_ok=True)
+        already = subprocess.run(
+            ["findmnt", "-n", str(efi_dst)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if already.returncode != 0:
+            subprocess.check_call(["mount", "--bind", str(efi_src), str(efi_dst)])
 
 
 def unbind(root: Path):
-    for name in ("run", "sys", "proc", "dev"):
-        target = root / name
+    for target in (
+        root / "sys/firmware/efi/efivars",
+        root / "run",
+        root / "sys",
+        root / "proc",
+        root / "dev",
+    ):
         subprocess.run(["umount", "-l", str(target)], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
