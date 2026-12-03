@@ -6,8 +6,8 @@ The checklists under the milestones are the original planning list. Those boxes 
 
 ## Release track
 
-- [x] **Alpha 3 (Hatchet)**, [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3). Public pre-release. The files stay up until Beta 3 ships.
-- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). The only downloadable public ISO.
+- [x] **Alpha 3 (Hatchet)**, [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3). Public pre-release. The files stay published as an earlier image.
+- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The current download is Beta 3.
 - [x] **Beta 2 (Harrow).** In-place upgrade on the maintainer's test machines: an Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti. Both booted Plasma on Wayland. No public ISO, and no `v0.5.0-beta2` tag.
 - [x] **Beta 3 (Scythe)**, [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Public pre-release with a Full and a Lite ISO.
 - [ ] **Beta 3.1.** Fixes and additions from Beta 3 hardware testing, for every ISO. The full list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt) and below.

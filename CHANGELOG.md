@@ -8,7 +8,7 @@ Published as the pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdec
 
 ### Calamares bootloader
 
-A test ISO failed at the graphical installer bootloader step because `installer/calamares/modules/bootloader.conf` set `grubInstall: true` (Calamares ran the command `True`) and omitted required command keys. After that file was corrected in the live session, a fresh UEFI Calamares install on a Getac F110 G5 (NVMe) completed and booted on 2 December 2026. That verified configuration is being built into the public ISO. Do not treat a published ISO as hardware-verified until that exact image is installed on the same hardware.
+A test ISO failed at the graphical installer bootloader step because `installer/calamares/modules/bootloader.conf` set `grubInstall: true` (Calamares ran the command `True`) and omitted required command keys. After that file was corrected in the live session, a fresh UEFI Calamares install on a Getac F110 G5 (NVMe) completed and booted on 2 December 2026. That verified configuration is in the published v0.6.0-beta3 ISO. Do not treat a published ISO as hardware-verified until that exact image is installed on the same hardware.
 
 ### Hardware
 
