@@ -6,8 +6,9 @@ set -eu
 if [ "${1:-}" = "--single-instance-test" ]; then
 	tmp=$(mktemp -d)
 	trap 'kill "${fake_pid:-}" 2>/dev/null || true; rm -rf "${tmp}"' EXIT
-	cp /bin/sleep "${tmp}/conky"
-	"${tmp}/conky" 60 &
+	# A copied coreutils sleep keeps the name "sleep" and rejects argv0 conky.
+	# prctl sets the process name the same way a real conky binary is seen.
+	python3 -c 'import ctypes, time; ctypes.CDLL(None).prctl(15, b"conky"); time.sleep(60)' &
 	fake_pid=$!
 	# The process name is the file name. Wait until this user owns one.
 	seen=0
