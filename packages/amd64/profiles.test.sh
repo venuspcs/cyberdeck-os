@@ -36,4 +36,9 @@ printf '%s\n' "$cfg" | grep -q 'COMPRESSION=gzip'
 printf '%s\n' "$cfg" | grep -q 'nomodeset'
 grep -q bootia32.efi "$root/build/amd64/config/hooks/normal/0820-cyberdeck-boot-entries.hook.binary"
 grep -q 'not applied to ARM64' "$root/devices/README.md"
+if printf '%s\n' "$cfg" | grep -q 'cyberdeck-welcome-autostart.desktop'; then
+	echo 'Project Nomad must not auto-start its installer' >&2
+	exit 1
+fi
+grep -q 'cyberdeck-nomad-setup --force' "$root/branding/image/desktop/Project-Nomad-Setup.desktop"
 echo PASS amd64 profiles
