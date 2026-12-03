@@ -4,13 +4,26 @@ Draft notes for the next image. Nothing here is a published GitHub Release until
 
 ## Beta 3 (Scythe)
 
-Test image. Planned tag `v0.6.0-beta3` (not created here).
+Published as the pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), with a Full and a Lite ISO.
 
-- NVIDIA open 595 driver, Plasma Wayland from driver 565, Safe graphics entry for a btrfs `@` root, and `quiet splash` on NVIDIA.
-- Debian logos, themes, and the login banner are replaced with Cyberdeck OS through alternatives and `dpkg-divert`.
-- Full image installs AIME 1.0.6 from the `aime-1.0.6` workflow. Lite keeps the download shortcut.
+### Calamares bootloader
+
+A test ISO failed at the graphical installer bootloader step because `installer/calamares/modules/bootloader.conf` set `grubInstall: true` (Calamares ran the command `True`) and omitted required command keys. After that file was corrected in the live session, a fresh UEFI Calamares install on a Getac F110 G5 (NVMe) completed and booted on 2 December 2026. That verified configuration is being built into the public ISO. Do not treat a published ISO as hardware-verified until that exact image is installed on the same hardware.
+
+### Hardware
+
+- Getac F110 G5: fresh Calamares install, 2 December 2026, after the live-session bootloader correction. Capacitive touchscreen. Public ISO not posted at the time of the test.
+- In-place upgrades from Beta 2 (no wipe) booted the same day on an Asus Vivobook S16 and on an AMD64 desktop with an RTX 3060 Ti. The desktop ran Plasma Wayland on kernel 6.12 with the NVIDIA 550 driver. Those upgrades used a maintainer script, not a GitHub Release package.
+
+Still unconfirmed on hardware: 1440p and 4K scaling and refresh, a LUKS install on a real NVMe drive, and Meshtastic with a radio attached.
+
+### Also in the test branch
+
+- Debian logos, themes, and the login banner are replaced with Cyberdeck OS.
+- The full image can ship AIME 1.0.6 from the `aime-1.0.6` workflow. Lite keeps the download shortcut. AIME does not get root or sudo.
 - Kate is the default text editor. Conky reads the product name and the live network devices. World Monitor is in the menu.
-- VirtualBox under Secure Boot is not left failed. A helper signs the modules with a machine-local key.
+- Optional Artex, under Install Extras / Security, binds to loopback and uses only local Ollama.
+- An open NVIDIA 595 driver is in the test-image notes. There is no hardware result for 595. NVIDIA systems in these tests stayed on the 6.12 kernel and the 550 driver. A 7.3 kernel DKMS attempt was deferred.
 
 ## Beta 1 (Plow)
 

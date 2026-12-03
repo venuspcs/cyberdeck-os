@@ -1,18 +1,18 @@
 # Cyberdeck OS Beta 3 (Scythe)
 
-Planned tag: `v0.6.0-beta3`. Do not create that tag until the image is ready to publish. Creating a `v*` tag runs `release.yml`, which publishes a GitHub pre-release.
+Published as the pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3).
 
-GitHub stores each ISO part under 2 GB. The release workflow splits both the full ISO and the lite ISO into 1900M parts and writes one `SHA256SUMS` covering every part and both joined ISOs.
+GitHub stores each ISO part under 2 GB. Both ISOs are split into 1900M parts. `SHA256SUMS` covers every part and both joined ISOs. Lite is a single part.
 
 ## Join the parts
 
 Download every `cyberdeck-os-amd64-full.hybrid.iso.part-*` file, every `cyberdeck-os-amd64-lite.hybrid.iso.part-*` file, and `SHA256SUMS`.
 
 ```sh
-grep -E 'full.hybrid.iso.part-|lite.hybrid.iso.part-' SHA256SUMS | sha256sum -c -
+grep -E 'full.hybrid.iso.part-|lite.hybrid.iso.part-' SHA256SUMS | sha256sum -c --ignore-missing -
 cat cyberdeck-os-amd64-full.hybrid.iso.part-* > cyberdeck-os-amd64-full.hybrid.iso
 cat cyberdeck-os-amd64-lite.hybrid.iso.part-* > cyberdeck-os-amd64-lite.hybrid.iso
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 Every line should say `OK`. Do not write a USB if a line says `FAILED`.
