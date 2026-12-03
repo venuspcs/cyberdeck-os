@@ -87,5 +87,4 @@ else
 	echo "grub-btrfs: missing" > /etc/cyberdeck/grub-btrfs.txt
 fi
 
-dpkg-query -W linux-image-amd64 > /etc/cyberdeck/kernel.txt 2>/dev/null || true
-uname -r > /etc/cyberdeck/uname.txt 2>/dev/null || true
+rm -f /etc/cyberdeck/kernel.txt /etc/cyberdeck/uname.txt

@@ -1,6 +1,6 @@
 # Drives and Project Nomad
 
-**Status: written for Beta 1 (Plow).**
+**Status: written for Beta 3 (Scythe).**
 
 Project Nomad Setup asks where `/library` lives, writes it to fstab by UUID, and orders Docker after that mount. It then starts Nomad admin on port 8080 of this computer, with no password. From another computer on the local network, use https://&lt;this-computer&gt;:8443. Accept the certificate once and sign in with a Cyberdeck administrator account. Open WebUI for people is https://127.0.0.1:3443 here and https://&lt;this-computer&gt;:3443 on the LAN. The desktop icon opens the local address. Port 3000 is only the internal backend. Ollama is on `127.0.0.1:11434`, Dozzle on `127.0.0.1:9999`, and Qdrant on `127.0.0.1:6333`.
 

@@ -800,11 +800,6 @@ class Main(QMainWindow):
         def button(text, url):
             b = QPushButton(text); b.clicked.connect(lambda _=False, u=url: open_external(u)); v.addWidget(b)
         button('Source code', 'https://github.com/venuspcs/cyberdeck-os')
-        button('GitHub Sponsors', 'https://github.com/sponsors/venuspcs')
-        note = QLabel('AIME is free. Donations are appreciated and help a disabled Navy vet keep building.')
-        note.setWordWrap(True); v.addWidget(note)
-        v.addWidget(QLabel('Support Veteran Prepper'))
-        button('X Money: send via @VeteranPrepper on X', 'https://x.com/VeteranPrepper')
         self.about_hw = QLabel('Hardware profile loads when the service is up.')
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)

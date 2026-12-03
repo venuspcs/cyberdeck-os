@@ -1,0 +1,15 @@
+#!/bin/sh
+# clamav-freshclam exits when it cannot reach a mirror. An offline boot
+# should not leave the unit failed. With a default route, run the daemon
+# the Debian unit normally runs; it retries on its own.
+set -u
+if ! ip -4 route show default 2>/dev/null | grep -q . \
+	&& ! ip -6 route show default 2>/dev/null | grep -q .; then
+	echo "cyberdeck-freshclam: no default route, skipping virus database update"
+	exit 0
+fi
+if [ ! -x /usr/bin/freshclam ]; then
+	echo "cyberdeck-freshclam: freshclam is not installed" >&2
+	exit 0
+fi
+exec /usr/bin/freshclam -d --foreground=true

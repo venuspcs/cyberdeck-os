@@ -1,10 +1,11 @@
-# One file for the Beta 1 identity. Scripts and the image copy these strings.
+# One file for the Beta 3 identity. Scripts and the image copy these strings.
+# The planned tag is v0.6.0-beta3. Do not create it from this branch.
 CYBERDECK_NAME="Cyberdeck OS"
-CYBERDECK_VERSION="Beta 1 (Plow)"
-CYBERDECK_VERSION_ID=beta1
-CYBERDECK_VARIANT="Beta 1"
-CYBERDECK_BUILD=5
-CYBERDECK_PRETTY="Cyberdeck OS Beta 1 (Plow)"
+CYBERDECK_VERSION="Beta 3 (Scythe)"
+CYBERDECK_VERSION_ID=beta3
+CYBERDECK_VARIANT="Beta 3 (Scythe)"
+CYBERDECK_BUILD=beta3
+CYBERDECK_PRETTY="Cyberdeck OS Beta 3 (Scythe)"
 CYBERDECK_HOME_URL="https://github.com/venuspcs/cyberdeck-os"
 CYBERDECK_SUPPORT_URL="https://github.com/venuspcs/cyberdeck-os"
 CYBERDECK_BUG_URL="https://github.com/venuspcs/cyberdeck-os/issues"

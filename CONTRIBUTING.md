@@ -1,6 +1,6 @@
 # Contributing to Cyberdeck OS
 
-Thank you for helping. Cyberdeck OS is free for anyone building a cyberdeck. It is maintained by a disabled Navy veteran ([@VeteranPrepper](https://x.com/VeteranPrepper) on X).
+Thank you for helping. Cyberdeck OS is free for anyone building a cyberdeck. The Cyberdeck OS maintainers run the project.
 
 **Status: public beta on AMD64.** Beta 1 (Plow) is the current downloadable ISO. Beta 3 (Scythe) is in progress. See the [README](README.md).
 
@@ -55,4 +55,4 @@ Report vulnerabilities through [SECURITY.md](SECURITY.md). Please do not file an
 
 ## Conduct reports
 
-Report conduct issues in private, as the [Code of Conduct](CODE_OF_CONDUCT.md) describes: a direct message to [@VeteranPrepper](https://x.com/VeteranPrepper) on X, or a private security advisory on this repository. A public issue is the wrong place for that report.
+Report conduct issues in private, as the [Code of Conduct](CODE_OF_CONDUCT.md) describes: a private security advisory on this repository. A public issue is the wrong place for that report.

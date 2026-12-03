@@ -1,0 +1,169 @@
+#!/bin/sh
+# Replace Debian-visible branding with Cyberdeck OS.
+# Package files are changed only with dpkg-divert or update-alternatives.
+# Run this before update-initramfs.
+set -eu
+
+B=${CYBERDECK_BRANDING:-/usr/share/cyberdeck/branding}
+
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	B="${root}/branding/image"
+	test -d "${B}/desktop-base-theme/wallpaper/contents/images"
+	test -f "${B}/desktop-base-theme/wallpaper/contents/images/1920x1080.svg"
+	test -f "${B}/desktop-base-theme/lockscreen/metadata.json"
+	test -f "${B}/desktop-base-theme/login/background.svg"
+	test -f "${B}/desktop-base-theme/login/background-nologo.svg"
+	test -f "${B}/desktop-base-theme/grub/grub-16x9.png"
+	test -f "${B}/desktop-base-theme/grub/grub-4x3.png"
+	test -f "${B}/desktop-base-theme/grub/grub_background.sh"
+	test -L "${B}/desktop-base-theme/plymouth"
+	test -f "${B}/vendor-logos/logo.svg"
+	test -f "${B}/emblems/emblem-cyberdeck-64.png"
+	test -f "${B}/emblems/emblem-cyberdeck-128.png"
+	test -f "${B}/emblems/emblem-cyberdeck-256.png"
+	test -f "${B}/emblems/emblem-cyberdeck.svg"
+	test -f "${B}/look-and-feel/org.cyberdeck.desktop/metadata.json"
+	test -f "${B}/look-and-feel/org.cyberdeck.desktop/contents/defaults"
+	test -f "${B}/10-uname"
+	grep -q 'GRUB_BACKGROUND=' "${B}/grub-cyberdeck.cfg"
+	grep -q 'LookAndFeelPackage=org.cyberdeck.desktop' "${B}/kdeglobals"
+	grep -q 'PRETTY_NAME' "${B}/10-uname"
+	if grep -q 'uname -snrvm' "${B}/10-uname"; then
+		echo "10-uname still prints the Debian uname line" >&2
+		exit 1
+	fi
+	echo "PASS debrand tree"
+	exit 0
+fi
+
+divert() {
+	file=$1
+	dest=$2
+	if dpkg-divert --list "${file}" 2>/dev/null | grep -q " ${file} "; then
+		return 0
+	fi
+	dpkg-divert --local --rename --divert "${dest}" --add "${file}"
+}
+
+if [ -d "${B}/desktop-base-theme" ]; then
+	theme=/usr/share/desktop-base/cyberdeck-theme
+	rm -rf "${theme}"
+	mkdir -p "${theme}"
+	cp -a "${B}/desktop-base-theme/." "${theme}/"
+	if [ -e /usr/share/images/desktop-base/desktop-background ] || [ -L /usr/share/images/desktop-base/desktop-background ]; then
+		rm -f /usr/share/images/desktop-base/desktop-background
+	fi
+	if command -v update-alternatives >/dev/null 2>&1; then
+		update-alternatives --install /usr/share/desktop-base/active-theme desktop-theme "${theme}" 100
+		update-alternatives --set desktop-theme "${theme}"
+	fi
+fi
+
+if [ -d "${B}/vendor-logos" ] && [ -d "${B}/emblems" ] && command -v update-alternatives >/dev/null 2>&1; then
+	vl=/usr/share/cyberdeck/vendor-logos
+	em=/usr/share/cyberdeck/emblems
+	rm -rf "${vl}" "${em}"
+	mkdir -p "${vl}" "${em}"
+	cp -a "${B}/vendor-logos/." "${vl}/"
+	cp -a "${B}/emblems/." "${em}/"
+	icons=/usr/share/icons/vendor
+	mkdir -p /usr/share/images \
+		"${icons}/64x64/emblems" \
+		"${icons}/128x128/emblems" \
+		"${icons}/256x256/emblems" \
+		"${icons}/scalable/emblems"
+	set -- --install /usr/share/images/vendor-logos vendor-logos "${vl}" 100
+	for n in 64 128 256; do
+		set -- "$@" \
+			--slave "${icons}/${n}x${n}/emblems/emblem-vendor.png" "emblem-vendor-${n}" "${em}/emblem-cyberdeck-${n}.png" \
+			--slave "${icons}/${n}x${n}/emblems/emblem-vendor-symbolic.png" "emblem-vendor-symbolic-${n}" "${em}/emblem-cyberdeck-symbolic-${n}.png" \
+			--slave "${icons}/${n}x${n}/emblems/emblem-vendor-white.png" "emblem-vendor-white-${n}" "${em}/emblem-cyberdeck-white-${n}.png"
+	done
+	set -- "$@" \
+		--slave "${icons}/scalable/emblems/emblem-vendor.svg" emblem-vendor-scalable "${em}/emblem-cyberdeck.svg" \
+		--slave "${icons}/scalable/emblems/emblem-vendor-symbolic.svg" emblem-vendor-symbolic-scalable "${em}/emblem-cyberdeck-symbolic.svg" \
+		--slave "${icons}/scalable/emblems/emblem-vendor-white.svg" emblem-vendor-white-scalable "${em}/emblem-cyberdeck-white.svg"
+	update-alternatives "$@"
+	update-alternatives --set vendor-logos "${vl}"
+fi
+
+if [ -f "${B}/logo.png" ]; then
+	if [ -e /usr/share/plymouth/debian-logo.png ] || dpkg-divert --list /usr/share/plymouth/debian-logo.png 2>/dev/null | grep -q .; then
+		divert /usr/share/plymouth/debian-logo.png /usr/share/plymouth/debian-logo.png.debian || true
+		install -m 0644 "${B}/logo.png" /usr/share/plymouth/debian-logo.png
+	fi
+fi
+if [ -e /usr/share/plymouth/plymouthd.defaults ] || dpkg-divert --list /usr/share/plymouth/plymouthd.defaults 2>/dev/null | grep -q .; then
+	divert /usr/share/plymouth/plymouthd.defaults /usr/share/plymouth/plymouthd.defaults.debian || true
+	printf '%s\n' '# Cyberdeck OS Plymouth defaults.' '[Daemon]' 'Theme=cyberdeck' 'ShowDelay=0' 'DeviceTimeout=8' \
+		> /usr/share/plymouth/plymouthd.defaults
+fi
+
+if [ -d "${B}/look-and-feel/org.cyberdeck.desktop" ]; then
+	lnf=/usr/share/plasma/look-and-feel/org.cyberdeck.desktop
+	rm -rf "${lnf}"
+	mkdir -p "${lnf}"
+	cp -a "${B}/look-and-feel/org.cyberdeck.desktop/." "${lnf}/"
+	if [ -d /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents ]; then
+		for sub in splash logout osd; do
+			if [ -d "/usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents/${sub}" ]; then
+				ln -sfn "../../org.kde.breeze.desktop/contents/${sub}" "${lnf}/contents/${sub}"
+			fi
+		done
+	fi
+	deb=/usr/share/plasma/look-and-feel/org.debian.desktop/metadata.json
+	if [ -e "${deb}" ] || dpkg-divert --list "${deb}" 2>/dev/null | grep -q .; then
+		divert "${deb}" "${deb}.cyberdeck-hidden" || true
+	fi
+fi
+
+hide=/usr/share/desktop-base/cyberdeck-hidden-wallpapers
+mkdir -p "${hide}"
+for w in /usr/share/wallpapers/*; do
+	[ -L "${w}" ] || continue
+	case "$(readlink "${w}")" in
+		../desktop-base/*) ;;
+		*) continue ;;
+	esac
+	base=$(basename "${w}")
+	case "${base}" in
+		ceratopsian*|emerald*|homeworld*|FuturePrototype*|Joy*|Lines*|moonlight*|Moonlight*|SoftWaves*|SpaceFun*)
+			divert "${w}" "${hide}/${base}" || true
+			;;
+	esac
+done
+
+if command -v update-alternatives >/dev/null 2>&1 && [ -d /usr/share/sddm/themes/breeze ]; then
+	if update-alternatives --query sddm-debian-theme >/dev/null 2>&1; then
+		update-alternatives --install /usr/share/sddm/themes/debian-theme sddm-debian-theme /usr/share/sddm/themes/breeze 100 || true
+		update-alternatives --set sddm-debian-theme /usr/share/sddm/themes/breeze || true
+	fi
+fi
+deb_meta=/usr/share/sddm/themes/debian-breeze/metadata.desktop
+if [ -e "${deb_meta}" ] || dpkg-divert --list "${deb_meta}" 2>/dev/null | grep -q .; then
+	divert "${deb_meta}" "${deb_meta}.cyberdeck-hidden" || true
+fi
+if dpkg -s sddm-theme-debian-breeze >/dev/null 2>&1; then
+	hard=$(apt-cache rdepends --installed sddm-theme-debian-breeze 2>/dev/null | awk 'NR>2 && $0 !~ /^[[:space:]]*\|/ { print }')
+	if [ -z "${hard}" ]; then
+		apt-get purge -y sddm-theme-debian-breeze || true
+	fi
+fi
+
+if [ -f "${B}/10-uname" ]; then
+	install -m 0755 "${B}/10-uname" /etc/update-motd.d/10-uname
+fi
+
+for p in \
+	/usr/share/firefox-esr/distribution/searchplugins/common/debsearch.xml \
+	/usr/lib/firefox-esr/distribution/searchplugins/common/debsearch.xml
+do
+	if [ -e "${p}" ] || dpkg-divert --list "${p}" 2>/dev/null | grep -q .; then
+		divert "${p}" "${p}.cyberdeck-hidden" || true
+	fi
+done
+
+if [ -x /usr/local/sbin/cyberdeck-efi-label ]; then
+	/usr/local/sbin/cyberdeck-efi-label || true
+fi

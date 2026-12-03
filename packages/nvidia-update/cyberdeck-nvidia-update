@@ -1,0 +1,394 @@
+#!/bin/sh
+# shellcheck disable=SC2154
+# Replace Debian's NVIDIA 550 driver on an already installed Cyberdeck OS.
+# Does not reinstall the OS. Does not change the login session until reboot.
+# sudo asks for your password. This script never installs passwordless sudo.
+set -eu
+
+LOG=/var/log/cyberdeck-nvidia-update.log
+BACKUP=/var/lib/cyberdeck/nvidia-rollback
+
+script_dir() {
+	CDPATH='' cd -- "$(dirname "$0")" && pwd
+}
+
+load_lib() {
+	here=$(script_dir)
+	for cand in \
+		/usr/lib/cyberdeck/nvidia-update.sh \
+		"${here}/lib.sh"
+	do
+		if [ -f "${cand}" ]; then
+			# shellcheck disable=SC1090
+			. "${cand}"
+			return 0
+		fi
+	done
+	echo "nvidia update library is missing" >&2
+	return 1
+}
+
+load_lib
+
+if [ "${1:-}" = --self-test ]; then
+	fail=0
+	cyberdeck_nv_secure_boot_action disabled no no
+	[ "${nv_action}" = proceed ] || fail=1
+	cyberdeck_nv_secure_boot_action enabled yes no
+	[ "${nv_action}" = proceed ] || fail=1
+	cyberdeck_nv_secure_boot_action enabled no no
+	[ "${nv_action}" = refuse ] || fail=1
+	cyberdeck_nv_secure_boot_action enabled no yes
+	[ "${nv_action}" = enroll ] || fail=1
+	cyberdeck_nv_secure_boot_action unknown no no
+	[ "${nv_action}" = proceed ] || fail=1
+	cyberdeck_nv_load_env "$(script_dir)/nvidia-driver.env" || cyberdeck_nv_load_env || fail=1
+	[ "${CYBERDECK_NVIDIA_VERSION}" = 595.112.13 ] || fail=1
+	printf '%s\n' "$(cyberdeck_nv_packages)" | grep -q '^nvidia-kernel-open-dkms$' || fail=1
+	printf '%s\n' "$(cyberdeck_nv_packages)" | grep -q 'nvidia-suspend-common' && fail=1
+	[ "$(cyberdeck_nv_pin_package)" = nvidia-driver-pinning-595 ] || fail=1
+	if [ "${fail}" -ne 0 ]; then
+		echo "nvidia update self-test failed" >&2
+		exit 1
+	fi
+	echo "nvidia update self-test passed."
+	exit 0
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Run: sudo cyberdeck-nvidia-update" >&2
+	echo "sudo asks for your password. This tool does not install passwordless sudo." >&2
+	exit 1
+fi
+
+mkdir -p "$(dirname "${LOG}")"
+touch "${LOG}"
+chmod 640 "${LOG}"
+log() {
+	printf '%s %s\n' "$(date -Is)" "$*" | tee -a "${LOG}"
+}
+
+log "cyberdeck-nvidia-update starting. kernel=$(uname -r). This build is untested on hardware."
+
+here=$(script_dir)
+cyberdeck_nv_load_env /usr/lib/cyberdeck/nvidia-driver.env 2>/dev/null \
+	|| cyberdeck_nv_load_env "${here}/nvidia-driver.env" \
+	|| { log "driver env is missing"; exit 1; }
+log "target driver ${CYBERDECK_NVIDIA_VERSION} branch ${CYBERDECK_NVIDIA_BRANCH} from ${CYBERDECK_NVIDIA_REPO}"
+
+read_secure_boot() {
+	if command -v mokutil >/dev/null 2>&1; then
+		out=$(mokutil --sb-state 2>/dev/null || true)
+		case "${out}" in
+			*[Ee]nabled*) printf '%s\n' enabled; return 0 ;;
+			*[Dd]isabled*) printf '%s\n' disabled; return 0 ;;
+		esac
+	fi
+	if [ ! -d /sys/firmware/efi ]; then
+		printf '%s\n' disabled
+		return 0
+	fi
+	found=0
+	for f in /sys/firmware/efi/efivars/SecureBoot-*; do
+		[ -f "${f}" ] || continue
+		found=1
+		byte=$(od -An -t u1 "${f}" | awk '{ print $NF }')
+		if [ "${byte}" = 1 ]; then
+			printf '%s\n' enabled
+			return 0
+		fi
+		printf '%s\n' disabled
+		return 0
+	done
+	if [ "${found}" = 0 ]; then
+		printf '%s\n' unknown
+	fi
+}
+
+mok_enrolled() {
+	if ! command -v mokutil >/dev/null 2>&1; then
+		return 1
+	fi
+	for cert in /var/lib/dkms/mok.pub /var/lib/dkms/mok.der; do
+		if [ -f "${cert}" ] && mokutil --test-key "${cert}" >/dev/null 2>&1; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+sb=$(read_secure_boot)
+enrolled=no
+if mok_enrolled; then
+	enrolled=yes
+fi
+if [ -t 0 ]; then
+	on_tty=yes
+else
+	on_tty=no
+fi
+cyberdeck_nv_secure_boot_action "${sb}" "${enrolled}" "${on_tty}"
+log "Secure Boot=${sb} MOK-enrolled=${enrolled} tty=${on_tty} action=${nv_action}"
+
+if [ "${nv_action}" = refuse ]; then
+	log "Refusing to change the driver."
+	log "Secure Boot is enabled and no DKMS Machine Owner Key is enrolled."
+	log "The new module is built here. Firmware will reject it until a MOK is enrolled."
+	log "No packages were changed. The login session was not changed."
+	log "Run this again from a terminal: sudo cyberdeck-nvidia-update"
+	log "That terminal asks for a one-time MOK password. On the next reboot the blue MOK screen must enroll the key."
+	log "If that screen is skipped, the display can fail. Rollback: sudo cyberdeck-nvidia-rollback"
+	exit 1
+fi
+
+if [ "${nv_action}" = enroll ]; then
+	log "Secure Boot is on. Creating a DKMS signing key and importing it into MOK."
+	log "You will choose a one-time password. The reboot will show a blue MOK screen. Enroll the key there."
+	log "If you skip that screen, the new module will not load."
+	if ! command -v mokutil >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+		export DEBIAN_FRONTEND=noninteractive
+		apt-get update
+		apt-get install -y mokutil openssl
+	fi
+	mkdir -p /var/lib/dkms
+	if [ ! -f /var/lib/dkms/mok.key ] || [ ! -f /var/lib/dkms/mok.pub ]; then
+		openssl req -new -x509 -newkey rsa:2048 \
+			-keyout /var/lib/dkms/mok.key \
+			-out /var/lib/dkms/mok.pub \
+			-nodes -days 36500 \
+			-subj "/CN=Cyberdeck DKMS module signing/"
+		chmod 600 /var/lib/dkms/mok.key
+		chmod 644 /var/lib/dkms/mok.pub
+	fi
+	if ! mokutil --import /var/lib/dkms/mok.pub; then
+		log "MOK import did not finish. No driver packages were changed."
+		exit 1
+	fi
+	log "MOK import is queued. Enroll it on the blue screen after reboot, before expecting a picture."
+fi
+
+log "Backing up the current driver, apt config, and session files to ${BACKUP}"
+rm -rf "${BACKUP}"
+mkdir -p "${BACKUP}/debs" "${BACKUP}/modprobe" "${BACKUP}/apt" "${BACKUP}/bin"
+date -Is > "${BACKUP}/when.txt"
+uname -r > "${BACKUP}/kernel.txt"
+dpkg-query -W -f '${Package} ${Version}\n' 'nvidia-*' 'libnvidia-*' 'xserver-xorg-video-nvidia' 'firmware-nvidia-gsp' \
+	> "${BACKUP}/packages.txt" 2>/dev/null || true
+{
+	dpkg-query -W -f '${Package}\n' 'nvidia-*' 'libnvidia-*' 'xserver-xorg-video-nvidia' 'firmware-nvidia-gsp' 2>/dev/null || true
+} > "${BACKUP}/package-names.txt"
+if [ -s "${BACKUP}/package-names.txt" ]; then
+	# Download the Debian packages that are installed now, before the CUDA repo is added.
+	(
+		cd "${BACKUP}/debs"
+		# shellcheck disable=SC2046
+		apt-get download $(tr '\n' ' ' < "${BACKUP}/package-names.txt")
+	) || log "Could not download every installed package. Rollback will use the Debian archive."
+fi
+cp -a /etc/apt/sources.list.d/. "${BACKUP}/apt/" 2>/dev/null || true
+cp -a /etc/apt/preferences.d/. "${BACKUP}/apt/" 2>/dev/null || true
+cp -a /etc/modprobe.d/. "${BACKUP}/modprobe/" 2>/dev/null || true
+if [ -f /usr/sbin/cyberdeck-gpu ]; then
+	cp -a /usr/sbin/cyberdeck-gpu "${BACKUP}/bin/cyberdeck-gpu"
+fi
+if [ -f /var/lib/sddm/state.conf ]; then
+	cp -a /var/lib/sddm/state.conf "${BACKUP}/state.conf"
+fi
+if [ -f /var/lib/cyberdeck/gpu-session-auto ]; then
+	cp -a /var/lib/cyberdeck/gpu-session-auto "${BACKUP}/gpu-session-auto"
+fi
+log "Backup finished. Session files were copied and will not be switched until reboot."
+
+key_src=""
+for cand in \
+	/usr/share/cyberdeck/cuda-archive-keyring.gpg \
+	"${here}/cuda-archive-keyring.gpg"
+do
+	if [ -f "${cand}" ]; then
+		key_src=${cand}
+		break
+	fi
+done
+if [ -z "${key_src}" ]; then
+	log "CUDA keyring file is not installed."
+	exit 1
+fi
+cyberdeck_nv_install_key "${key_src}" /usr/share/keyrings/cuda-archive-keyring.gpg
+cyberdeck_nv_write_repo /etc/apt/sources.list.d/cuda-debian13-x86_64.list /usr/share/keyrings/cuda-archive-keyring.gpg
+log "Added ${nv_repo_list} with signed-by."
+
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+apt-get update
+kver=$(uname -r)
+log "Installing headers for ${kver} and the open ${CYBERDECK_NVIDIA_BRANCH} driver."
+apt-get install -y "linux-headers-${kver}" dkms build-essential \
+	|| apt-get install -y linux-headers-amd64 dkms build-essential
+cyberdeck_nv_apt_install
+if dpkg -s nvidia-kernel-dkms >/dev/null 2>&1 && dpkg -s nvidia-kernel-open-dkms >/dev/null 2>&1; then
+	log "Removing the proprietary nvidia-kernel-dkms package. The open modules stay."
+	apt-get remove -y nvidia-kernel-dkms || log "Could not remove nvidia-kernel-dkms."
+fi
+got=$(dpkg-query -W -f '${Version}' nvidia-kernel-open-dkms 2>/dev/null || true)
+case "${got}" in
+	"${CYBERDECK_NVIDIA_BRANCH}".*)
+		log "Installed nvidia-kernel-open-dkms ${got}"
+		;;
+	*)
+		log "nvidia-kernel-open-dkms version is [${got}], want ${CYBERDECK_NVIDIA_BRANCH}.x"
+		exit 1
+		;;
+esac
+
+cat > /etc/modprobe.d/zz-cyberdeck-nvidia.conf <<'EOF'
+options nvidia-drm modeset=1 fbdev=1
+options nvidia_drm modeset=1 fbdev=1
+options nvidia-current-drm modeset=1 fbdev=1
+options nvidia NVreg_PreserveVideoMemoryAllocations=1 NVreg_TemporaryFilePath=/var/tmp
+options nvidia-current NVreg_PreserveVideoMemoryAllocations=1 NVreg_TemporaryFilePath=/var/tmp
+EOF
+if [ ! -f /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf ]; then
+	cat > /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf <<'EOF'
+blacklist nouveau
+options nouveau modeset=0
+EOF
+fi
+for unit in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do
+	if [ -e "/usr/lib/systemd/system/${unit}" ] || [ -e "/lib/systemd/system/${unit}" ]; then
+		systemctl enable "${unit}" || log "Could not enable ${unit}"
+	else
+		log "${unit} is not installed yet."
+	fi
+done
+
+hook_src=""
+for cand in \
+	/usr/share/initramfs-tools/hooks/zz-cyberdeck-nvidia-omit \
+	"${here}/../../installer/initramfs-hook-zz-cyberdeck-nvidia-omit"
+do
+	if [ -f "${cand}" ]; then
+		hook_src=${cand}
+		break
+	fi
+done
+if [ -n "${hook_src}" ] && [ "${hook_src}" != /usr/share/initramfs-tools/hooks/zz-cyberdeck-nvidia-omit ]; then
+	install -m 0755 "${hook_src}" /usr/share/initramfs-tools/hooks/zz-cyberdeck-nvidia-omit
+fi
+# The packaged hook is already on disk when this command comes from the deb.
+if [ ! -x /usr/share/initramfs-tools/hooks/zz-cyberdeck-nvidia-omit ]; then
+	log "NVIDIA initramfs omit hook is missing. The module may be copied into the initramfs."
+fi
+
+log "Rebuilding the initramfs. The NVIDIA module is omitted. nouveau stays blacklisted."
+update-initramfs -u
+initrd="/boot/initrd.img-${kver}"
+if [ -f "${initrd}" ] && command -v lsinitramfs >/dev/null 2>&1; then
+	if lsinitramfs "${initrd}" | grep -E 'updates/dkms/nvidia\.ko|updates/dkms/nvidia-current\.ko' >/dev/null; then
+		log "The initramfs still contains an NVIDIA module. Early load has frozen a desktop before."
+		exit 1
+	fi
+	log "Initramfs ${initrd} does not contain the NVIDIA kernel module."
+fi
+
+gpu_new=""
+for cand in \
+	/usr/lib/cyberdeck/cyberdeck-gpu.new \
+	"${here}/../../firstboot/cyberdeck-gpu"
+do
+	if [ -f "${cand}" ]; then
+		gpu_new=${cand}
+		break
+	fi
+done
+if [ -n "${gpu_new}" ]; then
+	install -m 0755 "${gpu_new}" /usr/sbin/cyberdeck-gpu
+	log "Installed the updated cyberdeck-gpu. It was not run."
+else
+	log "Updated cyberdeck-gpu script was not found. The installed copy was left as it is."
+fi
+decide_new=""
+for cand in \
+	/usr/lib/cyberdeck/cyberdeck-gpu-decide.sh \
+	"${here}/../../firstboot/cyberdeck-gpu-decide.sh"
+do
+	if [ -f "${cand}" ]; then
+		decide_new=${cand}
+		break
+	fi
+done
+if [ -n "${decide_new}" ] && [ "${decide_new}" != /usr/lib/cyberdeck/cyberdeck-gpu-decide.sh ]; then
+	install -m 0755 "${decide_new}" /usr/lib/cyberdeck/cyberdeck-gpu-decide.sh
+fi
+
+theme_new=""
+for cand in \
+	/usr/lib/cyberdeck/cyberdeck-theme.new \
+	"${here}/../../firstboot/cyberdeck-theme"
+do
+	if [ -f "${cand}" ]; then
+		theme_new=${cand}
+		break
+	fi
+done
+if [ -n "${theme_new}" ]; then
+	install -m 0755 "${theme_new}" /usr/bin/cyberdeck-theme
+	log "Installed the theme watcher. It leaves a dark color scheme alone."
+fi
+if [ -x /usr/bin/cyberdeck-theme ]; then
+	while IFS=: read -r user _ uid _ _ home _; do
+		case "${uid}" in
+			''|*[!0-9]*) continue ;;
+		esac
+		if [ "${uid}" -lt 1000 ] || [ "${uid}" -ge 65000 ]; then
+			continue
+		fi
+		if [ ! -f "${home}/.config/autostart/cyberdeck-theme.desktop" ]; then
+			continue
+		fi
+		result=$(/usr/bin/cyberdeck-theme --drop-hidden-override "${home}" || true)
+		if [ "${result}" = removed ]; then
+			log "Removed the hidden theme autostart override for ${user}. A dark theme still turns auto day/night off."
+		fi
+	done < /etc/passwd
+fi
+
+scale_new=""
+for cand in \
+	/usr/bin/cyberdeck-display-scale \
+	"${here}/cyberdeck-display-scale"
+do
+	if [ -f "${cand}" ]; then
+		scale_new=${cand}
+		break
+	fi
+done
+if [ -n "${scale_new}" ]; then
+	install -m 0755 "${scale_new}" /usr/bin/cyberdeck-display-scale
+	while IFS=: read -r user _ uid _ _ home _; do
+		case "${uid}" in
+			''|*[!0-9]*) continue ;;
+		esac
+		if [ "${uid}" -lt 1000 ] || [ "${uid}" -ge 65000 ]; then
+			continue
+		fi
+		if [ ! -d "${home}/.config/autostart" ]; then
+			continue
+		fi
+		if /usr/bin/cyberdeck-display-scale --prepare-home "${home}" "${BACKUP}/homes/${user}"; then
+			log "Display scale prepared for ${user}. X11 still runs the saved viewport command. Wayland asks KWin for 3840x2160 at 150% (logical 2560x1440) when the panel has no 2560x1440 mode."
+		else
+			log "Display scale prepare failed for ${user}. The X11 autostart file was left unchanged."
+		fi
+	done < /etc/passwd
+else
+	log "cyberdeck-display-scale is missing. The X11 viewport autostart was not changed."
+fi
+
+log "Driver files are installed. The running desktop was not switched."
+log "Reboot to load ${CYBERDECK_NVIDIA_VERSION}. After that boot, Plasma Wayland is the automatic session when the driver major is >= ${CYBERDECK_NVIDIA_WAYLAND_MAJOR}."
+log "On Wayland, 3840x2160 at 150% scale is the 2560x1440 desktop. The X11 nvidia-settings autostart does not run there."
+log "A session you already picked in the greeter is left alone once that choice differs from the automatic one."
+log "Boot with cyberdeck.session=x11 to force Plasma (X11)."
+log "Rollback: sudo cyberdeck-nvidia-rollback"
+log "This was not tested on hardware."
+exit 0

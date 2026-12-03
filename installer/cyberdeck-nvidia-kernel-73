@@ -1,0 +1,78 @@
+#!/bin/sh
+# Try a DKMS build of the installed 595 open module against trixie-backports
+# 7.3 headers. Success keeps that kernel, with 6.12 still installed as the
+# GRUB fallback. Failure keeps the 6.12 pin and records the error.
+set -u
+
+result=/etc/cyberdeck/nvidia-kernel-73.txt
+log=/var/log/cyberdeck-nvidia-kernel-73.log
+pref=/etc/apt/preferences.d/zz-cyberdeck-kernel-73-try
+
+record() {
+	mkdir -p /etc/cyberdeck /var/log
+	printf '%s\n' "$1" | tee "${result}"
+	echo "NVIDIA_KERNEL_73=$1"
+}
+
+cleanup_fail() {
+	rm -f "${pref}"
+	apt-get purge -y 'linux-headers-7.*' 'linux-image-7.*' 'linux-kbuild-7.*' >> "${log}" 2>&1 || true
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "NVIDIA_KERNEL_73=skipped: not root"
+	exit 0
+fi
+mkdir -p /etc/cyberdeck /var/log
+if ! command -v dkms >/dev/null 2>&1; then
+	record "fail: dkms is not installed"
+	exit 0
+fi
+if ! find /lib/modules -path '*6.12*' \( -name 'nvidia.ko' -o -name 'nvidia.ko.*' -o -name 'nvidia.ko.zst' \) -print -quit | grep -q .; then
+	record "fail: the 6.12 NVIDIA module is not installed, so 7.3 was not tried"
+	exit 0
+fi
+
+cat > "${pref}" <<'EOF'
+Package: linux-image-amd64 linux-headers-amd64 linux-image-7* linux-headers-7* linux-kbuild-7*
+Pin: release n=trixie-backports
+Pin-Priority: 990
+EOF
+
+if ! apt-get update > "${log}" 2>&1; then
+	record "fail: apt-get update before the 7.3 try"
+	cleanup_fail
+	exit 0
+fi
+if ! apt-get install -y linux-headers-amd64/trixie-backports >> "${log}" 2>&1; then
+	record "fail: linux-headers-amd64 from trixie-backports did not install"
+	cleanup_fail
+	exit 0
+fi
+if ! dkms autoinstall >> "${log}" 2>&1; then
+	record "fail: dkms autoinstall against 7.x headers. See ${log}"
+	cleanup_fail
+	exit 0
+fi
+ko=$(find /lib/modules -path '*7.*' \( -name 'nvidia.ko' -o -name 'nvidia.ko.*' -o -name 'nvidia.ko.zst' \) -print -quit)
+if [ -z "${ko}" ]; then
+	record "fail: 595 open module did not produce nvidia.ko for a 7.x kernel. See ${log}"
+	cleanup_fail
+	exit 0
+fi
+if ! apt-get install -y linux-image-amd64/trixie-backports >> "${log}" 2>&1; then
+	record "fail: headers built ${ko} but linux-image from backports did not install"
+	cleanup_fail
+	exit 0
+fi
+# Keep the Debian 13 6.12 image installed so GRUB can fall back to it.
+apt-get install -y linux-image-amd64/trixie >> "${log}" 2>&1 || true
+rm -f "${pref}"
+# The image-wide -1 pin would drop 7.3 on the next upgrade. NVIDIA systems
+# that built the module take 7.3; 6.12 stays as the fallback entry.
+if [ -f /etc/apt/preferences.d/cyberdeck-hardware ]; then
+	sed -i '/Package: linux-image-\* linux-headers-\* linux-kbuild-\*/,+2 s/Pin-Priority: -1/Pin-Priority: 100/' \
+		/etc/apt/preferences.d/cyberdeck-hardware || true
+fi
+record "pass: ${ko}"
+exit 0

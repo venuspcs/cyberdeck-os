@@ -1,0 +1,4 @@
+#!/bin/sh
+# Cyberdeck OS login banner. Print the product name and the kernel release.
+. /etc/os-release
+printf '%s, kernel %s\n' "${PRETTY_NAME}" "$(uname -r)"

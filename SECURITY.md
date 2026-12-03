@@ -15,7 +15,7 @@ Cyberdeck OS publishes AMD64 pre-releases. Fixes are best-effort on the current 
 Please report a vulnerability in private.
 
 1. Open a draft security advisory on this repository: <https://github.com/venuspcs/cyberdeck-os/security/advisories/new>. This is the project channel. It does not require an X account.
-2. You may also message [@VeteranPrepper](https://x.com/VeteranPrepper) on X if you already use X. That message is optional. If the advisory form cannot be opened, do not put vulnerability details in a public issue. Wait and use the advisory form.
+2. If the advisory form cannot be opened, do not put vulnerability details in a public issue. Wait and use the advisory form.
 
 Include what is affected, what an attacker could do, and how you found it. You do not need to write an exploit.
 

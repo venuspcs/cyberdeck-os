@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [ { "Name": "Cyberdeck OS" } ],
+        "Id": "cyberdeck-lockscreen",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Cyberdeck OS"
+    }
+}

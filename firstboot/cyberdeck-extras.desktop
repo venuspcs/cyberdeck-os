@@ -2,7 +2,7 @@
 Type=Application
 Name=Install Extras
 Comment=Download GIMP, KiCad, Grok Bot, Brave, and the other large applications
-Exec=konsole --hold -e pkexec /usr/sbin/cyberdeck-extras
+Exec=cyberdeck-extras-gui
 Icon=system-software-install
 Terminal=false
 Categories=System;

@@ -19,7 +19,6 @@ The checklists under the milestones are the original planning list. Those boxes 
 - [x] How-To outline and chapter stubs in `docs/guide/`
 - [x] Directory skeleton with a README in each future work area
 - [x] Contributing guide, code of conduct, security policy, issue templates, pull request template
-- [x] Funding link (X Money via the public X profile in the README). Cash App and Venmo URLs are not in this tree.
 - [x] `.gitignore` for live-build and image output
 - [x] Homestead themes, Welcome, Field Dashboard, offline maps, and release codenames recorded in the spec
 - [ ] Maintainer pass over the spec before any build config is added
@@ -97,10 +96,18 @@ These are part of the spec. They land with the earliest milestone that can carry
 
 - [ ] How-To guide written in `docs/guide/`
 - [ ] Guide exported to PDF, Kiwix ZIM, and ODT, and included for offline reading
-- [ ] Cyberdeck Control Panel (update, repair, backup, drive health, move `/library`, restart Nomad, theme and display modes, support-the-creator link)
+- [ ] Cyberdeck Control Panel (update, repair, backup, drive health, move `/library`, restart Nomad, theme and display modes)
 - [ ] Final Daybreak and Nightwatch artwork, plus the shared logo, in `branding/`
 - [ ] Release 1.0 named Axe. Later numbered releases take the next homestead-tool codename
 
+## ARM64 graphics (notes only)
+
+Beta 2 does not build an ARM image. When that work starts, the GPU stacks to plan for are:
+
+- Raspberry Pi: the Pi V3D driver.
+- Panfrost, Lima, and Freedreno in Mesa, for Mali and Adreno.
+- Qualcomm Snapdragon X Elite firmware.
+- NVIDIA Jetson and Orin, and the GB10 DGX Spark open kernel modules, plus CUDA for arm64.
+
 ## Explicitly later
 
-- [ ] GitHub Sponsors, only after the maintainer enrolls. Until then, funding stays on the custom link in `.github/FUNDING.yml`.

@@ -1,0 +1,8 @@
+Package: cyberdeck-nas
+Version: 0.1.0
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
+Description: Cyberdeck disk dashboard
+ A local page for the drives on this computer.

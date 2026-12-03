@@ -1,6 +1,6 @@
 # Updates
 
-**Status: written for Beta 1 (Plow).**
+**Status: written for Beta 3 (Scythe).**
 
 `unattended-upgrades` installs Debian security and stable updates. It does not reboot the machine for you. Backports stay available for the kernel, Mesa, and most firmware. `firmware-mediatek` stays on Debian 13.
 

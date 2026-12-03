@@ -1,0 +1,11 @@
+[Unit]
+Description=Switch SDDM to X11 if the NVIDIA Wayland greeter does not start
+After=sddm.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/cyberdeck-sddm-x11-fallback
+
+[Install]
+WantedBy=multi-user.target

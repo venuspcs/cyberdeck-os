@@ -3,7 +3,7 @@ name: AIME Flatpak (beta)
 # This workflow does not publish a GitHub release.
 on:
   push:
-    branches: [aime-beta1, aime-local-ai-tools]
+    branches: [aime-beta1, aime-local-ai-tools, aime-1.0.6, "aime-1.0.*"]
     tags: ['aime-v*']
   workflow_dispatch:
 permissions:
@@ -46,25 +46,34 @@ jobs:
             org.freedesktop.Sdk.Extension.node24//25.08
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: AIME-beta2-x86_64.flatpak
+          bundle: AIME-x86_64.flatpak
           manifest-path: packages/aime/flatpak/io.github.venuspcs.AIME.yml
           cache-key: aime-flatpak-${{ github.sha }}
           upload-artifact: true
-          artifact-name: AIME-beta2-x86_64
+          artifact-name: AIME-x86_64
       - name: App data dir is not shadowed by a host folder
-        run: bash packages/aime/test/flatpak_state.sh AIME-beta2-x86_64.flatpak
+        run: bash packages/aime/test/flatpak_state.sh AIME-x86_64.flatpak
       - name: Record bundle checksum
-        run: sha256sum AIME-beta2-x86_64.flatpak
+        run: sha256sum AIME-x86_64.flatpak
   aime-priv:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build the host helper package
-        run: bash packages/aime/host/build-deb.sh 1.0.0 "${RUNNER_TEMP}/aime-priv_1.0.0_all.deb"
+        id: deb
+        run: |
+          set -eu
+          ver=$(python3 -c 'import json; print(json.load(open("packages/aime/package.json"))["version"])')
+          case "$ver" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "refusing aime-priv version: ${ver:-empty}" >&2; exit 1 ;;
+          esac
+          bash packages/aime/host/build-deb.sh "$ver" "${RUNNER_TEMP}/aime-priv_${ver}_all.deb"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: aime-priv
-          path: ${{ runner.temp }}/aime-priv_1.0.0_all.deb
+          name: aime-priv-${{ steps.deb.outputs.version }}
+          path: ${{ runner.temp }}/aime-priv_${{ steps.deb.outputs.version }}_all.deb
           if-no-files-found: error
   distro-smoke:
     needs: flatpak
@@ -89,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: AIME-beta2-x86_64
+          name: AIME-x86_64
           path: distro-bundle
       - name: First-run check on ${{ matrix.name }}
-        run: bash packages/aime/test/distro_smoke.sh "${{ matrix.image }}" "${{ matrix.manager }}" distro-bundle/AIME-beta2-x86_64.flatpak
+        run: bash packages/aime/test/distro_smoke.sh "${{ matrix.image }}" "${{ matrix.manager }}" distro-bundle/AIME-x86_64.flatpak

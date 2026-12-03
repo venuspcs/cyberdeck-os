@@ -1,0 +1,26 @@
+#!/bin/sh
+# Drop NVIDIA kernel modules from the initramfs after other hooks add them.
+# Loading nvidia.ko before the root filesystem is mounted froze a tested
+# desktop. The module still loads from the installed system before SDDM.
+# The nouveau blacklist is a different hook and stays.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+	prereqs) prereqs; exit 0 ;;
+esac
+
+if [ -z "${DESTDIR:-}" ]; then
+	exit 0
+fi
+find "${DESTDIR}/lib/modules" -type f \
+	\( -name 'nvidia.ko' -o -name 'nvidia.ko.*' \
+	   -o -name 'nvidia-current.ko' -o -name 'nvidia-current.ko.*' \
+	   -o -name 'nvidia-modeset.ko' -o -name 'nvidia-modeset.ko.*' \
+	   -o -name 'nvidia-drm.ko' -o -name 'nvidia-drm.ko.*' \
+	   -o -name 'nvidia-uvm.ko' -o -name 'nvidia-uvm.ko.*' \
+	   -o -name 'nvidia-current-modeset.ko' -o -name 'nvidia-current-modeset.ko.*' \
+	   -o -name 'nvidia-current-drm.ko' -o -name 'nvidia-current-drm.ko.*' \
+	   -o -name 'nvidia-current-uvm.ko' -o -name 'nvidia-current-uvm.ko.*' \
+	   -o -name 'nvidia-peermem.ko' -o -name 'nvidia-peermem.ko.*' \) \
+	-delete 2>/dev/null || true
+exit 0

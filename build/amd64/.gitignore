@@ -3,6 +3,7 @@ cache/
 binary/
 .build/
 *.iso
+aime-flatpak/
 *.log
 *.contents
 *.files

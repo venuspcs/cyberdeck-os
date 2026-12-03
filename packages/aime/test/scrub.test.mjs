@@ -3,10 +3,12 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); const SELF = path.relative(ROOT, fileURLToPath(import.meta.url))
 const SKIP_DIR = new Set(['node_modules', '.git', '__pycache__', 'fonts']), BIN = /\.(png|jpe?g|gif|ico|ttf|otf|woff2?|onnx|bin|svg)$/i
-const ALLOW = [/io\.github\.venuspcs\.AIME/g, /github\.com\/venuspcs\/cyberdeck-os/g, /github\.com\/sponsors\/venuspcs/g, /venuspcs\/cyberdeck-os/g, /Cyberdeck OS/g, /cyberdeck-os/g, /cyberdeck-zram/g, /https:\/\/x\.com\/VeteranPrepper/g, /@VeteranPrepper/g]
+const ALLOW = [/io\.github\.venuspcs\.AIME/g, /github\.com\/venuspcs\/cyberdeck-os/g, /venuspcs\/cyberdeck-os/g, /Cyberdeck OS/g, /cyberdeck-os/g, /cyberdeck-zram/g]
+// Owner names and handles are spelled in pieces so this guard does not itself contain them.
+const OWNER = [['rich', 'ard'], ['colb', 'ert'], ['tricky', 'dick'], ['xne', 'wsnetwork'], ['x ne', 'ws network'], ['veteran', 'prepper'], ['disabled', '_vet'], ['cash', '\\.app'], ['ven', 'mo\\.com']].map(a => a.join(''))
 const RULES = [
   ['home directory of a real user', /\/home\/(?!user\b|you\b|me\b|name\b)[a-z0-9_.-]+/i], ['macOS/Windows user path', /(\/Users\/|C:\\Users\\)[^\/\\\s'"]+/i],
-  ['"cyberdeck" as a user, host or node name', /cyberdeck/i], ['owner name or handle', /venuspcs/i],
+  ['"cyberdeck" as a user, host or node name', /cyberdeck/i], ['owner name or handle', new RegExp(OWNER.join('|') + '|venuspcs', 'i')],
   ['machine id / uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i],
   ['LAN IP address', /\b(192\.168|10\.\d{1,3}|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/],
   ['email address', /\b[\w.+-]+@(?!example\.)[\w-]+\.(com|net|org|io|dev)\b/i],

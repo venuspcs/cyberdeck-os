@@ -1,0 +1,1 @@
+DPkg::Post-Invoke { "[ -x /usr/local/sbin/cyberdeck-efi-label ] && /usr/local/sbin/cyberdeck-efi-label || true"; };

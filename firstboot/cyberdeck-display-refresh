@@ -1,0 +1,243 @@
+#!/bin/sh
+# First login: at the preferred resolution, pick the highest refresh.
+# A 4K panel was coming up at 3840x2160@30 and felt sluggish until
+# KScreen was set to 59.94. A saved KScreen config, or a choice made
+# after this has run once, is left alone. Works for X11 and Wayland.
+set -u
+
+parse_kscreen() {
+	awk '
+	function consider(token,    colon, at, id, res, tail, rate, flags, area) {
+		colon = index(token, ":")
+		at = index(token, "@")
+		if (colon < 2 || at <= colon) return
+		id = substr(token, 1, colon - 1)
+		res = substr(token, colon + 1, at - colon - 1)
+		tail = substr(token, at + 1)
+		rate = tail
+		gsub(/[*!]/, "", rate)
+		flags = tail
+		gsub(/[0-9.]/, "", flags)
+		if (id !~ /^[0-9]+$/ || res !~ /^[0-9]+x[0-9]+$/ || rate !~ /^[0-9.]+$/) return
+		n++
+		ids[n] = id
+		ress[n] = res
+		rates[n] = rate + 0
+		if (index(flags, "!") > 0 && pref == "") pref = res
+		if (index(flags, "*") > 0) { cur_res = res; cur_rate = rate + 0 }
+	}
+	function flush() {
+		if (name == "" || connected != 1) return
+		saw = 1
+		target = pref
+		if (target == "") target = cur_res
+		if (target == "") return
+		best = -1
+		best_id = ""
+		for (i = 1; i <= n; i++) {
+			if (ress[i] != target) continue
+			if (rates[i] > best) { best = rates[i]; best_id = ids[i] }
+		}
+		if (best_id == "") return
+		if (cur_res == target && cur_rate + 0 >= best) return
+		scale = ""
+		if (target == "2560x1440") scale = "1.25"
+		else if (target == "3840x2160") scale = "1.5"
+		if (scale != "") print "kscreen " name " " best_id " " scale
+		else print "kscreen " name " " best_id
+	}
+	function reset_out() {
+		n = 0
+		pref = ""
+		cur_res = ""
+		cur_rate = -1
+		name = ""
+		connected = 0
+	}
+	BEGIN { reset_out(); saw = 0 }
+	/^Output: / {
+		flush()
+		reset_out()
+		name = $3
+		next
+	}
+	name != "" && $1 == "connected" { connected = 1; next }
+	name != "" && $1 == "disconnected" { connected = 0; next }
+	name != "" && $1 == "Modes:" {
+		for (f = 2; f <= NF; f++) consider($f)
+		next
+	}
+	END {
+		flush()
+		if (saw) print "ready"
+	}
+	'
+}
+
+parse_xrandr() {
+	awk '
+	function rate_of(field,    t) {
+		t = field
+		gsub(/[+*]/, "", t)
+		if (t ~ /^[0-9.]+$/) return t + 0
+		return -1
+	}
+	function flush() {
+		if (name == "" || !connected) return
+		saw = 1
+		target = pref_res
+		if (target == "") target = cur_res
+		if (target == "" || !(target in best)) return
+		if (cur_res == target && cur_rate + 0 >= best[target]) return
+		print "xrandr " name " " target " " best_text[target]
+	}
+	BEGIN { saw = 0; name = ""; connected = 0 }
+	/^[^[:space:]]/ {
+		flush()
+		name = ""
+		connected = 0
+		pref_res = ""
+		cur_res = ""
+		cur_rate = -1
+		delete best
+		delete best_text
+		if ($2 == "connected") { name = $1; connected = 1 }
+		next
+	}
+	connected && $1 ~ /^[0-9]+x[0-9]+$/ {
+		res = $1
+		line_best = -1
+		line_text = ""
+		line_pref = 0
+		line_cur = -1
+		for (f = 2; f <= NF; f++) {
+			if (index($f, "+") > 0) line_pref = 1
+			r = rate_of($f)
+			if (r < 0) continue
+			if (index($f, "*") > 0) line_cur = r
+			if (r > line_best) {
+				line_best = r
+				line_text = $f
+				gsub(/[+*]/, "", line_text)
+			}
+		}
+		if (line_pref) pref_res = res
+		if (line_cur >= 0) { cur_res = res; cur_rate = line_cur }
+		if (line_best >= 0 && (res in best == 0 || line_best > best[res])) {
+			best[res] = line_best
+			best_text[res] = line_text
+		}
+		next
+	}
+	END {
+		flush()
+		if (saw) print "ready"
+	}
+	'
+}
+
+self_test() {
+	ks=$(printf '%s\n' \
+		'Output: 1 HDMI-A-1' \
+		'	enabled' \
+		'	connected' \
+		'	Modes: 1:3840x2160@30.00*! 2:3840x2160@59.94 3:1920x1080@60.00' \
+		| parse_kscreen)
+	printf '%s\n' "${ks}" | grep -qx 'kscreen HDMI-A-1 2 1.5' || { echo "missing kscreen set: ${ks}" >&2; return 1; }
+	printf '%s\n' "${ks}" | grep -qx 'ready' || { echo "missing ready: ${ks}" >&2; return 1; }
+
+	ks2=$(printf '%s\n' \
+		'Output: 1 HDMI-A-1' \
+		'	connected' \
+		'	Modes: 1:3840x2160@30.00! 2:3840x2160@59.94*' \
+		| parse_kscreen)
+	printf '%s\n' "${ks2}" | grep -q '^kscreen ' && { echo "already-max was changed: ${ks2}" >&2; return 1; }
+	printf '%s\n' "${ks2}" | grep -qx 'ready' || { echo "already-max not ready: ${ks2}" >&2; return 1; }
+
+	xr=$(printf '%s\n' \
+		'HDMI-0 connected primary 3840x2160+0+0 (normal left inverted right x axis y axis) 600mm x 340mm' \
+		'   3840x2160     59.94 +  30.00*' \
+		'   1920x1080     60.00' \
+		| parse_xrandr)
+	printf '%s\n' "${xr}" | grep -qx 'xrandr HDMI-0 3840x2160 59.94' || { echo "xrandr case failed: ${xr}" >&2; return 1; }
+	printf '%s\n' "${xr}" | grep -qx 'ready' || { echo "xrandr not ready: ${xr}" >&2; return 1; }
+
+	xr2=$(printf '%s\n' \
+		'HDMI-0 connected primary 3840x2160+0+0 () 600mm x 340mm' \
+		'   3840x2160     59.94*+  30.00' \
+		| parse_xrandr)
+	printf '%s\n' "${xr2}" | grep -q '^xrandr ' && { echo "xrandr already-max changed: ${xr2}" >&2; return 1; }
+	echo "display refresh parser ok"
+}
+
+case "${1:-}" in
+	--self-test) self_test; exit $? ;;
+esac
+
+stamp="${XDG_CONFIG_HOME:-${HOME}/.config}/cyberdeck/display-refresh-applied"
+if [ -f "${stamp}" ]; then
+	exit 0
+fi
+
+# A KScreen file from before this boot is a saved choice.
+data="${XDG_DATA_HOME:-${HOME}/.local/share}/kscreen"
+if [ -d "${data}" ]; then
+	now=$(date +%s)
+	up=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)
+	boot=$((now - up))
+	old=$(find "${data}" -type f ! -newermt "@${boot}" -print -quit 2>/dev/null || true)
+	if [ -n "${old}" ]; then
+		mkdir -p "$(dirname "${stamp}")"
+		printf '%s\n' "kept saved KScreen config" > "${stamp}"
+		exit 0
+	fi
+fi
+
+plan=""
+i=0
+while [ "${i}" -lt 20 ]; do
+	plan=""
+	if command -v kscreen-doctor >/dev/null 2>&1; then
+		text=$(kscreen-doctor -o 2>/dev/null || true)
+		plan=$(printf '%s\n' "${text}" | parse_kscreen)
+	fi
+	if ! printf '%s\n' "${plan}" | grep -qx 'ready'; then
+		if [ -n "${DISPLAY:-}" ] && command -v xrandr >/dev/null 2>&1; then
+			plan=$(xrandr --query 2>/dev/null | parse_xrandr || true)
+		fi
+	fi
+	if printf '%s\n' "${plan}" | grep -qx 'ready'; then
+		break
+	fi
+	i=$((i + 1))
+	sleep 1
+done
+
+if ! printf '%s\n' "${plan}" | grep -qx 'ready'; then
+	exit 0
+fi
+
+failed=0
+while read -r kind a b c; do
+	case "${kind}" in
+		kscreen)
+			if [ -n "${c}" ]; then
+				kscreen-doctor "output.${a}.mode.${b}" "output.${a}.scale.${c}" || failed=1
+			else
+				kscreen-doctor "output.${a}.mode.${b}" || failed=1
+			fi
+			;;
+		xrandr)
+			xrandr --output "${a}" --mode "${b}" --rate "${c}" || failed=1
+			;;
+	esac
+done <<EOF
+${plan}
+EOF
+if [ "${failed}" -ne 0 ]; then
+	exit 0
+fi
+
+mkdir -p "$(dirname "${stamp}")"
+printf '%s\n' "applied" > "${stamp}"
+exit 0

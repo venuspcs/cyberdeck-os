@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [ { "Name": "Cyberdeck OS" } ],
+        "Id": "org.cyberdeck.desktop",
+        "License": "GPLv2+",
+        "Name": "Cyberdeck OS",
+        "Website": "https://github.com/venuspcs/cyberdeck-os"
+    }
+}

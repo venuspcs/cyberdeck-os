@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Set up VirtualBox for Secure Boot
+Comment=Sign VirtualBox and NVIDIA modules with a machine-local key
+Exec=pkexec /usr/sbin/cyberdeck-secureboot-sign
+Icon=security-high
+Terminal=true
+Categories=System;Security;

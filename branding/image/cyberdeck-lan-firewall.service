@@ -1,7 +1,7 @@
 [Unit]
 Description=Limit Nomad ports to the local network
-After=docker.service ufw.service
-Wants=docker.service
+# After the desktop is up, so dockerd is not on the path to graphical login.
+After=ufw.service graphical.target
 
 [Service]
 Type=oneshot

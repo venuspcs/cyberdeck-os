@@ -9,16 +9,15 @@ windowPlacement: center
 strings:
     productName: "Cyberdeck OS"
     shortProductName: "Cyberdeck OS"
-    version: "Beta 1 (Plow)"
-    shortVersion: "beta1"
-    versionedName: "Cyberdeck OS Beta 1 (Plow)"
+    version: "Beta 3 (Scythe)"
+    shortVersion: "beta3"
+    versionedName: "Cyberdeck OS Beta 3 (Scythe)"
     shortVersionedName: "Cyberdeck OS"
     bootloaderEntryName: "Cyberdeck OS"
     productUrl: "https://github.com/venuspcs/cyberdeck-os"
     supportUrl: "https://github.com/venuspcs/cyberdeck-os"
     knownIssuesUrl: "https://github.com/venuspcs/cyberdeck-os/issues"
     releaseNotesUrl: "https://github.com/venuspcs/cyberdeck-os"
-    donateUrl: "https://x.com/VeteranPrepper"
 
 sidebar: widget
 navigation: widget

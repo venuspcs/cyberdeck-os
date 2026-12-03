@@ -4,7 +4,7 @@
 
 The product requirements in this document are the locked baseline for the first images. The implementer notes at the end list build choices that are still open. Those notes do not replace the requirements above them. The AMD64 live-build configuration lives under `build/amd64/`. Other architectures are still only reserved directories.
 
-Cyberdeck OS is free for anyone building a cyberdeck. Donations are welcome and never required. See the Support the Creator section of the [README](../README.md).
+Cyberdeck OS is free for anyone building a cyberdeck.
 
 ## 1. Purpose
 
@@ -160,7 +160,6 @@ A desktop application named Cyberdeck Control Panel provides:
 - theme selection (Daybreak or Nightwatch) and automatic day/night switching
 - red night-vision mode and high-contrast sunlight mode
 - the ROCm or CUDA install, when Welcome skipped it or the hardware shows up later
-- a link to support the creator (the same destination as the README: X Money via [@VeteranPrepper](https://x.com/VeteranPrepper))
 
 The panel is the maintenance app. Glanceable field readings live on the Field Dashboard (section 15), not in this panel.
 

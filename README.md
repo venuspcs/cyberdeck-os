@@ -1,10 +1,10 @@
 # Cyberdeck OS
 
-Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. It is built by a disabled Navy veteran ([@VeteranPrepper](https://x.com/VeteranPrepper) on X, [@Disabled_Vet_72](https://www.youtube.com/@Disabled_Vet_72) on YouTube) for anyone who wants a deck that can carry an offline library.
+Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. It is built by the Cyberdeck OS maintainers for anyone who wants a deck that can carry an offline library.
 
-The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use. Donations are welcome and never required.
+The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use.
 
-**Status: Beta 3 (Scythe) is in progress.** The ISO is coming soon. The planned tag is `v0.6.0-beta3`. That tag is not a release, and this page does not link a download for it.
+**Status: Beta 1 (Plow) is a public pre-release,** [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Beta 2 (Harrow) is a private test image on this branch. It is not tagged and not published.
 
 ## Beta 3 (Scythe)
 
@@ -88,7 +88,7 @@ The Beta 3 full-image work can bundle a Flatpak built from the `aime-1.0.6` bran
 - Firefox ESR, Google Chrome (from Google's apt repository, installed when online), full media codecs, VLC, a Jellyfin client, LibreOffice, Flatpak with Flathub, firmware, Mesa/Vulkan, Meshtastic tools, and a ham/SDR set (GQRX, WSJT-X, Fldigi, CHIRP).
 - A host firewall enabled by default.
 - Automatic multi-WAN load balancing. When Ethernet, Wi-Fi, and a USB tether are up together, new connections are spread across the healthy links and a dead link is dropped. This is per-flow routing, not single-stream bonding. The kernel hashes each connection, including its ports. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Set `ENABLED=no` in `/etc/cyberdeck/multiwan.conf` to turn it off.
-- In-kernel AMD and Intel NPU support. The public Beta 1 ISO does not include the NVIDIA 550 driver. It does not build on kernel 7.3. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image. NVIDIA module options and Wayland selection for driver 565 and newer are Beta 3 work, described above.
+- In-kernel AMD and Intel NPU support. Beta 2 (Harrow) installs the NVIDIA 550 driver and builds it for the Debian 13 6.12 kernel. An NVIDIA GPU uses that kernel and Plasma on X11. ROCm and CUDA are offered from Welcome when that hardware is present, and they are not part of the image.
 - An offline package cache on `/library`, a Cyberdeck Control Panel, and a low-power/solar mode toggle.
 - Two themes, with working names Daybreak (light) and Nightwatch (dark). Each has its own rural homestead / off-grid wallpaper. Boot splash and login follow the selected theme. The theme can switch automatically at sunrise and sunset, by location or by set times.
 - A red night-vision mode (red-only screen filter) and a high-contrast sunlight mode for outdoor screens.
@@ -120,7 +120,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO | Public ISO is Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Beta 3 (Scythe) is in progress |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland, X11 on NVIDIA) | Live and installer ISO | Beta 1 (Plow) is public. Beta 2 (Harrow) is a private test |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
@@ -135,10 +135,8 @@ Reports use the columns in [docs/HARDWARE.md](docs/HARDWARE.md). Add a row by op
 
 | Device | CPU/GPU | Build/version | Live boot | Install | Wi-Fi | Audio | Notes | Tester |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | Beta 2 (Harrow), in-place upgrade, no public ISO | Not part of this report | Upgrade booted | Stable on WPA2 after the powersave fix | Not reported | Plasma Wayland works | [@VeteranPrepper](https://x.com/VeteranPrepper) |
-| AMD64 desktop | RTX 3060 Ti | Beta 2 (Harrow), in-place upgrade, no public ISO | Not part of this report | Upgrade booted | Not reported | Not reported | Plasma Wayland works on kernel 6.12 with NVIDIA 550 | [@VeteranPrepper](https://x.com/VeteranPrepper) |
-| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | History: Build 2 | Works | Works | Stable | Not reported | Installs and boots, feels fast, Wi-Fi and Ethernet stayed up, no Debian branding. Chrome, Discover, both kernels, and ufw were OK | [@VeteranPrepper](https://x.com/VeteranPrepper) |
-| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX370, Radeon 890M | History: Cyberdeck OS Version 1 (Alpha), pre-fix ISO | Works | Works | Starlink 5 GHz fails | Unknown | MT7922 (`mt7921e`) on kernel `7.3.4+deb13` dropped every few minutes, then failed immediately at 802.11 authenticate on a Starlink Mini SSID (5 GHz, Ethernet plugged into that router, `CONN_FAILED`). Another SSID worked. The same laptop worked on Zorin OS and Linux Mint. The image after this report keeps MediaTek firmware on Debian 13, disables scan MAC randomization, uses a stable connection MAC, leaves powersave off, and lists the Debian 13 6.12 kernel on the GRUB menu. Branding, wallpaper, manual, and Nomad autorun issues were also found on the pre-fix ISO | [@VeteranPrepper](https://x.com/VeteranPrepper) |
+| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX 370, Radeon 890M, MT7922 | Build 2 | Works | Works | Stable | Not reported | Installs and boots, feels fast, Wi-Fi and Ethernet stayed up, no Debian branding. Chrome, Discover, both kernels, and ufw were OK | Project maintainer |
+| Asus Vivobook S16 (M5606WA) | AMD Ryzen AI 9 HX370, Radeon 890M | Cyberdeck OS Version 1 (Alpha), pre-fix ISO | Works | Works | Starlink 5 GHz fails | Unknown | MT7922 (`mt7921e`) on kernel `7.3.4+deb13` dropped every few minutes, then failed immediately at 802.11 authenticate on a Starlink Mini SSID (5 GHz, Ethernet plugged into that router, `CONN_FAILED`). Another SSID worked. The same laptop worked on Zorin OS and Linux Mint. The image after this report keeps MediaTek firmware on Debian 13, disables scan MAC randomization, uses a stable connection MAC, leaves powersave off, and lists the Debian 13 6.12 kernel on the GRUB menu. Branding, wallpaper, manual, and Nomad autorun issues were also found on the pre-fix ISO | Project maintainer |
 | QEMU (BIOS and UEFI) | Virtual machine, no GPU | Local full ISO `4d1a64bf8b7652401d24b3a4f1f87afd1f0fa4c85d10ecd91a86fe54462ecdc4` | Works, BIOS and UEFI, Plasma Wayland | Erase install boots to SDDM under UEFI. Snapper snapshots appear in the GRUB menu after an update | n/a | n/a | Calamares opened after the launcher fix was applied in the live session. Install alongside kept an existing ext4 file, then GRUB stopped at a prompt | Project QEMU test |
 
 ## Roadmap
@@ -193,12 +191,3 @@ Issue templates:
 
 - Code, build configuration, and scripts: GNU General Public License v3. See [LICENSE](LICENSE).
 - Project documentation, including this README, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, the Markdown under `.github/`, and [docs/](docs/README.md): Creative Commons Attribution 4.0 International. See [LICENSE-docs](LICENSE-docs).
-
-## Support the Creator
-
-Cyberdeck OS is free for anyone building a cyberdeck. If you want to support the work:
-
-- X Money: open [@VeteranPrepper](https://x.com/VeteranPrepper) and tap the $ icon
-- Build notes: [Cyberdeck OS blog](https://disablednavyvet.blogspot.com/p/cyberdeck-os.html)
-
-GitHub Sponsors is not set up yet. The funding link in this repository is the X profile above.

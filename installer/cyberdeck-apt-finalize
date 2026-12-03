@@ -1,0 +1,12 @@
+#!/bin/sh
+# Calamares sources-final can write a classic sources.list beside the
+# deb822 file. Apt then prints "configured multiple times" for every
+# suite. Keep the deb822 file and leave sources.list with no deb lines.
+set -u
+mkdir -p /etc/apt/sources.list.d
+printf '%s\n' '# Cyberdeck OS apt sources live in /etc/apt/sources.list.d/debian.sources' \
+	> /etc/apt/sources.list
+rm -f /etc/apt/sources.list.d/debian.list \
+	/etc/apt/sources.list.d/backports.list \
+	/etc/apt/sources.list.d/cyberdeck-backports.list
+exit 0

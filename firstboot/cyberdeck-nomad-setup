@@ -351,6 +351,16 @@ else
 	start_prompt="Pull and start Nomad, Open WebUI, and Ollama now? This needs a network. Nomad admin is port 8080, Open WebUI is port 3000, Ollama listens on 127.0.0.1:11434."
 fi
 if ask_yes "$start_prompt"; then
+	# Lite ships without Docker. Install the engine and Compose before starting the stack.
+	if ! command -v docker >/dev/null 2>&1 || ! command -v nginx >/dev/null 2>&1 || { ! docker compose version >/dev/null 2>&1 && ! command -v docker-compose >/dev/null 2>&1; }; then
+		echo "Installing Docker and Docker Compose..."
+		apt-get -o DPkg::Lock::Timeout=600 update
+		apt-get -o DPkg::Lock::Timeout=600 install -y docker.io docker-cli docker-compose nginx || echo "ERROR: Docker install failed" >&2
+		systemctl daemon-reload || true
+	fi
+	# Lite has no nginx. The HTTPS gate needs the binary, but the stock site must not run.
+	systemctl disable --now nginx.service || true
+	systemctl reset-failed cyberdeck-nomad-gate.service cyberdeck-nomad-gate-auth.service || true
 	systemctl enable --now docker.service || true
 	if docker compose version >/dev/null 2>&1; then
 		compose() { docker compose "$@"; }
@@ -503,10 +513,14 @@ if ask_yes "$start_prompt"; then
 		curl -fsS --max-time 30 -H 'Content-Type: application/json' \
 			-d '{"model":"llama3.2:3b"}' http://127.0.0.1:8080/api/ollama/models \
 			|| echo "Nomad admin is up. The model registration call failed. Retry it from the Nomad page."
+		# NOMAD has seeded its services table by now. Point the Supply Depot tiles at their ports.
+		supply_retile_when_seeded 24 || true
 	else
 		echo "ERROR: Nomad admin did not become ready on 127.0.0.1:8080 within 3 minutes."
 	fi
 fi
 
+systemctl restart cyberdeck-nomad-gate-auth.service cyberdeck-nomad-gate.service || true
 date -Is > /var/lib/cyberdeck/nomad.done
+/usr/sbin/cyberdeck-nomad-icons || true
 echo "Nomad installer finished. Compose file: /library/nomad/compose.yml"
