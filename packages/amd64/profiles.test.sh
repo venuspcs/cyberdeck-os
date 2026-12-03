@@ -9,7 +9,7 @@ full=$(cat "$here/full.list.chroot")
 boot=$(cat "$here/boot.list.chroot")
 cfg=$(cat "$root/build/amd64/auto/config")
 
-for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed iproute2 systemd-zram-generator calamares; do
+for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde plasma-systemmonitor iproute2 systemd-zram-generator calamares; do
 	printf '%s\n' "$lite" | grep -qx "$name"
 done
 if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|libreoffice|vlc|flatpak|podman)$'; then
