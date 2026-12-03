@@ -71,6 +71,19 @@ if [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
+# Lite has neither git nor a container engine. Add git and podman when missing.
+need=""
+command -v git >/dev/null 2>&1 || need="${need} git"
+if ! { command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; } \
+	&& ! { command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; }; then
+	need="${need} podman podman-compose"
+fi
+if [ -n "${need}" ]; then
+	apt-get update
+	# shellcheck disable=SC2086
+	apt-get install -y ${need}
+fi
+
 mkdir -p /var/lib/cyberdeck
 printf '%s\n' acknowledged > "${ack}"
 dest=/opt/artex

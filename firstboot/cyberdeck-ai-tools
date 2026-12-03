@@ -58,9 +58,33 @@ EOF
 }
 
 install_ghidra() {
+	# Debian does not package Ghidra. Use the NSA release zip from GitHub.
 	apt-get update
-	apt-get install -y ghidra
-	echo "Ghidra needs a Java runtime. The Debian package supplies one. It is not started."
+	apt-get install -y openjdk-21-jdk unzip curl ca-certificates
+	url=$(curl -fsSL https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest \
+		| grep -o 'https://[^"]*ghidra_[^"]*_PUBLIC_[0-9]*\.zip' | head -n 1)
+	if [ -z "${url}" ]; then
+		echo "Could not find the Ghidra release download." >&2
+		exit 1
+	fi
+	tmp=$(mktemp -d)
+	curl -fL -o "${tmp}/ghidra.zip" "${url}"
+	rm -rf /opt/ghidra
+	unzip -q "${tmp}/ghidra.zip" -d "${tmp}"
+	mv "${tmp}"/ghidra_*_PUBLIC /opt/ghidra
+	rm -rf "${tmp}"
+	ln -sfn /opt/ghidra/ghidraRun /usr/local/bin/ghidra
+	cat > /usr/share/applications/ghidra.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Ghidra
+Comment=Software reverse engineering suite
+Exec=/opt/ghidra/ghidraRun
+Icon=/opt/ghidra/support/ghidra.ico
+Terminal=false
+Categories=Development;
+EOF
+	echo "Ghidra needs a Java runtime. OpenJDK 21 is installed. Ghidra is in /opt/ghidra and the app menu. It is not started."
 }
 
 case "${mode}" in
