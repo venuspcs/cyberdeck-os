@@ -10,6 +10,10 @@ locales
 console-setup
 keyboard-configuration
 network-manager
+wpasupplicant
+wireless-regdb
+iw
+cracklib-runtime
 plasma-desktop
 plasma-workspace
 plasma-nm
