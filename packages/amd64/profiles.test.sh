@@ -48,4 +48,5 @@ fi
 grep -q 'cyberdeck-nomad-icons' "$root/firstboot/cyberdeck-nomad-setup"
 grep -q 'usr/share/cyberdeck/extras-catalog.txt' "$root/build/amd64/auto/config"
 grep -q -- '--separate-output' "$root/firstboot/cyberdeck-extras-gui"
+grep -q 'package}" = artex ] && state=on' "$root/firstboot/cyberdeck-extras-gui"
 echo PASS amd64 profiles

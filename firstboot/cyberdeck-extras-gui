@@ -41,7 +41,12 @@ while read -r category package; do
 	case "${category}" in
 		""|\#*) continue ;;
 	esac
-	args="${args} ${package} ${package} off"
+	# Artex starts checked. Its testing-only warning still has to be accepted.
+	state=off
+	[ "${package}" = artex ] && state=on
+	label=${package}
+	[ "${package}" = artex ] && label="artex_(testing_only)"
+	args="${args} ${package} ${label} ${state}"
 done < "${catalog}"
 # shellcheck disable=SC2086
 # --separate-output gives one bare name per line. Without it kdialog
