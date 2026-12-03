@@ -60,7 +60,7 @@ systemd-timesyncd
 systemd-zram-generator
 okular
 kate
-spectacle
+kde-spectacle
 kwrite
 ark
 gwenview
