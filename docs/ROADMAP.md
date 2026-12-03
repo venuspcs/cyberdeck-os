@@ -1,8 +1,16 @@
 # Roadmap
 
-Cyberdeck OS is pre-alpha. Milestone 1 has an AMD64 live-build tree, a GitHub Actions workflow, and a built full hybrid ISO. What that image actually did under QEMU is in [build/amd64/README.md](../build/amd64/README.md). Checked items are done in the docs or in that image. Unchecked items are not accepted yet.
+Cyberdeck OS is in public beta on AMD64. The product requirements are in [SPEC.md](SPEC.md). What the early full ISO did under QEMU is in [build/amd64/README.md](../build/amd64/README.md).
 
-The product requirements are in [SPEC.md](SPEC.md).
+The checklists under the milestones are the original planning list. Those boxes were not reticked when Alpha 3 and Beta 1 shipped, so an empty box is not a claim that the public ISO lacks that item.
+
+## Release track
+
+- [x] **Alpha 3 (Hatchet)**, [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3). Public pre-release. The files stay up until Beta 3 ships.
+- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). The only downloadable public ISO.
+- [x] **Beta 2 (Harrow).** In-place upgrade on the maintainer's test machines: an Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti. Both booted Plasma on Wayland. No public ISO, and no `v0.5.0-beta2` tag.
+- [ ] **Beta 3 (Scythe).** In progress on branch `beta3-scythe`. Planned tag `v0.6.0-beta3`. The ISO is not posted. Headline items are on the repository front page.
+- [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 ## Milestone 0 — Planning baseline
 

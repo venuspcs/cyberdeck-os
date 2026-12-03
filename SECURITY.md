@@ -1,11 +1,14 @@
 # Security policy
 
-Cyberdeck OS is **planning / pre-alpha**. No image has been released, and the repository has no installer, first-boot program, or image build yet. There are no supported releases.
+Cyberdeck OS publishes AMD64 pre-releases. Fixes are best-effort on the current public ISO.
 
 | Version | Supported |
 | --- | --- |
-| planning / pre-alpha (no release) | No image to patch |
-| Future GitHub Releases | Will be listed here when the first image is published |
+| Beta 1 (Plow), [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) | Current public ISO. Best-effort fixes |
+| Alpha 3 (Hatchet), [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3) | Public pre-release. The files stay up until Beta 3 ships |
+| Beta 2 (Harrow) | No public ISO |
+| Beta 3 (Scythe), planned `v0.6.0-beta3` | In progress. No ISO yet |
+| AIME `aime-v*` | Separate from the OS ISO. Latest published tag is [aime-v1.0.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.2) |
 
 ## Reporting a vulnerability
 
@@ -24,4 +27,4 @@ Design notes about the future installer, first-boot path, firewall, or update pr
 
 The maintainer will acknowledge a private report, work on a fix before any public write-up, and credit you if you want to be named. There is no bug-bounty program.
 
-Because the project has not shipped an image, a report during this phase is most useful when it describes a flaw in a committed script or a concrete problem in the published spec (for example a default that would expose Ollama beyond localhost). Ollama is specified to bind to localhost port 11434. Nomad admin stays on port 8080 and Open WebUI on port 3000.
+A report is most useful when it describes a flaw in a committed script, the public ISO, or a concrete problem in the published spec (for example a default that would expose Ollama beyond localhost). Ollama is specified to bind to localhost port 11434. Nomad admin stays on port 8080 and Open WebUI on port 3000.

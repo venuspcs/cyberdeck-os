@@ -1,5 +1,5 @@
 // Release hygiene: the shipped tree must hold no personal info (usernames, home paths, machine ids, hostnames, LAN IPs, handles, secrets).
-// Allowed on purpose: the public project name "Cyberdeck OS" and its public app id / repo (io.github.venuspcs.AIME, github.com/venuspcs/cyberdeck-os).
+// Allowed on purpose: the public project name "Cyberdeck OS", its public app id / repo (io.github.venuspcs.AIME, github.com/venuspcs/cyberdeck-os), and the public X profile @VeteranPrepper.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); const SELF = path.relative(ROOT, fileURLToPath(import.meta.url))
 const SKIP_DIR = new Set(['node_modules', '.git', '__pycache__', 'fonts']), BIN = /\.(png|jpe?g|gif|ico|ttf|otf|woff2?|onnx|bin|svg)$/i

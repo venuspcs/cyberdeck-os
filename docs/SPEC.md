@@ -1,6 +1,6 @@
 # Cyberdeck OS specification
 
-**Status: planning / pre-alpha.**
+**Status: public beta on AMD64.** Beta 1 (Plow) is the current downloadable ISO. Beta 3 (Scythe) is in progress. See the [README](../README.md) and [ROADMAP](ROADMAP.md).
 
 The product requirements in this document are the locked baseline for the first images. The implementer notes at the end list build choices that are still open. Those notes do not replace the requirements above them. The AMD64 live-build configuration lives under `build/amd64/`. Other architectures are still only reserved directories.
 
