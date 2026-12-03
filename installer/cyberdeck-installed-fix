@@ -1,0 +1,172 @@
+#!/bin/sh
+# Calamares runs this in the target after GRUB is installed.
+# The live banner and any saved GRUB entry must not survive.
+set -u
+
+banner='Cyberdeck OS Beta 2 (Harrow) \n \l'
+printf '%s\n' "${banner}" >/etc/issue
+printf '%s\n' "${banner}" >/etc/issue.net
+printf '%s\n' 'Cyberdeck OS Beta 2 (Harrow)' >/etc/motd
+for f in /etc/issue /etc/issue.net /etc/motd; do
+	if [ -f "${f}" ]; then
+		sed -i -e '/[Ll]ive user/d' -e '/password cyberdeck/d' "${f}" || true
+	fi
+done
+if ! grep -q 'Harrow' /etc/issue 2>/dev/null; then
+	printf '%s\n' "${banner}" >/etc/issue
+fi
+
+# Live passwordless sudo and the session helper must not survive install.
+rm -f /etc/sudoers.d/cyberdeck-session \
+	/etc/sudoers.d/10-installer \
+	/etc/sudoers.d/cyberdeck-live
+
+# vmlinuz/config copies in /boot are not always owned by the kernel package.
+if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
+	/usr/sbin/cyberdeck-kernel-boot-clean
+fi
+
+grub=/etc/default/grub
+params='modprobe.blacklist=nouveau rd.driver.blacklist=nouveau module_blacklist=nouveau nvidia-drm.modeset=1 nvidia-drm.fbdev=1'
+if [ -f "${grub}" ]; then
+	if grep -q '^GRUB_DEFAULT=' "${grub}"; then
+		sed -i 's/^GRUB_DEFAULT=.*/GRUB_DEFAULT=0/' "${grub}"
+	else
+		echo 'GRUB_DEFAULT=0' >>"${grub}"
+	fi
+	if grep -q '^GRUB_SAVEDEFAULT=' "${grub}"; then
+		sed -i 's/^GRUB_SAVEDEFAULT=.*/GRUB_SAVEDEFAULT=false/' "${grub}"
+	else
+		echo 'GRUB_SAVEDEFAULT=false' >>"${grub}"
+	fi
+	sed -i '/^GRUB_FALLBACK=/d' "${grub}" || true
+	if grep -q 'modprobe.blacklist=nouveau' "${grub}"; then
+		:
+	elif grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "${grub}"; then
+		sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"\\(.*\\)\"/GRUB_CMDLINE_LINUX_DEFAULT=\"\\1 ${params}\"/" "${grub}"
+	else
+		echo "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet ${params}\"" >>"${grub}"
+	fi
+fi
+
+# A saved entry was selecting an older or fail-safe line. Drop it.
+rm -f /etc/default/grub.d/99-cyberdeck-nvidia.cfg \
+	/etc/default/grub.d/99-cyberdeck-default.cfg \
+	/etc/default/grub.d/zz-cyberdeck-default.cfg
+if [ -f /boot/grub/grubenv ] && command -v grub-editenv >/dev/null 2>&1; then
+	grub-editenv /boot/grub/grubenv unset saved_entry || true
+	grub-editenv /boot/grub/grubenv unset next_entry || true
+	grub-editenv /boot/grub/grubenv unset fallback_entry || true
+fi
+
+if command -v update-grub >/dev/null 2>&1; then
+	update-grub
+fi
+
+# nvidia-kernel-dkms 550 builds for 6.12 only. There is no nvidia.ko for
+# 7.3, and nouveau is blacklisted, so entry 0 (7.3) has no GPU driver.
+nvidia=0
+if command -v lspci >/dev/null 2>&1; then
+	if lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -qi nvidia; then
+		nvidia=1
+	fi
+fi
+if [ "${nvidia}" = 1 ]; then
+	if [ -x /usr/sbin/cyberdeck-nvidia-xorg ]; then
+		/usr/sbin/cyberdeck-nvidia-xorg
+	fi
+	if [ -x /usr/sbin/cyberdeck-gpu ]; then
+		/usr/sbin/cyberdeck-gpu || true
+	fi
+	# modeset=1 fbdev=1 is already set. Quiet splash stays on NVIDIA too.
+	if [ -f "${grub}" ] && ! grep -q 'splash' "${grub}"; then
+		printf '%s\n' 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"' >> "${grub}"
+	fi
+	rm -f /etc/default/grub.d/zz-cyberdeck-default.cfg
+	acct=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)
+	if [ -n "${acct}" ]; then
+		mkdir -p /var/lib/sddm
+		# cyberdeck-gpu already chose the session from the installed driver.
+		# 565 and newer preselect Plasma Wayland. Older drivers stay on
+		# /usr/share/xsessions/plasmax11.desktop. Do not overwrite a newer
+		# choice with X11.
+		session_file=/usr/share/xsessions/plasmax11.desktop
+		session_label="Plasma X11"
+		if [ -f /run/cyberdeck/gpu.env ]; then
+			# shellcheck disable=SC1091
+			. /run/cyberdeck/gpu.env
+			case "${SESSION:-}" in
+				plasma)
+					session_file=/usr/share/wayland-sessions/plasma.desktop
+					session_label="Plasma Wayland"
+					;;
+				plasmax11|plasma-x11)
+					session_file=/usr/share/xsessions/${SESSION}.desktop
+					session_label="Plasma X11"
+					;;
+			esac
+		fi
+		cat > /var/lib/sddm/state.conf <<EOF
+[Last]
+User=${acct}
+Session=${session_file}
+EOF
+		echo "cyberdeck-installed-fix: greeter preselects ${acct} on ${session_label}"
+	fi
+	if command -v update-grub >/dev/null 2>&1; then
+		update-grub
+	fi
+	# Entry 0 is the 6.12 kernel when no newer file is left in /boot.
+	# If one is, point GRUB at the 6.12 normal entry. zz- sorts after
+	# cyberdeck.cfg, which sets GRUB_DEFAULT=0.
+	if [ -f /boot/grub/grub.cfg ]; then
+		pick=$(awk '
+			/^menuentry / {
+				idx++
+				title = $0
+				recovery = (title ~ /recovery/)
+				linux = ""
+				next
+			}
+			/^[[:space:]]*linux[[:space:]]/ && !recovery {
+				linux = $0
+			}
+			/^}/ && !recovery && linux ~ /vmlinuz-6\.12/ && pick == "" {
+				pick = idx - 1
+			}
+			END { if (pick != "") print pick }
+		' /boot/grub/grub.cfg)
+		if [ -n "${pick}" ] && [ "${pick}" != 0 ]; then
+			printf '%s\n' "GRUB_DEFAULT=${pick}" > /etc/default/grub.d/zz-cyberdeck-default.cfg
+			echo "cyberdeck-installed-fix: GRUB default is 6.12 menu entry ${pick}"
+			if command -v update-grub >/dev/null 2>&1; then
+				update-grub
+			fi
+		fi
+	fi
+fi
+
+# Empty the restored session on the installed system. /etc/xdg covers
+# new logins; an account created before this file existed keeps its own copy.
+ksm=/usr/share/cyberdeck/branding/ksmserverrc
+if [ -f "${ksm}" ]; then
+	install -d -m 0755 /etc/xdg /etc/skel/.config
+	install -m 0644 "${ksm}" /etc/xdg/ksmserverrc
+	install -m 0644 "${ksm}" /etc/skel/.config/ksmserverrc
+	for home in /home/*; do
+		if [ ! -d "${home}" ]; then
+			continue
+		fi
+		install -d -m 0755 "${home}/.config"
+		install -m 0644 "${ksm}" "${home}/.config/ksmserverrc"
+		owner=$(stat -c '%U' "${home}" 2>/dev/null || true)
+		if [ -n "${owner}" ] && [ "${owner}" != "UNKNOWN" ]; then
+			chown "${owner}:${owner}" "${home}/.config/ksmserverrc" || true
+		fi
+	done
+fi
+# The SDDM greeter writes its settings here as the sddm user.
+if getent passwd sddm >/dev/null 2>&1; then
+	install -d -o sddm -g sddm /var/lib/sddm /var/lib/sddm/.config && chown -R sddm:sddm /var/lib/sddm || true
+fi
+exit 0

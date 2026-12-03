@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Project Nomad
+Comment=Open the Nomad library on this computer
+Exec=xdg-open https://127.0.0.1:8443
+Icon=folder-network
+Terminal=false
+Categories=Network;Education;Utility;
+Keywords=nomad;offline;kiwix;library;

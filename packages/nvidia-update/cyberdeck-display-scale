@@ -1,0 +1,333 @@
+#!/bin/sh
+# Keep a 2560x1440 desktop across the NVIDIA session change.
+#
+# X11 used nvidia-settings GPU scaling because the TV EDID has no
+# 2560x1440 mode and a custom xrandr mode was rejected. That command
+# does not work on Wayland. On Wayland this asks KWin for a real
+# 2560x1440 mode at 125% when the output lists one, and otherwise for
+# 3840x2160 at the highest refresh (60 Hz or above, never 30 when a
+# faster mode exists) and 150% scale.
+#
+# The login session is not changed here. Untested on hardware.
+set -eu
+
+# Print one plan line per connected output:
+#   kscreen NAME MODEID SCALE
+# SCALE is 1.25 at 2560x1440, otherwise 1.5 on 3840x2160.
+# The mode id is the highest refresh at that resolution.
+plan_scale() {
+	awk '
+	function consider(token,    colon, at, id, res, rate) {
+		colon = index(token, ":")
+		at = index(token, "@")
+		if (colon < 2 || at <= colon) return
+		id = substr(token, 1, colon - 1)
+		res = substr(token, colon + 1, at - colon - 1)
+		rate = substr(token, at + 1)
+		gsub(/[*!]/, "", rate)
+		if (id !~ /^[0-9]+$/ || res !~ /^[0-9]+x[0-9]+$/ || rate !~ /^[0-9.]+$/) return
+		n++
+		ids[n] = id
+		ress[n] = res
+		rates[n] = rate + 0
+	}
+	function pick(want,    i, best, best_id) {
+		best = -1
+		best_id = ""
+		for (i = 1; i <= n; i++) {
+			if (ress[i] != want) continue
+			if (best_id == "" || rates[i] > best) {
+				best = rates[i]
+				best_id = ids[i]
+			}
+		}
+		return best_id
+	}
+	function flush() {
+		if (name == "" || connected != 1) return
+		id = pick("2560x1440")
+		if (id != "") {
+			print "kscreen " name " " id " 1.25"
+			return
+		}
+		id = pick("3840x2160")
+		if (id != "") print "kscreen " name " " id " 1.5"
+	}
+	function reset_out() {
+		n = 0
+		name = ""
+		connected = 0
+		best_rate = -1
+	}
+	BEGIN { reset_out() }
+	/^Output: / {
+		flush()
+		reset_out()
+		name = $3
+		next
+	}
+	name != "" && $1 == "connected" { connected = 1; next }
+	name != "" && $1 == "disconnected" { connected = 0; next }
+	name != "" && $1 == "Modes:" {
+		for (f = 2; f <= NF; f++) consider($f)
+		next
+	}
+	END { flush() }
+	'
+}
+
+# Metamode string from an autostart Exec line, or empty.
+extract_metamode() {
+	awk '
+	function grab(line,    key, q, rest) {
+		key = "CurrentMetaMode="
+		p = index(line, key)
+		if (p == 0) return ""
+		rest = substr(line, p + length(key))
+		if (substr(rest, 1, 1) == "\"") {
+			q = index(substr(rest, 2), "\"")
+			if (q == 0) return ""
+			return substr(rest, 2, q - 1)
+		}
+		return rest
+	}
+	/^Exec=/ {
+		line = substr($0, 6)
+		if (line !~ /nvidia-settings/ || line !~ /ViewPortIn=2560x1440/) next
+		mode = grab(line)
+		if (mode ~ /ViewPortIn=2560x1440/ && mode ~ /ViewPortOut=3840x2160/) print mode
+	}
+	'
+}
+
+is_viewport_autostart() {
+	file=$1
+	base=$(basename "${file}")
+	if [ "${base}" = rig-1440-scaling.desktop ]; then
+		return 0
+	fi
+	if [ -f "${file}" ] && extract_metamode < "${file}" | grep -q 'ViewPortIn=2560x1440'; then
+		return 0
+	fi
+	return 1
+}
+
+prepare_home() {
+	home=$1
+	backup=$2
+	auto="${home}/.config/autostart"
+	[ -d "${auto}" ] || return 0
+	found=0
+	for file in "${auto}/"*.desktop; do
+		[ -f "${file}" ] || continue
+		if ! is_viewport_autostart "${file}"; then
+			continue
+		fi
+		if grep -q '/usr/bin/cyberdeck-display-scale' "${file}" \
+			&& [ -f "${home}/.config/cyberdeck/x11-viewport.metamode" ]; then
+			found=1
+			continue
+		fi
+		mode=$(extract_metamode < "${file}" || true)
+		if [ -z "${mode}" ]; then
+			echo "cyberdeck-display-scale: could not read the viewport command in ${file}" >&2
+			return 1
+		fi
+		mkdir -p "${backup}/autostart" "${home}/.config/cyberdeck"
+		cp -a "${file}" "${backup}/autostart/$(basename "${file}")"
+		printf '%s\n' "${mode}" > "${home}/.config/cyberdeck/x11-viewport.metamode"
+		chmod 600 "${home}/.config/cyberdeck/x11-viewport.metamode"
+		cat > "${file}" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Cyberdeck display scale
+Comment=X11 keeps the NVIDIA viewport. Wayland uses 3840x2160 at 150 percent, a 2560x1440 desktop.
+Exec=/usr/bin/cyberdeck-display-scale
+X-KDE-autostart-phase=2
+X-Cyberdeck-Scale=viewport-2560x1440
+EOF
+		chmod 644 "${file}"
+		found=1
+	done
+	if [ "${found}" = 1 ]; then
+		ks="${home}/.local/share/kscreen"
+		if [ -d "${ks}" ]; then
+			mkdir -p "${backup}/kscreen"
+			cp -a "${ks}/." "${backup}/kscreen/"
+			printf '%s\n' present > "${backup}/kscreen-state"
+		else
+			printf '%s\n' absent > "${backup}/kscreen-state"
+		fi
+		if [ -f "${home}/.config/kdeglobals" ]; then
+			cp -a "${home}/.config/kdeglobals" "${backup}/kdeglobals"
+			printf '%s\n' present > "${backup}/kdeglobals-state"
+		else
+			printf '%s\n' absent > "${backup}/kdeglobals-state"
+		fi
+	fi
+	return 0
+}
+
+restore_home() {
+	home=$1
+	backup=$2
+	if [ -d "${backup}/autostart" ]; then
+		mkdir -p "${home}/.config/autostart"
+		cp -a "${backup}/autostart/." "${home}/.config/autostart/"
+	fi
+	rm -f "${home}/.config/cyberdeck/x11-viewport.metamode"
+	case "$(cat "${backup}/kscreen-state" 2>/dev/null || true)" in
+		present)
+			mkdir -p "${home}/.local/share/kscreen"
+			rm -rf "${home}/.local/share/kscreen"
+			mkdir -p "${home}/.local/share/kscreen"
+			cp -a "${backup}/kscreen/." "${home}/.local/share/kscreen/"
+			;;
+		absent)
+			rm -rf "${home}/.local/share/kscreen"
+			;;
+	esac
+	case "$(cat "${backup}/kdeglobals-state" 2>/dev/null || true)" in
+		present)
+			cp -a "${backup}/kdeglobals" "${home}/.config/kdeglobals"
+			;;
+		absent)
+			rm -f "${home}/.config/kdeglobals"
+			;;
+	esac
+	return 0
+}
+
+apply_wayland() {
+	if ! command -v kscreen-doctor >/dev/null 2>&1; then
+		echo "cyberdeck-display-scale: kscreen-doctor is not installed" >&2
+		return 1
+	fi
+	text=$(LC_ALL=C kscreen-doctor -o 2>/dev/null || true)
+	plan=$(printf '%s\n' "${text}" | plan_scale)
+	if [ -z "${plan}" ]; then
+		echo "cyberdeck-display-scale: no 3840x2160 or 2560x1440 output" >&2
+		return 1
+	fi
+	failed=0
+	# 2560x1440 uses 125 percent. 3840x2160 uses 150 percent.
+	while read -r kind name id scale; do
+		[ "${kind}" = kscreen ] || continue
+		LC_ALL=C kscreen-doctor "output.${name}.mode.${id}" "output.${name}.scale.${scale}" \
+			|| failed=1
+	done <<EOF
+${plan}
+EOF
+	return "${failed}"
+}
+
+apply_x11() {
+	meta=${XDG_CONFIG_HOME:-${HOME}/.config}/cyberdeck/x11-viewport.metamode
+	if [ ! -f "${meta}" ]; then
+		echo "cyberdeck-display-scale: saved X11 viewport command is missing" >&2
+		return 1
+	fi
+	mode=$(tr -d '\n' < "${meta}")
+	case "${mode}" in
+		*ViewPortIn=2560x1440*ViewPortOut=3840x2160*) ;;
+		*)
+			echo "cyberdeck-display-scale: refusing an unexpected viewport command" >&2
+			return 1
+			;;
+	esac
+	if ! command -v nvidia-settings >/dev/null 2>&1; then
+		echo "cyberdeck-display-scale: nvidia-settings is not installed" >&2
+		return 1
+	fi
+	nvidia-settings --assign "CurrentMetaMode=${mode}"
+}
+
+self_test() {
+	fail=0
+	plan=$(printf '%s\n' \
+		'Output: 1 HDMI-A-1' \
+		'	enabled' \
+		'	connected' \
+		'	Modes: 1:3840x2160@30.00*! 2:3840x2160@59.94 3:1920x1080@60.00' \
+		| plan_scale)
+	printf '%s\n' "${plan}" | grep -qx 'kscreen HDMI-A-1 2 1.5' || fail=1
+	plan=$(printf '%s\n' \
+		'Output: 1 HDMI-A-1' \
+		'	connected' \
+		'	Modes: 4:2560x1440@60.00 6:2560x1440@144.00 5:3840x2160@30.00' \
+		| plan_scale)
+	printf '%s\n' "${plan}" | grep -qx 'kscreen HDMI-A-1 6 1.25' || fail=1
+	plan=$(printf '%s\n' \
+		'Output: 1 HDMI-A-1' \
+		'	connected' \
+		'	Modes: 1:3840x2160@30.00 2:3840x2160@60.00 3:3840x2160@120.00' \
+		| plan_scale)
+	printf '%s\n' "${plan}" | grep -qx 'kscreen HDMI-A-1 3 1.5' || fail=1
+	plan=$(printf '%s\n' \
+		'Output: 2 DP-1' \
+		'	disconnected' \
+		'	Modes: 1:3840x2160@60.00' \
+		| plan_scale)
+	[ -z "${plan}" ] || fail=1
+
+	tmp=$(mktemp -d)
+	home="${tmp}/home"
+	backup="${tmp}/backup"
+	mkdir -p "${home}/.config/autostart"
+	cat > "${home}/.config/autostart/rig-1440-scaling.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Exec=nvidia-settings --assign CurrentMetaMode="DPY-5: 3840x2160_60 { ViewPortIn=2560x1440, ViewPortOut=3840x2160+0+0 }"
+EOF
+	mode=$(extract_metamode < "${home}/.config/autostart/rig-1440-scaling.desktop")
+	printf '%s\n' "${mode}" | grep -q 'ViewPortIn=2560x1440' || fail=1
+	prepare_home "${home}" "${backup}"
+	prepare_home "${home}" "${backup}"
+	grep -q 'cyberdeck-display-scale' "${home}/.config/autostart/rig-1440-scaling.desktop" || fail=1
+	grep -q 'ViewPortIn=2560x1440' "${home}/.config/cyberdeck/x11-viewport.metamode" || fail=1
+	grep -q 'nvidia-settings' "${backup}/autostart/rig-1440-scaling.desktop" || fail=1
+	restore_home "${home}" "${backup}"
+	grep -q 'nvidia-settings --assign' "${home}/.config/autostart/rig-1440-scaling.desktop" || fail=1
+	if [ -f "${home}/.config/cyberdeck/x11-viewport.metamode" ]; then
+		fail=1
+	fi
+	rm -rf "${tmp}"
+	if [ "${fail}" -ne 0 ]; then
+		echo "cyberdeck-display-scale self-test failed" >&2
+		return 1
+	fi
+	echo "cyberdeck-display-scale self-test passed."
+	return 0
+}
+
+case "${1:-}" in
+	--self-test)
+		self_test
+		exit $?
+		;;
+	--prepare-home)
+		prepare_home "${2:?home}" "${3:?backup}"
+		exit $?
+		;;
+	--restore-home)
+		restore_home "${2:?home}" "${3:?backup}"
+		exit $?
+		;;
+esac
+
+case "${XDG_SESSION_TYPE:-}" in
+	wayland)
+		apply_wayland
+		;;
+	x11|"")
+		# An empty type on the X11 greeter still has the saved viewport command.
+		if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+			apply_wayland
+		else
+			apply_x11
+		fi
+		;;
+	*)
+		apply_x11
+		;;
+esac

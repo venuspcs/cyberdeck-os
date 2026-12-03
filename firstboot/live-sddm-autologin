@@ -14,25 +14,35 @@ for arg in $(cat /proc/cmdline); do
 done
 
 if ! id "${USER_NAME}" >/dev/null 2>&1; then
-	exit 0
+	useradd -m -s /bin/bash -c "Cyberdeck" \
+		-G sudo,netdev,plugdev,video,audio,cdrom "${USER_NAME}" || exit 0
 fi
 
 echo "${USER_NAME}:${USER_NAME}" | chpasswd || true
-usermod -aG sudo,netdev,plugdev,video,audio,cdrom "${USER_NAME}" || true
+usermod -c "Cyberdeck" "${USER_NAME}" || true
+usermod -aG sudo,netdev,plugdev,video,audio,render,cdrom "${USER_NAME}" || true
 
 printf '%s\n' "${USER_NAME} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/cyberdeck-live
 chmod 440 /etc/sudoers.d/cyberdeck-live
 
-mkdir -p /etc/sddm.conf.d
-cat > /etc/sddm.conf.d/zz-cyberdeck-live.conf <<EOF
-[Autologin]
-User=${USER_NAME}
-Session=plasma
-Relogin=false
+# The installed system must not keep this line. It is written only while
+# the live USB is running.
+printf '%s\n' "Cyberdeck OS Beta 2 (Harrow). Live user ${USER_NAME}, password ${USER_NAME}. \\n \\l" \
+	> /etc/issue
+cp /etc/issue /etc/issue.net
 
+mkdir -p /etc/sddm.conf.d
+# Numlock and the user list only. The session is written after
+# cyberdeck-gpu, in a later file, so Wayland is not left selected
+# on an NVIDIA machine.
+cat > /etc/sddm.conf.d/zz-cyberdeck-live.conf <<EOF
 [General]
-DisplayServer=wayland
 Numlock=on
+
+[Users]
+MaximumUid=65000
+HideUsers=user
+RememberLastUser=true
 EOF
 
 home=$(getent passwd "${USER_NAME}" | cut -d: -f6)
@@ -67,6 +77,19 @@ Autolock=false
 LockOnResume=false
 Timeout=0
 EOF
+	# Live only. Discover uses PackageKit, and apt is busy while Calamares
+	# installs. The system autostart file stays so an installed account
+	# still gets the notifier and the first-boot Updates page.
+	mkdir -p "${home}/.config/autostart"
+	cat > "${home}/.config/autostart/org.kde.discover.notifier.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Discover
+Hidden=true
+EOF
+	if [ -f /etc/xdg/ksmserverrc ]; then
+		cp /etc/xdg/ksmserverrc "${home}/.config/ksmserverrc"
+	fi
 	# The live home is created before Plasma. Put Ocean and the power
 	# profiles in that home even when skel dotfiles were not copied.
 	if [ ! -f "${home}/.config/kdeglobals" ]; then
@@ -78,5 +101,40 @@ EOF
 	if [ ! -f "${home}/.config/powerdevilrc" ]; then
 		cp /etc/skel/.config/powerdevilrc "${home}/.config/powerdevilrc" 2>/dev/null || true
 	fi
+	# SDDM and X need the home directory writable by this user.
+	chown "${USER_NAME}:${USER_NAME}" "${home}"
+	chmod 755 "${home}" || true
+	touch "${home}/.Xauthority"
+	chown "${USER_NAME}:${USER_NAME}" "${home}/.Xauthority"
+	chmod 600 "${home}/.Xauthority"
 	chown -R "${USER_NAME}:${USER_NAME}" "${home}/Desktop" "${home}/.config"
+	uid=$(id -u "${USER_NAME}")
+	mkdir -p "/run/user/${uid}"
+	chown "${USER_NAME}:${USER_NAME}" "/run/user/${uid}"
+	chmod 700 "/run/user/${uid}"
 fi
+
+if [ -x /usr/sbin/cyberdeck-gpu ]; then
+	/usr/sbin/cyberdeck-gpu || true
+fi
+
+session=plasma
+display_server=""
+if [ -f /run/cyberdeck/gpu.env ]; then
+	# shellcheck disable=SC1091
+	. /run/cyberdeck/gpu.env
+	session="${SESSION:-plasma}"
+	display_server="${DISPLAY_SERVER:-}"
+fi
+{
+	echo "[General]"
+	echo "Numlock=on"
+	if [ -n "${display_server}" ]; then
+		echo "DisplayServer=${display_server}"
+	fi
+	echo
+	echo "[Autologin]"
+	echo "User=${USER_NAME}"
+	echo "Session=${session}"
+	echo "Relogin=false"
+} >/etc/sddm.conf.d/zzz-cyberdeck-live.conf

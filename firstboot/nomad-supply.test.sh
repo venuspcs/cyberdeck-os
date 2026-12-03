@@ -97,4 +97,12 @@ if supply_skip_kiwix notes; then
 	echo 'a notes container was treated as Kiwix' >&2
 	exit 1
 fi
+# Meshtastic Web tile uses 9445 unless a host meshtasticd owns it.
+CYBERDECK_MESHTASTICD=0
+printf '%s\n' "$(supply_tile_sql)" | grep -q "ui_location = '9445'"
+# The tiles must be applied again after the Nomad admin wait.
+setup="$(dirname "$0")/cyberdeck-nomad-setup"
+a=$(grep -n -- '-------- Nomad admin --------' "$setup" | head -1 | cut -d: -f1)
+b=$(grep -n 'supply_retile_when_seeded' "$setup" | tail -1 | cut -d: -f1)
+[ -n "$a" ] && [ -n "$b" ] && [ "$b" -gt "$a" ]
 echo PASS nomad supply

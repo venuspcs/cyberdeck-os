@@ -1,0 +1,30 @@
+name: Cyberdeck apt repo
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "packages/cyberdeck-apt/**"
+      - ".github/workflows/apt-repo.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  repo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip without the signing key
+        env:
+          CYBERDECK_APT_SIGNING_KEY: ${{ secrets.CYBERDECK_APT_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -z "${CYBERDECK_APT_SIGNING_KEY}" ]; then
+            echo "CYBERDECK_APT_SIGNING_KEY is not set. Skipping the apt repo publish."
+            echo "Pages stays disabled. No key is generated here."
+            exit 0
+          fi
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y reprepro gnupg
+          bash scripts/apt-repo.sh

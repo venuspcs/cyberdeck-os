@@ -1,0 +1,10 @@
+# category package
+Graphics gimp
+Graphics krita
+Video kdenlive
+Audio audacity
+Ham gqrx-sdr
+AI nodejs
+AI ghidra
+Security artex
+Utility virtualbox-7.2

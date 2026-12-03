@@ -1,8 +1,8 @@
 [Unit]
-Description=Retry Google Chrome install
+Description=Fetch Google Chrome once the machine is online
 
 [Timer]
-OnBootSec=3min
+OnBootSec=2min
 OnUnitActiveSec=1d
 Persistent=true
 

@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Id": "aime-hotkey-type",
+        "Name": "AIME type",
+        "Description": "Ctrl+Alt+T opens the AIME text box"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Script"
+}

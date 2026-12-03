@@ -5,9 +5,13 @@
 # combo failed 802.11 authenticate on a Starlink Mini. Everything else stays
 # on trixie unless the user asks.
 
-Package: linux-image-* linux-headers-* linux-base linux-libc-dev
+# 550.163.01 is the only NVIDIA driver in Debian 13, including
+# backports, and it does not build on 7.3. Keep the kernel metapackages
+# on trixie and trixie-security so image and headers stay matched and
+# security updates are not blocked. AMD and Intel can install 7.3 later.
+Package: linux-image-* linux-headers-* linux-kbuild-*
 Pin: release n=trixie-backports
-Pin-Priority: 500
+Pin-Priority: -1
 
 Package: firmware-*
 Pin: release n=trixie-backports

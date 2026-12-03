@@ -2,8 +2,8 @@
 Description=Retry Alpha 3 extra applications
 
 [Timer]
-OnBootSec=5min
-OnUnitActiveSec=1d
+OnBootSec=2min
+OnUnitActiveSec=15min
 Persistent=true
 
 [Install]

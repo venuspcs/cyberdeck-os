@@ -126,6 +126,5 @@ services:
     ports:
       - "9445:8080"
 
-# MeshCore Web (ghcr.io/meshcore-dev/meshcore-web) is not in this
-# installer. The registry refused the pull on the Beta 1 hardware test.
-# Beta 2 will look up a public image and add it back.
+  # meshcore-web on ghcr.io returns 403 for the pull token. Left out.
+  # The tile will come back when a public image exists.

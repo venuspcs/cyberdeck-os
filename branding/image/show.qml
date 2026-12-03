@@ -23,7 +23,7 @@ Presentation
         Text {
             anchors.horizontalCenter: background1.horizontalCenter
             anchors.top: background1.bottom
-            text: "Installing Cyberdeck OS Beta 1 (Plow). The rest of this step is automatic."
+            text: "Installing Cyberdeck OS Beta 3 (Scythe). When this finishes, remove the USB drive, then restart."
             wrapMode: Text.WordWrap
             width: 600
             horizontalAlignment: Text.Center

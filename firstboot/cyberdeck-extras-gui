@@ -1,0 +1,70 @@
+#!/bin/sh
+# Install Extras as a window. The list is the Suggested Apps catalog.
+# Installs go through pkexec. A timer calls --refresh and notifies.
+set -eu
+catalog=/usr/share/cyberdeck/extras-catalog.txt
+stamp=/var/lib/cyberdeck/extras-catalog.stamp
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	inst="${root}/firstboot/cyberdeck-extras-install"
+	if [ ! -x "${inst}" ]; then
+		echo "installer missing or not executable: ${inst}" >&2
+		exit 1
+	fi
+	grep -q 'Graphics' "${root}/branding/image/extras-catalog.txt"
+	grep -q 'pkexec /usr/sbin/cyberdeck-extras-install' "$0"
+	grep -q 'For Testing Purposes Only' "$0"
+	echo "extras gui self-test passed"
+	exit 0
+fi
+if [ "${1:-}" = "--refresh" ]; then
+	if [ -f "${catalog}" ]; then
+		sum=$(sha256sum "${catalog}" | awk '{print $1}')
+		old=$(cat "${stamp}" 2>/dev/null || true)
+		if [ -n "${old}" ] && [ "${old}" != "${sum}" ]; then
+			notify-send "Cyberdeck OS" "A new app was added to Install Extras." || true
+		fi
+		printf '%s\n' "${sum}" > "${stamp}" 2>/dev/null || true
+	fi
+	exit 0
+fi
+if ! command -v kdialog >/dev/null 2>&1; then
+	echo "kdialog is not installed." >&2
+	exit 1
+fi
+if [ ! -f "${catalog}" ]; then
+	kdialog --error "The Install Extras list is missing (${catalog})." --title "Install Extras" || true
+	exit 1
+fi
+args=""
+while read -r category package; do
+	case "${category}" in
+		""|\#*) continue ;;
+	esac
+	# Artex starts checked. Its testing-only warning still has to be accepted.
+	state=off
+	[ "${package}" = artex ] && state=on
+	label=${package}
+	[ "${package}" = artex ] && label="artex_(testing_only)"
+	args="${args} ${package} ${label} ${state}"
+done < "${catalog}"
+# shellcheck disable=SC2086
+# --separate-output gives one bare name per line. Without it kdialog
+# quotes each name and the installer finds no catalog entry.
+picked=$(kdialog --separate-output --checklist "Install Extras" ${args} --title "Install Extras") || exit 0
+list=""
+ack=""
+for pkg in ${picked}; do
+	if [ "${pkg}" = artex ]; then
+		kdialog --warningyesno "For Testing Purposes Only - use only on your own hardware and network" --title "Artex" || continue
+		ack="--i-acknowledge"
+	fi
+	list="${list} ${pkg}"
+done
+[ -n "${list}" ] || exit 0
+# One password prompt for the whole list, with progress in a window.
+# shellcheck disable=SC2086
+if command -v konsole >/dev/null 2>&1; then
+	exec konsole --hold -e pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}
+fi
+exec pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}

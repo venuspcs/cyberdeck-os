@@ -1,0 +1,153 @@
+#!/bin/sh
+# Write a per-session Conky config. The label comes from os-release.
+# The battery and the network devices are detected here, never hard-coded.
+set -eu
+
+if [ "${1:-}" = "--single-instance-test" ]; then
+	tmp=$(mktemp -d)
+	trap 'kill "${fake_pid:-}" 2>/dev/null || true; rm -rf "${tmp}"' EXIT
+	# A copied coreutils sleep keeps the name "sleep" and rejects argv0 conky.
+	# prctl sets the process name the same way a real conky binary is seen.
+	python3 -c 'import ctypes, time; ctypes.CDLL(None).prctl(15, b"conky"); time.sleep(60)' &
+	fake_pid=$!
+	# The process name is the file name. Wait until this user owns one.
+	seen=0
+	i=0
+	while [ "${i}" -lt 25 ]; do
+		if pgrep -u "$(id -u)" -x conky >/dev/null 2>&1; then
+			seen=1
+			break
+		fi
+		i=$((i + 1))
+		sleep 0.1
+	done
+	if [ "${seen}" -ne 1 ]; then
+		echo "conky single-instance test could not start a conky process" >&2
+		exit 1
+	fi
+	before=$(pgrep -u "$(id -u)" -x conky | wc -l)
+	env XDG_CONFIG_HOME="${tmp}/config" CYBERDECK_SYS="${tmp}/sys" "$0" >/dev/null
+	after=$(pgrep -u "$(id -u)" -x conky | wc -l)
+	if [ "${before}" -ne "${after}" ]; then
+		echo "conky single-instance test started another conky (${before} -> ${after})" >&2
+		exit 1
+	fi
+	echo "conky single-instance test passed"
+	exit 0
+fi
+
+if [ "${1:-}" = "--self-test" ]; then
+	fake=$(mktemp -d)
+	mkdir -p "${fake}/class/power_supply/BAT1" \
+		"${fake}/class/net/lo" \
+		"${fake}/class/net/enp1s0" \
+		"${fake}/class/net/wlp2s0/wireless"
+	export CYBERDECK_SYS="${fake}"
+	export XDG_CONFIG_HOME="${fake}/config"
+fi
+
+sys=${CYBERDECK_SYS:-/sys}
+pretty=$(. /etc/os-release && printf '%s\n' "${PRETTY_NAME}")
+bat=""
+for cand in "${sys}/class/power_supply"/BAT0 "${sys}/class/power_supply"/BAT1 "${sys}/class/power_supply"/BAT*; do
+	[ -d "${cand}" ] || continue
+	bat=$(basename "${cand}")
+	break
+done
+wired=""
+wifi=""
+for iface in "${sys}/class/net"/*; do
+	[ -d "${iface}" ] || continue
+	name=$(basename "${iface}")
+	case "${name}" in
+		lo|docker*|veth*|br-*|virbr*|tun*|tap*|wg*) continue ;;
+	esac
+	if [ -d "${iface}/wireless" ] || [ -d "${sys}/class/net/${name}/phy80211" ]; then
+		[ -n "${wifi}" ] || wifi=${name}
+	else
+		[ -n "${wired}" ] || wired=${name}
+	fi
+done
+
+out=${XDG_CONFIG_HOME:-${HOME}/.config}/cyberdeck/conky.conf
+mkdir -p "$(dirname "${out}")"
+{
+	cat <<'EOF'
+conky.config = {
+    alignment = 'top_right',
+    background = false,
+    border_width = 1,
+    cpu_avg_samples = 2,
+    default_color = 'white',
+    default_outline_color = 'black',
+    default_shade_color = 'black',
+    double_buffer = true,
+    draw_borders = false,
+    draw_graph_borders = true,
+    draw_outline = false,
+    draw_shades = false,
+    extra_newline = false,
+    font = 'DejaVu Sans Mono:size=10',
+    gap_x = 28,
+    gap_y = 96,
+    minimum_width = 220,
+    net_avg_samples = 2,
+    no_buffers = true,
+    out_to_console = false,
+    out_to_stderr = false,
+    own_window = true,
+    own_window_class = 'Conky',
+    own_window_type = 'normal',
+    own_window_transparent = false,
+    own_window_argb_visual = true,
+    own_window_argb_value = 170,
+    own_window_colour = '101418',
+    own_window_hints = 'undecorated,below,sticky,skip_taskbar,skip_pager',
+    update_interval = 2.0,
+    use_xft = true,
+}
+conky.text = [[
+EOF
+	printf '${color #8fd0c6}%s${color}\n' "${pretty}"
+	printf '%s\n' 'CPU ${cpu}%  ${cpubar 8}'
+	printf '%s\n' 'Temp ${acpitemp}°C'
+	if [ -n "${bat}" ]; then
+		printf 'Battery ${battery_percent %s}%% ${battery_bar 8 %s}\n' "${bat}" "${bat}"
+	fi
+	if [ -n "${wired}" ]; then
+		printf 'Down ${downspeed %s}  Up ${upspeed %s}\n' "${wired}" "${wired}"
+	fi
+	if [ -n "${wifi}" ]; then
+		printf '${wireless_essid %s} ${wireless_link_qual_perc %s}%%\n' "${wifi}" "${wifi}"
+	fi
+	printf '%s\n' ']]'
+} > "${out}"
+
+if [ "${1:-}" = "--print" ] || [ "${1:-}" = "--self-test" ]; then
+	if [ "${1:-}" = "--self-test" ]; then
+		fail=0
+		grep -q "own_window_type = 'normal'" "${out}" || fail=1
+		grep -q 'own_window_argb_value = 170' "${out}" || fail=1
+		grep -q 'own_window_colour = '"'"'101418'"'"'' "${out}" || fail=1
+		grep -q "${pretty}" "${out}" || fail=1
+		if grep -q 'wlan0\|eth0\|Alpha 3' "${out}"; then
+			fail=1
+		fi
+		grep -q 'BAT1' "${out}" || fail=1
+		grep -q 'enp1s0' "${out}" || fail=1
+		grep -q 'wlp2s0' "${out}" || fail=1
+		if [ "${fail}" -ne 0 ]; then
+			echo "conky session self-test failed" >&2
+			exit 1
+		fi
+		echo "conky session self-test passed"
+	fi
+	printf '%s\n' "${out}"
+	exit 0
+fi
+# One HUD per user. Session restore and a second autostart must not add another.
+if command -v pgrep >/dev/null 2>&1 && pgrep -u "$(id -u)" -x conky >/dev/null 2>&1; then
+	echo "cyberdeck-conky-session: already running" >&2
+	exit 0
+fi
+exec /usr/bin/conky -c "${out}"

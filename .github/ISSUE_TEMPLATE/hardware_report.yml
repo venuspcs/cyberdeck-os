@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Cyberdeck OS version
-      description: From `cat /etc/os-release`, for example Alpha 3 (Hatchet) or Beta 1 (Plow). Include the ISO SHA256 if you have it.
+      description: From `cat /etc/os-release`, for example Beta 2 (Harrow). Include the ISO SHA256 if you have it.
       placeholder: Cyberdeck OS Alpha 3 (Hatchet)
     validations:
       required: true

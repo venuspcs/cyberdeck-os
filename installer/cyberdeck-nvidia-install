@@ -1,0 +1,57 @@
+#!/bin/sh
+# Install the pinned NVIDIA open driver into an image or a chroot.
+# The key and the env file are already on disk. This does not select a session.
+set -eu
+
+for cand in \
+	/usr/lib/cyberdeck/nvidia-update.sh \
+	"$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/lib.sh"
+do
+	if [ -f "${cand}" ]; then
+		# shellcheck disable=SC1090
+		. "${cand}"
+		break
+	fi
+done
+if ! command -v cyberdeck_nv_load_env >/dev/null 2>&1; then
+	echo "nvidia update library is missing" >&2
+	exit 1
+fi
+
+cyberdeck_nv_load_env /usr/lib/cyberdeck/nvidia-driver.env \
+	|| cyberdeck_nv_load_env "$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/nvidia-driver.env"
+
+key=""
+for cand in \
+	/usr/share/cyberdeck/cuda-archive-keyring.gpg \
+	"$(CDPATH='' cd -- "$(dirname "$0")" && pwd)/../packages/nvidia-update/cuda-archive-keyring.gpg"
+do
+	if [ -f "${cand}" ]; then
+		key=${cand}
+		break
+	fi
+done
+if [ -z "${key}" ]; then
+	echo "CUDA keyring is not in the image tree." >&2
+	exit 1
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+cyberdeck_nv_install_key "${key}" /usr/share/keyrings/cuda-archive-keyring.gpg
+cyberdeck_nv_write_repo /etc/apt/sources.list.d/cuda-debian13-x86_64.list /usr/share/keyrings/cuda-archive-keyring.gpg
+apt-get update
+# Name the open modules. Otherwise apt installs nvidia-kernel-dkms, the first alternative.
+# The 595 pin is installed first, inside cyberdeck_nv_apt_install.
+cyberdeck_nv_apt_install firmware-misc-nonfree
+if dpkg -s nvidia-kernel-dkms >/dev/null 2>&1; then
+	apt-get remove -y nvidia-kernel-dkms
+fi
+got=$(dpkg-query -W -f '${Version}' nvidia-kernel-open-dkms)
+case "${got}" in
+	"${CYBERDECK_NVIDIA_BRANCH}".*) ;;
+	*)
+		echo "nvidia-kernel-open-dkms is ${got}, want ${CYBERDECK_NVIDIA_BRANCH}" >&2
+		exit 1
+		;;
+esac
+echo "NVIDIA open driver ${got} from ${CYBERDECK_NVIDIA_REPO}"

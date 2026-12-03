@@ -1,0 +1,6 @@
+Types: deb
+URIs: https://venuspcs.github.io/cyberdeck-os/apt
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/cyberdeck-archive-keyring.gpg
+Enabled: no

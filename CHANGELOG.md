@@ -4,7 +4,7 @@ Draft notes for the next image. Nothing here is a published GitHub Release until
 
 ## Beta 3 (Scythe)
 
-Planned tag `v0.6.0-beta3` (not created here). The current public download remains [Beta 1 (Plow), v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) until that pre-release exists. When it is published, it will be at [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3).
+Published as the pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), with a Full and a Lite ISO.
 
 ### Calamares bootloader
 

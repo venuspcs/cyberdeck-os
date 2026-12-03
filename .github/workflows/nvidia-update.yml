@@ -1,0 +1,55 @@
+name: NVIDIA update package
+
+on:
+  pull_request:
+  push:
+    paths:
+      - "packages/nvidia-update/**"
+      - "firstboot/cyberdeck-gpu"
+      - "firstboot/cyberdeck-gpu-decide.sh"
+      - "installer/cyberdeck-nvidia-install"
+      - "installer/initramfs-hook-zz-cyberdeck-nvidia-omit"
+      - "installer/cyberdeck-apply-image"
+      - "scripts/test-nvidia-session.sh"
+      - "scripts/check-beta2.sh"
+      - ".github/workflows/nvidia-update.yml"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
+      - name: Shellcheck
+        run: |
+          shellcheck -s sh \
+            packages/nvidia-update/lib.sh \
+            packages/nvidia-update/cyberdeck-nvidia-update \
+            packages/nvidia-update/cyberdeck-nvidia-rollback \
+            packages/nvidia-update/cyberdeck-display-scale \
+            packages/nvidia-update/build-deb.sh \
+            installer/cyberdeck-nvidia-install \
+            installer/initramfs-hook-zz-cyberdeck-nvidia-omit \
+            firstboot/cyberdeck-gpu-decide.sh \
+            firstboot/cyberdeck-gpu \
+            scripts/test-nvidia-session.sh
+
+      - name: Tests
+        run: |
+          packages/nvidia-update/cyberdeck-nvidia-update --self-test
+          packages/nvidia-update/cyberdeck-display-scale --self-test
+          scripts/test-nvidia-session.sh
+          scripts/check-beta2.sh
+
+      - name: Build deb and tarball
+        run: packages/nvidia-update/build-deb.sh "${{ github.workspace }}/dist/nvidia-update"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cyberdeck-nvidia-update
+          path: dist/nvidia-update/*
+          retention-days: 14
+          if-no-files-found: error

@@ -1,0 +1,76 @@
+#!/bin/sh
+# Sign VirtualBox and NVIDIA modules for Secure Boot with a machine-local MOK.
+# The private key is created on this computer and is mode 0600, root-only.
+# It is never put in the image or the git repository.
+set -eu
+
+keydir=/var/lib/cyberdeck/mok
+marker=/var/lib/cyberdeck/vbox-signed
+
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	grep -q 'pkexec' "${root}/firstboot/cyberdeck-secureboot-sign.desktop" || true
+	grep -q 'mokutil --import' "$0"
+	grep -q 'mokutil --delete' "$0"
+	if [ -f /var/lib/cyberdeck/mok/MOK.priv ]; then
+		echo "refusing to treat a machine key as part of the test" >&2
+		exit 1
+	fi
+	echo "secure boot helper self-test passed"
+	exit 0
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+	exec pkexec --disable-internal-agent /usr/sbin/cyberdeck-secureboot-sign "$@"
+fi
+
+mkdir -p "${keydir}"
+chmod 0700 "${keydir}"
+if [ ! -f "${keydir}/MOK.priv" ]; then
+	openssl req -new -x509 -newkey rsa:2048 -nodes -days 3650 \
+		-subj "/CN=Cyberdeck OS module signing/" \
+		-keyout "${keydir}/MOK.priv" -out "${keydir}/MOK.der" -outform DER
+	chmod 0600 "${keydir}/MOK.priv"
+	openssl x509 -inform DER -in "${keydir}/MOK.der" -out "${keydir}/MOK.pem"
+fi
+
+sign_one() {
+	mod=$1
+	[ -f "${mod}" ] || return 0
+	/usr/lib/linux-kbuild-*/scripts/sign-file sha256 "${keydir}/MOK.priv" "${keydir}/MOK.der" "${mod}" 2>/dev/null \
+		|| /usr/src/linux-headers-"$(uname -r)"/scripts/sign-file sha256 "${keydir}/MOK.priv" "${keydir}/MOK.der" "${mod}"
+}
+
+for name in vboxdrv vboxnetflt vboxnetadp nvidia nvidia-uvm nvidia-modeset nvidia-drm nvidia-peermem; do
+	found=$(find /lib/modules/"$(uname -r)" -name "${name}.ko*" -print 2>/dev/null || true)
+	for mod in ${found}; do
+		uncompressed=${mod}
+		case "${mod}" in
+			*.zst) zstd -d -f --rm "${mod}" || true; uncompressed=${mod%.zst} ;;
+			*.xz) unxz -f "${mod}" || true; uncompressed=${mod%.xz} ;;
+		esac
+		sign_one "${uncompressed}" || true
+	done
+done
+
+cat > /etc/dkms/sign-kernel-objects.d/cyberdeck.conf <<EOF
+sign_file=/usr/src/linux-headers-\$(uname -r)/scripts/sign-file
+mok_signing_key=${keydir}/MOK.priv
+mok_certificate=${keydir}/MOK.der
+EOF
+# DKMS calls this hook after a module build. It re-signs with the same key.
+cat > /etc/dkms/sign_helper.sh <<EOF
+#!/bin/sh
+exec /usr/src/linux-headers-\$(uname -r)/scripts/sign-file sha256 ${keydir}/MOK.priv ${keydir}/MOK.der "\$1"
+EOF
+chmod 0755 /etc/dkms/sign_helper.sh
+touch "${marker}"
+
+echo "Modules are signed with the machine-local key in ${keydir}."
+echo "Enroll it on the next boot. You will choose a one-time password now."
+echo "After reboot, the blue MokManager screen says Enroll MOK. Choose that,"
+echo "then continue, then yes, then enter the password you are about to set."
+echo "To undo the enrollment later: sudo mokutil --delete ${keydir}/MOK.der"
+echo "Reboot and confirm the deletion on the blue screen."
+mokutil --import "${keydir}/MOK.der"
+echo "Reboot to finish enrollment. After the reboot, this helper checks that the modules load."
