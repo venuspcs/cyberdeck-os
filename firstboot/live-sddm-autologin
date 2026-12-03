@@ -77,6 +77,19 @@ Autolock=false
 LockOnResume=false
 Timeout=0
 EOF
+	# Live only. Discover uses PackageKit, and apt is busy while Calamares
+	# installs. The system autostart file stays so an installed account
+	# still gets the notifier and the first-boot Updates page.
+	mkdir -p "${home}/.config/autostart"
+	cat > "${home}/.config/autostart/org.kde.discover.notifier.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Discover
+Hidden=true
+EOF
+	if [ -f /etc/xdg/ksmserverrc ]; then
+		cp /etc/xdg/ksmserverrc "${home}/.config/ksmserverrc"
+	fi
 	# The live home is created before Plasma. Put Ocean and the power
 	# profiles in that home even when skel dotfiles were not copied.
 	if [ ! -f "${home}/.config/kdeglobals" ]; then
