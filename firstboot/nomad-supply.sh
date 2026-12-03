@@ -47,6 +47,13 @@ UPDATE services SET ui_location = '8085', is_user_modified = 1 WHERE service_nam
 UPDATE services SET ui_location = '8089', is_user_modified = 1 WHERE service_name = 'nomad_filebrowser';
 UPDATE services SET ui_location = '3100', is_user_modified = 1 WHERE service_name = 'nomad_homebox';
 EOF
+	# NOMAD's own Meshtastic Web container is on host port 9445. With a host
+	# meshtasticd, nomad-meshtastic.sh points the tile at 9443 instead.
+	if ! { type host_meshtasticd_present >/dev/null 2>&1 && host_meshtasticd_present; }; then
+		cat <<'EOF'
+UPDATE services SET ui_location = '9445', is_user_modified = 1 WHERE service_name = 'nomad_meshtastic_web' OR friendly_name LIKE 'Meshtastic%';
+EOF
+	fi
 }
 
 kiwix_has_zim() {
@@ -153,6 +160,32 @@ apply_supply_tiles() {
 	supply_tile_sql | docker exec -i -e MYSQL_PWD="$db_pass" nomad_mysql \
 		mysql -unomad_user nomad \
 		|| echo "Could not update NOMAD's Supply Depot links yet." >&2
+}
+
+# NOMAD seeds its services table only after its admin answers, so the first
+# apply_supply_tiles can match zero rows. Wait for the rows, then apply again.
+supply_retile_when_seeded() {
+	tries=${1:-24}
+	command -v docker >/dev/null 2>&1 || return 0
+	cred=$(supply_cred)
+	db_pass=$(awk -F= '$1=="NOMAD_DB_PASSWORD" { print substr($0, index($0, "=") + 1); exit }' "$cred" 2>/dev/null || true)
+	[ -n "$db_pass" ] || return 0
+	n=0
+	while [ "$n" -lt "$tries" ]; do
+		rows=$(docker exec -e MYSQL_PWD="$db_pass" nomad_mysql mysql -unomad_user nomad -N \
+			-e "SELECT COUNT(*) FROM services WHERE service_name LIKE 'nomad_%'" 2>/dev/null || echo 0)
+		if [ "${rows:-0}" -gt 0 ] 2>/dev/null; then
+			apply_supply_tiles || true
+			ui_bin=/usr/sbin/cyberdeck-nomad-update-ui
+			[ -f "$ui_bin" ] || ui_bin="$(CDPATH= cd -- "$(dirname "$0")" && pwd)/cyberdeck-nomad-update-ui"
+			[ -f "$ui_bin" ] && { sh "$ui_bin" apply || true; }
+			return 0
+		fi
+		n=$((n + 1))
+		sleep 5
+	done
+	echo "NOMAD's services table was still empty. Run: sudo cyberdeck-nomad-supply-fix" >&2
+	return 0
 }
 
 supply_compose() {

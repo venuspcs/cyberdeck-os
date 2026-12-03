@@ -513,6 +513,8 @@ if ask_yes "$start_prompt"; then
 		curl -fsS --max-time 30 -H 'Content-Type: application/json' \
 			-d '{"model":"llama3.2:3b"}' http://127.0.0.1:8080/api/ollama/models \
 			|| echo "Nomad admin is up. The model registration call failed. Retry it from the Nomad page."
+		# NOMAD has seeded its services table by now. Point the Supply Depot tiles at their ports.
+		supply_retile_when_seeded 24 || true
 	else
 		echo "ERROR: Nomad admin did not become ready on 127.0.0.1:8080 within 3 minutes."
 	fi
