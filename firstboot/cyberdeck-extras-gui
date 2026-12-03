@@ -44,12 +44,22 @@ while read -r category package; do
 	args="${args} ${package} ${package} off"
 done < "${catalog}"
 # shellcheck disable=SC2086
-picked=$(kdialog --checklist "Install Extras" ${args} --title "Install Extras") || exit 0
+# --separate-output gives one bare name per line. Without it kdialog
+# quotes each name and the installer finds no catalog entry.
+picked=$(kdialog --separate-output --checklist "Install Extras" ${args} --title "Install Extras") || exit 0
+list=""
+ack=""
 for pkg in ${picked}; do
 	if [ "${pkg}" = artex ]; then
 		kdialog --warningyesno "For Testing Purposes Only - use only on your own hardware and network" --title "Artex" || continue
-		pkexec /usr/sbin/cyberdeck-extras-install "${pkg}" --i-acknowledge
-	else
-		pkexec /usr/sbin/cyberdeck-extras-install "${pkg}"
+		ack="--i-acknowledge"
 	fi
+	list="${list} ${pkg}"
 done
+[ -n "${list}" ] || exit 0
+# One password prompt for the whole list, with progress in a window.
+# shellcheck disable=SC2086
+if command -v konsole >/dev/null 2>&1; then
+	exec konsole --hold -e pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}
+fi
+exec pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}

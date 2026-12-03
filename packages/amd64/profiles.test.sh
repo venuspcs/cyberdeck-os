@@ -47,4 +47,5 @@ if grep -q 'Open-WebUI.desktop" /etc/skel' "$root/installer/cyberdeck-apply-imag
 fi
 grep -q 'cyberdeck-nomad-icons' "$root/firstboot/cyberdeck-nomad-setup"
 grep -q 'usr/share/cyberdeck/extras-catalog.txt' "$root/build/amd64/auto/config"
+grep -q -- '--separate-output' "$root/firstboot/cyberdeck-extras-gui"
 echo PASS amd64 profiles
