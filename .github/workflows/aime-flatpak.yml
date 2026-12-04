@@ -43,13 +43,24 @@ jobs:
       - name: Install Freedesktop 25.08 runtime, SDK, and Node 24
         run: |
           set -eu
-          # The .flatpakrepo file currently redirects to itself. The repo and its key still download.
-          curl -fsSL -o flathub.gpg https://dl.flathub.org/repo/flathub.gpg
-          flatpak remote-add --gpg-import=flathub.gpg --if-not-exists flathub https://dl.flathub.org/repo/
-          flatpak install -y --noninteractive --or-update flathub \
-            org.freedesktop.Platform//25.08 \
-            org.freedesktop.Sdk//25.08 \
-            org.freedesktop.Sdk.Extension.node24//25.08
+          # flathub.flatpakrepo has been redirecting to itself. The ostree repo and its key are used instead.
+          # Flathub has also been returning 503, so the install is tried more than once.
+          ok=0
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL --retry 5 --retry-delay 5 -o flathub.gpg https://dl.flathub.org/repo/flathub.gpg \
+              && flatpak remote-add --gpg-import=flathub.gpg --if-not-exists flathub https://dl.flathub.org/repo/ \
+              && flatpak install -y --noninteractive --or-update flathub \
+                org.freedesktop.Platform//25.08 \
+                org.freedesktop.Sdk//25.08 \
+                org.freedesktop.Sdk.Extension.node24//25.08; then
+              ok=1
+              break
+            fi
+            echo "Flathub attempt ${attempt} failed. Waiting and trying again."
+            flatpak remote-delete --force flathub || true
+            sleep 30
+          done
+          test "$ok" = 1
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: AIME-x86_64.flatpak
