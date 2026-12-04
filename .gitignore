@@ -84,3 +84,7 @@ build.log
 # Markdown source stays in docs/guide/. Releases carry the built files.
 docs/guide/dist/
 *.zim
+
+# Signed apt repository output (scripts/apt-repo.sh)
+/build/apt-repo/
+/build/nvidia-update/

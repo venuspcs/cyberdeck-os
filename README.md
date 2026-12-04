@@ -21,7 +21,7 @@ Still unconfirmed on hardware: display scaling and refresh at 1440p and 4K, an e
 
 What is in the branch, and is not all in a public ISO yet:
 
-- **Apt updates without reflashing (planned).** `scripts/apt-repo.sh` and `.github/workflows/apt-repo.yml` can build a signed Cyberdeck OS apt repository. The workflow does not publish unless a signing key is supplied outside the repository, and GitHub Pages stays off. Installs cannot update from that repo yet.
+- **Apt updates without reflashing (Beta 3.1 testing).** Cyberdeck OS packages ship from a signed apt repository at `https://venuspcs.github.io/cyberdeck-os/apt` (suite `trixie`). `scripts/apt-repo.sh` builds and signs it, and `.github/workflows/apt-repo.yml` publishes it to the `gh-pages` branch when the signing-key secret is set. Beta 3 installs do not add this source yet. Setup and key fingerprint: [docs/apt-repo.md](docs/apt-repo.md).
 - **Debian branding.** The branch replaces Debian logos, the Plasma theme, Plymouth, and the login banner with Cyberdeck OS. A source check fails when those user-visible Debian marks remain.
 - **NVIDIA.** Module options turn `nvidia-drm` modeset and fbdev on. Plasma Wayland is the automatic session when the installed driver major version is 565 or newer. An in-place updater is in `packages/nvidia-update`. Open 595 modules are in the test-image notes, and this page has no hardware result for 595. The Beta 2 desktop row below is separate: that machine booted Plasma Wayland on kernel 6.12 with NVIDIA 550. Automatic Wayland selection in this branch starts at driver major 565.
 - **Conky** reads the battery and network adapters that are actually present. It does not assume `BAT0` and `wlan0`.
