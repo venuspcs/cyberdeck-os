@@ -81,6 +81,9 @@ jobs:
           python3 scripts/check-calamares-bootloader.py --self-test
           python3 scripts/check-calamares-bootloader.py
           python3 scripts/calamares-bootloader-module.py --self-test
+
+      - name: Desktop and installer script self-tests
+        run: |
           firstboot/cyberdeck-conky-session --self-test
           firstboot/cyberdeck-conky-session --single-instance-test
           scripts/check-ksmserverrc.sh --self-test

@@ -21,6 +21,22 @@ install -m 0644 "${ROOT}/cyberdeck.sources" \
 install -m 0644 "${ROOT}/cyberdeck-archive.pref" \
 	"${stage}/etc/apt/preferences.d/cyberdeck-archive.pref"
 install -m 0644 "${ROOT}/README.md" "${stage}/usr/share/doc/${NAME}/README.md"
+cat > "${stage}/usr/share/doc/${NAME}/copyright" <<'COPY'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: cyberdeck-archive-keyring
+Files: *
+Copyright: 2026 Cyberdeck OS maintainers
+License: GPL-3
+ The packaging is released under the GNU General Public License, version 3.
+ The key file is public data for the Cyberdeck OS apt repository.
+COPY
+expect=959EF060D24780D52F7CF61DF6F2F37A1B955730
+got=$(gpg --show-keys --with-colons "${stage}/usr/share/keyrings/cyberdeck-archive-keyring.gpg" \
+	| awk -F: '/^fpr:/{print $10; exit}')
+if [ "${got}" != "${expect}" ]; then
+	echo "archive key fingerprint is ${got:-missing}, expected ${expect}" >&2
+	exit 1
+fi
 printf '%s\n' /etc/apt/sources.list.d/cyberdeck.sources \
 	/etc/apt/preferences.d/cyberdeck-archive.pref > "${stage}/DEBIAN/conffiles"
 cat > "${stage}/DEBIAN/control" <<CTRL

@@ -72,13 +72,19 @@ fun display_password_callback(prompt, bullets) {
 	if (!bullets) bullets = "";
 	prompt_image = Image.Text(prompt, 1, 1, 1);
 	entry_image = Image.Text("Passphrase: " + bullets + "_", 1, 1, 1);
-	y = Window.GetHeight() / 2 + 70;
+	y = Window.GetHeight() / 2 + 120;
 	center_sprite(prompt_sprite, prompt_image, y);
 	center_sprite(entry_sprite, entry_image, y + prompt_image.GetHeight() + 16);
 }
 
 fun display_question_callback(prompt, entry) {
-	display_password_callback(prompt, entry);
+	if (!prompt) prompt = "Question";
+	if (!entry) entry = "";
+	prompt_image = Image.Text(prompt, 1, 1, 1);
+	entry_image = Image.Text("Answer: " + entry + "_", 1, 1, 1);
+	y = Window.GetHeight() / 2 + 120;
+	center_sprite(prompt_sprite, prompt_image, y);
+	center_sprite(entry_sprite, entry_image, y + prompt_image.GetHeight() + 16);
 }
 
 fun message_callback(text) {

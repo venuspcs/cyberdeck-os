@@ -1,6 +1,6 @@
-# Cyberdeck OS packages beat Debian when both publish the same name.
-# 700 is above Debian's 500 and below 1000, so apt will not downgrade
-# a Debian package that this repository does not ship.
+# 700 beats Debian's priority of 500, so a package this origin ships
+# wins over the Debian package of the same name. Staying at or below
+# 1000 means apt will not force a downgrade of a newer installed package.
 Package: *
 Pin: release o=Cyberdeck OS
 Pin-Priority: 700

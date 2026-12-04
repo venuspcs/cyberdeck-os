@@ -59,10 +59,14 @@ def should_apply(touch, accel, stamped):
 
 
 def set_always(doc):
-    """Set autoRotation on KWin output records that are still at the default."""
+    """Set autoRotation on KWin output records that are still at the default.
+
+    The third value is whether any output record was present.
+    """
     changed = False
+    saw = False
     if not isinstance(doc, list):
-        return doc, False
+        return doc, False, False
     for block in doc:
         if not isinstance(block, dict) or block.get("name") != "outputs":
             continue
@@ -72,19 +76,24 @@ def set_always(doc):
         for output in data:
             if not isinstance(output, dict):
                 continue
+            saw = True
             current = output.get("autoRotation")
             if current in (None, "InTabletMode"):
                 output["autoRotation"] = "Always"
                 changed = True
-    return doc, changed
+    return doc, changed, saw
 
 
 def config_file():
     override = os.environ.get("CYBERDECK_AUTOROTATE_CONFIG")
     if override:
         return Path(override)
-    home = os.environ.get("CYBERDECK_AUTOROTATE_HOME") or str(Path.home())
-    return Path(home) / ".config" / "kwinoutputconfig.json"
+    if os.environ.get("CYBERDECK_AUTOROTATE_HOME"):
+        base = Path(os.environ["CYBERDECK_AUTOROTATE_HOME"]) / ".config"
+    else:
+        xdg = os.environ.get("XDG_CONFIG_HOME")
+        base = Path(xdg) if xdg else Path.home() / ".config"
+    return base / "kwinoutputconfig.json"
 
 
 def stamp_file():
@@ -105,17 +114,19 @@ def self_test():
         },
         {"name": "setups", "data": [{"lidClosed": False}]},
     ]
-    updated, changed = set_always(doc)
-    assert changed, updated
+    updated, changed, saw = set_always(doc)
+    assert changed and saw, updated
     assert updated[0]["data"][0]["autoRotation"] == "Always"
     assert updated[0]["data"][0]["scale"] == 1
     assert updated[0]["data"][1]["autoRotation"] == "Never"
     assert updated[1]["data"][0]["lidClosed"] is False
-    again, changed2 = set_always(updated)
-    assert changed2 is False
+    again, changed2, saw2 = set_always(updated)
+    assert changed2 is False and saw2
     missing = [{"name": "outputs", "data": [{"connectorName": "eDP-1"}]}]
-    filled, changed3 = set_always(missing)
-    assert changed3 and filled[0]["data"][0]["autoRotation"] == "Always"
+    filled, changed3, saw3 = set_always(missing)
+    assert changed3 and saw3 and filled[0]["data"][0]["autoRotation"] == "Always"
+    empty, changed4, saw4 = set_always([{"name": "outputs", "data": []}])
+    assert changed4 is False and saw4 is False and empty[0]["data"] == []
     assert should_apply(True, True, False)
     assert not should_apply(True, False, False)
     assert not should_apply(False, True, False)
@@ -144,10 +155,23 @@ def apply_once():
     except (OSError, json.JSONDecodeError) as exc:
         print(f"autorotate could not read {path}: {exc}")
         return
-    updated, changed = set_always(doc)
+    updated, changed, saw = set_always(doc)
+    if not saw:
+        print("autorotate found no output records")
+        return
     if changed:
-        path.write_text(json.dumps(updated, indent=4) + "\n", encoding="utf-8")
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(updated, indent=4) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
         print("autorotate set to Always")
+        # Plasma 6.3 reads this file when KWin starts. Ask it to reload.
+        # If it ignores that, the file is already in place for the next start.
+        import subprocess
+
+        subprocess.run(
+            ["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"],
+            check=False,
+        )
     else:
         print("autorotate left the existing policy")
     stamp.parent.mkdir(parents=True, exist_ok=True)

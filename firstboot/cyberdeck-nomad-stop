@@ -6,9 +6,27 @@ set -u
 if ! command -v docker >/dev/null 2>&1; then
 	exit 0
 fi
+
+compose() {
+	if docker compose version >/dev/null 2>&1; then
+		docker compose "$@"
+	elif command -v docker-compose >/dev/null 2>&1; then
+		docker-compose "$@"
+	else
+		echo "no docker compose command" >&2
+		return 1
+	fi
+}
+
+# Stop both projects together so the 30s unit timeout covers them.
+pids=""
 for spec in /library/nomad/compose.yml /library/nomad/supply.yml; do
 	if [ -f "${spec}" ]; then
-		docker compose -f "${spec}" stop -t 8 || true
+		compose -f "${spec}" stop -t 8 &
+		pids="${pids} $!"
 	fi
+done
+for pid in ${pids}; do
+	wait "${pid}" || true
 done
 exit 0

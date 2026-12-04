@@ -55,7 +55,7 @@ do
 		exit 1
 	fi
 done
-if ! grep -q 'Cyberdeck OS Beta 3.1' chroot/usr/lib/os-release; then
+if ! grep -F -q 'Cyberdeck OS Beta 3.1' chroot/usr/lib/os-release; then
 	echo "os-release is not Cyberdeck OS Beta 3.1." >&2
 	exit 1
 fi

@@ -11,7 +11,7 @@ Download every part and `SHA256SUMS`.
 - Lite: `cyberdeck-os-amd64-lite.hybrid.iso.part-*`
 - Full: `cyberdeck-os-amd64-full.hybrid.iso.part-*`
 
-Join a set with `cat cyberdeck-os-amd64-lite.hybrid.iso.part-* > cyberdeck-os-amd64-lite.hybrid.iso` (use `full` for the other image). Then `sha256sum -c SHA256SUMS`.
+Join a set with `cat cyberdeck-os-amd64-lite.hybrid.iso.part-* > cyberdeck-os-amd64-lite.hybrid.iso` (use `full` for the other image). Then `sha256sum -c --ignore-missing SHA256SUMS`. `--ignore-missing` is there because `SHA256SUMS` lists both images.
 
 ## Before you write a USB
 

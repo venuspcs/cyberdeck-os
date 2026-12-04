@@ -4,7 +4,7 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 fail=0
 check() {
-	if ! grep -q "$2" "$1"; then
+	if ! grep -F -q "$2" "$1"; then
 		echo "missing in $1: $2" >&2
 		fail=1
 	fi
@@ -37,7 +37,7 @@ check "$ROOT/installer/cyberdeck-nvidia-xorg" "update-alternatives --auto glx"
 check "$ROOT/installer/cyberdeck-nvidia-xorg" "xserver-xorg-video-nvidia"
 check "$ROOT/firstboot/cyberdeck-gpu" "DisplayServer"
 check "$ROOT/installer/cyberdeck-installed-fix" "GRUB_CMDLINE_LINUX_DEFAULT"
-check "$ROOT/installer/cyberdeck-installed-fix" "6\\.12"
+check "$ROOT/installer/cyberdeck-installed-fix" "6.12"
 check "$ROOT/installer/calamares/modules/partition.conf" "noEncrypt: true"
 check "$ROOT/installer/calamares/modules/finished.conf" "Remove the USB drive, then restart"
 check "$ROOT/branding/image/mimeapps.list" "text/plain=org.kde.kate.desktop"

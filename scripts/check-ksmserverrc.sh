@@ -15,7 +15,7 @@ has_token() {
 	# Intentional split on the separators above.
 	# shellcheck disable=SC2086
 	for part in $value; do
-		part=$(printf '%s' "$part" | tr -d '[:space:]')
+		part=$(printf '%s' "$part" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 		if [ "$part" = "$token" ]; then
 			IFS=$oldifs
 			set +f

@@ -455,6 +455,21 @@ def self_test_lock_wallpaper():
     if text.count("[Daemon]") != 1:
         print(text, file=sys.stderr)
         sys.exit(1)
+    import shutil
+
+    real = shutil.which("kwriteconfig6")
+    if real:
+        real_home = tmp / "real"
+        real_lock = real_home / ".config" / "kscreenlockerrc"
+        real_lock.parent.mkdir(parents=True)
+        real_lock.write_text("[Daemon]\nTimeout=7\n", encoding="utf-8")
+        os.environ["CYBERDECK_KWRITECONFIG"] = real
+        os.environ["CYBERDECK_THEME_HOME"] = str(real_home)
+        apply_lock_wallpaper(real_lock, "/tmp/wall.jpg")
+        real_text = real_lock.read_text(encoding="utf-8")
+        if "Timeout=7" not in real_text or "FillMode=2" not in real_text.splitlines():
+            print(real_text, file=sys.stderr)
+            sys.exit(1)
     print("lock wallpaper self-test passed")
 
 

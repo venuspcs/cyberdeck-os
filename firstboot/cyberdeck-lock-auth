@@ -114,14 +114,14 @@ chmod 0644 /etc/pam.d/kde-fingerprint /etc/pam.d/kde-smartcard
 
 if command -v pam-auth-update >/dev/null 2>&1; then
 	if [ "${fp}" = yes ]; then
-		pam-auth-update --enable fprintd --package || true
+		pam-auth-update --enable fprintd --package || echo "could not enable the fprintd PAM profile" >&2
 	else
-		pam-auth-update --disable fprintd --package || true
+		pam-auth-update --disable fprintd --package || echo "could not disable the fprintd PAM profile" >&2
 	fi
 	if [ "${sc}" = yes ]; then
-		pam-auth-update --enable pkcs11 --package || true
+		pam-auth-update --enable pkcs11 --package || echo "could not enable the pkcs11 PAM profile" >&2
 	else
-		pam-auth-update --disable pkcs11 --package || true
+		pam-auth-update --disable pkcs11 --package || echo "could not disable the pkcs11 PAM profile" >&2
 	fi
 fi
 
