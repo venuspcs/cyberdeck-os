@@ -2,6 +2,8 @@
 
 Cyberdeck OS is in public beta on AMD64. The product requirements are in [SPEC.md](SPEC.md). What the early full ISO did under QEMU is in [build/amd64/README.md](../build/amd64/README.md). AIME's versions and plans are in [packages/aime/OVERVIEW.md](../packages/aime/OVERVIEW.md).
 
+A plain-language overview of Cyberdeck OS is in [OVERVIEW.md](OVERVIEW.md).
+
 The checklists under the milestones are the original planning list. Those boxes were not reticked when Alpha 3 and Beta 1 shipped, so an empty box is not a claim that the public ISO lacks that item.
 
 ## Release track

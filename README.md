@@ -4,6 +4,8 @@ Cyberdeck OS is a lean, open-source Linux distribution for cyberdecks. It is bui
 
 The system is a Debian 13 live and installable OS. Its job is to run Project Nomad, an offline knowledge server made of Docker apps (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), and nothing extra. Anything beyond the baseline in the spec is installed from the terminal, from Nomad, or from Flatpak. Welcome can also install ROCm or CUDA when that hardware is present. Those two stacks are not part of the image. The OS is free to use.
 
+A plain-language overview of the project, the public downloads, tested hardware, and what comes next is in [docs/OVERVIEW.md](docs/OVERVIEW.md).
+
 **Status: Beta 3 (Scythe) is a public pre-release,** [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Two images: Full and Lite. A maintainer tested Lite on a Getac F110 G5. Beta 1 (Plow) and Alpha 3 (Hatchet) stay up as earlier images.
 
 ## Beta 3 (Scythe)
