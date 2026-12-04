@@ -299,6 +299,12 @@ class LocalAiPage(QWidget):
         self.log_section = VerticalSection('tools.install_log', self.log, 140, minimum=96, label='Install log')
         lv.addWidget(self.log_section)
         sv.addWidget(log_box)
+        sections.setMinimumWidth(0)
+        for box in (self.installed_box, self.tools_box, self.catalog_box, self.database_box, self.log_box):
+            box.setMinimumWidth(0)
+        self.model_q.setMinimumWidth(0)
+        self.model_task.setMinimumWidth(0)
+        self.model_size.setMinimumWidth(0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)

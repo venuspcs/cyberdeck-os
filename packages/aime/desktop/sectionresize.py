@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPainter, QPen
-from PyQt6.QtWidgets import QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QScrollArea, QSizePolicy, QStyle, QStyleOption, QVBoxLayout, QWidget
 
 from local_ai.layout import load_height, save_height
 
@@ -22,9 +22,11 @@ class HeightGrip(QWidget):
         self.setObjectName('sectionGrip')
         self.setFixedHeight(GRIP_H)
         self.setCursor(Qt.CursorShape.SizeVerCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setToolTip('Drag up or down to resize. The height is remembered.')
+        self.setToolTip('Drag up or down to resize. Up and Down arrows do the same. The height is remembered.')
         self.setAccessibleName('Resize ' + label)
+        self.setAccessibleDescription('Up arrow shortens this list. Down arrow lengthens it.')
         self._anchor = None
         self._start = 0
 
@@ -47,9 +49,24 @@ class HeightGrip(QWidget):
             self.section.persist()
         super().mouseReleaseEvent(event)
 
+    def keyPressEvent(self, event):
+        step = 24
+        if event.key() == Qt.Key.Key_Down:
+            self.section.apply_height(self.section.height() + step)
+            self.section.persist()
+        elif event.key() == Qt.Key.Key_Up:
+            self.section.apply_height(self.section.height() - step)
+            self.section.persist()
+        else:
+            super().keyPressEvent(event)
+
     def paintEvent(self, _event):
+        # PE_Widget draws the stylesheet background and border. Filling the
+        # rect here would cover the JARVIS grip color.
         painter = QPainter(self)
-        painter.fillRect(self.rect(), self.palette().mid())
+        option = QStyleOption()
+        option.initFrom(self)
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, option, painter, self)
         painter.setPen(QPen(self.palette().windowText(), 2))
         mid_y = self.height() // 2
         cx = self.width() // 2
@@ -59,6 +76,7 @@ class HeightGrip(QWidget):
 
 def scroll_vertical(widget):
     """Let a tall stack scroll up and down, not sideways."""
+    widget.setMinimumWidth(0)
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
     scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -92,4 +110,7 @@ class VerticalSection(QWidget):
         return height
 
     def persist(self):
-        save_height(self.key, self._height)
+        try:
+            save_height(self.key, self._height)
+        except OSError:
+            pass

@@ -92,7 +92,7 @@ except ImportError:
     sys.exit(1 if fails else 0)
 
 from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QEnterEvent, QMouseEvent
+from PyQt6.QtGui import QEnterEvent, QKeyEvent, QMouseEvent
 from PyQt6.QtWidgets import QApplication
 import aime_gui
 aime_gui.ensure_service = lambda: True
@@ -128,6 +128,23 @@ grip.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, local, glob, Qt.M
 grip.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, local, QPointF(glob.x(), glob.y() + 50), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
 ok(page.models_section.height() == models_h + 50 and page.tools_section.height() != models_h + 50, 'dragging Installed Models does not resize Installed Tools')
 grip.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, local, glob, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+ok(grip.focusPolicy() == Qt.FocusPolicy.StrongFocus, 'the grip can take keyboard focus')
+keyed = page.tools_section.height()
+page.tools_section.grip.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier))
+ok(page.tools_section.height() == keyed + 24, 'Down lengthens the list')
+page.tools_section.grip.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier))
+ok(page.tools_section.height() == keyed, 'Up shortens the list')
+import sectionresize
+real_save = sectionresize.save_height
+def broken_save(*_a, **_k):
+    raise OSError('read only')
+sectionresize.save_height = broken_save
+try:
+    page.tools_section.persist()
+    ok(True, 'a failed height save does not escape the grip')
+finally:
+    sectionresize.save_height = real_save
+ok(page.database_box.minimumWidth() == 0, 'a narrow window can shrink the model filters')
 ok(page.log_section.height() >= 96, 'the install log keeps a visible height')
 page.find_models = lambda: None
 page.model_rows = rows
