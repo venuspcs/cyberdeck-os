@@ -5,6 +5,10 @@ on:
   push:
     branches: [aime-beta1, aime-local-ai-tools, aime-1.0.6, "aime-1.0.*"]
     tags: ['aime-v*']
+  pull_request:
+    paths:
+      - 'packages/aime/**'
+      - '.github/workflows/aime-flatpak.yml'
   workflow_dispatch:
 permissions:
   contents: read

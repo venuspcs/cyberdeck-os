@@ -33,9 +33,9 @@ tcp.listen(1)
 seen['tcp'] = tcp.getsockname()[1]
 
 from localapi import request_json
-out = request_json('GET', 'http://127.0.0.1:8765/api/status', headers={'authorization': 'Bearer test'})
+out = request_json('GET', 'http://127.0.0.1:8765/api/discover?q=coder&task=code&fit=1&maxgb=8', headers={'authorization': 'Bearer test'})
 assert out == {'ok': True}
-assert '/api/status' in seen['req']
+assert '/api/discover?q=coder&task=code&fit=1&maxgb=8' in seen['req']
 assert tcp.accept.__self__.fileno()  # socket still unused
 # Nobody accepted the TCP socket. A short timeout accept would block, so check the listen backlog is empty.
 tcp.settimeout(0.2)

@@ -12,7 +12,7 @@ from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtS
 from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from disclose import wrap_box
-from PyQt6.QtWidgets import (QApplication, QGroupBox, QScrollArea, QSizePolicy, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
+from PyQt6.QtWidgets import (QApplication, QFileDialog, QGroupBox, QScrollArea, QSizePolicy, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
                              QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                              QSpinBox, QSplitter, QSystemTrayIcon, QMenu, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -465,7 +465,8 @@ class Main(QMainWindow):
         for x in (self.b_go, self.b_dl, self.p_which, self.p_excl, self.b_ex, self.b_mem, self.b_status, self.b_stop): pb.addWidget(x)
         v.addWidget(self.planbar)
         row = QHBoxLayout(); self.inp = QPlainTextEdit(); self.inp.setMaximumHeight(84); self.inp.setPlaceholderText('Ask something or describe a coding task…  (Ctrl+Enter to send)')
-        row.addWidget(self.inp, 1); self.b_send = QPushButton('Send'); self.b_send.setMinimumHeight(60); row.addWidget(self.b_send); v.addLayout(row)
+        row.addWidget(self.inp, 1); self.b_send = QPushButton('Send'); self.b_send.setMinimumHeight(60); row.addWidget(self.b_send)
+        self.b_rebuild = QPushButton('Rebuild from reference…'); self.b_rebuild.setMinimumHeight(60); self.b_rebuild.clicked.connect(self.rebuild_from_reference); row.addWidget(self.b_rebuild); v.addLayout(row)
         self.tabs.addTab(w, 'Chat')
         self.b_send.clicked.connect(lambda: self.send(self.inp.toPlainText().strip(), True))
         self.inp.installEventFilter(self)
@@ -491,8 +492,8 @@ class Main(QMainWindow):
         if self.jv and self.jv.intercept(text, show_user): return     # JARVIS features that answer themselves (look at my screen, do: click ...)
         if show_user:
             self._conversation = True
-            self.turns.append({'role': 'user', 'text': text})
-        turn = {'role': 'assistant', 'text': ''}; self.turns.append(turn)
+            self.turns.append(self._turn('user', text))
+        turn = self._turn('assistant', ''); self.turns.append(turn)
         s = ChatStream(f'aime-agent/{self.project()}', text, voice); self.streams.append(s)
         if self.jv: self.jv.feed_user(text, voice) if show_user else self.jv.new_turn(voice)
         def on_delta(d):
@@ -505,9 +506,83 @@ class Main(QMainWindow):
             self.render(); self.save(); self.streams.remove(s) if s in self.streams else None
         s.delta.connect(on_delta); s.finished_ok.connect(on_done); s.start(); self.render()
 
+    def _turn(self, role, text):
+        return {'role': role, 'text': text, 'at': time.time()}
+
+    def rebuild_from_reference(self):
+        from rebuild_ref import compose_reference, read_reference_file
+        d = QDialog(self)
+        d.setWindowTitle('Rebuild from a reference')
+        d.setMinimumWidth(560)
+        v = QVBoxLayout(d)
+        note = QLabel('AIME rebuilds an app or a website in the current project from a spec, a file, or a screenshot. It writes files in that project. Nothing is downloaded, and this does not use root.')
+        note.setWordWrap(True)
+        v.addWidget(note)
+        spec = QPlainTextEdit()
+        spec.setPlaceholderText('Paste a spec, or leave this blank and pick a file or a screenshot.')
+        spec.setMinimumHeight(120)
+        v.addWidget(spec)
+        chosen = {'name': '', 'text': '', 'shot': ''}
+        label = QLabel('No file yet.')
+        label.setWordWrap(True)
+        v.addWidget(label)
+
+        def pick():
+            path, _filt = QFileDialog.getOpenFileName(d, 'Reference file')
+            if not path:
+                return
+            info = read_reference_file(path)
+            chosen['name'] = info['name']
+            chosen['text'] = info['text']
+            if info['kind'] == 'image':
+                chosen['shot'] = 'The reference image is %s. Match its layout, wording, and sections.' % info['name']
+            label.setText(info['name'])
+
+        def shot():
+            try:
+                from jarvis.eyes.capture import grab
+                path = grab()
+            except Exception as exc:
+                QMessageBox.warning(d, 'AIME', str(exc)[:300])
+                return
+            text = ''
+            try:
+                from jarvis.eyes import vision
+                base = os.environ.get('OLLAMA_HOST', 'http://127.0.0.1:11434')
+                if not base.startswith('http'):
+                    base = 'http://' + base
+                have = vision.installed(base)
+                if have:
+                    text = vision.describe({}, base, have[0]['model'], path, 'Describe this screen so an app can be rebuilt from it. List the sections, labels, and colors. Do not invent extra pages.')
+            except Exception as exc:
+                text = 'A screenshot was taken. A vision model did not describe it (%s).' % str(exc)[:160]
+            chosen['shot'] = text or 'A screenshot was taken. Rebuild the layout it shows.'
+            chosen['name'] = os.path.basename(path)
+            label.setText(chosen['name'])
+
+        buttons = QHBoxLayout()
+        file_btn = QPushButton('Choose file…')
+        file_btn.clicked.connect(pick)
+        shot_btn = QPushButton('Screenshot')
+        shot_btn.clicked.connect(shot)
+        buttons.addWidget(file_btn)
+        buttons.addWidget(shot_btn)
+        buttons.addStretch(1)
+        v.addLayout(buttons)
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        box.accepted.connect(d.accept)
+        box.rejected.connect(d.reject)
+        v.addWidget(box)
+        if not d.exec():
+            return
+        request = self.inp.toPlainText().strip()
+        text = compose_reference(request, spec.toPlainText(), chosen['name'], chosen['text'], chosen['shot'])
+        self.inp.clear()
+        self.send(text, show_user=True)
+
     def local_turn(self, text, show_user=True):
-        if show_user and text: self.turns.append({'role': 'user', 'text': text})
-        turn = {'role': 'assistant', 'text': ''}; self.turns.append(turn)
+        if show_user and text: self.turns.append(self._turn('user', text))
+        turn = self._turn('assistant', ''); self.turns.append(turn)
         if self.jv: self.jv.feed_user(text) if (show_user and text) else self.jv.new_turn()
         return turn
 
@@ -519,7 +594,7 @@ class Main(QMainWindow):
         if final: self.save()
 
     def save(self):
-        keep = [{'role': t['role'], 'text': t['text'][-20000:]} for t in self.turns[-60:]]
+        keep = [{'role': t['role'], 'text': t['text'][-20000:], **({'at': t['at']} if t.get('at') else {})} for t in self.turns[-60:]]
         save_state({'turns': keep, 'tab': self.cur_page(), 'project': self.project()})
 
     def closeEvent(self, ev):
@@ -556,7 +631,13 @@ class Main(QMainWindow):
 
     def _render(self):
         self.render_pending = False; bar = self.view.verticalScrollBar(); at_end = bar.value() >= bar.maximum() - 20
-        md = '\n\n---\n\n'.join(('**You**\n\n' if t['role'] == 'user' else '**AIME**\n\n') + t['text'] for t in self.turns) or '_Ask a question or describe a coding task. AIME shows its model plan first, then runs the job with live progress._'
+        def head(turn):
+            who = 'You' if turn['role'] == 'user' else 'AIME'
+            if turn.get('at'):
+                from localtime import format_local
+                return '**%s**  %s' % (who, format_local(turn['at']))
+            return '**%s**' % who
+        md = '\n\n---\n\n'.join(head(t) + '\n\n' + t['text'] for t in self.turns) or '_Ask a question or describe a coding task. AIME shows its model plan first, then runs the job with live progress._'
         self.view.setMarkdown(md)
         if at_end: bar.setValue(bar.maximum())
 
@@ -683,7 +764,7 @@ class Main(QMainWindow):
 
     # ---- jobs
     def build_jobs(self):
-        w = QWidget(); v = QVBoxLayout(w); self.jt = table(['ID', 'Project', 'Status', 'Node', 'Model', 'Task']); sp = QSplitter(Qt.Orientation.Vertical); sp.addWidget(self.jt)
+        w = QWidget(); v = QVBoxLayout(w); self.jt = table(['ID', 'Project', 'Status', 'Started', 'Ended', 'Duration', 'Node', 'Model', 'Task']); sp = QSplitter(Qt.Orientation.Vertical); sp.addWidget(self.jt)
         self.jd = QPlainTextEdit(); self.jd.setReadOnly(True); self.jd.setFont(QFont('monospace', 9)); sp.addWidget(self.jd); v.addWidget(sp, 1)
         row = QHBoxLayout(); self.j_re = QPushButton('Reattach in chat'); self.j_cancel = QPushButton('Cancel job'); self.j_copy = QPushButton('Copy log'); self.j_save = QPushButton('Save log')
         row.addWidget(self.j_re); row.addWidget(self.j_cancel); row.addWidget(self.j_copy); row.addWidget(self.j_save); row.addStretch(1); v.addLayout(row)
@@ -698,7 +779,19 @@ class Main(QMainWindow):
         if not j: return
         def done(res, err):
             if err or not res: return
-            lines = [e.get('text', '') for e in res.get('events', []) if e.get('type') in ('route', 'info', 'warn', 'error') and e.get('text')]
+            from localtime import format_duration, format_local
+            lines = []
+            if res.get('started'):
+                lines.append('Started ' + format_local(res.get('started')))
+            if res.get('ended'):
+                lines.append('Ended ' + format_local(res.get('ended')))
+            if res.get('started'):
+                lines.append('Duration ' + (format_duration(res.get('started'), res.get('ended')) if res.get('ended') else format_duration(res.get('started'), now_ms=time.time() * 1000)))
+            for event in res.get('events', []):
+                if event.get('type') not in ('route', 'info', 'warn', 'error') or not event.get('text'):
+                    continue
+                stamp = format_local(event['at']) + ' ' if event.get('at') else ''
+                lines.append(stamp + event.get('text', ''))
             body = '\n'.join(lines)
             if res.get('status') == 'error' and not res.get('result'):
                 body += '\n\n=== ERROR ===\nThis job failed and did not record a result.'
@@ -754,7 +847,7 @@ class Main(QMainWindow):
         row.addStretch(1); v.addLayout(row)
         self.peer_rows = QVBoxLayout(); v.addLayout(self.peer_rows)
         v.addWidget(QLabel('Online now'))
-        self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load']); v.addWidget(self.pt, 1)
+        self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load', 'Last seen']); v.addWidget(self.pt, 1)
         foot = QLabel('A job can run on a paired machine. Its models appear as peer:<name>/…')
         foot.setWordWrap(True); v.addWidget(foot)
         self.tabs.addTab(w, 'Peers')
@@ -909,7 +1002,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.6' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.7' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -919,6 +1012,9 @@ class Main(QMainWindow):
         self.about_hw = QLabel('Hardware profile loads when the service is up.')
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
+        from update_ui import UpdatePanel
+        self.update_panel = UpdatePanel('1.0.7', w)
+        v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')
 
@@ -1140,10 +1236,11 @@ class Main(QMainWindow):
                     lines = open(path, errors='replace').read().splitlines()
                     return '\n'.join(lines[-80:]) or '(log is empty)'
             return 'No AIME log yet at ' + cands[0]
+        from localtime import localize_log_text
         if in_flatpak():
-            self.s_info.setPlainText(flatpak_log())
+            self.s_info.setPlainText(localize_log_text(flatpak_log()))
             return
-        def done(res, err): self.s_info.setPlainText(res or str(err))
+        def done(res, err): self.s_info.setPlainText(localize_log_text(res or str(err)))
         bg(lambda: subprocess.run(['journalctl', '--user', '-u', 'aime', '-n', '80', '--no-pager'], capture_output=True, text=True, timeout=10).stdout, done)
 
     def check_deps(self):
@@ -1226,9 +1323,18 @@ class Main(QMainWindow):
         active_now = [j for j in self.jobs if j['status'] in ('running', 'pending')]
         self.note_work(bool(active_now) or bool(self.streams))
         self.sync_project_model()
+        from localtime import format_duration, format_local
+        def job_clock(job):
+            start = job.get('started')
+            end = job.get('ended')
+            started = format_local(start) if start else ''
+            ended = format_local(end) if end else ''
+            duration = format_duration(start, end) if end else (format_duration(start, now_ms=time.time() * 1000) if start else '')
+            return started, ended, duration
         resize = not getattr(self, '_tables_sized', False)
-        fill(self.jt, [(str(j.get('id') or '')[:8], j.get('project'), ('waiting for you' if j.get('awaiting') else (j.get('status') or '')), j.get('assignment') or j.get('node') or '', model_name(j.get('model')), str(j.get('task') or '')[:70]) for j in self.jobs], resize)
-        fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), busy_count(me.get('busy', 0)), me.get('load', ''))] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), busy_count(p.get('busy', 0)), p.get('load', '')) for p in st.get('peers', [])], resize)
+        fill(self.jt, [(str(j.get('id') or '')[:8], j.get('project'), ('waiting for you' if j.get('awaiting') else (j.get('status') or '')), *job_clock(j), j.get('assignment') or j.get('node') or '', model_name(j.get('model')), str(j.get('task') or '')[:70]) for j in self.jobs], resize)
+        now_seen = format_local()
+        fill(self.pt, [(f"{me.get('name')} (this machine)", API, me.get('ramAvailGB'), me.get('vramFreeGB'), len(me.get('models', [])), busy_count(me.get('busy', 0)), me.get('load', ''), now_seen)] + [(p['name'], p.get('url', ''), p.get('ramAvailGB'), p.get('vramFreeGB'), len(p.get('models', [])), busy_count(p.get('busy', 0)), p.get('load', ''), format_local(p.get('seen')) if p.get('seen') else '') for p in st.get('peers', [])], resize)
         self._tables_sized = True
         self.update_planbar()
         active = [j for j in self.jobs if j['status'] in ('running', 'pending')]
@@ -1435,7 +1541,7 @@ class Main(QMainWindow):
             self.root_open = False
             if err: report('failed', None, str(err)); QMessageBox.warning(self, 'AIME', f'Could not run it: {err}'); return
             code, out = res; report('approved-ran' if code == 0 else 'failed', code, out)
-            self.turns.append({'role': 'assistant', 'text': f"🔐 Approved root command `{req.get('command', '')}` finished with exit code {code}.\n\n```\n{out or '(no output)'}\n```"}); self.render(); self.save()
+            self.turns.append(self._turn('assistant', f"🔐 Approved root command `{req.get('command', '')}` finished with exit code {code}.\n\n```\n{out or '(no output)'}\n```")); self.render(); self.save()
             self.statusBar().showMessage(f'root command finished (exit {code})', 8000)
         bg(lambda: run_privileged(d.argv, user_action=True, purpose=d.purpose, confirmed=True), done)
 

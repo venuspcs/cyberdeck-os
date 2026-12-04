@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, Q
                              QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 from .hardware import probe, summary
 from .catalog import offerings, special_note
+from .layout import load_section_sizes, save_section_sizes
 from .install import (already, append_install_log, find_container, install_log_path, install_selected,
                       listed_ollama_models, load_state, mark_tool)
 from .wire import wire_installed
@@ -71,6 +72,23 @@ class LicenseDialog(QDialog):
         self.no.clicked.connect(self.reject)
         buttons.addWidget(self.no)
         v.addLayout(buttons)
+
+
+class SearchThread(QThread):
+    done = pyqtSignal(int, object, str)
+
+    def __init__(self, gen, path):
+        super().__init__()
+        self.gen = gen
+        self.path = path
+
+    def run(self):
+        try:
+            import aime_gui
+            res = aime_gui.http('GET', self.path, timeout=20)
+            self.done.emit(self.gen, res if isinstance(res, dict) else {}, '')
+        except Exception as exc:
+            self.done.emit(self.gen, {}, str(exc)[:300])
 
 
 class InstallThread(QThread):
@@ -153,12 +171,8 @@ class LocalAiPage(QWidget):
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setChildrenCollapsible(False)
         self.split.setHandleWidth(8)
-        top = QWidget()
-        top.setMinimumHeight(240)
-        tv = QVBoxLayout(top)
-        tv.setContentsMargins(0, 0, 0, 0)
         self.installed_box = QGroupBox('Installed Models')
-        self.installed_box.setMinimumHeight(120)
+        self.installed_box.setMinimumHeight(80)
         iv = QVBoxLayout(self.installed_box)
         self.installed_note = QLabel('')
         self.installed_note.setWordWrap(True)
@@ -168,39 +182,44 @@ class LocalAiPage(QWidget):
         self.installed_models.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.installed_models.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.installed_models.verticalHeader().setVisible(False)
-        self.installed_models.setMinimumHeight(80)
+        self.installed_models.setMinimumHeight(48)
         self.installed_models.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        iv.addWidget(self.installed_models)
+        iv.addWidget(self.installed_models, 1)
         self.b_model_remove = QPushButton('Uninstall selected models…')
         self.b_model_remove.clicked.connect(self.uninstall_selected_models)
         iv.addWidget(self.b_model_remove)
-        tv.addWidget(self.installed_box)
+        self.split.addWidget(self.installed_box)
         self.tools_box = QGroupBox('Installed Tools')
-        self.tools_box.setMinimumHeight(120)
+        self.tools_box.setMinimumHeight(80)
         tool_v = QVBoxLayout(self.tools_box)
         self.installed_tools = QTableWidget(0, 3)
         self.installed_tools.setHorizontalHeaderLabels(['', 'Tool', 'This machine'])
         self.installed_tools.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.installed_tools.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.installed_tools.verticalHeader().setVisible(False)
-        self.installed_tools.setMinimumHeight(80)
+        self.installed_tools.setMinimumHeight(48)
         self.installed_tools.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        tool_v.addWidget(self.installed_tools)
+        tool_v.addWidget(self.installed_tools, 1)
         self.b_tool_remove = QPushButton('Uninstall selected tools…')
         self.b_tool_remove.clicked.connect(self.uninstall_selected_tools)
         tool_v.addWidget(self.b_tool_remove)
-        tv.addWidget(self.tools_box)
+        self.split.addWidget(self.tools_box)
+        catalog = QGroupBox('Tools')
+        catalog.setMinimumHeight(80)
+        self.catalog_box = catalog
+        cv = QVBoxLayout(catalog)
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(['Install', 'Tool', 'What it does', 'Size', 'License', 'This machine'])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
-        self.table.setWordWrap(True)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setMinimumHeight(100)
-        tv.addWidget(self.table, 1)
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setMinimumHeight(48)
+        cv.addWidget(self.table, 1)
         row = QHBoxLayout()
         self.b_refresh = QPushButton('Refresh hardware')
         self.b_license = QPushButton('Read license of selected row')
@@ -215,10 +234,10 @@ class LocalAiPage(QWidget):
         row.addWidget(self.b_install)
         row.addWidget(self.b_find)
         row.addStretch(1)
-        tv.addLayout(row)
-        self.split.addWidget(top)
+        cv.addLayout(row)
+        self.split.addWidget(catalog)
         db = QGroupBox('Model database')
-        db.setMinimumHeight(180)
+        db.setMinimumHeight(80)
         self.database_box = db
         dv = QVBoxLayout(db)
         dv.addWidget(QLabel('Search the live Ollama library and Hugging Face GGUF models. The list is saved on this computer and still opens with no connection. Nothing is downloaded until you confirm.'))
@@ -227,12 +246,19 @@ class LocalAiPage(QWidget):
         self.model_q.setPlaceholderText('Search models, or leave blank to browse')
         self.model_task = QComboBox()
         self.model_task.addItems(['any', 'code', 'chat', 'reason', 'vision'])
+        self.model_size = QComboBox()
+        self.model_size.addItem('Any size', 0)
+        self.model_size.addItem('4 GB or smaller', 4)
+        self.model_size.addItem('8 GB or smaller', 8)
+        self.model_size.addItem('16 GB or smaller', 16)
+        self.model_size.addItem('32 GB or smaller', 32)
         self.model_fit = QCheckBox('Only models that fit this machine')
         self.model_fit.setChecked(True)
         self.b_model_search = QPushButton('Search')
         self.b_model_search.clicked.connect(self.find_models)
         filters.addWidget(self.model_q, 1)
         filters.addWidget(self.model_task)
+        filters.addWidget(self.model_size)
         filters.addWidget(self.model_fit)
         filters.addWidget(self.b_model_search)
         dv.addLayout(filters)
@@ -244,35 +270,46 @@ class LocalAiPage(QWidget):
         self.model_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.model_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.model_table.verticalHeader().setVisible(False)
+        self.model_table.verticalHeader().setDefaultSectionSize(28)
         self.model_table.setAlternatingRowColors(True)
+        self.model_table.setWordWrap(False)
+        self.model_table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.model_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.model_table.setMinimumHeight(100)
-        dv.addWidget(self.model_table)
+        self.model_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        self.model_table.setMinimumHeight(48)
+        dv.addWidget(self.model_table, 1)
         self.b_model_pull = QPushButton('Download selected…')
         self.b_model_pull.clicked.connect(self.pull_selected_model)
         dv.addWidget(self.b_model_pull)
         self.model_rows = []
         self.installed_rows = []
         self.installed_model_names = []
+        self._search_gen = 0
+        self._searcher = None
         self._pull_since = 0
         self._pull_timer = QTimer(self)
         self._pull_timer.timeout.connect(self._poll_pull)
         self.split.addWidget(db)
-        self.split.setStretchFactor(0, 1)
-        self.split.setStretchFactor(1, 1)
-        self.split.setSizes([420, 420])
-        v.addWidget(self.split, 1)
+        log_box = QGroupBox('Install log')
+        log_box.setMinimumHeight(80)
+        self.log_box = log_box
+        lv = QVBoxLayout(log_box)
         self.log_label = QLabel('Install log: ' + install_log_path())
         self.log_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.log_label.setWordWrap(True)
-        v.addWidget(self.log_label)
+        lv.addWidget(self.log_label)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMinimumHeight(80)
-        self.log.setMaximumHeight(180)
-        self.log.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.log.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.log.setPlaceholderText('Install progress will appear here.')
-        v.addWidget(self.log)
+        lv.addWidget(self.log, 1)
+        self.split.addWidget(log_box)
+        for index in range(5):
+            self.split.setStretchFactor(index, 1)
+        self.split.setSizes(load_section_sizes(5))
+        self.split.splitterMoved.connect(lambda *_: save_section_sizes(self.split.sizes()))
+        v.addWidget(self.split, 1)
         try:
             from .install import migrate_shadowed_host_config, migrate_shadowed_host_data
             migrate_shadowed_host_config(log=self._say)
@@ -306,20 +343,34 @@ class LocalAiPage(QWidget):
 
     def find_models(self):
         import urllib.parse
-        import aime_gui
+        self._search_gen += 1
+        gen = self._search_gen
         q = self.model_q.text().strip()
         task = self.model_task.currentText()
         fit = '1' if self.model_fit.isChecked() else '0'
-        try:
-            res = aime_gui.http('GET', '/api/discover?q=%s&task=%s&fit=%s' % (
-                urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task), fit), timeout=12)
-        except Exception as e:
-            QMessageBox.warning(self, 'AIME', str(e)[:300])
+        maxgb = int(self.model_size.currentData() or 0)
+        path = '/api/discover?q=%s&task=%s&fit=%s&maxgb=%s' % (
+            urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task), fit, maxgb)
+        self.model_note.setText('Searching…')
+        self.b_model_search.setEnabled(False)
+        worker = SearchThread(gen, path)
+        self._searcher = worker
+        worker.done.connect(self._apply_search)
+        worker.start()
+
+    def _apply_search(self, gen, res, err):
+        if gen != self._search_gen:
+            return
+        self.b_model_search.setEnabled(True)
+        if err:
+            self.model_note.setText('Search did not finish. ' + err)
+            QMessageBox.warning(self, 'AIME', err)
             return
         rows = visible_model_rows((res or {}).get('rows') or [], self.model_fit.isChecked())
         self.model_rows = rows
         offline = bool((res or {}).get('offline'))
-        self.model_note.setText('Showing the saved catalog. There is no connection right now.' if offline else 'Live results from the Ollama library and Hugging Face.')
+        where = ' Saved catalog, no connection.' if offline else ''
+        self.model_note.setText('%d model%s.%s' % (len(rows), '' if len(rows) == 1 else 's', where))
         self.model_table.setRowCount(len(rows))
         for i, r in enumerate(rows):
             mark = 'fits' if r.get('fit') else 'too big'
@@ -329,14 +380,12 @@ class LocalAiPage(QWidget):
             vals = (r.get('model') or '', r.get('source') or '', '%s GB' % r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark)
             for col, val in enumerate(vals, start=1):
                 item = QTableWidgetItem(str(val))
+                item.setToolTip(str(r.get('why') or val))
                 if col == 6 and not r.get('fit'):
                     item.setForeground(Qt.GlobalColor.darkRed)
-                if r.get('why'):
-                    item.setToolTip(str(r.get('why')))
                 self.model_table.setItem(i, col, item)
-        self.model_table.resizeRowsToContents()
         if not rows:
-            self.model_note.setText('No models matched. The search also works from the saved catalog while offline.')
+            self.model_note.setText('0 models. Nothing matched that search.' + where)
 
     def _checked_models(self):
         picked = []

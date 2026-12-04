@@ -2,7 +2,7 @@
 
 AIME is a local coding agent. It runs as the desktop user. It does not get root or sudo on its own host, and it does not add a sudoers rule.
 
-This note is the model for version 1.0.6. It is a description of the controls in the source, not a third-party audit.
+This note is the model for version 1.0.7. It is a description of the controls in the source, not a third-party audit.
 
 ## Report a vulnerability
 

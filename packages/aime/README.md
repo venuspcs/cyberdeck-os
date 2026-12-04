@@ -1,6 +1,6 @@
 # AIME
 
-AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.6 is the first public release of the app that lives in this repository under `packages/aime`. Version 1.0.5 stays test-only.
+AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.7 is the next public release of the app that lives in this repository under `packages/aime`. The last public release is 1.0.2. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
 
 A job can write and edit a project, run tests, and show its work in the window. You pick the model. AIME plans which installed model fits the task and the free RAM or VRAM, and it does not download a model until you confirm. Optional JARVIS Mode adds a voice you can turn on, on-request screen description, and mouse or keyboard actions that each ask first. None of that starts on its own.
 
@@ -15,7 +15,11 @@ The window talks to a user service on `127.0.0.1:8765`. The same port speaks a s
 - Installed models and installed tools stay visible when the window is small, refresh when a download finishes, and can be uninstalled after a confirm.
 - Local AI tools you tick and accept, each checked against this machine. Services stay on `127.0.0.1`.
 - Optional JARVIS Mode: the Jarvis theme, themes you create yourself, orb, mini window, captions, voice, screen vision, and approved input actions.
-- Memory and jobs are stored in the user data folder (`$XDG_DATA_HOME/aime`, or `~/.local/share/aime` when that variable is unset). Inside Flatpak that folder is the per-app data directory, which an upgrade does not replace. 1.0.6 copies a 1.0.5 memory file, chat transcript, and jobs folder from `~/.local/share/aime` the first time it starts.
+- Memory and jobs are stored in the user data folder (`$XDG_DATA_HOME/aime`, or `~/.local/share/aime` when that variable is unset). Inside Flatpak that folder is the per-app data directory, which an upgrade does not replace. Saved Memory notes are added to every chat. A save updates the next message. Clearing the notes drops them. 1.0.6 copies a 1.0.5 memory file, chat transcript, and jobs folder from `~/.local/share/aime` the first time it starts.
+- Local AI tools: each section can be dragged taller or shorter. The heights are saved. Search runs again whenever you change the query, the size, the category, or the fits-this-machine box.
+- Chat can rebuild an app or a website from a spec, a file, or a screenshot. Use **Rebuild from reference** on Home.
+- About → Updates checks GitHub Releases for a newer `aime-v*` tag. If a Cyberdeck OS Flatpak remote is configured, that remote is used instead. Download starts only after you confirm. The check is sha256 or the Flatpak signature. Install is for your user. The previous bundle is kept. The schedule is Manual, Daily, Weekly, Monthly, or Never, and it stays across upgrades.
+- Times in the job list, peer list, chat, and logs use this computer's time zone.
 - Flatpak for other Linux desktops. Cyberdeck OS is not required.
 
 The roadmap is [ROADMAP.md](ROADMAP.md). How the sandbox and the token work is [SECURITY.md](SECURITY.md).
@@ -27,14 +31,30 @@ The Flatpak is the install for a mainstream distro. It does not need Cyberdeck O
 Tested in CI, headless, on Ubuntu 24.04, Fedora, and Arch. The same package manager map covers Debian, Linux Mint, Zorin, Pop!_OS, and openSUSE. A real desktop on those distros has not been part of that check.
 
 1. Install Flatpak and add Flathub if you do not already have them.
-2. Download `AIME-1.0.6-x86_64.flatpak`.
-3. Install and start it:
+2. Download `AIME-aime-v1.0.7-x86_64.flatpak` and `SHA256SUMS` from the AIME 1.0.7 release.
+3. Check the file, then install and start it:
 
 ```sh
+sha256sum -c SHA256SUMS
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user AIME-1.0.6-x86_64.flatpak
+flatpak install --user AIME-aime-v1.0.7-x86_64.flatpak
 flatpak run io.github.venuspcs.AIME
 ```
+
+This does not need root. Flatpak fetches the freedesktop runtime from Flathub when you do not already have it.
+
+## Upgrade from 1.0.6 or 1.0.2
+
+Your chat, memory notes, jobs, and settings stay in the user data folder. The new bundle does not replace that folder.
+
+```sh
+sha256sum -c SHA256SUMS
+flatpak install --user AIME-aime-v1.0.7-x86_64.flatpak
+```
+
+Open AIME again. The About tab shows 1.0.7. To go back, install the older bundle the same way: `flatpak install --user` on that file. After 1.0.7, About → Updates can also keep the previous bundle and roll back.
+
+You can leave the schedule on Manual. Check now looks for a newer `aime-v*` release. It does not download until you confirm, and it says so when there is no connection.
 
 Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
 
@@ -60,7 +80,7 @@ If pkexec is missing, the window names the package and does not pretend the setu
 - Arch: `sudo pacman -S --needed polkit`
 - openSUSE: `sudo zypper install -y polkit`
 
-Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the GitHub releases search for AIME. The address is `firstboot/aime-url`. A build shows up on that page only after a release is published. The notes for 1.0.6 are `RELEASE-NOTES-1.0.6.md` in this folder. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
+Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the GitHub releases search for AIME. The address is `firstboot/aime-url`. A build shows up on that page only after a release is published. The notes for 1.0.7 are `RELEASE-NOTES-1.0.7.md` in this folder. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
 
 ## Model router (`aime-agent/auto`, the default)
 Discovers installed models (local Ollama, LAN peers, extra providers), tags capabilities, routes by task type (chat -> small fast model, coding -> best coder that fits, hard/failed -> escalate), and gates every pick on free RAM/VRAM (unloads the previous model first). Per-project `model` in `.aime/project.json` always wins. Capability table: `~/.config/aime/models.json`. `router.maxParamsB` caps model size per machine (e.g. 8 on a small machine; the shipped default is no cap).
@@ -127,7 +147,7 @@ Settings → **Enable JARVIS Mode**. One master switch; every feature below also
 - HUD theme: near-black surfaces, cyan accents, pixel headings (VT323, SIL OFL, bundled in `assets/fonts`), clean sans body text. High-contrast variant, visible focus ring, full keyboard use (Ctrl+1..7 pages, F6 mini window, Esc hides it). Settings → Look → New theme saves a named palette and fonts in the config file. Jarvis stays in the list. The choice is still there after a restart.
 - Glowing dot-matrix 3D orb (`orb.py`, plain QPainter, no GL) with idle / thinking / speaking / listening states, a `rings` style, adjustable size, reduced-motion mode (static). It only animates while visible and not minimised.
 - Mini window (`mini.py`): small frameless floating window with orb, live transcript and mic / speaker / settings / quit icons. Never shown by itself, never takes focus, **not** always-on-top unless you opt in.
-- Two-pane main window: Home (chat), Projects, Jobs, Models, Peers, Memory (local notes file), Settings.
+- Two-pane main window: Home (chat), Projects, Jobs, Models, Peers, Memory (local notes file), Settings. Saved notes are part of every chat. You do not paste them in.
 - Captions (`captions.py`): subtitles of everything AIME says (status lines and code are skipped), click-through and never focused; size, position and contrast are adjustable; they switch on automatically while AIME's voice is muted.
 - The browser GUI at `http://<host>:8765/` and `openwebui/custom.css` use the same palette. `openwebui/apply-theme.sh` applies the Open WebUI theme with a backup (needs docker access; AIME never runs it for you because AIME never uses root/docker-group power).
 

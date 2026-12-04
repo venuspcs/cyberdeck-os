@@ -2,6 +2,8 @@
 
 Draft notes for the next image. Nothing here is a published GitHub Release until that image is tagged.
 
+AIME 1.0.7 notes are in `packages/aime/CHANGELOG.md`. AIME is not part of the Cyberdeck OS image. The last public AIME release is 1.0.2. 1.0.7 is the next one, and it is a draft until it is published.
+
 ## Beta 1 (Plow)
 
 ### Automatic multi-WAN load balancing

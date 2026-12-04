@@ -14,8 +14,10 @@ Not a public release. It stays test-only and is not tagged or published.
 - User-definable custom themes, with the Jarvis theme still built in.
 - Install instructions, a bug-reporting path, and draft release notes for this first public release.
 
-## 1.0.7 - Build from a reference
+## 1.0.7 - Build from a reference, and in-app updates
+- Fixes from the 1.0.6 test: Local AI sections resize vertically and keep their heights, model search runs again when the query or filters change, category and fit filters match the rows, the license line stays on one line, saved memory is used in every chat, and times use this computer's time zone.
 - Stronger coding: rebuild an application or website from a reference, screenshot, or spec.
+- About tab Update: Check now, and a schedule (Manual, Daily, Weekly, Monthly, or Never) that stays across upgrades. A Cyberdeck OS Flatpak remote is used when it is present. Otherwise GitHub Releases. Download only after confirm. Check the sha256 or the Flatpak signature. Install for this user. Keep the previous bundle. Say so when there is no connection.
 
 ## 1.0.8 - Hardware interface and Right to Repair
 - Interface with GPIO, serial (COM), and USB devices for debugging, analysis, and hardware-level code.

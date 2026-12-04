@@ -10,6 +10,8 @@ import json
 import os
 import time
 
+from localtime import format_local
+
 TTL_MS = 10 * 60 * 1000
 
 HELPER_WHY = {
@@ -99,7 +101,7 @@ def note_root_requests(items, now_ms, audit):
 
 
 def audit_line(source, feature, action, why, outcome, when=None):
-    stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime((when or time.time() * 1000) / 1000))
+    stamp = format_local((when or time.time() * 1000) / 1000)
     fields = {
         'source': source,
         'feature': feature,

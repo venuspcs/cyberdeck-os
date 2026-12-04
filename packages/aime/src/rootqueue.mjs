@@ -1,6 +1,7 @@
 // Agent root requests wait in a queue. They expire. They never start a password prompt.
 import fs from 'node:fs'
 import path from 'node:path'
+import { formatLocal } from './localtime.mjs'
 
 export const ROOT_TTL_MS = 10 * 60 * 1000
 
@@ -16,7 +17,7 @@ export function splitRootRequests(list, now) {
 }
 
 export function auditLine({ source, feature, action, why, outcome, when = Date.now() }) {
-  const stamp = new Date(when).toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const stamp = formatLocal(when)
   const fields = { source, feature, action, why, outcome }
   const body = Object.entries(fields).map(([key, value]) => `${key}=${JSON.stringify(String(value ?? ''))}`).join(' ')
   return `${stamp} ${body}`

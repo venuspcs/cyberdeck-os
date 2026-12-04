@@ -1,4 +1,13 @@
-AIME 1.0.3 restores chat. The window sends its session token with every message. Piper voices on a folder you chose for Local AI are used when that folder has voice files.
+AIME 1.0.7 is a draft. Install it and try it before it is published. The last public release is 1.0.2.
+
+## What changed
+
+- Local AI sections drag up and down, and the heights stay.
+- Search runs again when you change the words, the size, the category, or "fits this machine". Code search returns code models, and the list says how many matched. The license line stays on one line.
+- Saved memory notes are used in every chat. Change or delete them and the next message follows.
+- Times use this computer's time zone.
+- Rebuild an app or a website from a spec, a file, or a screenshot.
+- About can check for a newer AIME. You pick Manual, Daily, Weekly, Monthly, or Never. Nothing downloads until you confirm. The file is checked, then installed for your user. The previous bundle is kept. If you are offline, AIME says there is no connection.
 
 ## Install
 
@@ -9,11 +18,21 @@ AIME 1.0.3 restores chat. The window sends its session token with every message.
 4. Install it: `flatpak install --user @BUNDLE@`
 5. Open **AIME** from your app menu, or run `flatpak run io.github.venuspcs.AIME`.
 
+## Upgrade from 1.0.6 or 1.0.2
+
+Chat, memory, and jobs stay on this computer. Install the new file the same way:
+
+`sha256sum -c SHA256SUMS`
+
+`flatpak install --user @BUNDLE@`
+
+To go back, install the older bundle with `flatpak install --user` again. After this version, About can also roll back to the previous bundle it kept.
+
 Flatpak fetches the freedesktop 25.08 runtime from Flathub when you do not already have it. AIME uses Ollama on the same computer for its models, and it does not download a model until you agree.
 
-Remove it with `flatpak uninstall io.github.venuspcs.AIME`.
+Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
 
 ## Security
 
-- AIME never runs as root. Anything that needs root asks for your password through your desktop's own prompt, every time. AIME does not keep that password.
+- AIME never runs as root. The update installs with Flatpak for your user. It does not use sudo.
 - The coding agent runs in a sandbox with no network and no access to the host. It cannot use your session bus, and it only sees the project folder you gave it.

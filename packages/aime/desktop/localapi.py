@@ -53,7 +53,10 @@ def request_json(method, url, body=None, headers=None, timeout=5):
         parts = urlsplit(url)
         conn = UnixHTTPConnection(sock)
         conn.timeout = timeout
-        conn.request(method, parts.path or '/', data, hdrs)
+        target = parts.path or '/'
+        if parts.query:
+            target += '?' + parts.query
+        conn.request(method, target, data, hdrs)
         resp = conn.getresponse()
         raw = resp.read()
         if resp.status >= 400:

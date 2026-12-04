@@ -13,8 +13,21 @@ export function quantFromFilename(name) {
   return m ? m[1] : ''
 }
 
-export function rowsFromCatalog(entries, { query = '', task = '', onlyFit = false, nodeMem = null, rc = {} } = {}) {
+function matchesTask(task, tags, pr) {
+  const t = String(task || '').trim().toLowerCase()
+  if (!t || t === 'any') return true
+  const has = name => (tags || []).includes(name)
+  // A tools tag is not a category. Code means a code tag or a coding-tuned model name.
+  if (t === 'code') return has('code') || !!pr.caps.code
+  if (t === 'chat') return has('chat') || !!pr.caps.chat
+  if (t === 'reason') return has('reason') || !!pr.caps.reason
+  if (t === 'vision') return has('vision')
+  return has(t)
+}
+
+export function rowsFromCatalog(entries, { query = '', task = '', onlyFit = false, maxGB = 0, nodeMem = null, rc = {} } = {}) {
   const q = String(query || '').trim().toLowerCase()
+  const limit = Number(maxGB) || 0
   const out = []
   const seen = new Set()
   for (const e of entries || []) {
@@ -26,10 +39,8 @@ export function rowsFromCatalog(entries, { query = '', task = '', onlyFit = fals
       if (seen.has(model)) continue
       const tags = e.tags || []
       const pr = profile({ model, params: `${paramsB}B`, capabilities: tags.includes('tools') ? ['completion', 'tools'] : ['completion'] })
-      if (task === 'code' && !pr.caps.code && !tags.includes('code') && !tags.includes('tools')) continue
-      if (task === 'chat' && !tags.includes('chat') && !pr.caps.chat) continue
-      if (task === 'reason' && !pr.caps.reason && !tags.includes('reason')) continue
-      if (task === 'vision' && !tags.includes('vision')) continue
+      if (!matchesTask(task, tags, pr)) continue
+      if (limit && (Number(sizeGB) || 0) > limit) continue
       const fit = nodeMem ? fits({ sizeGB: Number(sizeGB) || 0, nodeMem }, rc) : { ok: true, why: 'size only' }
       if (onlyFit && !fit.ok) continue
       seen.add(model)
@@ -46,6 +57,11 @@ export function rowsFromCatalog(entries, { query = '', task = '', onlyFit = fals
     }
   }
   return out
+}
+
+export function discoverResult(entries, opts = {}) {
+  const rows = rowsFromCatalog(entries, opts)
+  return { rows: rows.slice(0, 80), count: rows.length }
 }
 
 export function parseHfModels(payload) {

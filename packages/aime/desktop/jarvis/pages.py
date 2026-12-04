@@ -84,7 +84,7 @@ class MemoryPage(QWidget):
     def __init__(self, main):
         super().__init__(); self.main = main; self._items = []; v = QVBoxLayout(self)
         h = QLabel('MEMORY'); h.setObjectName('h2'); v.addWidget(h)
-        d = wrap_label('Notes and recent questions stay in the user data folder, outside the app install, so an upgrade does not wipe them. Paste a note into chat when you want AIME to use it; nothing here is sent anywhere.', 'dim'); v.addWidget(d)
+        d = wrap_label('Notes stay in the user data folder, outside the app install, so an upgrade does not wipe them. Saved notes are added to every chat on this computer. Save to update them. Clear the box and save, or delete the file, and the next message no longer includes them. Nothing here is sent off this computer.', 'dim'); v.addWidget(d)
         row = QHBoxLayout(); self.notes = QPlainTextEdit(); self.notes.setPlaceholderText('Things AIME should remember (conventions, preferences, project facts)…'); row.addWidget(self.notes, 3)
         side = QVBoxLayout(); l = QLabel('RECENT QUESTIONS'); l.setObjectName('dim'); side.addWidget(l); self.recent = QListWidget(); side.addWidget(self.recent, 1); row.addLayout(side, 2); v.addLayout(row, 1)
         b = QHBoxLayout(); self.save_b = QPushButton('Save notes'); self.delete_b = QPushButton('Delete selected'); self.clear_b = QPushButton('Clear all history'); self.state = QLabel(''); self.state.setObjectName('dim')

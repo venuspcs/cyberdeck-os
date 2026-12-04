@@ -9,7 +9,8 @@
   <launchable type="desktop-id">io.github.venuspcs.AIME.desktop</launchable>
   <url type="homepage">https://github.com/venuspcs/cyberdeck-os</url>
   <releases>
-    <release version="1.0.6" date="2026-12-02" type="stable"><description><p>First public release. Fixes from the 1.0.5 test, custom themes, and chat, memory, and job history kept in the user data folder across upgrades. 1.0.5 stays test-only.</p></description></release>
+    <release version="1.0.7" date="2026-12-04" type="stable"><description><p>Local AI sections resize and stay that way. Model search runs again when the filters change. Saved memory is used in chat. Times use this computer's time zone. AIME can rebuild an app from a reference. The About tab can check for an update and install it for this user.</p></description></release>
+    <release version="1.0.6" date="2026-12-02" type="development"><description><p>Test build. Custom themes, and chat, memory, and job history kept in the user data folder. Not a public release.</p></description></release>
     <release version="1.0.5" date="2026-12-02" type="development"><description><p>Test-only build. AMD GTT memory is counted, the model database can search Ollama and Hugging Face, and a download starts only after you confirm.</p></description></release>
     <release version="1.0.4" date="2026-12-01" type="stable"><description><p>Tool and audit requests start a job, failed jobs keep a log, and a picked model is the one that runs.</p></description></release>
     <release version="1.0.3" date="2026-12-01" type="stable"><description><p>Chat sends the session token, and Piper voices on a chosen drive are found.</p></description></release>

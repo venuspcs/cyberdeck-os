@@ -66,7 +66,7 @@ async function refresh(){
   const s=await api('/api/status');$('node').textContent=`${s.self.name} · load ${s.self.load} · ${s.self.busy} running`
   const peers=$('peers');clear(peers)
   if(!s.peers.length)peers.textContent='none yet'
-  else s.peers.forEach(p=>{const d=txt('div','','item');d.append(txt('b',p.name),document.createElement('br'),document.createTextNode(`${p.models.length} models · load ${p.load} · ${p.busy?'busy':'idle'}`));peers.append(d)})
+  else s.peers.forEach(p=>{const d=txt('div','','item');d.append(txt('b',p.name),document.createElement('br'),document.createTextNode(`${p.models.length} models · load ${p.load} · ${p.busy?'busy':'idle'} · last seen ${localStamp(p.seen)}`));peers.append(d)})
   allModels=await api('/api/models')
   const models=$('models');clear(models)
   if(!allModels.length)models.append(txt('span','no models — pull one with Ollama','warn'))
@@ -81,7 +81,7 @@ async function refresh(){
   if(cur)run.value=cur.runOn;else if(keep)run.value=keep
   const jobs=$('jobs')
   const js=await api('/api/jobs');clear(jobs)
-  js.slice(0,15).forEach(j=>{const item=txt('div','','item');const dot=txt('span','●',j.status=='done'?'ok':j.status=='error'||j.status=='cancelled'?'err':'warn');item.append(dot,document.createTextNode(' '+j.project+' '),txt('span','@'+j.node,'small'));item.onclick=()=>watch(j.id);jobs.append(item)})
+  js.slice(0,15).forEach(j=>{const item=txt('div','','item');const dot=txt('span','●',j.status=='done'?'ok':j.status=='error'||j.status=='cancelled'?'err':'warn');const clock=localStamp(j.started)+(j.ended?' – '+localStamp(j.ended):'');item.append(dot,document.createTextNode(' '+j.project+' '),txt('span',clock+' @'+j.node,'small'));item.onclick=()=>watch(j.id);jobs.append(item)})
   refreshX().catch(()=>{})
 }
 function fillModels(p){const sel=$('model');clear(sel);const auto=txt('option','🧭 auto (router picks per task)');auto.value='';if(p.model.provider=='auto')auto.selected=true;sel.append(auto)
@@ -92,8 +92,9 @@ async function saveProject(){if(!cur)return;cur=await api('/api/projects',{name:
 async function runTask(){if(!cur)return alert('pick a project');const j=await api('/api/jobs',{project:cur.name,task:$('task').value,model:$('model').value?JSON.parse($('model').value):undefined,runOn:$('runOn').value});watch(j.id)}
 async function jobAct(a){if(!curJob)return;if(a=='stop')await api('/api/jobs/'+curJob+'/stop',{});else await api('/api/jobs/'+curJob+'/decide',{action:a})}
 async function watch(id){curJob=id;$('log').textContent=''}
-async function poll(){if(!curJob)return;const j=await api('/api/jobs/'+curJob);$('jobstate').textContent=`${j.status} on ${j.node} · ${j.model.provider}/${j.model.model}`
-  $('log').textContent=j.events.filter(e=>!(e.type=='status'&&/step_|turn_start/.test(e.phase))).map(e=>e.type=='final'?'':(e.type=='status'?'· '+e.phase:(e.type=='tool_call'||e.type=='tool'?'🔧 ':'')+(e.text||e.message||e.name||JSON.stringify(e)))).filter(Boolean).join('\n')+(j.result?'\n\n=== RESULT ===\n'+j.result:'');$('log').scrollTop=1e9}
+function localStamp(ms){if(!ms)return '';const d=new Date(Number(ms));if(Number.isNaN(d.getTime()))return '';return d.toLocaleString(undefined,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'short'})}
+async function poll(){if(!curJob)return;const j=await api('/api/jobs/'+curJob);$('jobstate').textContent=`${j.status} on ${j.node} · ${j.model.provider}/${j.model.model} · ${localStamp(j.started)}`
+  $('log').textContent=j.events.filter(e=>!(e.type=='status'&&/step_|turn_start/.test(e.phase))).map(e=>e.type=='final'?'':(e.at?localStamp(e.at)+' ':'')+(e.type=='status'?'· '+e.phase:(e.type=='tool_call'||e.type=='tool'?'🔧 ':'')+(e.text||e.message||e.name||JSON.stringify(e)))).filter(Boolean).join('\n')+(j.result?'\n\n=== RESULT ===\n'+j.result:'');$('log').scrollTop=1e9}
 async function refreshX(){
   const spend=await api('/api/x/spend'), prices=await api('/api/x/prices'), accounts=await api('/api/x/accounts')
   $('xspend').textContent=`Spent $${Number(spend.spentUsd||0).toFixed(3)} of $${Number(spend.capUsd||0).toFixed(3)}`

@@ -19,7 +19,9 @@ import { loadSessionToken, bearerMatches, tokenEquals, cookieValue, newJobToken 
 import { appendAudit, splitRootRequests } from './rootqueue.mjs'
 import { pairingAcceptable, pairingProblem, newPairingSecret } from './pairing.mjs'
 import { goRequest, statusRequest, chooseGoModel, dedupeChain, chatPrefix, summaryWithSteps, tidySummary, formatJobLog, jobLogName, LIGHT_PEER_TIMEOUT_MS, activeJobReport } from './jobtext.mjs'
-import { rowsFromCatalog, parseHfModels, readHfCache, writeHfCache, pullAllowed, formatPullLine, removalPlan } from './discover.mjs'
+import { discoverResult, parseHfModels, readHfCache, writeHfCache, pullAllowed, formatPullLine, removalPlan } from './discover.mjs'
+import { formatLocal } from './localtime.mjs'
+import { readMemoryNotes, withMemory } from './memory.mjs'
 import { jobsDir } from './jobsdir.mjs'
 import { socketPath, pairingSecretPath } from './apitoken.mjs'
 import { xWriteBlocked } from './xgate.mjs'
@@ -151,7 +153,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.6', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.7', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -172,7 +174,8 @@ function pickNode(project) {
   return p ? p.name : null
 }
 
-function emit(job, ev) { job.events.push(ev); if (job.events.length > 2000) job.events.shift(); job.subs?.forEach(f => f(ev)); if (ev?.type === 'error') writeJobLog(job) }
+function emit(job, ev) { if (ev && ev.at == null) ev.at = Date.now(); job.events.push(ev); if (job.events.length > 2000) job.events.shift(); job.subs?.forEach(f => f(ev)); if (ev?.type === 'error') writeJobLog(job) }
+function markEnded(job) { if (job && !job.ended) job.ended = Date.now() }
 function jobLogFile(job) {
   return path.join(projectDir(job.project), '.aime', jobLogName(job.id))
 }
@@ -180,13 +183,14 @@ function writeJobLog(job) {
   try {
     const file = jobLogFile(job)
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, formatJobLog(job), { mode: 0o600 })
+    fs.writeFileSync(file, formatJobLog(job, formatLocal), { mode: 0o600 })
     try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ }
   } catch { /* the GUI still shows job.result */ }
 }
 function failJob(job, text) {
   job.status = 'error'
   job.complete = false
+  markEnded(job)
   job.result = text || job.result || 'The job failed before it recorded a result.'
   emit(job, { type: 'error', text: job.result })
   writeJobLog(job)
@@ -227,7 +231,7 @@ const decide = (job, v) => job._decide ? (job.awaiting = null, job._decide(v), t
 async function cancelJob(job, why = 'stopped by user') {
   if (!isActive(job)) return false
   const was = job.status
-  job.status = 'cancelled'; job.awaiting = null; job.result = `Job cancelled (${why}).`
+  job.status = 'cancelled'; job.awaiting = null; markEnded(job); job.result = `Job cancelled (${why}).`
   emit(job, { type: 'route', text: `🛑 Job ${job.id.slice(0, 8)} cancelled: ${why}` })
   decide(job, 'cancel')
   try { job.ollamaAbort?.abort() } catch {}
@@ -642,7 +646,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
       } else {
         await Promise.all(lights.map(s => finishLight(job, s, task)))
       }
-      job.status = 'done'; job.complete = best.complete; job.result = summaryWithSteps(best.result, job.doneSteps)
+      job.status = 'done'; job.complete = best.complete; markEnded(job); job.result = summaryWithSteps(best.result, job.doneSteps)
       writeJobLog(job)
     } else failJob(job, job.result || 'The job failed before it recorded a result.')
     } catch (e) {
@@ -783,8 +787,9 @@ async function agentCompletion(b, res) {
       console.log(`Project override: using ${m.provider}/${m.model} (set in .aime/project.json)`)
     }
     const { aime_voice, ...rest } = b
+    const notes = readMemoryNotes()
     if (voice) {
-      try { return await router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: voiceSystem() }, ...history.slice(-6)], tools: undefined }, res, {}) }
+      try { return await router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(voiceSystem(), notes) }, ...history.slice(-6)], tools: undefined }, res, {}) }
       catch (e) {
         console.error('voice: model request failed:', e?.message || e)
         if (!res.headersSent) return replyText(b, res, 'I heard you, but the model did not answer. Ollama is not reachable.')
@@ -792,7 +797,7 @@ async function agentCompletion(b, res) {
       }
     }
     const shown = chatPrefix(prefix)
-    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: CHAT_SYSTEM }, ...history], tools: undefined }, res, shown ? { prefix: '*' + shown.replace(/\n/g, '*  \n*') + '*' } : {})
+    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(CHAT_SYSTEM, notes) }, ...history], tools: undefined }, res, shown ? { prefix: '*' + shown.replace(/\n/g, '*  \n*') + '*' } : {})
   }
   let job
   if (sm) {                                            // reattach to a running or finished job
@@ -858,7 +863,7 @@ async function followJob(job, b, res, reattached, quiet = false) {
 
 async function handle(req, res, surface) {
   const url = new URL(req.url, 'http://127.0.0.1'); const p = url.pathname
-  if (p.startsWith('/v1/')) res.on('finish', () => console.log(`${new Date().toISOString()} ${req.socket.remoteAddress} ${req.method} ${p} -> ${res.statusCode}`))
+  if (p.startsWith('/v1/')) res.on('finish', () => console.log(`${formatLocal()} ${req.socket.remoteAddress} ${req.method} ${p} -> ${res.statusCode}`))
   try {
     if (surface === 'peer') {
       if (!peerHostAllowed(cfg, req.socket.remoteAddress)) return send(res, 403, { error: 'forbidden' })
@@ -936,11 +941,12 @@ async function handle(req, res, surface) {
         } catch { /* the cached catalog still answers */ }
       }
       const mem = { ...M.memInfo(), reclaimGB: 0 }
-      const rows = rowsFromCatalog([...catalog.load(), ...hf], {
+      const found = discoverResult([...catalog.load(), ...hf], {
         query: q, task: url.searchParams.get('task') || '', onlyFit: url.searchParams.get('fit') === '1',
+        maxGB: Number(url.searchParams.get('maxgb') || 0) || 0,
         nodeMem: mem, rc: cfg.router || {},
       })
-      return send(res, 200, { rows: rows.slice(0, 80), offline: !online })
+      return send(res, 200, { rows: found.rows, count: found.count, offline: !online })
     }
     if (p === '/api/discover/pull' && req.method === 'POST') {
       const b = await body(req)

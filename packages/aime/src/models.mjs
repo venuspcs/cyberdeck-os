@@ -312,7 +312,7 @@ export function fits(c, rc = {}) {
 }
 
 // ---------- task classification + selection ----------
-const HARD = /\b(refactor|architecture|multi-?file|entire|whole (app|site|project|repo)|clone|replicate|recreate|reverse|from scratch|complex|algorithm|concurren|race condition|security|optimi[sz]e|migrate|rewrite|framework)\b/i
+const HARD = /\b(refactor|architecture|multi-?file|entire|whole (app|site|project|repo)|clone|replicate|recreate|rebuild|reverse|from scratch|from a reference|screenshot|complex|algorithm|concurren|race condition|security|optimi[sz]e|migrate|rewrite|framework)\b/i
 export function classify(task, conversational) {
   if (conversational) return { type: 'chat', hard: false }
   return { type: 'code', hard: HARD.test(task) || task.length > 500 }

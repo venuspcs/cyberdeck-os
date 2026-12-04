@@ -69,15 +69,18 @@ export function summaryWithSteps(text, doneSteps) {
   return `${tidy}\n\n**Steps finished**\n${done.map(s => `- ${s}`).join('\n')}`
 }
 
-export function formatJobLog(job) {
+export function formatJobLog(job, stamp = value => value) {
   const j = job || {}
   const model = j.model ? `${j.model.provider || ''}/${j.model.model || ''}` : ''
-  const events = (j.events || []).map(e => `[${e.type || 'info'}] ${e.text || ''}`)
+  const when = value => (value ? stamp(value) : '')
+  const events = (j.events || []).map(e => `${e.at ? when(e.at) + ' ' : ''}[${e.type || 'info'}] ${e.text || ''}`)
   const result = j.result || (j.status === 'error' ? '(no result was recorded)' : '')
   return [
     `job ${j.id || ''}`,
     `project ${j.project || ''}`,
     `status ${j.status || ''}`,
+    ...(j.started ? [`started ${when(j.started)}`] : []),
+    ...(j.ended ? [`ended ${when(j.ended)}`] : []),
     `model ${model}`,
     `task ${j.task || ''}`,
     '',

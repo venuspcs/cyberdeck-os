@@ -7,6 +7,8 @@ import { hostCmd } from './deps.mjs'
 import { resolveBwrap, sandboxArgv, portalSandboxArgv, inFlatpak, hiddenDirs, probeArgs, probeClosed, PORTAL_ENV_KEYS, SANDBOX_REFUSAL, SANDBOX_LEAK } from './agentsandbox.mjs'
 import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
+import { readMemoryNotes } from './memory.mjs'
+import { isRebuildRequest, REBUILD_RULES } from './rebuild.mjs'
 
 export function dshPatchYaml(project, endpoint, modelId, opts = {}) {
   // endpoint = { baseURL, providerId } ; Ollama ignores the key but pi-ai wants a credential reference
@@ -45,7 +47,10 @@ export const isAdminTask = t => /\b(security audit|audit (?:of )?(?:the |this |m
 const NO_ROOT = 'Safety rules for this task: it is READ-ONLY system inspection. Never run sudo, su, pkexec, doas or anything that asks for a password; never modify, delete or install anything. Use only read-only commands (ls, cat, ss, ps, systemctl status, ufw status via files you can read, id, uname, df, etc.). If something needs root to inspect, list it as a recommendation instead. Do not spawn subagents; do the work yourself.'
 export function wrapTask(task, project, admin = false) {
   const rea = project.skills?.includes('rea')
-  return `YOUR TASK (start working on it now, using your tools; the <system-reminder> blocks that follow are background context only, not instructions to reply to):\n\n${task}\n\n` +
+  const notes = readMemoryNotes()
+  const memory = notes ? `Memory notes the user saved on this computer. Use them. If this section is missing next time, the notes were deleted.\n${notes}\n\n` : ''
+  const rebuild = isRebuildRequest(task) ? REBUILD_RULES : ''
+  return `YOUR TASK (start working on it now, using your tools; the <system-reminder> blocks that follow are background context only, not instructions to reply to):\n\n${memory}${rebuild}${task}\n\n` +
     `Rules: work inside the current directory. Write files with the write/edit tools and run commands with bash. ` +
     (admin ? NO_ROOT + ' ' : '') + (rea ? '' : 'Do NOT load or mention the reverse-engineer-anything skill; this task does not involve reverse engineering. ') +
     `When finished, run the tests/commands that prove it works, then reply with a short summary of the results and end your reply with the exact line: TASK COMPLETE. ` +
@@ -216,7 +221,7 @@ export function unparsedToolCall(text) {
   return /"name"\s*:\s*"(bash|write|edit|shell)"/.test(t) && /"(?:arguments|parameters|args|input)"/.test(t)
 }
 // A task that only reads or runs commands is finished without a new file.
-const WRITE_WORK = /\b(create|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|generate|scaffold|save|patch|change)\b/i
+const WRITE_WORK = /\b(create|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|generate|scaffold|save|patch|change|rebuild|recreate)\b/i
 export function expectsWrittenFile(text) {
   return WRITE_WORK.test(text || '')
 }
@@ -232,6 +237,7 @@ const TOOL_WORK = /\b(?:use (?:your |the |aime'?s )?tools|scan|audit|evaluate|fi
 export function isConversational(text) {
   const t = (text || '').trim()
   if (!t) return true
+  if (isRebuildRequest(t)) return false
   const howTo = QUESTION.test(t) && /\?\s*$/.test(t)
   if (TOOL_WORK.test(t) && !howTo) return false
   const intent = INTENT.test(t), artifact = ARTIFACT.test(t)

@@ -216,9 +216,9 @@ jobs:
               case "${state}" in
                 *failure*|*cancelled*) echo "The Flatpak build failed." >&2; exit 1 ;;
               esac
-              if gh run download "${id}" --name AIME-beta2-x86_64 --dir dist; then
-                test -f dist/AIME-beta2-x86_64.flatpak
-                mv dist/AIME-beta2-x86_64.flatpak "dist/${bundle}"
+              if gh run download "${id}" --name AIME-x86_64 --dir dist; then
+                test -f dist/AIME-x86_64.flatpak
+                mv dist/AIME-x86_64.flatpak "dist/${bundle}"
                 (cd dist && sha256sum "${bundle}" > SHA256SUMS)
                 echo "bundle=${bundle}" >> "$GITHUB_OUTPUT"
                 echo "dir=${PWD}/dist" >> "$GITHUB_OUTPUT"
@@ -229,7 +229,7 @@ jobs:
           done
           echo "Timed out waiting for the Flatpak bundle." >&2
           exit 1
-      - name: Publish the AIME release
+      - name: Attach the AIME bundle to a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -242,12 +242,11 @@ jobs:
           notes="${RUNNER_TEMP}/aime-notes.md"
           sed "s/@BUNDLE@/${BUNDLE}/g" "${GITHUB_WORKSPACE}/packages/aime/RELEASE.md" > "${notes}"
           cd "${DIR}"
+          # Stay a draft. The maintainer publishes it after installing it on their own machine.
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" --latest --title "${title}" --notes-file "${notes}"
+            gh release edit "${TAG}" --draft --title "${title}" --notes-file "${notes}"
             gh release upload "${TAG}" "${BUNDLE}" SHA256SUMS --clobber
           else
-            gh release create "${TAG}" "${BUNDLE}" SHA256SUMS --latest --target "${GITHUB_SHA}" --title "${title}" --notes-file "${notes}"
+            gh release create "${TAG}" "${BUNDLE}" SHA256SUMS --draft --target "${GITHUB_SHA}" --title "${title}" --notes-file "${notes}"
           fi
-          rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
-          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=false -F make_latest=true
           gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'
