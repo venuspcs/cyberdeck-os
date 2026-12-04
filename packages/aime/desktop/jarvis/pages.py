@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import (QCheckBox, QHBoxLayout, QHeaderView, QLabel, QListW
                              QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 from .theme import wrap_label
 from local_ai.manage import plan_model_removal
+from sectionresize import VerticalSection
 from userdata import (delete_history_item, load_history, memory_file, merge_questions, migrate_legacy,
                       questions_from_turns, save_history)
 
@@ -24,7 +25,8 @@ class ModelsPage(QWidget):
         super().__init__(); self.main = main; self._rows = []; v = QVBoxLayout(self)
         h = QLabel('MODELS'); h.setObjectName('h2'); v.addWidget(h)
         self.t = QTableWidget(0, 5); self.t.setHorizontalHeaderLabels(['', 'Model', 'Where', 'Size', 'Good for']); self.t.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers); self.t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows); self.t.verticalHeader().hide(); self.t.setAlternatingRowColors(True); v.addWidget(self.t, 1)
+        self.t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers); self.t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows); self.t.verticalHeader().hide(); self.t.setAlternatingRowColors(True)
+        self.models_section = VerticalSection('jarvis.models', self.t, 320, label='Models'); v.addWidget(self.models_section)
         self.remove_b = QPushButton('Uninstall selected…'); self.remove_b.clicked.connect(self.uninstall_selected); v.addWidget(self.remove_b)
         d = wrap_label('The router (auto) picks per task and always checks free RAM first; before every job you see the plan and can Go, Download a suggestion, Exclude a model, or STOP. There is no fixed size cap unless you set one under Settings. Uninstall asks before it removes a model.')
         v.addWidget(d)
@@ -85,8 +87,10 @@ class MemoryPage(QWidget):
         super().__init__(); self.main = main; self._items = []; v = QVBoxLayout(self)
         h = QLabel('MEMORY'); h.setObjectName('h2'); v.addWidget(h)
         d = wrap_label('Notes stay in the user data folder, outside the app install, so an upgrade does not wipe them. Saved notes are added to every chat on this computer. Save to update them. Clear the box and save, or delete the file, and the next message no longer includes them. Nothing here is sent off this computer.', 'dim'); v.addWidget(d)
-        row = QHBoxLayout(); self.notes = QPlainTextEdit(); self.notes.setPlaceholderText('Things AIME should remember (conventions, preferences, project facts)…'); row.addWidget(self.notes, 3)
-        side = QVBoxLayout(); l = QLabel('RECENT QUESTIONS'); l.setObjectName('dim'); side.addWidget(l); self.recent = QListWidget(); side.addWidget(self.recent, 1); row.addLayout(side, 2); v.addLayout(row, 1)
+        row = QHBoxLayout(); self.notes = QPlainTextEdit(); self.notes.setPlaceholderText('Things AIME should remember (conventions, preferences, project facts)…')
+        self.notes_section = VerticalSection('jarvis.memory_notes', self.notes, 280, label='Memory notes'); row.addWidget(self.notes_section, 3)
+        side = QVBoxLayout(); l = QLabel('RECENT QUESTIONS'); l.setObjectName('dim'); side.addWidget(l); self.recent = QListWidget()
+        self.questions_section = VerticalSection('jarvis.memory_questions', self.recent, 280, label='Recent questions'); side.addWidget(self.questions_section, 1); row.addLayout(side, 2); v.addLayout(row, 1)
         b = QHBoxLayout(); self.save_b = QPushButton('Save notes'); self.delete_b = QPushButton('Delete selected'); self.clear_b = QPushButton('Clear all history'); self.state = QLabel(''); self.state.setObjectName('dim')
         b.addWidget(self.save_b); b.addWidget(self.delete_b); b.addWidget(self.clear_b); b.addWidget(self.state, 1); v.addLayout(b)
         self.save_b.clicked.connect(self.save); self.delete_b.clicked.connect(self.delete_selected); self.clear_b.clicked.connect(self.clear_all); self.load()

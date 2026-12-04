@@ -76,13 +76,15 @@ class XPage(QWidget):
         self.secret.setPlaceholderText('leave blank to keep the saved secret')
         cap = QHBoxLayout(); self.cap = QDoubleSpinBox(); self.cap.setRange(0, 10000); self.cap.setDecimals(2); self.cap.setPrefix('$'); self.spent = QLabel('spent $0.000')
         cap.addWidget(self.cap); cap.addWidget(self.spent); capw = QWidget(); capw.setLayout(cap)
-        self.acct = QListWidget(); self.acct.setMaximumHeight(90)
-        self.text = QPlainTextEdit(); self.text.setPlaceholderText('Post, or one line per thread post'); self.text.setMaximumHeight(80)
+        from sectionresize import VerticalSection
+        self.acct = QListWidget(); self.acct_section = VerticalSection('x.accounts', self.acct, 140, label='Accounts')
+        self.text = QPlainTextEdit(); self.text.setPlaceholderText('Post, or one line per thread post')
+        self.text_section = VerticalSection('x.compose', self.text, 120, label='Post text')
         self.reply_to = QLineEdit(); self.reply_to.setPlaceholderText('reply to post id')
         self.target = QLineEdit(); self.target.setPlaceholderText('username or user id')
         self.prices = QLabel('Prices load from the local API.'); self.prices.setWordWrap(True); self.prices.setTextFormat(Qt.TextFormat.PlainText)
-        af.addRow('App client id', self.client); af.addRow('App secret', self.secret); af.addRow('Spend cap', capw); af.addRow('Accounts', self.acct)
-        af.addRow(self.prices); af.addRow(self.text); af.addRow('Reply to', self.reply_to); af.addRow('To', self.target)
+        af.addRow('App client id', self.client); af.addRow('App secret', self.secret); af.addRow('Spend cap', capw); af.addRow('Accounts', self.acct_section)
+        af.addRow(self.prices); af.addRow(self.text_section); af.addRow('Reply to', self.reply_to); af.addRow('To', self.target)
         from PyQt6.QtWidgets import QGridLayout
         grid = QGridLayout()
         actions = (('Save app', self.save_app), ('Connect account', self.connect), ('Post', lambda: self._act('post')), ('Reply', lambda: self._act('reply')), ('Thread', lambda: self._act('thread')), ('DM', lambda: self._act('dm')), ('Block', lambda: self._act('block')), ('Mute', lambda: self._act('mute')), ('Mentions', lambda: self._act('mentions')), ('Followers', lambda: self._act('followers')))
@@ -101,9 +103,10 @@ class XPage(QWidget):
         for label, fn in (('Save limits', self.save_limits), ('Start scan', self.start_scan), ('Stop', self.stop_scan), ('Resume after I sign in', self.resume), ('Publish draft', self.publish)):
             b = QPushButton(label); b.clicked.connect(fn); brow.addWidget(b)
         bv.addLayout(brow)
-        self.drafts_box = QListWidget(); self.drafts_box.setMaximumHeight(80); bv.addWidget(self.drafts_box)
+        self.drafts_box = QListWidget(); self.drafts_section = VerticalSection('x.drafts', self.drafts_box, 140, label='Drafts'); bv.addWidget(self.drafts_section)
         form.addWidget(br)
-        self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setPlaceholderText('Activity log'); form.addWidget(self.log, 1)
+        self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setPlaceholderText('Activity log')
+        self.log_section = VerticalSection('x.log', self.log, 180, label='Activity log'); form.addWidget(self.log_section)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); scroll.setWidget(left); left.setMinimumWidth(0)
         self._split = split
         split.addWidget(scroll)

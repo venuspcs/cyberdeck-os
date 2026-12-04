@@ -12,6 +12,7 @@ from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtS
 from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from disclose import wrap_box
+from sectionresize import VerticalSection, scroll_vertical
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QGroupBox, QScrollArea, QSizePolicy, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
                              QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                              QSpinBox, QSplitter, QSystemTrayIcon, QMenu, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
@@ -718,7 +719,7 @@ class Main(QMainWindow):
 
     # ---- projects
     def build_projects(self):
-        w = QWidget(); h = QHBoxLayout(w); self.pl = QListWidget(); h.addWidget(self.pl, 1)
+        w = QWidget(); h = QHBoxLayout(w); self.pl = QListWidget(); self.projects_section = VerticalSection('projects.list', self.pl, 420, label='Projects'); h.addWidget(self.projects_section, 1)
         right = QWidget(); f = QFormLayout(right)
         self.pj_name = QLabel('-', right); self.pj_model = QComboBox(right); self.pj_run = QComboBox(right); self.pj_excl = QLineEdit(right)
         self.pj_excl.setPlaceholderText('model names to never use in this project, comma separated')
@@ -726,7 +727,7 @@ class Main(QMainWindow):
         btn_host = QWidget(right); btns = QHBoxLayout(btn_host)
         self.pj_save = QPushButton('Save', btn_host); self.pj_use = QPushButton('Use in chat', btn_host); self.pj_open = QPushButton('Open folder', btn_host); self.pj_new = QPushButton('New project…', btn_host)
         for b in (self.pj_save, self.pj_use, self.pj_open, self.pj_new): btns.addWidget(b)
-        f.addRow(btn_host); h.addWidget(right, 2); self.tabs.addTab(w, 'Projects')
+        f.addRow(btn_host); h.addWidget(right, 2); self.tabs.addTab(scroll_vertical(w), 'Projects')
         self.pl.currentRowChanged.connect(self.pick_project); self.pj_new.clicked.connect(self.new_project)
         self.pj_use.clicked.connect(lambda: (self.c_proj.setCurrentText(self.pj_name.text()), self.goto('chat')))
         self.pj_open.clicked.connect(self.open_project_folder)
@@ -764,8 +765,13 @@ class Main(QMainWindow):
 
     # ---- jobs
     def build_jobs(self):
-        w = QWidget(); v = QVBoxLayout(w); self.jt = table(['ID', 'Project', 'Status', 'Started', 'Ended', 'Duration', 'Node', 'Model', 'Task']); sp = QSplitter(Qt.Orientation.Vertical); sp.addWidget(self.jt)
-        self.jd = QPlainTextEdit(); self.jd.setReadOnly(True); self.jd.setFont(QFont('monospace', 9)); sp.addWidget(self.jd); v.addWidget(sp, 1)
+        w = QWidget(); v = QVBoxLayout(w); self.jt = table(['ID', 'Project', 'Status', 'Started', 'Ended', 'Duration', 'Node', 'Model', 'Task'])
+        self.jobs_section = VerticalSection('jobs.list', self.jt, 240, label='Jobs')
+        self.jd = QPlainTextEdit(); self.jd.setReadOnly(True); self.jd.setFont(QFont('monospace', 9))
+        self.detail_section = VerticalSection('jobs.detail', self.jd, 220, label='Job log')
+        stack = QWidget(); stack_v = QVBoxLayout(stack); stack_v.setContentsMargins(0, 0, 0, 0)
+        stack_v.addWidget(self.jobs_section); stack_v.addWidget(self.detail_section)
+        v.addWidget(scroll_vertical(stack), 1)
         row = QHBoxLayout(); self.j_re = QPushButton('Reattach in chat'); self.j_cancel = QPushButton('Cancel job'); self.j_copy = QPushButton('Copy log'); self.j_save = QPushButton('Save log')
         row.addWidget(self.j_re); row.addWidget(self.j_cancel); row.addWidget(self.j_copy); row.addWidget(self.j_save); row.addStretch(1); v.addLayout(row)
         self.tabs.addTab(w, 'Jobs'); self.jt.itemSelectionChanged.connect(self.show_job); self.j_re.clicked.connect(self.reattach); self.j_cancel.clicked.connect(self.cancel_selected)
@@ -847,10 +853,12 @@ class Main(QMainWindow):
         row.addStretch(1); v.addLayout(row)
         self.peer_rows = QVBoxLayout(); v.addLayout(self.peer_rows)
         v.addWidget(QLabel('Online now'))
-        self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load', 'Last seen']); v.addWidget(self.pt, 1)
+        self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load', 'Last seen'])
+        self.peers_section = VerticalSection('peers.online', self.pt, 280, label='Peers')
+        v.addWidget(self.peers_section)
         foot = QLabel('A job can run on a paired machine. Its models appear as peer:<name>/…')
         foot.setWordWrap(True); v.addWidget(foot)
-        self.tabs.addTab(w, 'Peers')
+        self.tabs.addTab(scroll_vertical(w), 'Peers')
         QTimer.singleShot(0, self.refresh_peers)
 
     def _paint_pairing_code(self, fingerprint=None, has_key=None, warning=None):
@@ -1057,7 +1065,9 @@ class Main(QMainWindow):
         self.hw_btn.setToolTip('Opt-in. Steps through CPU, a checked RAM sample, then the smallest installed model at larger contexts. It stops if a sensor gets too hot.')
         self.hw_btn.clicked.connect(self.start_hardware_check)
         hv.addWidget(self.hw_text); hv.addWidget(self.hw_btn); v.addWidget(wrap_box(hw))
-        self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True); v.addWidget(self.s_info, 1)
+        self.s_info = QPlainTextEdit(); self.s_info.setReadOnly(True)
+        self.log_section = VerticalSection('settings.log', self.s_info, 180, label='Service log')
+        v.addWidget(self.log_section)
         rp = QGroupBox('Remember administrator password (optional, off by default)')
         rpv = QVBoxLayout(rp)
         warn = QLabel('While this is on, a password you enter for AIME install, update, or repair is kept in this app\'s memory only, for a limited time. Anything that compromised AIME could use it to run those same allowlisted install/update/repair steps as root. It is never written to AIME\'s config, never logged, and never sent over the network. The coding agent and chat cannot use it. The password is forgotten when the timer ends, when a job finishes (if you chose that), when you press Forget, when you turn this off, and when AIME exits, crashes, or the machine reboots.')

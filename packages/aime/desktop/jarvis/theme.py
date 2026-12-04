@@ -163,4 +163,5 @@ QStatusBar {{ background: {c['panel']}; color: {c['dim']}; border-top: {bw}px so
 QMenu {{ background: {c['panel']}; border: {bw}px solid {c['line']}; }} QMenu::item:selected {{ background: {c['accent']}; color: {c['sel_fg']}; }}
 QToolTip {{ background: {c['panel2']}; color: {c['text']}; border: 1px solid {c['accent_dk']}; }}
 QSplitter::handle {{ background: {c['line']}; }}
+QWidget#sectionGrip {{ background: {c['line']}; border-top: 1px solid {c['accent']}; }}
 """

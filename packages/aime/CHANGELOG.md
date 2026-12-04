@@ -4,7 +4,7 @@
 
 Draft. Not a public release until the draft on GitHub is published. The last public release is 1.0.2. 1.0.6 is not a public release.
 
-- Local AI sections can be dragged up or down, and the heights are remembered.
+- Each Local AI list has its own drag handle: Installed Models, Installed Tools, the tools table, Model database results, and the install log. The height is saved. Jobs, peers, projects, the service log, and the X lists use the same handle.
 - Model search runs again when the query, size, category, or fits-this-machine setting changes. The code category matches code models. The list shows how many models matched. The license line stays on one line.
 - Saved Memory notes are added to every chat. Saving updates the next message. Deleting the notes removes them.
 - Job times, peer last seen, chat times, and logs use this computer's time zone.

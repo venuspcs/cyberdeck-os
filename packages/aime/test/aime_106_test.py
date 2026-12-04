@@ -109,15 +109,26 @@ app.processEvents()
 ok(page.installed_box.title() == 'Installed Models', 'Installed Models is labeled')
 ok(page.tools_box.title() == 'Installed Tools', 'Installed Tools is labeled')
 ok(page.database_box.title() == 'Model database', 'Model database is labeled')
-ok(page.split.orientation() == Qt.Orientation.Vertical and page.split.count() == 5, 'each Local AI section is in one vertical splitter')
-ok(page.installed_box.minimumHeight() >= 80 and page.database_box.minimumHeight() >= 80, 'each section keeps a minimum height')
-ok(page.split.childrenCollapsible() is False, 'the splitter cannot collapse a pane')
+from sectionresize import HeightGrip, VerticalSection
+sections = [page.models_section, page.tools_section, page.catalog_section, page.results_section, page.log_section]
+ok(all(isinstance(s, VerticalSection) and isinstance(s.grip, HeightGrip) for s in sections), 'each Local AI list has its own resize grip')
+ok(len({s.key for s in sections}) == 5, 'each grip remembers a different section')
+ok(all(s.grip.cursor().shape() == Qt.CursorShape.SizeVerCursor for s in sections), 'the grips drag up and down')
 ok(page.model_table.wordWrap() is False, 'the license column stays on one line')
-page.resize(480, 900)
-page.split.setSizes([160, 140, 160, 200, 140])
+before = page.results_section.height()
+page.results_section.apply_height(before + 90)
+page.results_section.persist()
 app.processEvents()
-ok(page.installed_box.height() >= 80 and page.database_box.height() >= 80, 'a small window keeps the sections visible')
-ok(page.log.minimumHeight() >= 80, 'the install log keeps a visible height')
+ok(page.results_section.height() == before + 90, 'the results list grows taller')
+models_h = page.models_section.height()
+grip = page.models_section.grip
+local = QPointF(6, 6)
+glob = grip.mapToGlobal(local)
+grip.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, local, glob, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+grip.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, local, QPointF(glob.x(), glob.y() + 50), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+ok(page.models_section.height() == models_h + 50 and page.tools_section.height() != models_h + 50, 'dragging Installed Models does not resize Installed Tools')
+grip.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, local, glob, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+ok(page.log_section.height() >= 96, 'the install log keeps a visible height')
 page.find_models = lambda: None
 page.model_rows = rows
 page.model_fit.setChecked(True)
@@ -127,6 +138,9 @@ ok(all(r.get('fit') for r in kept) and not any(r['model'] == 'huge:70b' for r in
 w = aime_gui.Main()
 w.show()
 app.processEvents()
+found = {s.key for s in w.findChildren(VerticalSection)}
+for key in ('tools.installed_models', 'tools.installed_tools', 'tools.catalog', 'tools.model_results', 'tools.install_log', 'jobs.list', 'jobs.detail', 'peers.online', 'projects.list', 'settings.log', 'x.accounts', 'x.drafts', 'x.log'):
+    ok(key in found, key + ' has a resize grip')
 headers = w.findChildren(Disclosure)
 ok(len(headers) >= 6, 'settings sections are disclosures')
 sample = headers[0]

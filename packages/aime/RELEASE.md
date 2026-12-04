@@ -2,7 +2,7 @@ AIME 1.0.7 is a draft. Install it and try it before it is published. The last pu
 
 ## What changed
 
-- Local AI sections drag up and down, and the heights stay.
+- Each Local AI list has its own drag handle, and the height stays. That includes Installed Models, Installed Tools, the tools table, Model database results, and the install log.
 - Search runs again when you change the words, the size, the category, or "fits this machine". Code search returns code models, and the list says how many matched. The license line stays on one line.
 - Saved memory notes are used in every chat. Change or delete them and the next message follows.
 - Times use this computer's time zone.

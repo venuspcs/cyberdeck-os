@@ -26,7 +26,7 @@ from updatecheck import (
     is_newer, load_update_settings, newest_release, parse_sha256sums, prepare_github_install,
     save_update_settings, select_update, stage_bundle, verify_sha256,
 )
-from local_ai.layout import load_section_sizes, save_section_sizes
+from local_ai.layout import load_height, load_section_sizes, save_height, save_section_sizes
 
 stamp = format_local(1796401680)  # 2026-12-04 16:28:00 UTC
 ok('2026-12-04 08:28:00' in stamp, 'a UTC instant prints Pacific time')
@@ -45,6 +45,10 @@ ok(text.startswith('AIME REBUILD') and 'one page' in text and 'blue header' in t
 save_section_sizes([210, 180, 240, 300, 120])
 ok(load_section_sizes(5) == [210, 180, 240, 300, 120], 'section heights are remembered')
 ok(load_section_sizes(4) != [210, 180, 240, 300, 120], 'a different section count does not reuse the old heights')
+save_height('tools.installed_models', 240)
+ok(load_height('tools.installed_models', 100) == 240, 'one list height is saved on its own')
+save_height('tools.model_results', 360)
+ok(load_height('tools.installed_models', 100) == 240 and load_height('tools.model_results', 100) == 360, 'changing one list does not change the other')
 
 ok(is_newer('aime-v1.0.7', '1.0.6') and not is_newer('aime-v1.0.2', '1.0.7'), 'version order follows the numbers')
 ok(auto_due('daily', 0, 100) and not auto_due('never', 0, 100) and not auto_due('manual', 0, 100), 'only daily, weekly, and monthly check on their own')
