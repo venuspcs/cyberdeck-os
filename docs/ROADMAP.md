@@ -12,7 +12,7 @@ The checklists under the milestones are the original planning list. Those boxes 
 - [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The current download is Beta 3.
 - [x] **Beta 2 (Harrow).** In-place upgrade on the maintainer's test machines: an Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti. Both booted Plasma on Wayland. No public ISO, and no `v0.5.0-beta2` tag.
 - [x] **Beta 3 (Scythe)**, [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Public pre-release with a Full and a Lite ISO.
-- [ ] **Beta 3.1.** Fixes and additions from Beta 3 hardware testing, for every ISO. The full list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt) and below.
+- [ ] **Beta 3.1.** Private test images, tag `v0.6.1-beta3.1`, kept as a draft release. Not a public download, and not tested on real hardware. The list and the hardware checklist are in [BETA3.1.md](BETA3.1.md). The original notes are in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt) and below.
 - [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 ## Milestone 0 — Planning baseline

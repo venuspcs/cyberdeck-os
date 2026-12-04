@@ -11,5 +11,8 @@ The package installs:
 
 - `/usr/share/keyrings/cyberdeck-archive-keyring.gpg`
 - `/etc/apt/sources.list.d/cyberdeck.sources` (a conffile)
+- `/etc/apt/preferences.d/cyberdeck-archive.pref` (a conffile, pin priority 700)
+
+Version 2026.12.05 adds the pin. Do not write `cyberdeck.sources` with a script. The package owns that file, and a second copy makes apt ask which one to keep.
 
 Only the public key is in this repository. The private key is never committed.

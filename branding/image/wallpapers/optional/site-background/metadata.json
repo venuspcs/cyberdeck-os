@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Cyberdeck OS"
+            }
+        ],
+        "Id": "cyberdeck-site-background",
+        "License": "Optional Cyberdeck OS wallpaper. Not a default. Untested on real hardware.",
+        "Name": "Site Background (optional)"
+    }
+}

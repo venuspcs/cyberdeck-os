@@ -1,0 +1,135 @@
+#!/bin/sh
+# Fingerprint and smartcard prompts stay off unless that hardware is present.
+# KScreenLocker asks PAM for kde-fingerprint and kde-smartcard. If those
+# service files are missing, PAM uses the "other" service and the lock
+# screen shows the hints anyway.
+set -eu
+
+render() {
+	kind=$1
+	enabled=$2
+	case "${kind}" in
+		fingerprint)
+			if [ "${enabled}" = yes ]; then
+				cat <<'EOF'
+# Cyberdeck OS. A fingerprint reader is present.
+auth requisite pam_nologin.so
+auth required pam_fprintd.so
+EOF
+			else
+				cat <<'EOF'
+# Cyberdeck OS. No fingerprint reader. Deny immediately so PAM does not
+# fall back to the "other" service and the lock screen stays on password.
+auth requisite pam_deny.so
+EOF
+			fi
+			;;
+		smartcard)
+			if [ "${enabled}" = yes ]; then
+				cat <<'EOF'
+# Cyberdeck OS. A smartcard reader is present.
+auth requisite pam_nologin.so
+auth required pam_pkcs11.so wait_for_card
+EOF
+			else
+				cat <<'EOF'
+# Cyberdeck OS. No smartcard reader. Deny immediately so the lock screen
+# does not show a smartcard hint.
+auth requisite pam_deny.so
+EOF
+			fi
+			;;
+		*)
+			echo "unknown authenticator ${kind}" >&2
+			exit 2
+			;;
+	esac
+}
+
+fingerprint_present() {
+	case "${CYBERDECK_LOCK_FINGERPRINT:-auto}" in
+		yes) return 0 ;;
+		no) return 1 ;;
+	esac
+	if [ -d /sys/class/fprint ]; then
+		return 0
+	fi
+	if command -v fprintd-list >/dev/null 2>&1; then
+		if fprintd-list 2>/dev/null | grep -Eq 'found [1-9]|Device:'; then
+			return 0
+		fi
+	fi
+	return 1
+}
+
+smartcard_present() {
+	case "${CYBERDECK_LOCK_SMARTCARD:-auto}" in
+		yes) return 0 ;;
+		no) return 1 ;;
+	esac
+	for node in /sys/bus/usb/devices/*/bInterfaceClass; do
+		[ -f "${node}" ] || continue
+		class=$(cat "${node}" 2>/dev/null || true)
+		# USB class 0x0b is a smart card reader.
+		if [ "${class}" = "0b" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	fp=$(render fingerprint no)
+	sc=$(render smartcard no)
+	printf '%s\n' "${fp}" | grep -q pam_deny.so
+	printf '%s\n' "${sc}" | grep -q pam_deny.so
+	if printf '%s\n' "${fp}" | grep -q pam_fprintd.so; then
+		echo "fingerprint deny file still loads fprintd" >&2
+		exit 1
+	fi
+	if printf '%s\n' "${sc}" | grep -q pam_pkcs11.so; then
+		echo "smartcard deny file still loads pkcs11" >&2
+		exit 1
+	fi
+	printf '%s\n' "$(render fingerprint yes)" | grep -q pam_fprintd.so
+	printf '%s\n' "$(render smartcard yes)" | grep -q pam_pkcs11.so
+	echo "lock auth self-test passed"
+	exit 0
+fi
+
+if [ "${1:-}" = "--render" ]; then
+	render "${2:?kind}" "${3:?yes-or-no}"
+	exit 0
+fi
+
+fp=no
+sc=no
+if fingerprint_present; then
+	fp=yes
+fi
+if smartcard_present; then
+	sc=yes
+fi
+install -d -m 0755 /etc/pam.d
+render fingerprint "${fp}" > /etc/pam.d/kde-fingerprint
+render smartcard "${sc}" > /etc/pam.d/kde-smartcard
+chmod 0644 /etc/pam.d/kde-fingerprint /etc/pam.d/kde-smartcard
+
+if command -v pam-auth-update >/dev/null 2>&1; then
+	if [ "${fp}" = yes ]; then
+		pam-auth-update --enable fprintd --package || true
+	else
+		pam-auth-update --disable fprintd --package || true
+	fi
+	if [ "${sc}" = yes ]; then
+		pam-auth-update --enable pkcs11 --package || true
+	else
+		pam-auth-update --disable pkcs11 --package || true
+	fi
+fi
+
+if [ -f /etc/xdg/kscreenlockerrc ] && command -v kwriteconfig6 >/dev/null 2>&1; then
+	kwriteconfig6 --file /etc/xdg/kscreenlockerrc --group Authenticators --key Fingerprint "$( [ "${fp}" = yes ] && printf true || printf false )"
+	kwriteconfig6 --file /etc/xdg/kscreenlockerrc --group Authenticators --key Smartcard "$( [ "${sc}" = yes ] && printf true || printf false )"
+fi
+echo "lock auth fingerprint=${fp} smartcard=${sc}"

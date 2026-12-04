@@ -29,6 +29,8 @@ if [ "${1:-}" = "--self-test" ]; then
 	grep -q 'GRUB_BACKGROUND=' "${B}/grub-cyberdeck.cfg"
 	grep -q 'LookAndFeelPackage=org.cyberdeck.desktop' "${B}/kdeglobals"
 	grep -q 'PRETTY_NAME' "${B}/10-uname"
+	grep -q '/etc/skel/.face' "$0"
+	grep -q 'debian-logo.png' "$0"
 	if grep -q 'uname -snrvm' "${B}/10-uname"; then
 		echo "10-uname still prints the Debian uname line" >&2
 		exit 1
@@ -89,6 +91,16 @@ if [ -d "${B}/vendor-logos" ] && [ -d "${B}/emblems" ] && command -v update-alte
 fi
 
 if [ -f "${B}/logo.png" ]; then
+	install -d -m 0755 /usr/share/pixmaps/faces /var/lib/AccountsService/icons /usr/share/sddm/faces /etc/skel
+	install -m 0644 "${B}/logo.png" /usr/share/pixmaps/faces/cyberdeck.png
+	install -m 0644 "${B}/logo.png" /etc/skel/.face
+	install -m 0644 "${B}/logo.png" /usr/share/sddm/faces/cyberdeck.face.icon
+	for swirl in /usr/share/pixmaps/debian-logo.png /usr/share/pixmaps/faces/user-generic.png; do
+		if [ -e "${swirl}" ] || dpkg-divert --list "${swirl}" 2>/dev/null | grep -q .; then
+			divert "${swirl}" "${swirl}.debian" || true
+			install -m 0644 "${B}/logo.png" "${swirl}"
+		fi
+	done
 	if [ -e /usr/share/plymouth/debian-logo.png ] || dpkg-divert --list /usr/share/plymouth/debian-logo.png 2>/dev/null | grep -q .; then
 		divert /usr/share/plymouth/debian-logo.png /usr/share/plymouth/debian-logo.png.debian || true
 		install -m 0644 "${B}/logo.png" /usr/share/plymouth/debian-logo.png

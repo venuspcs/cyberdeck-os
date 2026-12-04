@@ -4,8 +4,8 @@
 set -eu
 find . -type f \( -name '*.cfg' -o -name '*.svg' -o -name 'theme.txt' \) -print0 |
 	xargs -0 -r sed -i \
-		-e 's/Debian GNU\/Linux/Cyberdeck OS Beta 2 (Harrow)/g' \
-		-e 's/title-text: "Live Boot Menu with GRUB"/title-text: "Cyberdeck OS Beta 2 (Harrow)"/' \
+		-e 's/Debian GNU\/Linux/Cyberdeck OS Beta 3.1/g' \
+		-e 's/title-text: "Live Boot Menu with GRUB"/title-text: "Cyberdeck OS Beta 3.1"/' \
 		-e 's/set gfxmode=800x600/set gfxmode=1024x768,auto/' \
 		-e 's/set gfxpayload=keep/set gfxpayload=1024x768/' \
 		-e 's/^timeout 0/timeout 150/'
@@ -88,7 +88,7 @@ fi
 if [ -f boot/grub/grub.cfg ]; then
 	sed -i \
 		-e 's/menuentry "Live system (amd64)"/menuentry "Live system — user cyberdeck, password cyberdeck"/' \
-		-e 's/Cyberdeck OS Beta 2 (Harrow)/Cyberdeck OS Beta 2 (Harrow) — live user cyberdeck, password cyberdeck/g' \
+		-e 's/Cyberdeck OS Beta 3.1/Cyberdeck OS Beta 3.1 — live user cyberdeck, password cyberdeck/g' \
 		boot/grub/grub.cfg
 	linux_line=$(grep -m1 '^[[:space:]]*linux[[:space:]]' boot/grub/grub.cfg | grep -v '^[[:space:]]*#' || true)
 	initrd_line=$(grep -m1 '^[[:space:]]*initrd[[:space:]]' boot/grub/grub.cfg | grep -v '^[[:space:]]*#' || true)

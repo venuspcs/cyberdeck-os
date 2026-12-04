@@ -52,6 +52,9 @@ jobs:
           else
             tag="${GITHUB_REF_NAME}"
             case "${tag}" in
+              v0.6.1-beta3.1)
+                title='Cyberdeck OS Beta 3.1 (private test)'
+                ;;
               v0.6.0-beta3)
                 title='Cyberdeck OS Beta 3 (Scythe)'
                 ;;
@@ -205,15 +208,33 @@ jobs:
         run: |
           set -eu
           cd "${DIR}"
-          assets=(cyberdeck-os-amd64-amd64.hybrid.iso.part-* SHA256SUMS)
+          shopt -s nullglob
+          full=(cyberdeck-os-amd64-full.hybrid.iso.part-*)
+          lite=(cyberdeck-os-amd64-lite.hybrid.iso.part-*)
+          if [ "${#full[@]}" -eq 0 ] || [ "${#lite[@]}" -eq 0 ]; then
+            echo "Need both Full and Lite ISO parts." >&2
+            ls -l >&2
+            exit 1
+          fi
+          assets=("${full[@]}" "${lite[@]}" SHA256SUMS)
+          notes="${GITHUB_WORKSPACE}/RELEASE.md"
+          draft=()
+          if [ "${TAG}" = "v0.6.1-beta3.1" ]; then
+            notes="${GITHUB_WORKSPACE}/docs/releases/beta3.1.md"
+            draft=(--draft)
+          fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" --prerelease --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
+            gh release edit "${TAG}" "${draft[@]}" --prerelease --title "${TITLE}" --notes-file "${notes}"
             gh release upload "${TAG}" "${assets[@]}" --clobber
           else
-            gh release create "${TAG}" "${assets[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
+            gh release create "${TAG}" "${assets[@]}" "${draft[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${notes}"
           fi
           rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
-          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=true
+          if [ "${TAG}" = "v0.6.1-beta3.1" ]; then
+            echo "Leaving ${TAG} as a draft so it is not a public release."
+          else
+            gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=true
+          fi
           gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'
 
   aime:

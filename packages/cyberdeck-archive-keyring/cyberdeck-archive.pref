@@ -1,0 +1,6 @@
+# Cyberdeck OS packages beat Debian when both publish the same name.
+# 700 is above Debian's 500 and below 1000, so apt will not downgrade
+# a Debian package that this repository does not ship.
+Package: *
+Pin: release o=Cyberdeck OS
+Pin-Priority: 700

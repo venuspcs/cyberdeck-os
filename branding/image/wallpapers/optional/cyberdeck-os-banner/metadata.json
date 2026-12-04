@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Cyberdeck OS"
+            }
+        ],
+        "Id": "cyberdeck-os-banner",
+        "License": "Optional Cyberdeck OS wallpaper. Not a default. Untested on real hardware.",
+        "Name": "Cyberdeck OS Banner (optional)"
+    }
+}

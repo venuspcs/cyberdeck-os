@@ -32,7 +32,19 @@ sudo apt update
 sudo apt install cyberdeck-archive-keyring
 ```
 
-After that, `cyberdeck-archive-keyring` owns the key and the source file, so key changes arrive through `apt upgrade`.
+After that, `cyberdeck-archive-keyring` owns the key and the source file, so key changes arrive through `apt upgrade`. Do not keep a hand-written `cyberdeck.sources` beside the package. Apt will stop and ask which copy to keep.
+
+Version **2026.12.05** of that package also installs `/etc/apt/preferences.d/cyberdeck-archive.pref`, which pins origin `Cyberdeck OS` at priority 700 so a Cyberdeck package wins over Debian when both have the same name. The Beta 3.1 image installs this package. It does not write the source file itself.
+
+This branch builds 2026.12.05. Publishing it to the live repository needs the apt signing key, which is not in this tree. Until that publish, an existing machine that already has 2026.12.04 can add the pin by hand:
+
+```
+Package: *
+Pin: release o=Cyberdeck OS
+Pin-Priority: 700
+```
+
+Save that as `/etc/apt/preferences.d/cyberdeck-archive.pref`.
 
 The source file:
 

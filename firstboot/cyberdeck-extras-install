@@ -13,6 +13,7 @@ if [ "${1:-}" = "--self-test" ]; then
 	grep -q 'Cyberdeck OS: install the selected extra' "${root}/branding/image/org.cyberdeck.extras.policy"
 	grep -q '/usr/sbin/cyberdeck-extras-install' "${root}/branding/image/org.cyberdeck.extras.policy"
 	grep -q 'auth_admin' "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q 'cyberdeck-secureboot-sign' "${root}/firstboot/cyberdeck-extras-install"
 	if grep -q 'auth_admin_keep\|allow_any>yes\|NOPASSWD' "${root}/branding/image/org.cyberdeck.extras.policy"; then
 		echo "extras policy must ask for a password" >&2
 		exit 1
@@ -100,6 +101,10 @@ for pkg in ${packages}; do
 			fi
 			apt-get update >> "${log}" 2>&1
 			apt-get install -y "${pkg}" >> "${log}" 2>&1
+			if [ -x /usr/sbin/cyberdeck-secureboot-sign ]; then
+				/usr/sbin/cyberdeck-secureboot-sign \
+					|| echo "Secure Boot enrollment waits for the blue screen on the next restart." | tee -a "${log}"
+			fi
 			;;
 		*)
 			apt-get install -y "${pkg}" >> "${log}" 2>&1

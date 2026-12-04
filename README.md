@@ -6,7 +6,7 @@ The system is a Debian 13 live and installable OS. Its job is to run Project Nom
 
 A plain-language overview of the project, the public downloads, tested hardware, and what comes next is in [docs/OVERVIEW.md](docs/OVERVIEW.md).
 
-**Status: Beta 3 (Scythe) is a public pre-release,** [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Two images: Full and Lite. A maintainer tested Lite on a Getac F110 G5. Beta 1 (Plow) and Alpha 3 (Hatchet) stay up as earlier images.
+**Status: Beta 3 (Scythe) is the public pre-release,** [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Beta 3.1 is a private draft for hardware testing, not a public download, and it has not been tested on real hardware. See [docs/BETA3.1.md](docs/BETA3.1.md). Beta 1 (Plow) and Alpha 3 (Hatchet) stay up as earlier images.
 
 ## Beta 3 (Scythe)
 
@@ -21,7 +21,7 @@ Still unconfirmed on hardware: display scaling and refresh at 1440p and 4K, an e
 
 What is in the branch, and is not all in a public ISO yet:
 
-- **Apt updates without reflashing (Beta 3.1 testing).** Cyberdeck OS packages ship from a signed apt repository at `https://venuspcs.github.io/cyberdeck-os/apt` (suite `trixie`). `scripts/apt-repo.sh` builds and signs it, and `.github/workflows/apt-repo.yml` publishes it to the `gh-pages` branch when the signing-key secret is set. Beta 3 installs do not add this source yet. Setup and key fingerprint: [docs/apt-repo.md](docs/apt-repo.md).
+- **Apt updates without reflashing.** Cyberdeck OS packages ship from a signed apt repository at `https://venuspcs.github.io/cyberdeck-os/apt` (suite `trixie`). A Beta 3.1 install includes the `cyberdeck-archive-keyring` package, which owns the source file and a pin so Cyberdeck packages win over Debian. Do not script a second `cyberdeck.sources`. An existing machine adds the repository with [docs/apt-repo.md](docs/apt-repo.md). `scripts/apt-repo.sh` builds the repository. Publishing a new package still needs the signing key, which is not in this tree.
 - **Debian branding.** The branch replaces Debian logos, the Plasma theme, Plymouth, and the login banner with Cyberdeck OS. A source check fails when those user-visible Debian marks remain.
 - **NVIDIA.** Module options turn `nvidia-drm` modeset and fbdev on. Plasma Wayland is the automatic session when the installed driver major version is 565 or newer. An in-place updater is in `packages/nvidia-update`. Open 595 modules are in the test-image notes, and this page has no hardware result for 595. The Beta 2 desktop row below is separate: that machine booted Plasma Wayland on kernel 6.12 with NVIDIA 550. Automatic Wayland selection in this branch starts at driver major 565.
 - **Conky** reads the battery and network adapters that are actually present. It does not assume `BAT0` and `wlan0`.

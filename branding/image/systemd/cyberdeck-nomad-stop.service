@@ -1,0 +1,15 @@
+[Unit]
+Description=Stop Project Nomad containers before Docker shuts down
+# After= means this unit stops before docker.service. Before= would stop it later.
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/libexec/cyberdeck/cyberdeck-nomad-stop
+TimeoutStopSec=15s
+
+[Install]
+WantedBy=docker.service

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Cyberdeck OS Site Background (optional)
+Description=Optional circuit-board splash from the optional site-background artwork. Not the default. Untested on real hardware until it is tried on real hardware.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/cyberdeck-sitebg
+ScriptFile=/usr/share/plymouth/themes/cyberdeck-sitebg/cyberdeck-sitebg.script

@@ -1,0 +1,17 @@
+[Unit]
+Description=Start the accelerometer service at boot
+After=systemd-udevd.service
+Before=display-manager.service
+Wants=systemd-udevd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# iio-sensor-proxy is dbus-activated and can miss sensors until udev has
+# processed them. Start it here so a fresh install does not need someone
+# to run udevadm trigger by hand.
+ExecStart=/bin/udevadm trigger --subsystem-match=iio --action=change
+ExecStart=/bin/systemctl start iio-sensor-proxy.service
+
+[Install]
+WantedBy=multi-user.target

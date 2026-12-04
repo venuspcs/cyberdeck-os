@@ -144,6 +144,30 @@ if [ -f "$B/wallpapers/daybreak-2560x1600.jpg" ]; then
 	install -m 0644 "$B/wallpapers/daybreak-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
 	install -m 0644 "$B/wallpapers/nightwatch-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/nightwatch-2560x1600.jpg
 fi
+# Optional art. These paths are not the Daybreak, Nightwatch, GRUB, Plymouth, or SDDM defaults.
+if [ -d "$B/wallpapers/optional/site-background" ]; then
+	rm -rf /usr/share/wallpapers/cyberdeck-site-background
+	mkdir -p /usr/share/wallpapers/cyberdeck-site-background
+	cp -a "$B/wallpapers/optional/site-background/." /usr/share/wallpapers/cyberdeck-site-background/
+fi
+if [ -d "$B/wallpapers/optional/cyberdeck-os-banner" ]; then
+	rm -rf /usr/share/wallpapers/cyberdeck-os-banner
+	mkdir -p /usr/share/wallpapers/cyberdeck-os-banner
+	cp -a "$B/wallpapers/optional/cyberdeck-os-banner/." /usr/share/wallpapers/cyberdeck-os-banner/
+fi
+if [ -d "$B/grub/optional" ]; then
+	mkdir -p /usr/share/grub/themes/cyberdeck/optional
+	cp -a "$B/grub/optional/." /usr/share/grub/themes/cyberdeck/optional/
+fi
+if [ -d "$B/plymouth/cyberdeck-sitebg" ]; then
+	rm -rf /usr/share/plymouth/themes/cyberdeck-sitebg
+	mkdir -p /usr/share/plymouth/themes/cyberdeck-sitebg
+	cp -a "$B/plymouth/cyberdeck-sitebg/." /usr/share/plymouth/themes/cyberdeck-sitebg/
+fi
+if [ -d "$B/sddm/optional" ]; then
+	mkdir -p /usr/share/wallpapers/cyberdeck/optional
+	cp -a "$B/sddm/optional/." /usr/share/wallpapers/cyberdeck/optional/
+fi
 # Breeze login screen: Cyberdeck wallpaper instead of KDE's stock one.
 if [ -d /usr/share/sddm/themes/breeze ]; then
 	bg=/usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
@@ -237,6 +261,37 @@ install -m 0644 "$B/cyberdeck-chrome.service" /etc/systemd/system/cyberdeck-chro
 install -m 0644 "$B/cyberdeck-chrome.timer" /etc/systemd/system/cyberdeck-chrome.timer
 install -m 0644 "$B/cyberdeck-extras.service" /etc/systemd/system/cyberdeck-extras.service
 install -m 0644 "$B/cyberdeck-extras.timer" /etc/systemd/system/cyberdeck-extras.timer
+
+# The keyring package owns cyberdeck.sources. Do not copy that file here.
+# A second copy makes apt stop and ask which conffile to keep.
+keyring_deb=$(find /usr/share/cyberdeck -maxdepth 1 -name 'cyberdeck-archive-keyring_*.deb' -print -quit || true)
+if [ -n "${keyring_deb}" ]; then
+	dpkg -i "${keyring_deb}"
+fi
+if [ -f "$B/systemd/10-cyberdeck-shutdown.conf" ]; then
+	install -D -m 0644 "$B/systemd/10-cyberdeck-shutdown.conf" \
+		/etc/systemd/system.conf.d/10-cyberdeck-shutdown.conf
+fi
+if [ -f "$B/systemd/cyberdeck-nomad-stop.service" ]; then
+	install -m 0644 "$B/systemd/cyberdeck-nomad-stop.service" \
+		/etc/systemd/system/cyberdeck-nomad-stop.service
+fi
+if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
+	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \
+		/etc/systemd/system/cyberdeck-iio-sensor-proxy.service
+fi
+if [ -f "$B/systemd/cyberdeck-lock-auth.service" ]; then
+	install -m 0644 "$B/systemd/cyberdeck-lock-auth.service" \
+		/etc/systemd/system/cyberdeck-lock-auth.service
+fi
+if [ -x /usr/sbin/cyberdeck-lock-auth ]; then
+	/usr/sbin/cyberdeck-lock-auth || true
+fi
+for unit in input-remapper.service cyberdeck-iio-sensor-proxy.service cyberdeck-lock-auth.service cyberdeck-nomad-stop.service; do
+	if [ -e "/lib/systemd/system/${unit}" ] || [ -e "/etc/systemd/system/${unit}" ] || [ -e "/usr/lib/systemd/system/${unit}" ]; then
+		systemctl enable "${unit}" || true
+	fi
+done
 
 if [ "${1:-}" = "--packages" ]; then
 	profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)

@@ -1,0 +1,97 @@
+#!/bin/sh
+# Record the installer's Extras choices. Artex installs only after its
+# testing warning is accepted. Project Nomad stays a manual setup link.
+set -eu
+
+encode() {
+	selection=$1
+	ack=$2
+	artex=no
+	nomad=no
+	old=$IFS
+	IFS=', '
+	# shellcheck disable=SC2086
+	set -- ${selection}
+	IFS=$old
+	for item in "$@"; do
+		case "${item}" in
+			artex) artex=yes ;;
+			nomad) nomad=yes ;;
+		esac
+	done
+	if [ "${artex}" = yes ] && [ "${ack}" != yes ]; then
+		artex=no
+	fi
+	printf 'artex=%s\nnomad=%s\nack=%s\n' "${artex}" "${nomad}" "${ack}"
+}
+
+apply_choices() {
+	conf=${CYBERDECK_INSTALLER_EXTRAS:-/etc/cyberdeck/installer-extras.conf}
+	if [ ! -f "${conf}" ]; then
+		exit 0
+	fi
+	artex=$(awk -F= '/^artex=/{print $2}' "${conf}")
+	nomad=$(awk -F= '/^nomad=/{print $2}' "${conf}")
+	ack=$(awk -F= '/^ack=/{print $2}' "${conf}")
+	if [ "${artex}" = yes ]; then
+		if [ "${ack}" != yes ]; then
+			echo "Artex was selected without the testing warning." >&2
+			exit 1
+		fi
+		if [ -x /usr/sbin/cyberdeck-extras-install ]; then
+			/usr/sbin/cyberdeck-extras-install artex --i-acknowledge \
+				|| echo "Artex did not finish. Install Extras can try again." >&2
+		fi
+	fi
+	if [ "${nomad}" = yes ]; then
+		install -d -m 0755 /etc/cyberdeck
+		: > /etc/cyberdeck/nomad-selected
+	fi
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	both=$(encode "artex,nomad" yes)
+	printf '%s\n' "${both}" | grep -qx 'artex=yes'
+	printf '%s\n' "${both}" | grep -qx 'nomad=yes'
+	printf '%s\n' "${both}" | grep -qx 'ack=yes'
+	denied=$(encode "artex" no)
+	printf '%s\n' "${denied}" | grep -qx 'artex=no'
+	printf '%s\n' "${denied}" | grep -qx 'ack=no'
+	only=$(encode "nomad" no)
+	printf '%s\n' "${only}" | grep -qx 'nomad=yes'
+	printf '%s\n' "${only}" | grep -qx 'artex=no'
+	tmp=$(mktemp -d)
+	conf="${tmp}/installer-extras.conf"
+	encode "artex,nomad" yes > "${conf}"
+	# apply must refuse a yes without the warning
+	printf 'artex=yes\nnomad=no\nack=no\n' > "${conf}"
+	if CYBERDECK_INSTALLER_EXTRAS="${conf}" "$0" apply; then
+		echo "apply installed Artex without the warning" >&2
+		exit 1
+	fi
+	echo "installer extras self-test passed"
+	exit 0
+fi
+
+if [ "${1:-}" = encode ]; then
+	shift
+	selection=""
+	ack=no
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--selection) selection=$2; shift 2 ;;
+			--ack) ack=$2; shift 2 ;;
+			*) echo "unknown argument $1" >&2; exit 2 ;;
+		esac
+	done
+	encode "${selection}" "${ack}"
+	exit 0
+fi
+
+if [ "${1:-}" = apply ]; then
+	apply_choices
+	exit 0
+fi
+
+echo "usage: cyberdeck-installer-extras encode|apply|--self-test" >&2
+exit 2
