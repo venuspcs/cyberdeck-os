@@ -12,6 +12,8 @@ on:
           - full
         default: lite
   push:
+    branches:
+      - '**'
     paths:
       - "build/amd64/**"
       - "packages/amd64/**"
