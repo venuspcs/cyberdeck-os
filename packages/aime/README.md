@@ -1,5 +1,7 @@
 # AIME - offline AI coding agent for Cyberdeck OS
 
+What AIME is, which versions are public, and what is planned next: [Overview and roadmap](OVERVIEW.md).
+
 Daemon (`src/server.mjs`, port 8765) + GUI (`/`) + OpenAI-compatible API (`/v1`, used by Open WebUI) + DeepSeek Harness agent + Ollama + LAN peers.
 
 ## Other Linux distributions
