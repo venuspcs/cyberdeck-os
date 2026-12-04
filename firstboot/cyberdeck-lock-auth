@@ -126,7 +126,11 @@ if command -v pam-auth-update >/dev/null 2>&1; then
 fi
 
 if [ -f /etc/xdg/kscreenlockerrc ] && command -v kwriteconfig6 >/dev/null 2>&1; then
-	kwriteconfig6 --file /etc/xdg/kscreenlockerrc --group Authenticators --key Fingerprint "$( [ "${fp}" = yes ] && printf true || printf false )"
-	kwriteconfig6 --file /etc/xdg/kscreenlockerrc --group Authenticators --key Smartcard "$( [ "${sc}" = yes ] && printf true || printf false )"
+	# Bound the call. kwriteconfig6 can wait on a session bus that does
+	# not exist yet, and this unit is ordered before the display manager.
+	timeout 5 kwriteconfig6 --file /etc/xdg/kscreenlockerrc --group Authenticators --key Fingerprint "$( [ "${fp}" = yes ] && printf true || printf false )" \
+		|| echo "could not set the fingerprint lock-screen key" >&2
+	timeout 5 kwriteconfig6 --file /etc/xdg/kscreenlockerrc --group Authenticators --key Smartcard "$( [ "${sc}" = yes ] && printf true || printf false )" \
+		|| echo "could not set the smartcard lock-screen key" >&2
 fi
 echo "lock auth fingerprint=${fp} smartcard=${sc}"
