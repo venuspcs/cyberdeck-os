@@ -2,6 +2,16 @@
 
 Draft notes for the next image. Nothing here is a published GitHub Release until that image is tagged.
 
+## Beta 3.1
+
+### One Conky HUD at login
+
+The HUD window is a normal window, so KDE's session manager saved it at logout and opened it again at the next login, on top of the HUD started by the autostart entry. On the Rig that saved session listed both `~/.config/cyberdeck/conky.conf` and `/etc/cyberdeck/conky.conf`. Adding `conky` to `[General] excludeApps` in `ksmserverrc` left a single HUD. That setting is the system KDE default at `/etc/xdg/ksmserverrc`, installed with the Conky autostart files. Existing entries in `excludeApps` stay (`cyberdeck-conky-session` and `spectacle`).
+
+The session file is copied into the image with the Conky autostart files. Discover does not deliver it. An in-place machine gets it by running `cyberdeck-apply-image` again. A new install gets it from `cyberdeck-installed-fix`. An account's `~/.config/ksmserverrc` overrides `/etc/xdg/ksmserverrc` and keeps the extra HUD until that file is replaced. Both scripts replace it for each account under `/home`.
+
+The Conky switch starts `/usr/bin/cyberdeck-conky-session`, the same program the autostart entry runs. The static `/etc/cyberdeck/conky.conf` is no longer installed.
+
 ## Beta 3 (Scythe)
 
 Published as the pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), with a Full and a Lite ISO.
