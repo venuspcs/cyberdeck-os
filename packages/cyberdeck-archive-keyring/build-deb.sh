@@ -27,14 +27,15 @@ Upstream-Name: cyberdeck-archive-keyring
 Files: *
 Copyright: 2026 Cyberdeck OS maintainers
 License: GPL-3
- The packaging is released under the GNU General Public License, version 3.
+ On Debian systems, the complete text of the GNU General Public
+ License version 3 can be found in /usr/share/common-licenses/GPL-3.
  The key file is public data for the Cyberdeck OS apt repository.
 COPY
 expect=959EF060D24780D52F7CF61DF6F2F37A1B955730
 got=$(gpg --show-keys --with-colons "${stage}/usr/share/keyrings/cyberdeck-archive-keyring.gpg" \
-	| awk -F: '/^fpr:/{print $10; exit}')
+	| awk -F: '/^pub:/{keys++} /^fpr:/ && !seen {first=$10; seen=1} END {if (keys==1) print first}')
 if [ "${got}" != "${expect}" ]; then
-	echo "archive key fingerprint is ${got:-missing}, expected ${expect}" >&2
+	echo "archive keyring must contain exactly one key, fingerprint ${expect} (got ${got:-none})" >&2
 	exit 1
 fi
 printf '%s\n' /etc/apt/sources.list.d/cyberdeck.sources \
