@@ -476,17 +476,32 @@ if [ "${1:-}" = "--packages" ]; then
 		echo "AIME bundle is not version 1.0.6." >&2
 		exit 1
 	fi
-	# The bundle names a Flathub URL that redirects. Installing the runtime
-	# from the remote added earlier, then the app with --no-deps, avoids
-	# that redirect when flatpak tries to load the bundle's runtime repo.
-	if ! flatpak info --system org.freedesktop.Platform/x86_64/25.08 >/dev/null 2>&1; then
+	# flatpak info needs /proc/sys/kernel/random/boot_id, which the chroot
+	# does not have. The runtime tree is the check that works here.
+	runtime_dir=/var/lib/flatpak/runtime/org.freedesktop.Platform/x86_64/25.08
+	if [ ! -d "${runtime_dir}" ]; then
 		flatpak install -y --noninteractive --system flathub \
 			org.freedesktop.Platform/x86_64/25.08
 	fi
-	if ! flatpak install -y --system --noninteractive "${aime_fp}"; then
-		echo "AIME runtime repo did not load. Installing the app onto the runtime already present."
-		flatpak install -y --system --noninteractive --no-deps "${aime_fp}"
+	aime_log=$(mktemp)
+	if ! flatpak install -y --system --noninteractive "${aime_fp}" >"${aime_log}" 2>&1; then
+		cat "${aime_log}" >&2
+		# Only the Flathub redirect is retried, and only onto a runtime
+		# that is already on disk. Any other failure stops the build.
+		# The GL extension is installed from the existing remote first so
+		# --no-deps does not leave the app without it.
+		if grep -q 'Number of redirects hit maximum amount' "${aime_log}" \
+			&& [ -d "${runtime_dir}" ]; then
+			echo "Flathub redirected while loading the bundle runtime repo. Installing the app onto the runtime already present."
+			flatpak install -y --noninteractive --system flathub \
+				org.freedesktop.Platform.GL.default/x86_64/25.08
+			flatpak install -y --system --noninteractive --no-deps "${aime_fp}"
+		else
+			rm -f "${aime_log}"
+			exit 1
+		fi
 	fi
+	rm -f "${aime_log}"
 	# flatpak info needs /proc/sys/kernel/random/boot_id. The app tree
 	# is the check that works in the live-build chroot.
 	if [ ! -d /var/lib/flatpak/app/io.github.venuspcs.AIME ]; then

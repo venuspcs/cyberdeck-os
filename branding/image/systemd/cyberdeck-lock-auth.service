@@ -1,6 +1,7 @@
 [Unit]
 Description=Show fingerprint and smartcard unlock only when that hardware exists
 After=systemd-udevd.service
+Before=display-manager.service
 
 [Service]
 Type=oneshot
