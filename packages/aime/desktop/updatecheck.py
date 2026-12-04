@@ -18,8 +18,8 @@ REPO = 'venuspcs/cyberdeck-os'
 RELEASES_URL = 'https://api.github.com/repos/%s/releases?per_page=30' % REPO
 SCHEDULES = ('manual', 'daily', 'weekly', 'monthly', 'never')
 INTERVALS = {'daily': 86400, 'weekly': 7 * 86400, 'monthly': 30 * 86400}
-TAG_RE = re.compile(r'^aime-v(\d+)\.(\d+)\.(\d+)$')
-VER_RE = re.compile(r'(\d+)\.(\d+)\.(\d+)')
+TAG_RE = re.compile(r'^aime-v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$')
+VER_RE = re.compile(r'(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?')
 OFFLINE = 'No connection. AIME could not check for an update.'
 
 
@@ -32,7 +32,7 @@ def parse_version(text):
     match = TAG_RE.match(raw) or VER_RE.search(raw)
     if not match:
         return None
-    return tuple(int(part) for part in match.groups()[-3:])
+    return tuple(int(part) for part in match.groups() if part is not None)
 
 
 def version_text(value):

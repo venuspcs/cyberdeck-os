@@ -1,5 +1,9 @@
 # AIME changelog
 
+## 1.0.7.1
+
+- After an upgrade, a leftover AIME that still holds port 8765 and answers 401 is stopped, and the new service is started. Only an AIME server or another AIME Flatpak instance is signaled.
+
 ## 1.0.7
 
 Draft. Not a public release until the draft on GitHub is published. The last public release is 1.0.2. 1.0.6 is not a public release.

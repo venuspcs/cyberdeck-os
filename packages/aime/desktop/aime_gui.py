@@ -113,24 +113,27 @@ def _start_backend():
 
 
 def ensure_service():
-    # After a Flatpak update the previous server keeps the port. Replace it when its build id differs.
+    # After a Flatpak update the previous server keeps the port. A 401 means that old server is still there.
     if in_flatpak() or os.environ.get('AIME_BUILD'):
         try:
             import service_build
+            import urllib.error
+            port = int(os.environ.get('AIME_PORT', '8765'))
             def fetch():
-                return http('GET', '/api/status', timeout=2)
+                try:
+                    return http('GET', '/api/status', timeout=2)
+                except urllib.error.HTTPError as err:
+                    raise service_build.StatusFailure(err.code)
             def stop():
-                service_build.stop_listeners(int(os.environ.get('AIME_PORT', '8765')), skip_host=True)
-            note = service_build.host_port_conflict(int(os.environ.get('AIME_PORT', '8765')))
+                service_build.stop_stale_on_port(port)
+            note = service_build.host_port_conflict(port)
             if note:
                 service_build.write_port_warning(note)
                 return False
-            service_build.ensure_matching_backend(service_build.local_build(), fetch, stop, _start_backend, sleep=lambda _s: None)
-            try:
-                http('GET', '/api/status', timeout=2)
-                return True
-            except Exception:
-                return False
+            service_build.ensure_matching_backend(
+                service_build.local_build(), fetch, stop, _start_backend,
+                sleep=lambda _s: None, listening=lambda: service_build.port_open(port))
+            return service_build.wait_until_ready(fetch, service_build.local_build(), tries=20, sleep=lambda _s: time.sleep(0.25))
         except Exception:
             pass
     try: http('GET', '/api/status', timeout=2); return True
@@ -1010,7 +1013,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.7' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.7.1' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -1021,7 +1024,7 @@ class Main(QMainWindow):
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
         from update_ui import UpdatePanel
-        self.update_panel = UpdatePanel('1.0.7', w)
+        self.update_panel = UpdatePanel('1.0.7.1', w)
         v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')
@@ -1570,7 +1573,11 @@ def main():
     f = app.font(); f.setFamilies([f.family(), 'Noto Color Emoji', 'Symbola']); app.setFont(f)      # emoji in progress lines / plan
     fallback = next((p for p in (os.path.join(HERE, '..', 'assets', 'icons', 'hicolor', '256x256', 'apps', APP_ID + '.png'), os.path.expanduser(f'~/.local/share/icons/hicolor/256x256/apps/{APP_ID}.png')) if os.path.exists(p)), '')
     icon = QIcon.fromTheme(APP_ID, QIcon(fallback)); app.setWindowIcon(icon)
-    if not ensure_service(): QMessageBox.warning(None, 'AIME', 'aime.service is not running and could not be started.\nTry: systemctl --user start aime')
+    if not ensure_service():
+        if in_flatpak():
+            QMessageBox.warning(None, 'AIME', 'AIME could not start its service on this computer.\nQuit AIME and open it again.')
+        else:
+            QMessageBox.warning(None, 'AIME', 'aime.service is not running and could not be started.\nTry: systemctl --user start aime')
     w = Main(); w.setWindowIcon(icon)
     def shutdown(*_):                                          # never leave the voice worker or its audio player behind
         try:

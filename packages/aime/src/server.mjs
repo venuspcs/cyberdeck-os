@@ -153,7 +153,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.7', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.7.1', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -922,6 +922,11 @@ async function handle(req, res, surface) {
       return router.proxyChat(b, res, { admit: model => admitLocalModel(model), signal: ctrl.signal })
     }
     if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list(), deps: surface === 'peer' ? undefined : await deps.check(cfg) })
+    if (p === '/api/shutdown' && req.method === 'POST') {
+      send(res, 200, { stopping: true })
+      setTimeout(() => { try { process.kill(process.pid, 'SIGTERM') } catch { /* already stopping */ } }, 30)
+      return
+    }
     if (p === '/api/hardware' && req.method === 'GET') return send(res, 200, hardwarePublic())
     if (p === '/api/hardware/check' && req.method === 'POST') return send(res, 200, startHardwareCheck())
     if (p === '/api/unload' && req.method === 'POST') { const b = await body(req); return send(res, 200, { unloaded: await M.unloadOthers(ollamaBase(), b.keep) }) }
@@ -1193,6 +1198,9 @@ setInterval(() => {
   thermalParallel = guard.parallelism
 }, 2000).unref()
 server.listen(cfg.listen.port, LOCAL_HOST, () => {
+  try {
+    fs.writeFileSync(path.join(path.dirname(sockPath), 'server.pid'), `${process.pid}\n${buildId()}\n`, { mode: 0o600 })
+  } catch { /* handover still works without the pid file */ }
   console.log(`AIME ${cfg.nodeName} local http://${LOCAL_HOST}:${cfg.listen.port}  (GUI at /, OpenAI API at /v1)`)
   if (peerSrv) console.log(`AIME peer port ${cfg.peer.port}/tcp (TLS, LAN allowlist only)`)
   peers.start()

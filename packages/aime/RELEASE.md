@@ -1,7 +1,8 @@
-AIME 1.0.7 is a draft. Install it and try it before it is published. The last public release is 1.0.2.
+AIME 1.0.7.1 replaces a leftover 1.0.6 or 1.0.7 process after an upgrade. It is a draft until it is published. Version 1.0.7 is the current public release.
 
 ## What changed
 
+- After `flatpak update`, AIME stops the older copy that was still holding ports 8765 and 8766, then starts the new service. A 401 from that old copy is treated as the wrong build. You do not have to run `flatpak kill` first.
 - Each Local AI list has its own drag handle, and the height stays. That includes Installed Models, Installed Tools, the tools table, Model database results, and the install log.
 - Search runs again when you change the words, the size, the category, or "fits this machine". Code search returns code models, and the list says how many matched. The license line stays on one line.
 - Saved memory notes are used in every chat. Change or delete them and the next message follows.
@@ -18,7 +19,7 @@ AIME 1.0.7 is a draft. Install it and try it before it is published. The last pu
 4. Install it: `flatpak install --user @BUNDLE@`
 5. Open **AIME** from your app menu, or run `flatpak run io.github.venuspcs.AIME`.
 
-## Upgrade from 1.0.6 or 1.0.2
+## Upgrade from 1.0.7, 1.0.6, or 1.0.2
 
 Chat, memory, and jobs stay on this computer. Install the new file the same way:
 
@@ -26,7 +27,9 @@ Chat, memory, and jobs stay on this computer. Install the new file the same way:
 
 `flatpak install --user @BUNDLE@`
 
-To go back, install the older bundle with `flatpak install --user` again. After this version, About can also roll back to the previous bundle it kept.
+Open AIME. If an older copy is still running, this version stops it and takes the port.
+
+To go back, install the older bundle with `flatpak install --user` again. About can also roll back to the previous bundle it kept.
 
 Flatpak fetches the freedesktop 25.08 runtime from Flathub when you do not already have it. AIME uses Ollama on the same computer for its models, and it does not download a model until you agree.
 
@@ -35,4 +38,5 @@ Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
 ## Security
 
 - AIME never runs as root. The update installs with Flatpak for your user. It does not use sudo.
+- Stopping the previous AIME only signals an AIME server or another AIME Flatpak instance. It does not kill other programs.
 - The coding agent runs in a sandbox with no network and no access to the host. It cannot use your session bus, and it only sees the project folder you gave it.
