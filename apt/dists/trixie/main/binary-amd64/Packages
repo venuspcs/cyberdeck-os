@@ -1,0 +1,50 @@
+Package: cyberdeck-archive-keyring
+Architecture: all
+Version: 2026.12.04
+Priority: optional
+Section: misc
+Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
+Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.04_all.deb
+Size: 1732
+MD5sum: 0358b7d85e332f01cd4ebddf375809e3
+SHA1: e7d29a0bb51e402d8d147652b1aab908256b4958
+SHA256: 40ee34c0c2d537d43675907b86809a685d11d90bab43997226c26de55cf26f16
+SHA512: 84fe0ffeda652a60992f48d51db7503ecb6c7c9865395a437b75e31d7cc773b04e7144ead1cba1e94d4d94a854d19faf0f6bddbe3e3a42b7f9d1decafec1ea6e
+Description: Signing key and apt source for the Cyberdeck OS repository
+ Installs the public key that signs https://venuspcs.github.io/cyberdeck-os/apt
+ and a deb822 source file that points apt at it. Key fingerprint:
+ 959E F060 D247 80D5 2F7C  F61D F6F2 F37A 1B95 5730
+
+Package: cyberdeck-nas
+Architecture: all
+Version: 0.1.0
+Priority: optional
+Section: admin
+Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
+Filename: pool/main/c/cyberdeck-nas/cyberdeck-nas_0.1.0_all.deb
+Size: 1468
+MD5sum: f458cb09961d06379b7e9016c456a95c
+SHA1: 9eb0114e20bd84fe74b33b665fc6ffa25d1bc37b
+SHA256: 8734b797f315907fdf69476577b8bcd84292a3930d7e227c16d1565dd085aa96
+SHA512: 6a4c1a60c2ba8ccaad1fe613ca8d0d10cf0adbdc4d5353e4e6bd37aedd9d8ed3a6e5ee5cfc138a4e477b65ce2c8afb59418a089a218eee002e5fcffc484fbf21
+Description: Cyberdeck disk dashboard
+ A local page for the drives on this computer.
+
+Package: cyberdeck-nvidia-update
+Architecture: all
+Version: 1.0.0
+Priority: optional
+Section: utils
+Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
+Depends: pciutils, mokutil, openssl, initramfs-tools, kscreen
+Filename: pool/main/c/cyberdeck-nvidia-update/cyberdeck-nvidia-update_1.0.0_all.deb
+Size: 18340
+MD5sum: cb49514f4c04f0bda31d47b0780ca573
+SHA1: 5690bf95b5b789a47d57093e6388c7e168317ed9
+SHA256: e71752250f2d6bfb4a3a89a8ed1636625f51af359e7e200323f1cfdbfa5c348a
+SHA512: 7cdbd6d2d062db9de3ab1c623a1e49d733a0a22591b82935129e737f7babce0215fd6e5c1e1f4139bde29cd8f857bad6a71b00ff6b8b1eec592fb57627770e24
+Description: In-place NVIDIA driver update for an installed Cyberdeck OS
+ Installs the pinned open 595 driver from NVIDIA's Debian 13 CUDA
+ repository. Does not switch the desktop session until reboot.
+ Reboot is required. This package has not been tested on hardware.
+
