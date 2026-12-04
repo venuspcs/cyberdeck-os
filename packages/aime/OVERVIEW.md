@@ -6,13 +6,13 @@ AIME has its own release track. The Cyberdeck OS image plan stays in [docs/ROADM
 
 ## What AIME is
 
-AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z` (the current public tag is `aime-v1.0.2`).
+AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z` (the current public tag is `aime-v1.0.7`).
 
 The download is a Flatpak. You install it yourself. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. A Beta 3 full test image can also carry the unpublished 1.0.6 Flatpak. That copy is not one of the release tags below.
 
 ## Public versions
 
-These four tags are the AIME releases on GitHub. The current public download is [AIME 1.0.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.2).
+These five tags are the AIME releases on GitHub. The current public download is [AIME 1.0.7](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.7).
 
 | Version | Released | What changed |
 | --- | --- | --- |
@@ -20,12 +20,13 @@ These four tags are the AIME releases on GitHub. The current public download is 
 | [aime-v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.0) | Dec 1, 2026 | The published notes are short. They call this the first full release and say it runs on your own computer. They do not list what changed since the beta. |
 | [aime-v1.0.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.1) | Dec 1, 2026 | Fixes the talk key on KDE Plasma. Inside the Flatpak, AIME uses the computer's own `qdbus6`. If that program is missing, or if the app cannot reach the computer, the message says which one it is. |
 | [aime-v1.0.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.2) | Dec 1, 2026 | Fixes the talk key on Debian and Cyberdeck OS. The Flatpak asks the computer's shell where `qdbus6` is, then runs that program. It no longer falls through to the qtchooser `qdbus`, which cannot find Qt. |
+| [aime-v1.0.7](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.7) | Dec 4, 2026 | Current public download. Each Local AI list has its own drag handle, and the height stays. Search runs again when you change the words, the size, the category, or "fits this machine," and the list says how many matched. The license line stays on one line. Saved memory notes are used in every chat. Times use this computer's time zone. You can rebuild an app or a website from a spec, a file, or a screenshot. About can check for a newer AIME (Manual, Daily, Weekly, Monthly, or Never); nothing downloads until you confirm, the file is checked, and the previous bundle is kept. |
 
-The 1.0.0, 1.0.1, and 1.0.2 notes share the same security lines: AIME never runs as root, and the coding agent runs in a sandbox with no network, no access to the rest of the computer, and only the project folder you gave it. The same file in this folder, [RELEASE.md](RELEASE.md), matches the 1.0.2 note.
+The 1.0.0, 1.0.1, 1.0.2, and 1.0.7 notes share the same security lines: AIME never runs as root, and the coding agent runs in a sandbox with no network, no access to the rest of the computer, and only the project folder you gave it. The 1.0.7 notes are on the [release page](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.7). The [RELEASE.md](RELEASE.md) in this folder on `main` still matches the 1.0.2 note.
 
 ## In testing
 
-1.0.5 and 1.0.6 are not public. There is no `aime-v1.0.5` or `aime-v1.0.6` tag, and they are not on the releases page. 1.0.6 is the one planned as the next public release.
+1.0.5 and 1.0.6 are not public. There is no `aime-v1.0.5` or `aime-v1.0.6` tag, and they are not on the releases page. 1.0.6 was a test build; its work shipped in the public 1.0.7 release.
 
 1.0.3 and 1.0.4 were committed between 1.0.2 and these test builds and were not published. The note written for 1.0.3, still the text of [RELEASE.md on the test branches](https://github.com/venuspcs/cyberdeck-os/blob/aime-1.0.5/packages/aime/RELEASE.md), says it restores chat: the window sends its session token with every message, and Piper voices in a Local AI folder you chose are used when that folder has voice files. The 1.0.4 commit says tool requests become jobs, a failed job keeps its log, and the job runs the model you picked. That commit message is the whole note.
 
@@ -44,9 +45,9 @@ Test only, on the `aime-1.0.5` branch. The version commit on Dec 2, 2026 says it
 
 ### 1.0.6
 
-Planned as the next public download. The build lives on the `aime-1.0.6` branch. On Dec 4, 2026 it was confirmed working on real hardware. That check covered multi-select model downloads and the on-screen install log.
+Test build, not a public tag. The work is in the public 1.0.7 release. The build lives on the `aime-1.0.6` branch. On Dec 4, 2026 it was confirmed working on real hardware. That check covered multi-select model downloads and the on-screen install log.
 
-Draft notes on that branch still call 1.0.6 the first public release. This page follows the tags that exist today: 1.0.0, 1.0.1, and 1.0.2 are the public 1.0 builds, and 1.0.6 is next. Those draft notes ([RELEASE-NOTES-1.0.6.md](https://github.com/venuspcs/cyberdeck-os/blob/aime-1.0.6/packages/aime/RELEASE-NOTES-1.0.6.md)) also list:
+Draft notes on that branch still call 1.0.6 the first public release. This page follows the tags that exist today: 1.0.0, 1.0.1, 1.0.2, and 1.0.7 are the public 1.0 builds. 1.0.6 was not published as a tag. Those draft notes ([RELEASE-NOTES-1.0.6.md](https://github.com/venuspcs/cyberdeck-os/blob/aime-1.0.6/packages/aime/RELEASE-NOTES-1.0.6.md)) also list:
 
 - Local AI keeps Installed Models and the model database usable when the window is small. A splitter and minimum heights keep a pane from collapsing.
 - The model database has a checkbox on each row. Download selected asks once and shows the total size.
@@ -61,9 +62,9 @@ Draft notes on that branch still call 1.0.6 the first public release. This page 
 - Settings → Look can create, name, save, and apply a theme (colors and fonts). It is stored in the config file and comes back on the next start. The Jarvis theme stays built in.
 - The host helper package is labeled with the version in `package.json` (1.0.6) instead of staying labeled 1.0.0.
 
-## Planned for 1.0.7
+## 1.0.7
 
-Bug fixes reported Dec 4, 2026. These are planned. They are not in a public build.
+The current public download, published Dec 4, 2026, as [aime-v1.0.7](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.7). The items below were listed as planned on this page before the release. They are in this build.
 
 - On the Local AI tools page, these sections resize vertically only: Installed Models, Installed Tools, the tools table, Model database, and the install log. The sizes are remembered. The default heights are tall enough that rows are visible.
 - Model database search can be run again after you change the query, the category, or "fits this machine," without restarting AIME.
@@ -71,6 +72,12 @@ Bug fixes reported Dec 4, 2026. These are planned. They are not in a public buil
 - The License column stays on one line instead of wrapping awkwardly.
 - Memory notes are used in every chat. Editing a note updates what the chat sees. Deleting a note takes it out.
 - Timestamps use your local time.
+- Rebuild an app or a website from a spec, a file, or a screenshot.
+- About can check for a newer AIME. You pick Manual, Daily, Weekly, Monthly, or Never. Nothing downloads until you confirm. The file is checked, then installed for your user. The previous bundle is kept. If you are offline, AIME says there is no connection.
+
+### Known issue
+
+If an older AIME is still running when you upgrade, the new version can't start its service and shows "Connection refused" or "aime.service is not running". Close AIME, run `flatpak kill io.github.venuspcs.AIME`, then open it again. A fix is coming in 1.0.7.1.
 
 ## Bigger next build
 

@@ -22,7 +22,7 @@ These are things the repository and the public images actually describe. A few i
 - **Secure Boot.** Beta 1 and Beta 3 can boot with Secure Boot left on and the factory Microsoft keys. The USB starts from Debian's signed shim, then Debian's signed GRUB, then the signed kernel. Alpha 3 (Hatchet) is the exception: its release notes say to turn Secure Boot off before you boot that older USB. Optional disk encryption is a passphrase you choose. It is off unless you turn it on.
 - **Mesh radio.** `meshtasticd` serves Meshtastic Web at https://localhost:9443. The browser warns once about the certificate it creates. The TCP API is on port 4403. Both stay on this computer and the local network. A radio attached to a real machine is still unconfirmed. MeshCore Web is not installed.
 - **More than one internet link.** When Ethernet, Wi-Fi, and a USB tether are up together, new connections spread across the healthy links. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Turn it off with `ENABLED=no` in `/etc/cyberdeck/multiwan.conf`.
-- **AIME.** The offline AI agent is a separate Flatpak, published as its own `aime-v*` releases. The current public tag is `aime-v1.0.2`. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. AIME is not installed by the ISO, except the Beta 3 full image, which can carry the unpublished 1.0.6 build. Details are on the [AIME overview](../packages/aime/OVERVIEW.md).
+- **AIME.** The offline AI agent is a separate Flatpak, published as its own `aime-v*` releases. The current public tag is `aime-v1.0.7`. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. AIME is not installed by the ISO, except the Beta 3 full image, which can carry the unpublished 1.0.6 build. Details are on the [AIME overview](../packages/aime/OVERVIEW.md).
 - **Ham and SDR tools on the full image.** The Beta 3 How-To lists GQRX, WSJT-X, Fldigi, CHIRP, JS8Call, Pat, Dire Wolf, Xastir, and gpsd. FoxtrotGPS is not in Debian 13, so it is not installed.
 - **Install Extras.** Extra programs (including Arduino IDE and PlatformIO) download when you are online and you agree. They are not stored inside the ISO. Beta 3's Install Extras is a catalog you pick from. Artex, under Security, is testing-only. It binds to this computer and refuses any model URL that is not local Ollama. The installer prints: "For Testing Purposes Only - use only on your own hardware and network".
 - **Firewall.** Incoming traffic is dropped. Outgoing traffic is allowed. The install account is not in the `docker` group, so administrator tools ask for your password.
@@ -33,7 +33,7 @@ NVIDIA notes differ by image, so they are not one feature line. Beta 1 does not 
 
 ## Public releases
 
-These are the Cyberdeck OS images. Dates are the GitHub publish dates. AIME tags are left out on purpose. See the [AIME overview](../packages/aime/OVERVIEW.md) for `aime-v0.1.0-beta1`, `aime-v1.0.0`, `aime-v1.0.1`, and `aime-v1.0.2`.
+These are the Cyberdeck OS images. Dates are the GitHub publish dates. AIME tags are left out on purpose. See the [AIME overview](../packages/aime/OVERVIEW.md) for `aime-v0.1.0-beta1`, `aime-v1.0.0`, `aime-v1.0.1`, `aime-v1.0.2`, and `aime-v1.0.7`.
 
 Release names come from homestead tools. Version 1.0 is planned as **Axe**.
 

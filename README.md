@@ -82,7 +82,7 @@ Nomad on this computer stays open at http://127.0.0.1:8080. From another compute
 
 ## AIME
 
-AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 1.0.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.2) (`aime-v1.0.2`). It is a Flatpak. It uses Ollama on the same computer, it does not run as root, and 1.0.2 fixes the talk key so the Flatpak runs the host `qdbus6`. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
+AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 1.0.7](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.7) (`aime-v1.0.7`). It is a Flatpak. It uses Ollama on the same computer, and it does not run as root. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
 
 The Beta 3 full-image work can bundle a Flatpak built from the `aime-1.0.6` branch. That version has no published `aime-v*` tag.
 

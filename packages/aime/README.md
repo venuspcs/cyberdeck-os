@@ -12,7 +12,7 @@ Tested in CI, headless, on Ubuntu 24.04, Fedora, and Arch. The same package mana
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user AIME-beta2-x86_64.flatpak
+flatpak install --user AIME-aime-v1.0.7-x86_64.flatpak
 flatpak run io.github.venuspcs.AIME
 ```
 
