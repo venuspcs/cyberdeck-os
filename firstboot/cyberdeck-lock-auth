@@ -51,13 +51,10 @@ fingerprint_present() {
 		yes) return 0 ;;
 		no) return 1 ;;
 	esac
-	if [ -d /sys/class/fprint ]; then
+	# Sysfs only. fprintd-list starts a daemon and can sit forever when no
+	# reader exists, which kept the display manager from starting.
+	if [ -d /sys/class/fprint ] && ls /sys/class/fprint 2>/dev/null | grep -q .; then
 		return 0
-	fi
-	if command -v fprintd-list >/dev/null 2>&1; then
-		if fprintd-list 2>/dev/null | grep -Eq 'found [1-9]|Device:'; then
-			return 0
-		fi
 	fi
 	return 1
 }

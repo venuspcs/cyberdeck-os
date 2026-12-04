@@ -476,7 +476,17 @@ if [ "${1:-}" = "--packages" ]; then
 		echo "AIME bundle is not version 1.0.6." >&2
 		exit 1
 	fi
-	flatpak install -y --system --noninteractive "${aime_fp}"
+	# The bundle names a Flathub URL that redirects. Installing the runtime
+	# from the remote added earlier, then the app with --no-deps, avoids
+	# that redirect when flatpak tries to load the bundle's runtime repo.
+	if ! flatpak info --system org.freedesktop.Platform/x86_64/25.08 >/dev/null 2>&1; then
+		flatpak install -y --noninteractive --system flathub \
+			org.freedesktop.Platform/x86_64/25.08
+	fi
+	if ! flatpak install -y --system --noninteractive "${aime_fp}"; then
+		echo "AIME runtime repo did not load. Installing the app onto the runtime already present."
+		flatpak install -y --system --noninteractive --no-deps "${aime_fp}"
+	fi
 	# flatpak info needs /proc/sys/kernel/random/boot_id. The app tree
 	# is the check that works in the live-build chroot.
 	if [ ! -d /var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
