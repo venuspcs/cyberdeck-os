@@ -272,10 +272,31 @@ if [ -f "$B/systemd/10-cyberdeck-shutdown.conf" ]; then
 	install -D -m 0644 "$B/systemd/10-cyberdeck-shutdown.conf" \
 		/etc/systemd/system.conf.d/10-cyberdeck-shutdown.conf
 fi
-if [ -f "$B/systemd/cyberdeck-nomad-stop.service" ]; then
-	install -m 0644 "$B/systemd/cyberdeck-nomad-stop.service" \
-		/etc/systemd/system/cyberdeck-nomad-stop.service
+# compose stop marks unless-stopped containers as stopped, so Nomad stays
+# down after reboot. Remove that unit if an earlier image installed it.
+# dockerd stops the containers. docker and containerd get 90s to finish.
+systemctl disable cyberdeck-nomad-stop.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/cyberdeck-nomad-stop.service \
+	/etc/systemd/system/docker.service.wants/cyberdeck-nomad-stop.service \
+	/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-stop.service
+if [ -x /usr/libexec/cyberdeck/cyberdeck-nomad-stop ]; then
+	# Replace a script that still runs compose stop. The image copy is a no-op.
+	if grep -v '^[[:space:]]*#' /usr/libexec/cyberdeck/cyberdeck-nomad-stop | grep -E -q 'docker[[:space:]]+compose|docker-compose|compose[[:space:]]+stop'; then
+		printf '%s\n' '#!/bin/sh' 'echo "cyberdeck-nomad-stop: not stopping containers; dockerd owns shutdown" >&2' 'exit 0' \
+			> /usr/libexec/cyberdeck/cyberdeck-nomad-stop
+		chmod 755 /usr/libexec/cyberdeck/cyberdeck-nomad-stop
+	fi
 fi
+for drop in \
+	docker.service.d/cyberdeck-stop-timeout.conf \
+	containerd.service.d/cyberdeck-stop-timeout.conf \
+	plymouth-quit.service.d/cyberdeck-timeout.conf \
+	plymouth-quit-wait.service.d/cyberdeck-timeout.conf
+do
+	if [ -f "$B/systemd/${drop}" ]; then
+		install -D -m 0644 "$B/systemd/${drop}" "/etc/systemd/system/${drop}"
+	fi
+done
 if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
 	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \
 		/etc/systemd/system/cyberdeck-iio-sensor-proxy.service
@@ -287,7 +308,7 @@ fi
 if [ -x /usr/sbin/cyberdeck-lock-auth ]; then
 	/usr/sbin/cyberdeck-lock-auth || true
 fi
-for unit in input-remapper.service cyberdeck-iio-sensor-proxy.service cyberdeck-lock-auth.service cyberdeck-nomad-stop.service; do
+for unit in input-remapper.service cyberdeck-iio-sensor-proxy.service cyberdeck-lock-auth.service; do
 	if [ -e "/lib/systemd/system/${unit}" ] || [ -e "/etc/systemd/system/${unit}" ] || [ -e "/usr/lib/systemd/system/${unit}" ]; then
 		systemctl enable "${unit}" || true
 	fi

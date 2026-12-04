@@ -102,7 +102,7 @@ New for 3.1, for tablets, keyboards, and mice:
 
 Also on the list:
 
-- A shutdown hang. With Nomad running, shutdown can wait on leftover container processes until Ctrl+Alt+Del. The plan is a 15-second stop timeout and a service that stops Nomad before Docker shuts down.
+- A shutdown hang. With Nomad running, shutdown can wait on leftover container processes until Ctrl+Alt+Del. The image sets a 15-second stop timeout. `docker.service` and `containerd.service` get 90 seconds so MySQL and Qdrant can finish. It does not `compose stop` Nomad, because those containers use `unless-stopped` and a manual stop leaves them down after reboot.
 - Install Extras and a Nomad page inside the installer.
 - A signed apt repository so machines can update without reflashing. It was not built for Beta 3. The workflow does not publish until a signing key is supplied outside the repository, and GitHub Pages stays off.
 - A Secure Boot Machine Owner Key step for VirtualBox in Install Extras. The branch already has a menu tool that signs VirtualBox and NVIDIA modules with a key for that machine. The next reboot still enrolls the key on the blue screen.

@@ -92,6 +92,8 @@ jobs:
           firstboot/cyberdeck-theme --self-test
           firstboot/cyberdeck-autorotate --self-test
           firstboot/cyberdeck-lock-auth --self-test
+          firstboot/cyberdeck-nomad-stop --self-test
+          firstboot/cyberdeck-shutdown.test.sh
           firstboot/cyberdeck-installer-extras --self-test
           firstboot/cyberdeck-extras-install --self-test
           firstboot/cyberdeck-extras-gui --self-test

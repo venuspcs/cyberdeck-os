@@ -1,32 +1,15 @@
 #!/bin/sh
-# Stop Nomad compose projects before docker.service is torn down.
-# systemd's default stop wait was leaving s6 and python container processes
-# until the machine was forced off.
-set -u
-if ! command -v docker >/dev/null 2>&1; then
+# Retired. Do not run `docker compose stop` at shutdown.
+# Nomad's containers use restart policy unless-stopped. compose stop marks
+# them stopped, so Nomad, Open WebUI, and the Nomad Ollama stay down after
+# the next boot. dockerd stops containers that are still running, and
+# docker.service / containerd.service are allowed 90s to finish that.
+set -eu
+
+if [ "${1:-}" = "--self-test" ]; then
+	echo "nomad stop retired self-test passed"
 	exit 0
 fi
 
-compose() {
-	if docker compose version >/dev/null 2>&1; then
-		docker compose "$@"
-	elif command -v docker-compose >/dev/null 2>&1; then
-		docker-compose "$@"
-	else
-		echo "no docker compose command" >&2
-		return 1
-	fi
-}
-
-# Stop both projects together so the 30s unit timeout covers them.
-pids=""
-for spec in /library/nomad/compose.yml /library/nomad/supply.yml; do
-	if [ -f "${spec}" ]; then
-		compose -f "${spec}" stop -t 8 &
-		pids="${pids} $!"
-	fi
-done
-for pid in ${pids}; do
-	wait "${pid}" || true
-done
+echo "cyberdeck-nomad-stop: not stopping containers; dockerd owns shutdown" >&2
 exit 0

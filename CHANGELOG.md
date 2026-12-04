@@ -20,7 +20,7 @@ The image installs `cyberdeck-archive-keyring` (version 2026.12.05, including th
 
 `cyberdeck-theme` changes only the lock-screen wallpaper keys. A lock timeout set by the user stays put.
 
-Also in this image, and untested on hardware: Maliit in the session, Qt Virtual Keyboard on the login screen, a 15-second shutdown timeout, Nomad stopped before Docker, memtest86+, lm-sensors, auto-rotate when a touchscreen and accelerometer are present, button and tablet tools, and the microcontroller tools listed in [docs/BETA3.1.md](docs/BETA3.1.md). Arduino IDE 2, arduino-cli, PlatformIO, and ufbt are upstream builds installed during the image build. Flipper One's released host tool in Debian is `rockusb`. The on-device Flipper OS installer is not embedded.
+Also in this image, and untested on hardware: Maliit in the session, Qt Virtual Keyboard on the login screen, a 15-second shutdown timeout with 90 seconds for Docker and containerd, memtest86+, lm-sensors, auto-rotate when a touchscreen and accelerometer are present, button and tablet tools, and the microcontroller tools listed in [docs/BETA3.1.md](docs/BETA3.1.md). Nomad is not `compose stop`ped at shutdown. That would mark its `unless-stopped` containers, so Nomad, Open WebUI, and the Nomad Ollama would stay down after reboot. dockerd stops them. Arduino IDE 2, arduino-cli, PlatformIO, and ufbt are upstream builds installed during the image build. Flipper One's released host tool in Debian is `rockusb`. The on-device Flipper OS installer is not embedded.
 
 ## Beta 3 (Scythe)
 

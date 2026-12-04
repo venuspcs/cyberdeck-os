@@ -170,11 +170,13 @@ Shutdown and reboot hang (Lite with Nomad, all ISOs)
   processes, until Ctrl+Alt+Del is pressed.
 - Ship /etc/systemd/system.conf.d/10-cyberdeck-shutdown.conf with [Manager]
   DefaultTimeoutStopSec=15s.
-- Stop Nomad before docker.service goes down: a cyberdeck-nomad-stop.service ordered
-  Before=docker.service (so it stops first) running `docker compose -f
-  /library/nomad/compose.yml stop -t 10` and the same for supply.yml; or set
-  stop_grace_period in both compose files. Check docker.service KillMode (leave the
-  default control-group so containers' shims are killed with the unit).
+- Do not `docker compose stop` Nomad at shutdown. The compose projects use
+  `restart: unless-stopped`. A manual stop marks the containers stopped, so
+  Nomad, Open WebUI, and the Nomad Ollama stay down after every reboot.
+  dockerd already stops running containers with their own stop timeouts.
+  Exempt docker.service and containerd.service from the 15s cap with
+  TimeoutStopSec=90 so MySQL and Qdrant can finish. Leave docker.service
+  KillMode at the default control-group.
 - Seen on the Getac and left alone, with no kernel parameters added: a correctable NVMe
   PCIe RxErr at shutdown (harmless) and "watchdog did not stop".
 

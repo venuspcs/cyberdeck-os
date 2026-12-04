@@ -13,7 +13,8 @@ Both the Lite and Full AMD64 ISOs:
 - The Debian swirl avatar and the installer icon point at the Cyberdeck logo.
 - `lm-sensors` is installed. GRUB waits 15 seconds and then boots the default entry. `memtest86+` is a boot entry.
 - `cyberdeck-archive-keyring` 2026.12.05 is installed from the package, including the apt pin. The image does not write `cyberdeck.sources`.
-- Shutdown stops waiting after 15 seconds. A helper stops Project Nomad before Docker stops.
+- Shutdown stops waiting after 15 seconds. `docker.service` and `containerd.service` are exempt and get 90 seconds, so MySQL and Qdrant can finish. The image does not `docker compose stop` Nomad: that marks `unless-stopped` containers, and they then stay down after reboot. dockerd stops containers that are still running.
+- Plymouth's quit units give up after 20 seconds, so a splash that never answers cannot hold the login screen.
 - `cyberdeck-theme` changes only the lock-screen wallpaper keys, so a custom lock timeout stays.
 - `iio-sensor-proxy` is installed and started at boot. On a device with a touchscreen and an accelerometer, auto-rotate defaults to Always once per user. KDE's "only in tablet mode" default is left in place when those sensors are absent, and a later Never or Always choice is kept.
 - Button and tablet tools: input-remapper, piper, ratbagd, solaar, and the KDE drawing-tablet page.
@@ -60,7 +61,7 @@ Try the draft ISO, not an older public image. Mark each line pass or fail. None 
 - Lock screen: password only, unless a fingerprint reader or smartcard reader is actually attached. After changing the lock timeout, switching Daybreak and Nightwatch does not put it back to 5 minutes.
 - Turning the tablet rotates the screen, and `iio-sensor-proxy` is running after a fresh install without a hand-typed `udevadm trigger`.
 - Sound, the power applet, and System Settings → Screen Locking open.
-- With Nomad running, shutdown or reboot finishes without waiting on leftover container processes.
+- With Nomad running, shutdown or reboot finishes without waiting on leftover container processes. After the next boot, Nomad, Open WebUI, and the Nomad Ollama are running again.
 
 ### Asus Vivobook S16 (laptop)
 

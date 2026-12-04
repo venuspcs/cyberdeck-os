@@ -6,6 +6,8 @@ Before=display-manager.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# A hung probe must not hold the display manager. The script itself returns.
+TimeoutStartSec=25
 ExecStart=/usr/sbin/cyberdeck-lock-auth
 
 [Install]
