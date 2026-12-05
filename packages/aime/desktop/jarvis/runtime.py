@@ -100,6 +100,7 @@ class Runtime(QObject):
             if w is not current:
                 w.hide()
         self.apply_theme()
+        self.ensure_hotkeys()
         sh = self.shell
         sh.b_eye.clicked.connect(self.look_now); sh.b_mic.toggled.connect(self.set_listening); sh.b_spk.toggled.connect(self.set_muted); sh.b_mini.clicked.connect(self.toggle_mini); sh.b_stop.clicked.connect(self.stop_talking)
         sh.nav.currentRowChanged.connect(lambda _: m.save())
@@ -123,6 +124,7 @@ class Runtime(QObject):
         self.shortcuts = []
         if self.tray_action and m.tray and m.tray.contextMenu(): m.tray.contextMenu().removeAction(self.tray_action)
         self.tray_action = None
+        self.hotkeys_stop()
         if self.shell:
             self.shell.orb.timer.stop()
             for k, label, w in m.page_defs: self.shell.stack.removeWidget(w); m.tabs.addTab(w, label)
@@ -135,7 +137,9 @@ class Runtime(QObject):
     # ------------------------------------------------------------------ look
     def apply_theme(self):
         app = QApplication.instance()
-        app.setStyleSheet(theme.stylesheet(self.j['a11y']['highContrast']) if self.j['features']['theme'] else '')
+        spec = theme.theme_spec(self.j)
+        use = bool(self.j['features']['theme']) or spec is not None
+        app.setStyleSheet(theme.stylesheet(self.j['a11y']['highContrast'], spec) if use else '')
 
     def orbs(self): return [o for o in (self.shell.orb if self.shell else None, self.mini.orb if self.mini else None) if o]
 
@@ -144,7 +148,7 @@ class Runtime(QObject):
         for o in self.orbs(): o.set_style(j['orb']['style']); o.set_reduced(j['a11y']['reducedMotion'])
         if self.shell:
             self.shell.orb.set_side(j['orb']['size']); self.shell.orb.setVisible(j['features']['orb'])
-        if path in ('a11y.highContrast', 'features.theme'):
+        if path in ('a11y.highContrast', 'features.theme', 'themeName') or str(path).startswith('customThemes'):
             self.apply_theme()
             if self.mini: vis = self.mini.isVisible(); self.mini.hide(); self.mini.deleteLater(); self.mini = None; (self.show_mini() if vis else None)
         if path == 'mini.alwaysOnTop' and self.mini: self.mini.set_always_on_top(j['mini']['alwaysOnTop'])
@@ -153,9 +157,9 @@ class Runtime(QObject):
             if self.shell: self.shell.b_eye.setVisible(bool(j['features']['vision']))
             self.eyes_ctl().on_vision_toggle(bool(j['features']['vision']))
         if path == 'features.control' and self.shell: self.shell.ctl_dot.setVisible(bool(j['features']['control']))
-        if path.startswith('voice.') or path in ('features.wake',):
+        if path.startswith('voice.') or path in ('features.wake', 'vision.hotkey', 'vision.voicePhrase'):
             if self.voice and self.voice.running(): self.voice.configure(self.voice_cfg())
-            if path in ('voice.pttHotkey', 'voice.textHotkey'): self.hotkeys_reload()
+            if path in ('voice.pttHotkey', 'voice.textHotkey', 'vision.hotkey'): self.hotkeys_reload()
         if self.captions:
             self.captions.apply(j)
             if not self.captions_active(): self.captions.clear()
@@ -185,6 +189,20 @@ class Runtime(QObject):
 
     def set_vision_feature(self, on):
         cfg.set_path(self.j, 'features.vision', bool(on)); self.apply_config('features.vision'); return True
+
+    def activate_eyes(self):
+        """Turn screen vision on. Hands stay off until the existing confirm checkbox is used."""
+        already = bool(self.j['features'].get('vision'))
+        self.set_vision_feature(True)
+        detail = getattr(self.main, 'jv_detail', None)
+        if detail is not None and hasattr(detail, 'vis_chk'):
+            detail.vis_chk.blockSignals(True)
+            detail.vis_chk.setChecked(True)
+            detail.vis_chk.blockSignals(False)
+        if already:
+            self.notice('Eyes are already on. Say “look at my screen” when you want a description. Hands stay off until you turn them on in Settings.')
+        else:
+            self.notice('Eyes are on. Say “look at my screen” when you want a description. Hands stay off until you turn them on in Settings.')
 
     def set_control_feature(self, on):
         """Turning control on needs an explicit confirmation; turning it off never does."""
@@ -226,7 +244,15 @@ class Runtime(QObject):
         if self.mini: self.mini.set_state(s)
 
     def _refresh_state(self):
-        self.set_state('listening' if self.listening else 'speaking' if (self.speaking or self.tts) else 'thinking' if (self.busy or self.eyes_busy or getattr(self, 'transcribing', False)) else 'idle')
+        talking = bool(self.speaking or self.tts)
+        self.set_state('listening' if self.listening else 'speaking' if talking else 'thinking' if (self.busy or self.eyes_busy or getattr(self, 'transcribing', False)) else 'idle')
+        if talking and not getattr(self, '_esc_hinted', False):
+            self._esc_hinted = True
+            if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(True)
+            if hasattr(self.main, 'notify'): self.main.notify('AIME is talking', 'Press Esc to stop her talking')
+        elif not talking and getattr(self, '_esc_hinted', False):
+            self._esc_hinted = False
+            if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(False)
 
     def _stop_speaking(self): self.speaking = False; self._refresh_state()
 
@@ -320,36 +346,66 @@ class Runtime(QObject):
         elif self.attached and self.j['features']['voice']: self.main.statusBar().showMessage('Voice is on but its components are missing: open Settings → Voice to install them', 12000)
 
     def voice_start(self):
-        if self.voice and self.voice.running(): self.voice.configure(self.voice_cfg()); return
+        if self.voice and self.voice.running(): self.voice.configure(self.voice_cfg()); self.ensure_hotkeys(); return
         from .voice.client import VoiceClient
-        from .hotkeys import Hotkeys
-        from .textbox import TextBox
         c = self.voice = VoiceClient(self)
         c.transcript.connect(self.on_transcript); c.state.connect(self.on_vstate); c.mic.connect(self.set_mic_live); c.speaking.connect(self.on_tts)
         c.wake.connect(self.on_wake); c.barge.connect(self.on_barge); c.error.connect(lambda m: self.notice('Voice problem: ' + m)); c.empty.connect(self.on_empty)
         c.start(self.voice_cfg())
-        self.hotkeys = Hotkeys(self); self.hotkeys.talk.connect(self.talk_toggle); self.hotkeys.textbox.connect(self.show_textbox)
-        self.textbox = TextBox(); self.textbox.submitted.connect(lambda t: self.main.send(t, True))
-        self.hotkeys_reload()
+        self.ensure_hotkeys()
 
     def voice_stop(self):
         if self.voice: self.voice.stop(); self.voice.deleteLater(); self.voice = None
-        if self.hotkeys: self.hotkeys.stop(); self.hotkeys.deleteLater(); self.hotkeys = None
         self.listening = False; self.tts = False; self.set_mic_live(False); self._sync_mic_buttons(False)
         if self.attached: self._refresh_state()
+
+    def hotkeys_stop(self):
+        if self.hotkeys: self.hotkeys.stop(); self.hotkeys.deleteLater(); self.hotkeys = None
+        short = getattr(self, '_eyes_shortcut', None)
+        if short:
+            short.setEnabled(False); short.deleteLater(); self._eyes_shortcut = None
+
+    def ensure_hotkeys(self):
+        if not self.hotkeys:
+            from .hotkeys import Hotkeys
+            from .textbox import TextBox
+            self.hotkeys = Hotkeys(self)
+            self.hotkeys.talk.connect(self.talk_toggle)
+            self.hotkeys.textbox.connect(self.show_textbox)
+            self.hotkeys.eyes.connect(self.activate_eyes)
+            if not self.textbox:
+                self.textbox = TextBox()
+                self.textbox.submitted.connect(lambda t: self.main.send(t, True))
+        self.hotkeys_reload()
 
     def hotkeys_reload(self):
         v = self.j['voice']
         if not self.hotkeys: return
+        from .eyes_activate import accept_eyes_hotkey, DEFAULT_HOTKEY
         from .voice.client import log_event
-        ok = self.hotkeys.start(v['pttHotkey'], v['textHotkey'])
+        raw = (self.j.get('vision') or {}).get('hotkey') or DEFAULT_HOTKEY
+        eyes = accept_eyes_hotkey(raw, v.get('pttHotkey'))
+        if raw and not eyes:
+            self.notice('Eyes hotkey was not set: it clashes with the talk key (Meta+Space). Pick another letter.')
+        self._bind_local_eyes(eyes)
+        ok = self.hotkeys.start(v['pttHotkey'], v['textHotkey'], eyes)
         for c in getattr(self.hotkeys, 'conflicts', []): self.notice(f'Hotkey not set: {c}. Pick another key in Settings → Voice.')
         if ok:
-            log_event('hotkey', f'registered talk={v["pttHotkey"]} type={v["textHotkey"]}')
+            log_event('hotkey', f'registered talk={v["pttHotkey"]} type={v["textHotkey"]} eyes={eyes or "-"}')
         else:
             why = getattr(self.hotkeys, 'error', '') or 'KWin did not load the shortcut scripts'
             log_event('hotkey', why)
-            self.notice('Talk key was not registered. ' + why)
+            if self.j['features'].get('voice'):
+                self.notice('Talk key was not registered. ' + why)
+
+    def _bind_local_eyes(self, seq):
+        old = getattr(self, '_eyes_shortcut', None)
+        if old:
+            old.setEnabled(False); old.deleteLater(); self._eyes_shortcut = None
+        if not seq:
+            return
+        self._eyes_shortcut = QShortcut(QKeySequence(seq), self.main)
+        self._eyes_shortcut.activated.connect(self.activate_eyes)
 
     # ---- events from the worker
     def on_transcript(self, text, source):
@@ -374,9 +430,11 @@ class Runtime(QObject):
     def models_online(self):
         """True if any model is listed, False if the list is empty, None if the local service did not answer."""
         import json as _json, urllib.request
+        from localapi import auth_headers
         url = os.environ.get('AIME_URL', 'http://127.0.0.1:8765').rstrip('/') + '/api/models'
         try:
-            with urllib.request.urlopen(url, timeout=3) as r:
+            req = urllib.request.Request(url, headers=auth_headers())
+            with urllib.request.urlopen(req, timeout=3) as r:
                 data = _json.loads(r.read() or b'[]')
             return bool(data) if isinstance(data, list) else None
         except Exception:

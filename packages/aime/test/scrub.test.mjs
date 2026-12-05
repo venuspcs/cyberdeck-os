@@ -12,6 +12,7 @@ const RULES = [
   ['machine id / uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i],
   ['LAN IP address', /\b(192\.168|10\.\d{1,3}|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/],
   ['email address', /\b[\w.+-]+@(?!example\.)[\w-]+\.(com|net|org|io|dev)\b/i],
+  ['payment or sponsor link', /paypal\.com|github\.com\/sponsors|buymeacoffee|patreon\.com/i],
   ['secret / token', /\b(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[bp]-[A-Za-z0-9-]{10,})\b|BEGIN [A-Z ]*PRIVATE KEY|(password|passwd|secret|api[_-]?key|token)['"]?\s*[:=]\s*['"][^'"\s]{12,}['"]/i],
 ]
 const hits = []

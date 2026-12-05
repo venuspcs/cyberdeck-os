@@ -5,6 +5,10 @@ on:
   push:
     branches: [aime-beta1, aime-local-ai-tools, aime-1.0.6, "aime-1.0.*"]
     tags: ['aime-v*']
+  pull_request:
+    paths:
+      - 'packages/aime/**'
+      - '.github/workflows/aime-flatpak.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,11 +43,24 @@ jobs:
       - name: Install Freedesktop 25.08 runtime, SDK, and Node 24
         run: |
           set -eu
-          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive --or-update flathub \
-            org.freedesktop.Platform//25.08 \
-            org.freedesktop.Sdk//25.08 \
-            org.freedesktop.Sdk.Extension.node24//25.08
+          # flathub.flatpakrepo has been redirecting to itself. The ostree repo and its key are used instead.
+          # Flathub has also been returning 503, so the install is tried more than once.
+          ok=0
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL --retry 5 --retry-delay 5 -o flathub.gpg https://dl.flathub.org/repo/flathub.gpg \
+              && flatpak remote-add --gpg-import=flathub.gpg --if-not-exists flathub https://dl.flathub.org/repo/ \
+              && flatpak install -y --noninteractive --or-update flathub \
+                org.freedesktop.Platform//25.08 \
+                org.freedesktop.Sdk//25.08 \
+                org.freedesktop.Sdk.Extension.node24//25.08; then
+              ok=1
+              break
+            fi
+            echo "Flathub attempt ${attempt} failed. Waiting and trying again."
+            flatpak remote-delete --force flathub || true
+            sleep 30
+          done
+          test "$ok" = 1
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: AIME-x86_64.flatpak

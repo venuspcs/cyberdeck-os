@@ -2,14 +2,16 @@
 from __future__ import annotations
 import os, shutil
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileDialog, QHBoxLayout,
-                             QHeaderView, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
-                             QTableWidgetItem, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QGroupBox, QHBoxLayout,
+                             QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+                             QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 from .hardware import probe, summary
 from .catalog import offerings, special_note
+from sectionresize import VerticalSection
 from .install import (already, append_install_log, find_container, install_log_path, install_selected,
                       listed_ollama_models, load_state, mark_tool)
 from .wire import wire_installed
+from .manage import batch_download_prompt, installed_tool_rows, plan_uninstall, visible_model_rows
 
 ACCEPT_ALL = 2
 MOVE_CONFIRM = (
@@ -70,6 +72,23 @@ class LicenseDialog(QDialog):
         self.no.clicked.connect(self.reject)
         buttons.addWidget(self.no)
         v.addLayout(buttons)
+
+
+class SearchThread(QThread):
+    done = pyqtSignal(int, object, str)
+
+    def __init__(self, gen, path):
+        super().__init__()
+        self.gen = gen
+        self.path = path
+
+    def run(self):
+        try:
+            import aime_gui
+            res = aime_gui.http('GET', self.path, timeout=20)
+            self.done.emit(self.gen, res if isinstance(res, dict) else {}, '')
+        except Exception as exc:
+            self.done.emit(self.gen, {}, str(exc)[:300])
 
 
 class InstallThread(QThread):
@@ -149,37 +168,148 @@ class LocalAiPage(QWidget):
         self.hw_label = QLabel('Looking at this machine…')
         self.hw_label.setWordWrap(True)
         v.addWidget(self.hw_label)
+        sections = QWidget()
+        sv = QVBoxLayout(sections)
+        sv.setContentsMargins(0, 0, 0, 0)
+        self.installed_box = QGroupBox('Installed Models')
+        iv = QVBoxLayout(self.installed_box)
+        self.installed_note = QLabel('')
+        self.installed_note.setWordWrap(True)
+        iv.addWidget(self.installed_note)
+        self.installed_models = QTableWidget(0, 2)
+        self.installed_models.setHorizontalHeaderLabels(['', 'Model'])
+        self.installed_models.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.installed_models.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.installed_models.verticalHeader().setVisible(False)
+        self.installed_models.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.models_section = VerticalSection('tools.installed_models', self.installed_models, 180, label='Installed Models')
+        iv.addWidget(self.models_section)
+        self.b_model_remove = QPushButton('Uninstall selected models…')
+        self.b_model_remove.clicked.connect(self.uninstall_selected_models)
+        iv.addWidget(self.b_model_remove)
+        sv.addWidget(self.installed_box)
+        self.tools_box = QGroupBox('Installed Tools')
+        tool_v = QVBoxLayout(self.tools_box)
+        self.installed_tools = QTableWidget(0, 3)
+        self.installed_tools.setHorizontalHeaderLabels(['', 'Tool', 'This machine'])
+        self.installed_tools.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.installed_tools.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.installed_tools.verticalHeader().setVisible(False)
+        self.installed_tools.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.tools_section = VerticalSection('tools.installed_tools', self.installed_tools, 180, label='Installed Tools')
+        tool_v.addWidget(self.tools_section)
+        self.b_tool_remove = QPushButton('Uninstall selected tools…')
+        self.b_tool_remove.clicked.connect(self.uninstall_selected_tools)
+        tool_v.addWidget(self.b_tool_remove)
+        sv.addWidget(self.tools_box)
+        catalog = QGroupBox('Tools')
+        self.catalog_box = catalog
+        cv = QVBoxLayout(catalog)
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(['Install', 'Tool', 'What it does', 'Size', 'License', 'This machine'])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
-        self.table.setWordWrap(True)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        v.addWidget(self.table, 2)
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        self.catalog_section = VerticalSection('tools.catalog', self.table, 220, label='Available tools')
+        cv.addWidget(self.catalog_section)
         row = QHBoxLayout()
         self.b_refresh = QPushButton('Refresh hardware')
         self.b_license = QPushButton('Read license of selected row')
         self.b_install = QPushButton('Install ticked tools…')
+        self.b_find = QPushButton('Find models…')
         self.b_refresh.clicked.connect(self.refresh)
         self.b_license.clicked.connect(self.show_selected_license)
         self.b_install.clicked.connect(self.install_ticked)
+        self.b_find.clicked.connect(self.find_models)
         row.addWidget(self.b_refresh)
         row.addWidget(self.b_license)
         row.addWidget(self.b_install)
+        row.addWidget(self.b_find)
         row.addStretch(1)
-        v.addLayout(row)
+        cv.addLayout(row)
+        sv.addWidget(catalog)
+        db = QGroupBox('Model database')
+        self.database_box = db
+        dv = QVBoxLayout(db)
+        dv.addWidget(QLabel('Search the live Ollama library and Hugging Face GGUF models. The list is saved on this computer and still opens with no connection. Nothing is downloaded until you confirm.'))
+        filters = QHBoxLayout()
+        self.model_q = QLineEdit()
+        self.model_q.setPlaceholderText('Search models, or leave blank to browse')
+        self.model_task = QComboBox()
+        self.model_task.addItems(['any', 'code', 'chat', 'reason', 'vision'])
+        self.model_size = QComboBox()
+        self.model_size.addItem('Any size', 0)
+        self.model_size.addItem('4 GB or smaller', 4)
+        self.model_size.addItem('8 GB or smaller', 8)
+        self.model_size.addItem('16 GB or smaller', 16)
+        self.model_size.addItem('32 GB or smaller', 32)
+        self.model_fit = QCheckBox('Only models that fit this machine')
+        self.model_fit.setChecked(True)
+        self.b_model_search = QPushButton('Search')
+        self.b_model_search.clicked.connect(self.find_models)
+        filters.addWidget(self.model_q, 1)
+        filters.addWidget(self.model_task)
+        filters.addWidget(self.model_size)
+        filters.addWidget(self.model_fit)
+        filters.addWidget(self.b_model_search)
+        dv.addLayout(filters)
+        self.model_note = QLabel('')
+        self.model_note.setWordWrap(True)
+        dv.addWidget(self.model_note)
+        self.model_table = QTableWidget(0, 7)
+        self.model_table.setHorizontalHeaderLabels(['', 'Model', 'Source', 'Size', 'Quant', 'License', 'This machine'])
+        self.model_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.model_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.model_table.verticalHeader().setVisible(False)
+        self.model_table.verticalHeader().setDefaultSectionSize(28)
+        self.model_table.setAlternatingRowColors(True)
+        self.model_table.setWordWrap(False)
+        self.model_table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.model_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.model_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        self.results_section = VerticalSection('tools.model_results', self.model_table, 260, label='Model database results')
+        dv.addWidget(self.results_section)
+        self.b_model_pull = QPushButton('Download selected…')
+        self.b_model_pull.clicked.connect(self.pull_selected_model)
+        dv.addWidget(self.b_model_pull)
+        self.model_rows = []
+        self.installed_rows = []
+        self.installed_model_names = []
+        self._search_gen = 0
+        self._searcher = None
+        self._pull_since = 0
+        self._pull_timer = QTimer(self)
+        self._pull_timer.timeout.connect(self._poll_pull)
+        sv.addWidget(db)
+        log_box = QGroupBox('Install log')
+        self.log_box = log_box
+        lv = QVBoxLayout(log_box)
         self.log_label = QLabel('Install log: ' + install_log_path())
         self.log_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.log_label.setWordWrap(True)
-        v.addWidget(self.log_label)
+        lv.addWidget(self.log_label)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
-        self.log.setMaximumHeight(160)
         self.log.setPlaceholderText('Install progress will appear here.')
-        v.addWidget(self.log)
+        self.log_section = VerticalSection('tools.install_log', self.log, 140, minimum=96, label='Install log')
+        lv.addWidget(self.log_section)
+        sv.addWidget(log_box)
+        sections.setMinimumWidth(0)
+        for box in (self.installed_box, self.tools_box, self.catalog_box, self.database_box, self.log_box):
+            box.setMinimumWidth(0)
+        self.model_q.setMinimumWidth(0)
+        self.model_task.setMinimumWidth(0)
+        self.model_size.setMinimumWidth(0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(sections)
+        v.addWidget(scroll, 1)
         try:
             from .install import migrate_shadowed_host_config, migrate_shadowed_host_data
             migrate_shadowed_host_config(log=self._say)
@@ -211,6 +341,103 @@ class LocalAiPage(QWidget):
             self.storage_label.setText(f'Storage: default folders  ({free} free)')
         self.log_label.setText('Install log: ' + install_log_path())
 
+    def find_models(self):
+        import urllib.parse
+        self._search_gen += 1
+        gen = self._search_gen
+        q = self.model_q.text().strip()
+        task = self.model_task.currentText()
+        fit = '1' if self.model_fit.isChecked() else '0'
+        maxgb = int(self.model_size.currentData() or 0)
+        path = '/api/discover?q=%s&task=%s&fit=%s&maxgb=%s' % (
+            urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task), fit, maxgb)
+        self.model_note.setText('Searching…')
+        self.b_model_search.setEnabled(False)
+        worker = SearchThread(gen, path)
+        self._searcher = worker
+        worker.done.connect(self._apply_search)
+        worker.start()
+
+    def _apply_search(self, gen, res, err):
+        if gen != self._search_gen:
+            return
+        self.b_model_search.setEnabled(True)
+        if err:
+            self.model_note.setText('Search did not finish. ' + err)
+            QMessageBox.warning(self, 'AIME', err)
+            return
+        rows = visible_model_rows((res or {}).get('rows') or [], self.model_fit.isChecked())
+        self.model_rows = rows
+        offline = bool((res or {}).get('offline'))
+        where = ' Saved catalog, no connection.' if offline else ''
+        self.model_note.setText('%d model%s.%s' % (len(rows), '' if len(rows) == 1 else 's', where))
+        self.model_table.setRowCount(len(rows))
+        for i, r in enumerate(rows):
+            mark = 'fits' if r.get('fit') else 'too big'
+            box = QCheckBox()
+            box.setAccessibleName('Select ' + str(r.get('model') or ''))
+            self.model_table.setCellWidget(i, 0, box)
+            vals = (r.get('model') or '', r.get('source') or '', '%s GB' % r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark)
+            for col, val in enumerate(vals, start=1):
+                item = QTableWidgetItem(str(val))
+                item.setToolTip(str(r.get('why') or val))
+                if col == 6 and not r.get('fit'):
+                    item.setForeground(Qt.GlobalColor.darkRed)
+                self.model_table.setItem(i, col, item)
+        if not rows:
+            self.model_note.setText('0 models. Nothing matched that search.' + where)
+
+    def _checked_models(self):
+        picked = []
+        for i, row in enumerate(self.model_rows):
+            box = row_checkbox(self.model_table.cellWidget(i, 0))
+            if box and box.isChecked():
+                picked.append(row)
+        return picked
+
+    def pull_selected_model(self):
+        import aime_gui
+        rows = self._checked_models()
+        if not rows:
+            QMessageBox.information(self, 'AIME', 'Tick one or more models first. Nothing is downloaded on its own.')
+            return
+        if QMessageBox.question(self, 'AIME', batch_download_prompt(rows)) != QMessageBox.StandardButton.Yes:
+            return
+        started = []
+        for row in rows:
+            try:
+                aime_gui.http('POST', '/api/discover/pull', {'model': row.get('model'), 'source': row.get('source') or '', 'confirm': True}, timeout=8)
+                started.append(row.get('model') or '')
+            except Exception as e:
+                self._say('Could not start %s: %s' % (row.get('model'), str(e)[:200]))
+        if not started:
+            return
+        self._say('Download queued: ' + ', '.join(started))
+        self._pull_since = 0
+        if not self._pull_timer.isActive():
+            self._pull_timer.start(700)
+
+    def _poll_pull(self):
+        import aime_gui
+        try:
+            res = aime_gui.http('GET', '/api/discover/progress?since=%s' % self._pull_since, timeout=8)
+        except Exception as e:
+            self._say('Install log: ' + str(e)[:200])
+            self._pull_timer.stop()
+            return
+        if not isinstance(res, dict):
+            return
+        for line in res.get('lines') or []:
+            self._say(str(line))
+        self._pull_since = int(res.get('next') or self._pull_since)
+        if res.get('done'):
+            self._pull_timer.stop()
+            self._say('Download finished. Refreshing installed models and tools.')
+            self.refresh()
+            win = self.window()
+            if hasattr(win, 'poll'):
+                win.poll()
+
     def refresh(self):
         try:
             self.hw = probe()
@@ -237,9 +464,109 @@ class LocalAiPage(QWidget):
             self._fill_row(i, t, mark, storage.size_cell(t['size_label'], t.get('size_bytes') or 0, free))
         self.table.resizeColumnsToContents()
         self.table.resizeRowsToContents()
+        self._fill_installed_models(models)
+        self._fill_installed_tools(state)
         missing = [t['id'] for t, mark in ranked if mark['state'] == 'missing']
         if missing:
             append_install_log('Listed as installed, not found: ' + ', '.join(missing))
+
+    def _fill_installed_models(self, models):
+        names = []
+        if models is None:
+            self.installed_note.setText('Ollama did not answer, so installed models cannot be listed yet.')
+        else:
+            for model in models:
+                name = model.get('name') if isinstance(model, dict) else str(model)
+                if name and '-aime:' not in name:
+                    names.append(name)
+            self.installed_note.setText(f'{len(names)} installed model(s).')
+        self.installed_model_names = names
+        self.installed_models.setRowCount(len(names))
+        for i, name in enumerate(names):
+            box = QCheckBox()
+            box.setAccessibleName('Select ' + name)
+            self.installed_models.setCellWidget(i, 0, box)
+            self.installed_models.setItem(i, 1, QTableWidgetItem(name))
+
+    def _fill_installed_tools(self, state):
+        self.installed_rows = installed_tool_rows(self.tools, state)
+        self.installed_tools.setRowCount(len(self.installed_rows))
+        for i, row in enumerate(self.installed_rows):
+            box = QCheckBox()
+            box.setAccessibleName('Select ' + row['name'])
+            self.installed_tools.setCellWidget(i, 0, box)
+            self.installed_tools.setItem(i, 1, QTableWidgetItem(row['name']))
+            fit = row.get('fit_status') or ''
+            reason = row.get('fit_reason') or ''
+            label = f'{fit}: {reason}'.strip(': ')
+            item = QTableWidgetItem(label or 'installed')
+            if fit == 'no':
+                item.setForeground(Qt.GlobalColor.darkRed)
+            self.installed_tools.setItem(i, 2, item)
+
+    def uninstall_selected_tools(self):
+        ids = []
+        for i, row in enumerate(self.installed_rows):
+            box = row_checkbox(self.installed_tools.cellWidget(i, 0))
+            if box and box.isChecked():
+                ids.append(row['id'])
+        if not ids:
+            QMessageBox.information(self, 'AIME', 'Tick one or more installed tools first. Nothing is removed on its own.')
+            return
+        names = ', '.join(row['name'] for row in self.installed_rows if row['id'] in ids)
+        if QMessageBox.question(self, 'AIME', f'Uninstall {names}? This removes them from this computer.') != QMessageBox.StandardButton.Yes:
+            return
+        from . import storage
+        roots = [storage.tools_path(), storage.configured_root()]
+        plan = plan_uninstall(self.installed_rows, ids, True, roots)
+        if not plan.get('ok'):
+            self._say(plan.get('error') or 'Uninstall was not confirmed.')
+            return
+        import os
+        import shutil
+        for path in plan['delete']:
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+            except OSError as exc:
+                self._say(f'Could not delete {path}: {exc}')
+        if plan['ollama']:
+            self._remove_ollama(plan['ollama'])
+        state = load_state()
+        for tid in plan['ids']:
+            state.pop(tid, None)
+        from .install import save_state
+        save_state(state)
+        self._say('Uninstalled: ' + ', '.join(plan['ids']))
+        self.refresh()
+
+    def uninstall_selected_models(self):
+        names = []
+        for i, name in enumerate(self.installed_model_names):
+            box = row_checkbox(self.installed_models.cellWidget(i, 0))
+            if box and box.isChecked():
+                names.append(name)
+        if not names:
+            QMessageBox.information(self, 'AIME', 'Tick one or more installed models first. Nothing is removed on its own.')
+            return
+        if QMessageBox.question(self, 'AIME', 'Uninstall %s? This runs ollama rm. Nothing is deleted until you confirm.' % ', '.join(names)) != QMessageBox.StandardButton.Yes:
+            return
+        self._remove_ollama(names)
+        self.refresh()
+        win = self.window()
+        if hasattr(win, 'poll'):
+            win.poll()
+
+    def _remove_ollama(self, names):
+        import aime_gui
+        for name in names:
+            try:
+                aime_gui.http('POST', '/api/models/remove', {'model': name, 'confirm': True}, timeout=20)
+                self._say('Removed model ' + name)
+            except Exception as exc:
+                self._say('Could not remove %s: %s' % (name, str(exc)[:200]))
 
     def _fill_row(self, i, tool, mark, size_text):
         wrap = QWidget()

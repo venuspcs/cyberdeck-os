@@ -13,7 +13,7 @@ def log_path(): return os.path.join(data_dir(), 'control.log')
 
 
 def log(entry):
-    entry = dict(entry, ts=time.strftime('%Y-%m-%d %H:%M:%S'))
+    entry = dict(entry, ts=time.strftime('%Y-%m-%d %H:%M:%S ') + (time.strftime('%Z') or time.strftime('%z') or 'local'))
     fd = os.open(log_path(), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, 'a') as f: f.write(json.dumps(entry) + '\n')
 

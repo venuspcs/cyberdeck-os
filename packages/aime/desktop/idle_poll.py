@@ -12,6 +12,73 @@ def poll_interval_ms(active):
     return ACTIVE_MS if active else IDLE_MS
 
 
+def busy_count(value):
+    """Local and peer busy cells are both a count. False and 0 are the same."""
+    if isinstance(value, bool):
+        return 1 if value else 0
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def model_from_choice(text, auto_label):
+    """A menu row becomes {provider, model}. aime and auto stay the router."""
+    t = (text or '').strip()
+    if not t or t == auto_label or t.lower() in ('aime', 'auto'):
+        return {'provider': 'auto', 'model': 'auto'}
+    if '/' not in t:
+        return {'provider': 'ollama', 'model': t}
+    provider, name = t.split('/', 1)
+    if provider in ('auto', 'aime', 'aime-agent') or name in ('',):
+        if name in ('auto', 'aime', ''):
+            return {'provider': 'auto', 'model': 'auto'}
+        return {'provider': 'ollama', 'model': name}
+    return {'provider': provider, 'model': name}
+
+
+def go_message(model_text, suggestion, auto_label):
+    """Go uses the model the user picked, not the one the plan already chose."""
+    sug = (suggestion or '').strip()
+    if sug:
+        return 'go ' + sug
+    choice = model_from_choice(model_text, auto_label)
+    if choice['provider'] == 'auto':
+        return 'go'
+    return 'go %s/%s' % (choice['provider'], choice['model'])
+
+
+def pairing_label(has_key, fingerprint='', shown_secret=''):
+    if shown_secret:
+        state = shown_secret
+    elif has_key:
+        state = 'set'
+    else:
+        state = 'not set'
+    extra = ('  (fingerprint %s)' % fingerprint) if fingerprint else ''
+    return 'Pairing code: ' + state + extra
+
+
+def replace_still_line(text, line):
+    import re
+    line = ' '.join((line or '').split())
+    body = text or ''
+    if '⏳ still working' in body:
+        return re.sub(r'⏳ still working…[^\n]*', line, body, count=1)
+    if not body:
+        return line + '\n'
+    if body.endswith('\n'):
+        return body + line + '\n'
+    return body + '\n' + line + '\n'
+
+
+def apply_still_delta(text, delta):
+    """A new still-working note replaces the previous one instead of adding a line."""
+    if delta and '⏳ still working' in delta:
+        return replace_still_line(text, delta)
+    return (text or '') + (delta or '')
+
+
 def model_name(model):
     """A job model may be {provider, model} or a plain string left by an older write."""
     provider, name = model_parts(model)

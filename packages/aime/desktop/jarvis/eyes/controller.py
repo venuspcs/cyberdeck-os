@@ -27,6 +27,12 @@ class EyesController(QObject):
             if m: self.start_pull(text, show_user, m.group(1)); return True
             if re.match(r'^(skip|cancel|no|not now|no thanks)[.!]?$', low): self.pending = None; self.say(text, show_user, 'Okay, nothing will be downloaded. Screen vision stays unavailable until a vision model is installed.'); return True
             self.pending = None
+        from ..eyes_activate import is_eyes_phrase, DEFAULT_PHRASE
+        phrase = (j.get('vision') or {}).get('voicePhrase') or DEFAULT_PHRASE
+        if is_eyes_phrase(t, phrase):
+            self.rt.activate_eyes()
+            self.say(text, show_user, 'Eyes are on. Ask me to look at your screen when you want a description. Hands stay off until you turn them on in Settings.')
+            return True
         if control.PREFIX.match(t):
             if not j['features']['control']: self.say(text, show_user, 'Mouse and keyboard control is off. Turn it on in Settings → Eyes and hands first.'); return True
             a = control.parse(t); turn = self.main.local_turn(text, show_user)

@@ -1,6 +1,6 @@
 """Per-user installer. Nothing is fetched unless the caller passed an accepted license for that tool."""
 from __future__ import annotations
-import hashlib, json, os, re, shutil, stat, subprocess, tarfile, urllib.error, urllib.request
+import hashlib, json, os, re, shutil, stat, subprocess, tarfile, time, urllib.error, urllib.request
 from urllib.parse import urlparse
 
 OLLAMA = os.environ.get('OLLAMA_HOST', '127.0.0.1:11434')
@@ -409,12 +409,16 @@ def install_log_path():
 
 def append_install_log(line):
     path = install_log_path()
+    text = str(line).rstrip('\n')
+    if not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ', text):
+        zone = time.strftime('%Z') or time.strftime('%z') or 'local'
+        text = time.strftime('%Y-%m-%d %H:%M:%S ') + zone + ' ' + text
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.isfile(path) and os.path.getsize(path) >= LOG_MAX:
             os.replace(path, path + '.1')
         with open(path, 'a', encoding='utf-8') as f:
-            f.write(str(line).rstrip('\n') + '\n')
+            f.write(text + '\n')
         os.chmod(path, 0o600)
     except OSError:
         pass

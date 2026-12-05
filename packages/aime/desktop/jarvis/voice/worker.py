@@ -18,14 +18,24 @@ SR = 16000; FRAME = 480                                 # 30 ms @ 16 kHz
 DATA = os.environ.get('AIME_VOICE_DIR') or os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'aime')
 WHISPER_DIR = os.path.join(DATA, 'voice', 'whisper')
 
+def _has_onnx(folder):
+    try:
+        return any(name.endswith('.onnx') for name in os.listdir(folder))
+    except OSError:
+        return False
+
+
 def _voices():
-    if os.environ.get('AIME_VOICE_DIR'):
-        return os.path.join(os.environ['AIME_VOICE_DIR'], 'voices')
+    """A moved Local AI folder wins when it actually holds Piper voices. Otherwise use the app data dir."""
+    fallback = os.path.join(DATA, 'voices')
     try:
         from local_ai.storage import source_map
-        return source_map()['voices']
+        chosen = source_map().get('voices') or ''
+        if chosen and _has_onnx(chosen):
+            return chosen
     except Exception:
-        return os.path.join(DATA, 'voices')
+        pass
+    return fallback
 WAKE_RE = re.compile(r"^(?:ame|amy|aimee|aime|amie|ami|amee|emmy|emi|amey|aimy|ame|ayme|amay)$")
 HALLU = re.compile(r'^\W*(?:\[.*?\]|\(.*?\)|you|thank you\.?|thanks for watching\.?|bye\.?)?\W*$', re.I)
 

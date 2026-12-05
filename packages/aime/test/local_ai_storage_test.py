@@ -74,7 +74,7 @@ ok(not unresolved['ok'] and 'system location' not in unresolved['error'].lower()
 sample = "({'abc123': [byte 47, byte 109, byte 101, byte 100, byte 105, byte 97, byte 47, byte 100, byte 105, byte 115, byte 107]},)"
 ok(st.parse_host_paths(sample).get('abc123') == '/media/disk', 'a GetHostPaths byte list becomes a host path')
 manifest = open(os.path.join(os.path.dirname(__file__), '..', 'flatpak', 'io.github.venuspcs.AIME.yml')).read()
-ok('--filesystem=/media' not in manifest and '--filesystem=/run/media' not in manifest and '--filesystem=/mnt' not in manifest, 'extra disks are chosen per folder, not mounted whole')
+ok('--filesystem=/media' in manifest and '--filesystem=/run/media' in manifest and '--filesystem=/mnt' in manifest and '--filesystem=host' not in manifest, 'a chosen drive under /media, /mnt, or /run/media is visible, and the rest of the disk is not')
 
 # free space is shown next to the size and warns when the tool will not fit
 cell = st.size_cell('~5.2 GB', 5_200_000_000, 20_000_000_000)

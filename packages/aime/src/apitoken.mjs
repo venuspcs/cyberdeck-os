@@ -25,11 +25,14 @@ export function pairingSecretPath() {
   return path.join(runtimeDir(), 'pairing-secret')
 }
 
+export const TOKEN_MAX_AGE_MS = 12 * 60 * 60 * 1000
+
 export function loadSessionToken() {
   const file = tokenPath()
   try {
     const cur = fs.readFileSync(file, 'utf8').trim()
-    if (/^[0-9a-f]{64}$/.test(cur)) return cur
+    const age = Date.now() - fs.statSync(file).mtimeMs
+    if (/^[0-9a-f]{64}$/.test(cur) && age >= 0 && age < TOKEN_MAX_AGE_MS) return cur
   } catch { /* mint a new one */ }
   const token = crypto.randomBytes(32).toString('hex')
   fs.writeFileSync(file, token + '\n', { mode: 0o600 })
@@ -40,8 +43,24 @@ export function loadSessionToken() {
 export function bearerMatches(header, token) {
   const got = Buffer.from(String(header || ''))
   const want = Buffer.from(`Bearer ${token}`)
-  if (got.length !== want.length) return false
+  if (got.length !== want.length || !token) return false
   return crypto.timingSafeEqual(got, want)
+}
+
+export function tokenEquals(got, token) {
+  const a = Buffer.from(String(got || ''))
+  const b = Buffer.from(String(token || ''))
+  if (!token || a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
+}
+
+export function cookieValue(header, name) {
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=')
+    if (i < 0) continue
+    if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim()
+  }
+  return ''
 }
 
 export function newJobToken() {

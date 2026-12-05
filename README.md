@@ -12,6 +12,8 @@ A plain-language overview of the project, the public downloads, tested hardware,
 
 [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) is published as a pre-release with a Full and a Lite ISO. It has been tested in QEMU only. Do not treat boot, touch, graphics, sound, rotation, or shutdown as confirmed on real hardware. Hardware test reports are welcome on [GitHub issues](https://github.com/venuspcs/cyberdeck-os/issues). The image summary and checklist are in [docs/BETA3.1.md](docs/BETA3.1.md).
 
+AIME is a separate app. Version 1.0.8 is the current public release. The previous public release is 1.0.7.
+
 What changed from Beta 3:
 
 - Nomad, Open WebUI, and Ollama come back after a reboot. Shutdown waits long enough for Docker to stop those containers properly.

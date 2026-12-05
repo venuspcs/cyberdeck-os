@@ -1,0 +1,51 @@
+name: AIME bug
+description: Something in the AIME app, the Flatpak, or its install is wrong
+title: "[AIME] "
+labels:
+  - bug
+body:
+  - type: input
+    id: version
+    attributes:
+      label: AIME version
+      description: From the About tab, or the Flatpak commit.
+      placeholder: "1.0.7"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happened
+      options:
+        - Flatpak
+        - Desktop install from the repo
+        - The AIME service on 127.0.0.1
+        - A job
+        - Local AI tools or the model database
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Distro, desktop, and GPU are useful. Do not paste API tokens, pairing codes, or passwords.
+    validations:
+      required: false

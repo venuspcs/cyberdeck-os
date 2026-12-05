@@ -25,7 +25,7 @@ export class Peers {
       for (const p of this.map.values()) if (p.url !== origin && p.name === info.name && Date.now() - p.seen < 30000) return
       this.map.set(origin, {
         name: info.name, url: origin, models: Array.isArray(info.models) ? info.models : [],
-        busy: !!info.busy, load: Number(info.load) || 0, ramAvailGB: info.ramAvailGB, vramFreeGB: info.vramFreeGB,
+        busy: Number(info.busy) || 0, load: Number(info.load) || 0, ramAvailGB: info.ramAvailGB, vramFreeGB: info.vramFreeGB,
         gttFreeGB: info.gttFreeGB, gpuKind: info.gpuKind || 'none', swap: info.swap || null,
         cpuThreads: Number(info.cpuThreads) || 0, tokensPerSec: Number(info.tokensPerSec) || 0,
         hardware: info.hardware || null, limits: info.hardware?.limits || null,

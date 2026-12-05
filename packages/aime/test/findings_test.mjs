@@ -144,16 +144,18 @@ const child = spawn(process.execPath, ['src/server.mjs'], {
 let log = ''
 child.stderr.on('data', d => { log += d })
 child.stdout.on('data', d => { log += d })
-function tcp(pathname, { token = true, confirm = false, method = 'GET', body = null } = {}) {
+function tcp(pathname, { token = true, confirm = false, method = 'GET', body = null, cookie = '', site = '' } = {}) {
   return new Promise((resolve, reject) => {
     const headers = {}
     if (token) headers.authorization = 'Bearer ' + fs.readFileSync(path.join(process.env.XDG_RUNTIME_DIR, 'aime', 'api-token'), 'utf8').trim()
     if (confirm) headers['x-aime-confirmed'] = 'yes'
+    if (cookie) headers.cookie = cookie
+    if (site) headers['sec-fetch-site'] = site
     if (body) { headers['content-type'] = 'application/json'; headers['content-length'] = Buffer.byteLength(body) }
     const req = http.request({ host: '127.0.0.1', port, path: pathname, method, headers }, res => {
       const chunks = []
       res.on('data', d => chunks.push(d))
-      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }))
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }))
     })
     req.on('error', reject)
     if (body) req.write(body)
@@ -166,6 +168,13 @@ try {
     if (i === 49) throw new Error(log)
   }
   assert.equal((await tcp('/api/status', { token: false })).status, 401)
+  const page = await tcp('/', { token: false })
+  assert.equal(page.status, 200)
+  const setCookie = String(page.headers['set-cookie'] || '')
+  assert.match(setCookie, /^aime_session=[0-9a-f]{64};/)
+  const cookie = setCookie.split(';')[0]
+  assert.equal((await tcp('/api/status', { token: false, cookie })).status, 401)
+  assert.equal((await tcp('/api/models', { token: false, cookie, site: 'same-origin' })).status, 200)
   assert.equal((await tcp('/api/x/post', { method: 'POST', body: '{}' })).status, 403)
   const confirmed = await tcp('/api/x/post', { method: 'POST', body: '{}', confirm: true })
   assert.notEqual(confirmed.status, 403)

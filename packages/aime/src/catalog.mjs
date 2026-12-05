@@ -20,10 +20,52 @@ export function parseLibraryHtml(html) {
     const upd = (block.match(/title="Updated ([A-Za-z]+ \d+, \d{4})"/) || [])[1]
     if (!sizes.length || tags.includes('embedding') || /embed/i.test(name)) continue
     const code = /cod(e|er)\b|coding/i.test(name + ' ' + desc)
-    out.push({ name, desc, tags: [...new Set([...(tags.includes('tools') ? ['tools'] : []), ...(tags.includes('thinking') ? ['reason'] : []), ...(code ? ['code'] : []), ...(tags.includes('vision') && !code ? [] : ['chat'])])],
-      sizes: sizes.map(b => [`${b}b`, b, +(b * KV + 0.2).toFixed(1)]), updated: upd ? new Date(upd + ' 12:00 UTC').toISOString().slice(0, 10) : null, source: 'online' })
+    const vision = tags.includes('vision')
+    out.push({ name, desc, tags: [...new Set([...(tags.includes('tools') ? ['tools'] : []), ...(tags.includes('thinking') ? ['reason'] : []), ...(code ? ['code'] : []), ...(vision ? ['vision'] : []), ...(!vision || code ? ['chat'] : [])])],
+      sizes: sizes.map(b => [`${b}b`, b, +(b * KV + 0.2).toFixed(1)]), updated: upd ? new Date(upd + ' 12:00 UTC').toISOString().slice(0, 10) : null, source: 'online', quant: 'Q4_K_M', license: licenseFor(name) })
   }
   return out
+}
+
+const LIBRARY = [
+  'https://ollama.com/search?o=popular',
+  'https://ollama.com/search?c=tools&o=newest',
+  'https://ollama.com/search?q=coder&o=newest',
+]
+
+export function licenseFor(name) {
+  const n = String(name || '').toLowerCase()
+  if (/llama/.test(n)) return 'Llama community license'
+  if (/gemma/.test(n)) return 'Gemma license'
+  if (/deepseek/.test(n)) return 'MIT'
+  if (/phi|qwen|mistral|devstral|gpt-oss|codestral/.test(n)) return 'Apache-2.0'
+  return 'see the model card'
+}
+
+function rememberModels(models) {
+  const seen = new Map()
+  for (const m of models) if (m?.name && !seen.has(m.name)) seen.set(m.name, m)
+  const data = { fetchedAt: Date.now(), models: [...seen.values()].slice(0, 400) }
+  fs.mkdirSync(DATA_DIR, { recursive: true })
+  fs.writeFileSync(CACHE, JSON.stringify(data), { mode: 0o600 })
+  return data
+}
+
+// Live Ollama library search. Offline, or when the site does not answer, the last saved catalog is used.
+export async function searchLibrary(query) {
+  const cached = readJson(CACHE)?.models || []
+  if (process.env.AIME_CATALOG_OFFLINE === '1') return { online: false, models: cached }
+  const q = String(query || '').trim()
+  const urls = q
+    ? [`https://ollama.com/search?q=${encodeURIComponent(q)}`, `https://ollama.com/search?q=${encodeURIComponent(q)}&c=tools`]
+    : LIBRARY
+  try {
+    const pages = await Promise.all(urls.map(async u => parseLibraryHtml(await (await fetch(u, { signal: AbortSignal.timeout(4000) })).text())))
+    const data = rememberModels([...pages.flat(), ...cached])
+    return { online: true, models: data.models, fetchedAt: data.fetchedAt }
+  } catch {
+    return { online: false, models: cached }
+  }
 }
 
 let onlineState = { at: 0, ok: false }
@@ -43,11 +85,8 @@ export async function refresh(cfg) {
   const cache = readJson(CACHE), ttl = (cc.ttlHours ?? 24) * 3600e3
   if (cache && Date.now() - cache.fetchedAt < ttl) return { online: true, fetchedAt: cache.fetchedAt, count: cache.models.length }
   try {
-    const pages = await Promise.all(['https://ollama.com/search?c=tools&o=newest', 'https://ollama.com/search?q=coder&o=newest', 'https://ollama.com/search?o=popular'].map(async u => parseLibraryHtml(await (await fetch(u, { signal: AbortSignal.timeout(3000) })).text())))
-    const seen = new Map(); for (const m of pages.flat()) if (!seen.has(m.name)) seen.set(m.name, m)
-    const data = { fetchedAt: Date.now(), models: [...seen.values()] }
-    fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(CACHE, JSON.stringify(data))
-    return { online: true, fetchedAt: data.fetchedAt, count: data.models.length }
+    const found = await searchLibrary('')
+    return found.online ? { online: true, fetchedAt: found.fetchedAt, count: found.models.length } : (cache ? { online: true, fetchedAt: cache.fetchedAt, count: cache.models.length, stale: true } : { online: true, count: 0 })
   } catch { return cache ? { online: true, fetchedAt: cache.fetchedAt, count: cache.models.length, stale: true } : { online: true, count: 0 } }
 }
 

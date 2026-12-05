@@ -266,9 +266,9 @@ jobs:
               case "${state}" in
                 *failure*|*cancelled*) echo "The Flatpak build failed." >&2; exit 1 ;;
               esac
-              if gh run download "${id}" --name AIME-beta2-x86_64 --dir dist; then
-                test -f dist/AIME-beta2-x86_64.flatpak
-                mv dist/AIME-beta2-x86_64.flatpak "dist/${bundle}"
+              if gh run download "${id}" --name AIME-x86_64 --dir dist; then
+                test -f dist/AIME-x86_64.flatpak
+                mv dist/AIME-x86_64.flatpak "dist/${bundle}"
                 (cd dist && sha256sum "${bundle}" > SHA256SUMS)
                 echo "bundle=${bundle}" >> "$GITHUB_OUTPUT"
                 echo "dir=${PWD}/dist" >> "$GITHUB_OUTPUT"
@@ -279,7 +279,7 @@ jobs:
           done
           echo "Timed out waiting for the Flatpak bundle." >&2
           exit 1
-      - name: Publish the AIME release
+      - name: Attach the AIME bundle to a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

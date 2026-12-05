@@ -1,11 +1,14 @@
 """Detailed JARVIS settings (only built while JARVIS Mode is on). Everything saves to config.json immediately and applies live."""
 import glob, os, shutil, subprocess
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QPushButton, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QPushButton, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
 from PyQt6.QtGui import QKeySequence
+from disclose import wrap_box
 from . import cfg
+from . import theme as theme_mod
 from .theme import wrap_label
 from .captions import POSITIONS
+from .eyes_activate import DEFAULT_HOTKEY, DEFAULT_PHRASE, accept_eyes_hotkey
 
 VOICE_DIR = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'), 'aime', 'voices')
 
@@ -59,14 +62,16 @@ class JarvisSettings(QWidget):
         f.addRow('', chk('Mini window available', 'features.mini'))
         f.addRow('', chk('Mini window stays on top of other windows', 'mini.alwaysOnTop', 'Off by default. Never steals focus either way.'))
         row = QHBoxLayout(); b = QPushButton('Show / hide mini window'); b.clicked.connect(rt.toggle_mini); row.addWidget(b); row.addStretch(1); f.addRow(row)
-        k = wrap_label('Keys: Ctrl+1…7 switch pages, F6 mini window, Tab / Shift+Tab move focus, Esc hides the mini window.', 'dim'); f.addRow(k); v.addWidget(g)
+        self.theme_pick = QComboBox(); self.refill_themes(); self.theme_pick.currentTextChanged.connect(self.on_theme_pick); f.addRow('Theme', self.theme_pick)
+        row = QHBoxLayout(); bnew = QPushButton('New theme…'); bnew.clicked.connect(self.new_theme); bdel = QPushButton('Delete theme'); bdel.clicked.connect(self.delete_theme); row.addWidget(bnew); row.addWidget(bdel); row.addStretch(1); f.addRow(row)
+        k = wrap_label('Keys: Ctrl+1…7 switch pages, F6 mini window, Tab / Shift+Tab move focus, Esc hides the mini window. Eyes and hands: Meta+E (change it below; it cannot be Meta+Space).', 'dim'); f.addRow(k); v.addWidget(wrap_box(g))
         # ---- captions
         g = QGroupBox('Captions (subtitles of everything AIME says)'); f = QFormLayout(g); f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         f.addRow('', chk('Show captions', 'captions.enabled')); f.addRow('', chk('Always on while AIME\'s voice is muted', 'captions.autoWhenMuted'))
         self.csize = QSpinBox(); self.csize.setRange(12, 56); self.csize.setSuffix(' px'); self.csize.setValue(j['captions']['size']); self.csize.valueChanged.connect(lambda n: self.put('captions.size', n)); f.addRow('Text size', self.csize)
         self.cpos = QComboBox(); self.cpos.addItems(POSITIONS); self.cpos.setCurrentText(j['captions']['position']); self.cpos.currentTextChanged.connect(lambda s: self.put('captions.position', s)); f.addRow('Position', self.cpos)
         self.ccon = QComboBox(); self.ccon.addItems(['normal', 'high', 'inverted']); self.ccon.setCurrentText(j['captions']['contrast']); self.ccon.currentTextChanged.connect(lambda s: self.put('captions.contrast', s)); f.addRow('Contrast', self.ccon)
-        row = QHBoxLayout(); b = QPushButton('Preview'); b.clicked.connect(lambda: rt.captions_preview()); row.addWidget(b); row.addStretch(1); f.addRow(row); v.addWidget(g)
+        row = QHBoxLayout(); b = QPushButton('Preview'); b.clicked.connect(lambda: rt.captions_preview()); row.addWidget(b); row.addStretch(1); f.addRow(row); v.addWidget(wrap_box(g))
         # ---- voice
         g = QGroupBox('Voice'); f = QFormLayout(g); f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow); self.voice_note = wrap_label('', 'dim'); f.addRow(self.voice_note)
         self.voice_chk = QCheckBox('Voice (AIME hears and speaks)'); self.voice_chk.setChecked(bool(j['features']['voice'])); self.voice_chk.toggled.connect(self.on_voice); f.addRow('', self.voice_chk)
@@ -88,7 +93,7 @@ class JarvisSettings(QWidget):
         wh.addWidget(self.wake_chk); wh.addWidget(wl, 1); f.addRow('', wake)
         self.weng = QComboBox(); self.weng.addItems(['AIME / “Amy” (whisper keyword spotting)', 'Hey Jarvis (openWakeWord)']); self.weng.setCurrentIndex(0 if j['voice']['wakeEngine'] == 'whisper' else 1)
         self.weng.currentIndexChanged.connect(lambda i: self.put('voice.wakeEngine', ['whisper', 'openwakeword'][i])); f.addRow('Wake word type', self.weng)
-        w = wrap_label('AIME is pronounced “Amy” (/ˈeɪmi/): say “Amy” or “AIME”. Speech output says Amy wherever the text says AIME. A trained openWakeWord model for “Amy” does not exist yet, so the default listens with whisper-tiny on detected speech only.', 'dim'); f.addRow(w); v.addWidget(g)
+        w = wrap_label('AIME is pronounced “Amy” (/ˈeɪmi/): say “Amy” or “AIME”. Speech output says Amy wherever the text says AIME. A trained openWakeWord model for “Amy” does not exist yet, so the default listens with whisper-tiny on detected speech only.', 'dim'); f.addRow(w); v.addWidget(wrap_box(g))
         # ---- vision / control
         g = QGroupBox('Eyes and hands'); f = QFormLayout(g); f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.vis_chk = QCheckBox('Screen vision on request (“look at my screen”)'); self.vis_chk.setChecked(bool(j['features']['vision'])); self.vis_chk.toggled.connect(lambda on: self.rt.set_vision_feature(on)); f.addRow('', self.vis_chk)
@@ -98,7 +103,12 @@ class JarvisSettings(QWidget):
         f.addRow('', chk('Keep screenshots after describing them (default: delete right away)', 'vision.keep'))
         self.ctl_chk = QCheckBox('Mouse and keyboard control (off by default)'); self.ctl_chk.setChecked(bool(j['features']['control'])); self.ctl_chk.toggled.connect(self.on_control); self.ctl_chk.setToolTip('Every action is shown and needs your approval first. Never root. Logged.'); f.addRow('', self.ctl_chk)
         self.ctl_note = wrap_label('', 'dim'); f.addRow(self.ctl_note)
-        n = wrap_label('Screenshots are only taken when you ask, and the “LOOKING AT SCREEN” marker shows while one is taken. Control: type “do: click 400,300”, “do: type hello”, “do: press ctrl+s” or “do: scroll down 3” in the chat; each action opens an approval window (Deny is the default) and is written to ~/.local/share/aime/control.log.', 'dim'); f.addRow(n); v.addWidget(g)
+        self.eyes_key = key_edit((j.get('vision') or {}).get('hotkey') or DEFAULT_HOTKEY, self.on_eyes_key)
+        f.addRow(f'Activation hotkey (default {DEFAULT_HOTKEY}; cannot be Meta+Space)', self.eyes_key)
+        self.eyes_phrase = QLineEdit((j.get('vision') or {}).get('voicePhrase') or DEFAULT_PHRASE)
+        self.eyes_phrase.editingFinished.connect(self.on_eyes_phrase)
+        f.addRow('Voice phrase to turn eyes on', self.eyes_phrase)
+        n = wrap_label(f'Screenshots are only taken when you ask, and the “LOOKING AT SCREEN” marker shows while one is taken. Press {DEFAULT_HOTKEY} or say “{DEFAULT_PHRASE}” to turn eyes on. Hands stay off until you tick mouse and keyboard control. Control: type “do: click 400,300”, “do: type hello”, “do: press ctrl+s” or “do: scroll down 3” in the chat; each action opens an approval window (Deny is the default) and is written to the user data folder control.log.', 'dim'); f.addRow(n); v.addWidget(wrap_box(g))
         self.refresh_notes()
         self.setMinimumWidth(0)
         for combo in self.findChildren(QComboBox):
@@ -161,6 +171,99 @@ class JarvisSettings(QWidget):
         st = vd.status(); miss = vd.plan(stt=[self.rt.j['voice']['sttModel']])
         self.voice_note.setText('Voice components: ' + ('installed (speech output: Piper, hearing: whisper.cpp, VAD: Silero).' if not miss else 'not installed yet. Turn Voice on and you will be asked before anything is downloaded (about ' + str(sum(s['mb'] for s in miss)) + ' MB, no root).') + ('' if st['recorder'] and st['player'] else '  Needs parecord/pw-record and paplay.'))
         self.wake_chk.setEnabled(self.voice_chk.isChecked())
+
+    def refill_themes(self):
+        j = self.rt.j
+        self.theme_pick.blockSignals(True)
+        self.theme_pick.clear()
+        self.theme_pick.addItem('Jarvis')
+        for name in sorted((j.get('customThemes') or {})):
+            self.theme_pick.addItem(name)
+        current = j.get('themeName') or 'Jarvis'
+        if self.theme_pick.findText(current) < 0:
+            current = 'Jarvis'
+        self.theme_pick.setCurrentText(current)
+        self.theme_pick.blockSignals(False)
+
+    def on_theme_pick(self, name):
+        if name:
+            self.put('themeName', name)
+
+    def delete_theme(self):
+        name = self.theme_pick.currentText()
+        if not name or name == 'Jarvis':
+            return
+        themes = dict(self.rt.j.get('customThemes') or {})
+        themes.pop(name, None)
+        self.rt.j['customThemes'] = themes
+        self.rt.j['themeName'] = 'Jarvis'
+        cfg.save(self.rt.j)
+        self.refill_themes()
+        self.rt.apply_config('themeName')
+
+    def new_theme(self):
+        d = QDialog(self)
+        d.setWindowTitle('New theme')
+        form = QFormLayout(d)
+        name = QLineEdit()
+        name.setPlaceholderText('Name')
+        bg = QLineEdit('#101820')
+        accent = QLineEdit('#ff8800')
+        text = QLineEdit('#f4f7f8')
+        head = QLineEdit('VT323')
+        body = QLineEdit('Noto Sans')
+        size = QSpinBox()
+        size.setRange(12, 28)
+        size.setValue(16)
+
+        def pick(edit):
+            color = QColorDialog.getColor(parent=d)
+            if color.isValid():
+                edit.setText(color.name())
+
+        form.addRow('Name', name)
+        for label, edit in (('Background', bg), ('Accent', accent), ('Text', text)):
+            row = QHBoxLayout()
+            row.addWidget(edit, 1)
+            button = QPushButton('Pick')
+            button.clicked.connect(lambda _=False, e=edit: pick(e))
+            row.addWidget(button)
+            form.addRow(label, row)
+        form.addRow('Heading font', head)
+        form.addRow('Body font', body)
+        form.addRow('Text size', size)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        form.addRow(buttons)
+        buttons.accepted.connect(d.accept)
+        buttons.rejected.connect(d.reject)
+        if not d.exec():
+            return
+        try:
+            theme_mod.store_custom_theme(
+                self.rt.j, name.text(),
+                {'bg': bg.text(), 'accent': accent.text(), 'text': text.text()},
+                head.text(), body.text(), size.value())
+        except ValueError as err:
+            self.rt.notice(str(err))
+            return
+        cfg.save(self.rt.j)
+        self.refill_themes()
+        self.rt.apply_config('themeName')
+
+    def on_eyes_key(self, seq):
+        chosen = accept_eyes_hotkey(seq, self.rt.j['voice'].get('pttHotkey'))
+        if seq and not chosen:
+            self.rt.notice('That key clashes with the talk key (Meta+Space). Pick another letter.')
+            self.eyes_key.blockSignals(True)
+            self.eyes_key.setKeySequence(QKeySequence((self.rt.j.get('vision') or {}).get('hotkey') or DEFAULT_HOTKEY))
+            self.eyes_key.blockSignals(False)
+            return
+        self.put('vision.hotkey', chosen or DEFAULT_HOTKEY)
+
+    def on_eyes_phrase(self):
+        text = self.eyes_phrase.text().strip() or DEFAULT_PHRASE
+        self.eyes_phrase.setText(text)
+        self.put('vision.voicePhrase', text)
 
     def put(self, path, val):
         cfg.set_path(self.rt.j, path, val); self.rt.apply_config(path)

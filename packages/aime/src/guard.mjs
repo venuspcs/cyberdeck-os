@@ -1,4 +1,5 @@
 // Pure checks for the local API and the one LAN peer port. No sockets here.
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pairingAcceptable } from './pairing.mjs'
@@ -80,8 +81,17 @@ export function readOnlyJob(name, flag) {
   return flag === true || (flag !== false && (!name || name === 'scratch'))
 }
 
+// AIME's own harness folders stay out of the project list. A person's project named aime-notes still shows.
+export function isListedProject(name) {
+  const n = String(name || '')
+  if (!n || n.startsWith('.')) return false
+  if (/^aime-(?:[0-9a-f]{6,}|b\d+-|xrig)/i.test(n)) return false
+  return true
+}
+
 export function peerPortEnabled(cfg) {
-  return !!(pairingAcceptable(cfg.apiKey) && cfg.peer?.enabled === true && peerAllowlist(cfg).length > 0)
+  // The port can listen before a peer is added. peerHostAllowed still refuses anyone not on the allowlist.
+  return !!(pairingAcceptable(cfg.apiKey) && cfg.peer?.enabled === true)
 }
 
 // A peer address the user typed. Private LAN IPs only. Never a public host.
@@ -120,7 +130,53 @@ export function resolveProjectDir(root, name) {
   const d = path.resolve(base, name)
   const rel = path.relative(base, d)
   if (rel === '' || rel.split(/[/\\]/).includes('..')) throw new Error('bad project')
+  let anchor = base
+  try { anchor = fs.realpathSync(base) } catch { return d }
+  const outside = real => {
+    const relReal = path.relative(anchor, real)
+    return relReal.startsWith('..') || path.isAbsolute(relReal)
+  }
+  try {
+    const real = fs.realpathSync(d)
+    if (real === anchor || outside(real)) throw new Error('bad project')
+    return real
+  } catch (e) {
+    if (e.message === 'bad project') throw e
+  }
+  try {
+    const realParent = fs.realpathSync(path.dirname(d))
+    if (outside(realParent)) throw new Error('bad project')
+  } catch (e) {
+    if (e.message === 'bad project') throw e
+  }
   return d
+}
+
+// /proc/net/tcp lists the client socket as local=clientPort remote=serverPort, with that process's uid.
+// The server's own row is the reverse and must not be used: it always shows this process.
+export function clientUidFromProc(text, remotePort, localPort) {
+  const hex = n => ':' + Number(n).toString(16).toUpperCase().padStart(4, '0')
+  const localHex = hex(remotePort)
+  const remoteHex = hex(localPort)
+  for (const line of String(text || '').split('\n')) {
+    const bits = line.trim().split(/\s+/)
+    if (bits.length < 8 || !/^\d+:$/.test(bits[0])) continue
+    const local = String(bits[1] || '').toUpperCase()
+    const remote = String(bits[2] || '').toUpperCase()
+    if (!local.endsWith(localHex) || !remote.endsWith(remoteHex)) continue
+    const uid = Number(bits[7])
+    if (Number.isInteger(uid) && uid >= 0) return uid
+  }
+  return null
+}
+
+export function readClientUid(remotePort, localPort) {
+  if (!remotePort || !localPort) return null
+  let text = ''
+  for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    try { text += fs.readFileSync(file, 'utf8') + '\n' } catch { /* this kernel table is optional */ }
+  }
+  return clientUidFromProc(text, remotePort, localPort)
 }
 
 function headerHost(host) {

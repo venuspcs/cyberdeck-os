@@ -18,7 +18,8 @@ def _log(kind, text):
     try:
         if os.path.exists(LOG) and os.path.getsize(LOG) > 200_000: os.replace(LOG, LOG + '.1')
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, 'a') as f: f.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {kind}: {text[:120]}\n')
+        zone = time.strftime('%Z') or time.strftime('%z') or 'local'
+        with os.fdopen(fd, 'a') as f: f.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {zone} {kind}: {text[:120]}\n')
     except OSError: pass
 
 

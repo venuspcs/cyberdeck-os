@@ -269,6 +269,11 @@ EOF
 		/*) ;;
 		*) echo "aime-priv: storage path must be absolute" >&2; exit 3 ;;
 		esac
+		# A symlink is refused before any resolved-path rule, including /tmp.
+		if [ -L "$path" ]; then
+			echo "aime-priv: refusing a symlink" >&2
+			exit 3
+		fi
 		case "$path" in
 		*..*|*'
 '*) echo "aime-priv: refused path" >&2; exit 3 ;;

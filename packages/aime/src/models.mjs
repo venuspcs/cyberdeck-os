@@ -127,20 +127,33 @@ export function amdPoolFreeBytes(vramTotal = 0, vramUsed = 0, gttTotal = 0, gttU
   return Math.max(vram, gtt)
 }
 
+function drmClassDir() {
+  return process.env.AIME_DRM_ROOT || '/sys/class/drm'
+}
+
 function readAmdVram() {
-  let free = 0, gttFree = 0, present = false, discrete = false
+  let free = 0, totalBytes = 0, gttFree = 0, present = false, discrete = false
   let cards = []
-  try { cards = fs.readdirSync('/sys/class/drm').filter(n => /^card\d+$/.test(n)) } catch { return { free: 0, gttFree: 0, present: false, discrete: false } }
+  try { cards = fs.readdirSync(drmClassDir()).filter(n => /^card\d+$/.test(n)) } catch { return { free: 0, total: 0, gttFree: 0, present: false, discrete: false } }
   const read = p => { try { return Number(fs.readFileSync(p, 'utf8')) } catch { return 0 } }
   for (const card of cards) {
-    const dev = `/sys/class/drm/${card}/device`
-    const total = read(`${dev}/mem_info_vram_total`), gtt = read(`${dev}/mem_info_gtt_total`)
-    if (total > 0) { present = true; discrete = true }
-    else if (gtt > 0) present = true
-    free = Math.max(free, amdPoolFreeBytes(total, read(`${dev}/mem_info_vram_used`), 0, 0))
-    gttFree = Math.max(gttFree, Math.max(0, gtt - read(`${dev}/mem_info_gtt_used`)))
+    const dev = path.join(drmClassDir(), card, 'device')
+    const vramTotal = read(path.join(dev, 'mem_info_vram_total'))
+    const vramUsed = read(path.join(dev, 'mem_info_vram_used'))
+    const gttTotal = read(path.join(dev, 'mem_info_gtt_total'))
+    const gttUsed = read(path.join(dev, 'mem_info_gtt_used'))
+    if (vramTotal > 0) { present = true; discrete = true }
+    else if (gttTotal > 0) present = true
+    const vramFreeBytes = Math.max(0, vramTotal - vramUsed)
+    const gttFreeBytes = Math.max(0, gttTotal - gttUsed)
+    const pool = amdPoolFreeBytes(vramTotal, vramUsed, gttTotal, gttUsed)
+    if (pool >= free) {
+      free = pool
+      totalBytes = vramFreeBytes >= gttFreeBytes ? vramTotal : gttTotal
+    }
+    gttFree = Math.max(gttFree, gttFreeBytes)
   }
-  return { free, gttFree, present, discrete }
+  return { free, total: totalBytes, gttFree, present, discrete }
 }
 
 export function memInfo() {
@@ -170,7 +183,11 @@ export function memInfo() {
   const amd = readAmdVram()
   if (gpuKind === 'none' && amd.discrete) gpuKind = 'amd'
   else if (gpuKind === 'none' && amd.present) gpuKind = 'apu'
-  if (!vramFree && amd.free) vramFree = amd.free / (1024 ** 3)
+  // AMD APUs and some AMD cards expose the usable pool as GTT. Dedicated VRAM is then 0.
+  if (!vramFree && amd.free) {
+    vramFree = amd.free / (1024 ** 3)
+    if (!vramTotal && amd.total) vramTotal = amd.total / (1024 ** 3)
+  }
   const gttFreeGB = +(amd.gttFree / (1024 ** 3)).toFixed(1)
   const miss = !vramFree
   const line = `vram: flatpak=${inFlatpak() ? 1 : 0} cmd=${ran ? ran.cmd : 'nvidia-smi'} exit=${ran ? ran.code : 'error'} stderr=${(ran && ran.stderr || '-').slice(0, 300)} stdout=${(ran && ran.stdout || '-').trim().slice(0, 200)} vramFreeGB=${vramFree.toFixed(1)}`
@@ -245,10 +262,17 @@ export async function unloadOthers(ollamaBase, keep) {
 }
 // Large-context copy of an Ollama model (dsh needs >4K context). Same weights, no extra disk.
 export async function ensureCtxVariant(ollamaBase, model, ctx = 16384) {
-  const [name, tag = 'latest'] = model.split(':'); const variant = `${name.replace(/\//g, '-')}-aime:${tag}`
-  const have = (await (await fetch(ollamaBase + '/api/tags')).json()).models.some(m => m.name === variant)
-  if (!have) await (await fetch(ollamaBase + '/api/create', { method: 'POST', body: JSON.stringify({ model: variant, from: model, parameters: { num_ctx: ctx }, stream: false }) })).text()
-  return variant
+  try {
+    const [name, tag = 'latest'] = String(model || '').split(':'); const variant = `${name.replace(/\//g, '-')}-aime:${tag}`
+    const tags = await fetch(ollamaBase + '/api/tags', { signal: AbortSignal.timeout(5000) })
+    if (!tags.ok) return model
+    const have = ((await tags.json()).models || []).some(m => m.name === variant)
+    if (!have) {
+      const made = await fetch(ollamaBase + '/api/create', { method: 'POST', body: JSON.stringify({ model: variant, from: model, parameters: { num_ctx: ctx }, stream: false }), signal: AbortSignal.timeout(20000) })
+      if (!made.ok) return model
+    }
+    return variant
+  } catch { return model }
 }
 
 // ---------- discovery ----------
@@ -288,7 +312,7 @@ export function fits(c, rc = {}) {
 }
 
 // ---------- task classification + selection ----------
-const HARD = /\b(refactor|architecture|multi-?file|entire|whole (app|site|project|repo)|clone|replicate|recreate|reverse|from scratch|complex|algorithm|concurren|race condition|security|optimi[sz]e|migrate|rewrite|framework)\b/i
+const HARD = /\b(refactor|architecture|multi-?file|entire|whole (app|site|project|repo)|clone|replicate|recreate|rebuild|reverse|from scratch|from a reference|screenshot|complex|algorithm|concurren|race condition|security|optimi[sz]e|migrate|rewrite|framework)\b/i
 export function classify(task, conversational) {
   if (conversational) return { type: 'chat', hard: false }
   return { type: 'code', hard: HARD.test(task) || task.length > 500 }

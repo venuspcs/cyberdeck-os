@@ -6,7 +6,7 @@ except ImportError:
     print('SKIP jarvis gui test (PyQt6 not installed)'); sys.exit(0)
 os.environ.update(QT_QPA_PLATFORM='offscreen', AIME_GUI_NOSINGLE='1')
 tmp = tempfile.mkdtemp(); os.environ['AIME_CONFIG_DIR'] = tmp + '/cfg'; os.environ['XDG_DATA_HOME'] = tmp + '/data'; os.makedirs(tmp + '/cfg')
-json.dump({}, open(tmp + '/cfg/config.json', 'w'))
+json.dump({'jarvis': {'enabled': False}}, open(tmp + '/cfg/config.json', 'w'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'desktop'))
 import aime_gui
 from PyQt6.QtWidgets import QApplication
@@ -21,10 +21,12 @@ def pump(n=5):
     for _ in range(n): app.processEvents()
 def cfgj(): return json.load(open(tmp + '/cfg/config.json')).get('jarvis', {})
 
+from jarvis import cfg as jcfg
+ok(jcfg.DEFAULTS['enabled'] is True, 'a new install starts Jarvis')
 w = aime_gui.Main(); w.show(); pump()
 heavy = ('jarvis.runtime', 'jarvis.orb', 'jarvis.mini', 'jarvis.captions', 'jarvis.theme')
 ok(w.jv is None and not any(m in sys.modules for m in heavy), 'OFF: no JARVIS modules imported, no runtime')
-ok(app.styleSheet() == '' and w.tabs.count() == 7 and w.centralWidget() is w.tabs, 'OFF: normal tabbed window, no theme')
+ok(app.styleSheet() == '' and w.tabs.count() == 8 and w.centralWidget() is w.tabs, 'OFF: normal tabbed window, no theme')
 from PyQt6.QtWidgets import QLabel
 ok(any('against X rules' in lab.text() for lab in w.findChildren(QLabel)), 'X tab warns that automating the website can lock an account')
 ok(any(w.tabs.tabText(i) == 'Local AI' for i in range(w.tabs.count())), 'Local AI tools tab is present')
@@ -32,15 +34,18 @@ ok(not [x for x in app.topLevelWidgets() if type(x).__name__ in ('MiniWindow', '
 
 w.jv_toggle.setChecked(True); pump()
 ok(w.jv is not None and w.jv.shell is not None and w.tabs.count() == 0 and w.centralWidget() is w.jv.shell, 'ON: two-pane shell replaces the tabs')
-ok(w.jv.shell.keys == ['chat', 'projects', 'jobs', 'models', 'peers', 'x', 'tools', 'memory', 'settings'], 'ON: Home/Projects/Jobs/Models/Peers/X/Local AI/Memory/Settings pages')
+ok(w.jv.shell.keys == ['chat', 'projects', 'jobs', 'models', 'peers', 'x', 'tools', 'memory', 'settings', 'about'], 'ON: Home/Projects/Jobs/Models/Peers/X/Local AI/Memory/Settings/About pages')
 ok(cfgj().get('enabled') is True, 'ON: choice persisted in config.json')
 ok('QGroupBox' in app.styleSheet() and '#00ffcc' in app.styleSheet(), 'ON: HUD theme applied')
 ok(w.jv.j['mini']['alwaysOnTop'] is False, 'mini window is not always-on-top by default')
-ok(w.jv.shell.orb.timer.isActive(), 'ON: orb animates while visible')
+ok(not w.jv.shell.orb.timer.isActive(), 'ON: idle orb stays still')
 from PyQt6.QtGui import QFont
 f = app.font(); f.setFamilies([f.family(), 'Noto Color Emoji', 'Symbola']); app.setFont(f); pump()
 ok(w.sizeHint().width() < 1500, f'window size hint stays sane with emoji fallback fonts ({w.sizeHint().width()}px)')
-w.jv.set_busy(True); ok(w.jv.shell.orb.state == 'thinking', 'orb thinking while a job runs')
+w.jv.set_busy(True); pump(); ok(w.jv.shell.orb.state == 'thinking', 'orb thinking while a job runs')
+w.jv.shell.orb._sync_timer(); pump()
+orb = w.jv.shell.orb
+ok(orb.timer.isActive() == bool(orb.isVisible() and not orb.reduced and not w.isMinimized()), 'orb timer follows thinking state without a clock race')
 w.jv.set_listening(True); ok(w.jv.shell.orb.state == 'listening', 'orb listening state')
 w.jv.set_listening(False); w.jv.feed_ai('Hello there, I am AIME.'); ok(w.jv.shell.orb.state == 'speaking', 'orb speaking while prose streams')
 w.jv.set_busy(False)
@@ -60,7 +65,7 @@ ok(speakable('🤔 Thinking (step 1)…\n✏️ Writing `a.py`\n\nDone: **ready*
 ok(pronounce('Hi, I am AIME') == 'Hi, I am Amy', 'AIME is pronounced Amy')
 
 w.jv_toggle.setChecked(False); pump(10)
-ok(w.jv is None and w.tabs.count() == 7 and w.centralWidget() is w.tabs, 'OFF again: tabs restored')
+ok(w.jv is None and w.tabs.count() == 8 and w.centralWidget() is w.tabs, 'OFF again: tabs restored')
 ok(app.styleSheet() == '', 'OFF again: theme cleared')
 ok(not [x for x in app.topLevelWidgets() if type(x).__name__ in ('MiniWindow', 'CaptionOverlay') and x.isVisible()], 'OFF again: mini/caption windows gone')
 ok(cfgj().get('enabled') is False, 'OFF again: persisted')

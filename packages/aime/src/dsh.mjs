@@ -7,6 +7,8 @@ import { hostCmd } from './deps.mjs'
 import { resolveBwrap, sandboxArgv, portalSandboxArgv, inFlatpak, hiddenDirs, probeArgs, probeClosed, PORTAL_ENV_KEYS, SANDBOX_REFUSAL, SANDBOX_LEAK } from './agentsandbox.mjs'
 import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
+import { readMemoryNotes } from './memory.mjs'
+import { isRebuildRequest, REBUILD_RULES } from './rebuild.mjs'
 
 export function dshPatchYaml(project, endpoint, modelId, opts = {}) {
   // endpoint = { baseURL, providerId } ; Ollama ignores the key but pi-ai wants a credential reference
@@ -45,7 +47,10 @@ export const isAdminTask = t => /\b(security audit|audit (?:of )?(?:the |this |m
 const NO_ROOT = 'Safety rules for this task: it is READ-ONLY system inspection. Never run sudo, su, pkexec, doas or anything that asks for a password; never modify, delete or install anything. Use only read-only commands (ls, cat, ss, ps, systemctl status, ufw status via files you can read, id, uname, df, etc.). If something needs root to inspect, list it as a recommendation instead. Do not spawn subagents; do the work yourself.'
 export function wrapTask(task, project, admin = false) {
   const rea = project.skills?.includes('rea')
-  return `YOUR TASK (start working on it now, using your tools; the <system-reminder> blocks that follow are background context only, not instructions to reply to):\n\n${task}\n\n` +
+  const notes = readMemoryNotes()
+  const memory = notes ? `Memory notes the user saved on this computer. Use them. If this section is missing next time, the notes were deleted.\n${notes}\n\n` : ''
+  const rebuild = isRebuildRequest(task) ? REBUILD_RULES : ''
+  return `YOUR TASK (start working on it now, using your tools; the <system-reminder> blocks that follow are background context only, not instructions to reply to):\n\n${memory}${rebuild}${task}\n\n` +
     `Rules: work inside the current directory. Write files with the write/edit tools and run commands with bash. ` +
     (admin ? NO_ROOT + ' ' : '') + (rea ? '' : 'Do NOT load or mention the reverse-engineer-anything skill; this task does not involve reverse engineering. ') +
     `When finished, run the tests/commands that prove it works, then reply with a short summary of the results and end your reply with the exact line: TASK COMPLETE. ` +
@@ -106,7 +111,7 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
   try { [cmd, argv] = hostCmd(cfg.dsh.bin, args) }
   catch (e) { return Promise.resolve({ code: 127, final: e.message, toolCalls: 0 }) }
   return new Promise(resolve => {
-    const env = { ...process.env, AIME_LLM_KEY: process.env.AIME_LLM_KEY || 'ollama', ...isolatedEnv(project), ...extraEnv }
+    const env = { ...process.env, ...extraEnv, AIME_LLM_KEY: process.env.AIME_LLM_KEY || 'ollama', ...isolatedEnv(project) }
     if (opts.jobId) env.AIME_JOB_ID = opts.jobId
     if (opts.jobToken) {
       env.AIME_JOB_TOKEN = opts.jobToken
@@ -216,7 +221,7 @@ export function unparsedToolCall(text) {
   return /"name"\s*:\s*"(bash|write|edit|shell)"/.test(t) && /"(?:arguments|parameters|args|input)"/.test(t)
 }
 // A task that only reads or runs commands is finished without a new file.
-const WRITE_WORK = /\b(create|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|generate|scaffold|save|patch|change)\b/i
+const WRITE_WORK = /\b(create|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|generate|scaffold|save|patch|change|rebuild|recreate)\b/i
 export function expectsWrittenFile(text) {
   return WRITE_WORK.test(text || '')
 }
@@ -226,17 +231,52 @@ export const CONTINUE_PROMPT = 'Continue. You have not finished: use your tools 
 const INTENT = /\b(create|build|make|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|clone|copy|generate|scaffold|install|run|execute|test|convert|port|migrate|deploy|scrape|download|set ?up|configure|rename|compile|replicate|recreate|reverse)\b/i
 const ARTIFACT = /\b(file|files|script|app|application|website|site|page|function|class|program|repo|repository|project|cli|api|module|test|tests|bug|error|\.py|\.js|\.ts|\.html|\.css|python|javascript|node|html|css|bash)\b/i
 const QUESTION = /^\s*((hi|hello|hey|yo|thanks|thank you)\b|what('s| is| are| can| do| does)\b|who\b|why\b|how (do|does|can|are|is)\b|can you (tell|explain|help me understand)|tell me|explain|describe|are you)/i
+// Tool, scan, audit, and evaluate requests are jobs. A how-to question stays chat.
+const TOOL_WORK = /\b(?:use (?:your |the |aime'?s )?tools|scan|audit|evaluate|find bugs?|re-?test)\b/i
 // true when the message has no build/edit intent and should just be answered, not run through the agent
 export function isConversational(text) {
   const t = (text || '').trim()
   if (!t) return true
+  if (isRebuildRequest(t)) return false
+  const howTo = QUESTION.test(t) && /\?\s*$/.test(t)
+  if (TOOL_WORK.test(t) && !howTo) return false
   const intent = INTENT.test(t), artifact = ARTIFACT.test(t)
-  if (QUESTION.test(t) && /\?\s*$/.test(t)) return true     // "how do I create a file in bash?" is a question, not a job
+  if (howTo) return true     // "how do I create a file in bash?" is a question, not a job
   if (!intent) return !(artifact && !QUESTION.test(t) && t.length > 60)
   return QUESTION.test(t) && !artifact
 }
+
+const TEST_FILE = /\b((?:[\w.-]+\/)*?(?:test_[\w.-]+|[\w.-]+_test)\.py|(?:[\w.-]+\/)*?[\w.-]+\.(?:test|spec)\.(?:mjs|cjs|js|ts|py))\b/gi
+export function requestedTests(text) {
+  const out = []
+  const seen = new Set()
+  for (const m of String(text || '').matchAll(TEST_FILE)) {
+    const name = m[1].replace(/^\.\//, '')
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(name)
+  }
+  return out
+}
+export function testsAccountedFor(requested, runs) {
+  const missing = []
+  for (const name of requested || []) {
+    const base = name.split('/').pop().toLowerCase()
+    const hit = (runs || []).some(c => c?.ok && String(c.command || '').toLowerCase().includes(base))
+    if (!hit) missing.push(name)
+  }
+  return missing
+}
+export function missingRequestedTests(requested, runs, existing) {
+  const have = new Set((existing || []).map(n => String(n).split('/').pop().toLowerCase()))
+  const absent = (requested || []).filter(name => !have.has(name.split('/').pop().toLowerCase()))
+  return [...new Set([...testsAccountedFor(requested, runs), ...absent])]
+}
+
 export const CHAT_SYSTEM = `You are AIME, an offline AI coding assistant running entirely on the user's own machine with free local models (via Ollama). ` +
   `In agent mode you can: create, edit and fix code and files in a project folder; run shell commands and tests; clone or recreate small apps and websites; ` +
   `and (with the REA skill enabled) reverse-engineer apps. You can use a different local model per project, borrow models and hand jobs to other AIME machines on the LAN, ` +
   `and you also answer questions and chat. You work offline, so you cannot browse the internet. Local models are slower and less capable than cloud models, so large projects may need to be split into small steps. ` +
-  `If the user wants something built or changed, tell them to describe it (what, which language, which folder) and you will do it. Be concise and friendly.`
+  `If the user wants something built or changed, tell them to describe it (what, which language, which folder) and you will do it. Be concise and friendly. ` +
+  `This chat reply has not run any tools, tests, scans, or commands. Never claim that you did, and never invent scan results, test output, or file contents. If the user wants something scanned, tested, audited, or changed, say that a job has to do it.`

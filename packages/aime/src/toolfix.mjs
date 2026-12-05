@@ -50,9 +50,12 @@ export function normalizeToolArguments(raw) {
   if (encoded) {
     try { obj = JSON.parse(raw) } catch { return raw }
   }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !('sandbox_permissions' in obj)) return raw
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return raw
+  if (!('sandbox_permissions' in obj) && !('justification' in obj)) return raw
   const next = { ...obj }
   if (next.sandbox_permissions !== 'read-only') delete next.sandbox_permissions
+  // dsh rejects justification unless a sandbox_permissions value is kept with it.
+  if ('justification' in next && next.sandbox_permissions !== 'read-only') delete next.justification
   return encoded ? JSON.stringify(next) : next
 }
 

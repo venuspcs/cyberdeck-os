@@ -12,7 +12,7 @@ SERVICE = 'io.github.venuspcs.AIME'; PATH = '/Voice'
 
 
 class Hotkeys(QObject):
-    talk = pyqtSignal(); textbox = pyqtSignal()
+    talk = pyqtSignal(); textbox = pyqtSignal(); eyes = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent); self.registered = False; self.loaded = False; self.script_names = []
@@ -23,11 +23,14 @@ class Hotkeys(QObject):
     @pyqtSlot()
     def showTextBox(self): self.textbox.emit()
 
-    def start(self, talk_seq, text_seq):
+    @pyqtSlot()
+    def activateEyes(self): self.eyes.emit()
+
+    def start(self, talk_seq, text_seq, eyes_seq=''):
         bus = QDBusConnection.sessionBus()
         if not self.registered and bus.isConnected():
             bus.registerService(SERVICE); self.registered = bus.registerObject(PATH, self, QDBusConnection.RegisterOption.ExportAllSlots)
-        scripts = shortcut_scripts(talk_seq, text_seq)
+        scripts = shortcut_scripts(talk_seq, text_seq, eyes_seq)
         kwin.unload_script(LEGACY_SCRIPT)
         for name, _js in scripts: kwin.unload_script(name)
         self.script_names = []
@@ -37,7 +40,11 @@ class Hotkeys(QObject):
         self.error = '' if self.loaded else (kwin.last_error or 'KWin did not load the shortcut scripts')
         self.conflicts = []
         if self.loaded:      # registerShortcut only sets a *default*; KDE keeps the key it stored earlier, so set the active key explicitly
-            for title, seq, _ in (('AIME: talk', talk_seq, ''), ('AIME: type to AIME', text_seq, '')):
+            pairs = []
+            if talk_seq: pairs.append(('AIME: talk', talk_seq))
+            if text_seq: pairs.append(('AIME: type to AIME', text_seq))
+            if eyes_seq: pairs.append(('AIME: eyes and hands', eyes_seq))
+            for title, seq in pairs:
                 c = set_global_key(title, seq)
                 if c: self.conflicts.append(f'{seq} is already used by {c}')
         return self.loaded

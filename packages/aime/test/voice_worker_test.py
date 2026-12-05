@@ -52,8 +52,8 @@ a = np.interp(np.arange(0, len(a), sr / 16000), np.arange(len(a)), a).astype(np.
 m = Model({os.path.join(DATA, 'voice', 'whisper', 'ggml-tiny.en.bin')!r}, print_progress=False, print_realtime=False)
 print('HEARD:', ' '.join(s.text for s in m.transcribe(a, print_progress=False)))"""], capture_output=True, text=True).stdout
 heard = [l for l in stt.splitlines() if l.startswith('HEARD:')][-1].lower()
-import re as _re   # whisper-tiny hears a short name loosely (amy/ami/aimee/aene...), but never the letters A-I-M-E or the word 'aim'
-ok(bool(_re.search(r'i am (a[a-z]{1,4}|e[a-z]{1,3}|i[a-z]{1,3})\b', heard)) and not _re.search(r'\baim\b|a\.?\s?i\.?\s?m\.?\s?e\b', heard), f'AIME is pronounced Amy in speech output ({heard.strip()})')
+import re as _re   # whisper-tiny hears a short name loosely (amy/ami/aimee/aene...) and may contract "I am" to "I'm". It must not hear the letters A-I-M-E or the word 'aim'.
+ok(bool(_re.search(r"i(?: am|'m|m) (a[a-z]{1,4}|e[a-z]{1,3}|i[a-z]{1,3})\b", heard)) and not _re.search(r'\baim\b|a\.?\s?i\.?\s?m\.?\s?e\b', heard), f'AIME is pronounced Amy in speech output ({heard.strip()})')
 
 send(cmd='listen'); wait(lambda e: e['ev'] == 'mic' and e.get('on')); time.sleep(0.3); send(cmd='inject', wav=tmp + '/time.wav')
 t = wait(lambda e: e['ev'] == 'transcript'); ok(t is not None and 'time' in t['text'].lower(), f'push-to-talk: heard "{t and t["text"]}"')

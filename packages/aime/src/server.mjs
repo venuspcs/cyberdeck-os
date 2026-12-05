@@ -4,20 +4,25 @@ import fs from 'node:fs'; import path from 'node:path'; import { randomUUID, tim
 import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 import http from 'node:http'
 import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
-import { Router } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
-import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT, readOnlyJob } from './guard.mjs'
+import { Router, isAgentModel } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
+import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch } from './peerlink.mjs'
 import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
-import { writePatch, runDsh, isComplete, unparsedToolCall, expectsWrittenFile, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask } from './dsh.mjs'
+import { writePatch, runDsh, isComplete, unparsedToolCall, expectsWrittenFile, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask, requestedTests, missingRequestedTests } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracked } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
 import { planWork, fallbackToLocal } from './balance.mjs'
 import * as H from './hardware.mjs'
 import { buildId } from './buildid.mjs'
-import { loadSessionToken, bearerMatches, newJobToken } from './apitoken.mjs'
+import { loadSessionToken, bearerMatches, tokenEquals, cookieValue, newJobToken } from './apitoken.mjs'
 import { appendAudit, splitRootRequests } from './rootqueue.mjs'
-import { pairingAcceptable, newPairingSecret } from './pairing.mjs'
+import { pairingAcceptable, pairingProblem, newPairingSecret } from './pairing.mjs'
+import { goRequest, statusRequest, chooseGoModel, dedupeChain, chatPrefix, summaryWithSteps, tidySummary, formatJobLog, jobLogName, LIGHT_PEER_TIMEOUT_MS, activeJobReport } from './jobtext.mjs'
+import { discoverResult, parseHfModels, readHfCache, writeHfCache, pullAllowed, formatPullLine, removalPlan } from './discover.mjs'
+import { formatLocal } from './localtime.mjs'
+import { readMemoryNotes, withMemory } from './memory.mjs'
+import { jobsDir } from './jobsdir.mjs'
 import { socketPath, pairingSecretPath } from './apitoken.mjs'
 import { xWriteBlocked } from './xgate.mjs'
 
@@ -26,14 +31,78 @@ const cfg = loadGlobal()
 const x = createService({ port: cfg.listen.port })
 fs.mkdirSync(cfg.projectsRoot, { recursive: true })
 const jobs = new Map()
+const pullState = { model: '', lines: [], done: true, error: '' }
+const pullQueue = []
+let pullActive = false
+function enqueuePull(model) {
+  pullQueue.push(model)
+  pullState.done = false
+  if (!pullActive) pumpPull()
+}
+function pumpPull() {
+  if (pullActive) return
+  const model = pullQueue.shift()
+  if (!model) { pullState.done = true; return }
+  pullActive = true
+  pullState.model = model
+  pullState.done = false
+  pullState.error = ''
+  pullState.lines.push('Starting download of ' + model)
+  readPull(model).catch(e => {
+    pullState.error = e.message || String(e)
+    pullState.lines.push('Download failed: ' + pullState.error)
+  }).finally(() => {
+    pullActive = false
+    if (!pullState.error) pullState.lines.push('Download finished: ' + model)
+    if (pullState.lines.length > 400) pullState.lines.splice(0, pullState.lines.length - 400)
+    if (pullQueue.length) pumpPull()
+    else pullState.done = true
+  })
+}
+async function readPull(model) {
+  const res = await fetch(ollamaBase() + '/api/pull', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model, stream: true }),
+  })
+  if (!res.ok || !res.body) {
+    pullState.error = 'HTTP ' + res.status
+    pullState.lines.push('Download failed: ' + pullState.error)
+    return
+  }
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  while (true) {
+    const step = await reader.read()
+    if (step.done) break
+    buf += dec.decode(step.value, { stream: true })
+    let nl
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (!line) continue
+      let obj = { status: line }
+      try { obj = JSON.parse(line) } catch { /* status text */ }
+      const text = formatPullLine(obj)
+      if (text) pullState.lines.push(text)
+      if (pullState.lines.length > 400) pullState.lines.splice(0, pullState.lines.length - 400)
+      if (obj && obj.error) {
+        pullState.error = String(obj.error)
+        return
+      }
+    }
+  }
+}
 // A crash must never take running work or open streams with it: log and keep serving.
 process.on('unhandledRejection', e => console.error('unhandledRejection:', e?.stack || e))
 process.on('uncaughtException', e => { console.error('uncaughtException:', e?.stack || e); for (const j of jobs.values()) if (isActive(j)) saveJob(j); process.exit(1) })
 
 // ---------- job persistence: results survive client disconnects and daemon restarts ----------
-const JOBS_DIR = process.env.AIME_JOBS_DIR || path.join(os.homedir(), '.local', 'share', 'aime', 'jobs'); fs.mkdirSync(JOBS_DIR, { recursive: true, mode: 0o700 }); try { fs.chmodSync(JOBS_DIR, 0o700) } catch { /* already private */ }
+const JOBS_DIR = process.env.AIME_JOBS_DIR || jobsDir(DATA_DIR); fs.mkdirSync(JOBS_DIR, { recursive: true, mode: 0o700 }); try { fs.chmodSync(JOBS_DIR, 0o700) } catch { /* already private */ }
 const saveJob = job => { try { const { subs, files, proc, _decide, _savedAs, ...j } = job; j.files = files ? [...files] : undefined; j.events = j.events.slice(-400); const file = path.join(JOBS_DIR, job.id + '.json'); fs.writeFileSync(file, JSON.stringify(j), { mode: 0o600 }); try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ } job._savedAs = job.status } catch {} }
-const sessionToken = loadSessionToken()
+const sessionToken = () => loadSessionToken()
+sessionToken()
 const jobTokens = new Map()
 for (const f of fs.existsSync(JOBS_DIR) ? fs.readdirSync(JOBS_DIR) : []) {
   try {
@@ -84,14 +153,14 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.8', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
 // ---------- projects ----------
 const projectDir = name => resolveProjectDir(cfg.projectsRoot, name)
 function listProjects() {
-  return fs.readdirSync(cfg.projectsRoot, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('.'))
+  return fs.readdirSync(cfg.projectsRoot, { withFileTypes: true }).filter(d => d.isDirectory() && isListedProject(d.name) && !fs.existsSync(path.join(cfg.projectsRoot, d.name, '.aime', 'hidden')))
     .map(d => { const p = loadProject(path.join(cfg.projectsRoot, d.name), cfg); return { name: d.name, model: p.model, runOn: p.runOn, fallbacks: p.fallbacks } })
 }
 
@@ -105,7 +174,28 @@ function pickNode(project) {
   return p ? p.name : null
 }
 
-function emit(job, ev) { job.events.push(ev); if (job.events.length > 2000) job.events.shift(); job.subs?.forEach(f => f(ev)) }
+function emit(job, ev) { if (ev && ev.at == null) ev.at = Date.now(); job.events.push(ev); if (job.events.length > 2000) job.events.shift(); job.subs?.forEach(f => f(ev)); if (ev?.type === 'error') writeJobLog(job) }
+function markEnded(job) { if (job && !job.ended) job.ended = Date.now() }
+function jobLogFile(job) {
+  return path.join(projectDir(job.project), '.aime', jobLogName(job.id))
+}
+function writeJobLog(job) {
+  try {
+    const file = jobLogFile(job)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, formatJobLog(job, formatLocal), { mode: 0o600 })
+    try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ }
+  } catch { /* the GUI still shows job.result */ }
+}
+function failJob(job, text) {
+  job.status = 'error'
+  job.complete = false
+  markEnded(job)
+  job.result = text || job.result || 'The job failed before it recorded a result.'
+  emit(job, { type: 'error', text: job.result })
+  writeJobLog(job)
+  return job
+}
 
 
 // ---------- auto routing helpers ----------
@@ -114,8 +204,12 @@ async function prepareLocal(m) {        // unload whatever else is loaded, retur
   if (m.provider.startsWith('peer:')) { const peer = peers.get(m.provider.slice(5)); if (peer) try { await peerFetch(cfg, peer.url + '/api/unload', { method: 'POST', body: { keep: m.model } }) } catch {} }
   return { unloaded: [] }
 }
-async function agentModelId(m) {        // Ollama defaults to a 4K context; the agent needs more, so use a 16K copy (same weights)
-  if (m.provider === 'ollama' && /^(ollama)$/.test(m.provider) && !/-aime:|^qwen-aime/.test(m.model)) return M.ensureCtxVariant(ollamaBase(), m.model)
+async function agentModelId(m) {        // Ollama defaults to a 4K context; the agent needs more, so use a larger-context copy (same weights)
+  if (m.provider === 'ollama' && /^(ollama)$/.test(m.provider) && !/-aime:|^qwen-aime/.test(m.model)) {
+    const mem = M.memInfo()
+    const ctx = (mem.ramAvailGB || 0) < 12 ? 8192 : 16384
+    return M.ensureCtxVariant(ollamaBase(), m.model, ctx)
+  }
   if (m.provider.startsWith('peer:')) {
     const peer = peers.get(m.provider.slice(5)); if (!peer) return m.model
     try { const r = await peerFetch(cfg, peer.url + '/api/ctx-variant', { method: 'POST', body: { model: m.model } }); const j = await r.json(); return j.variant || m.model } catch { return m.model }
@@ -137,7 +231,7 @@ const decide = (job, v) => job._decide ? (job.awaiting = null, job._decide(v), t
 async function cancelJob(job, why = 'stopped by user') {
   if (!isActive(job)) return false
   const was = job.status
-  job.status = 'cancelled'; job.awaiting = null; job.result = `Job cancelled (${why}).`
+  job.status = 'cancelled'; job.awaiting = null; markEnded(job); job.result = `Job cancelled (${why}).`
   emit(job, { type: 'route', text: `🛑 Job ${job.id.slice(0, 8)} cancelled: ${why}` })
   decide(job, 'cancel')
   try { job.ollamaAbort?.abort() } catch {}
@@ -227,7 +321,7 @@ async function makePlan(job, project, task, routed, excluded, excl) {
   }
   let chain = d.pick ? [d.pick, ...d.stronger.slice(0, 2)] : []
   if (d.pick && !d.stronger.length) { const fb = d.ranked.find(c => c !== d.pick && c.caps.tools && c.strength >= d.pick.strength * 0.7); if (fb) chain.push(fb) }
-  chain = chain.filter(Boolean)
+  chain = dedupeChain(chain.filter(Boolean))
   if (chain.length) {
     lines.push('✅ **Installed models I will use:**')
     chain.forEach((c, i) => lines.push(`${i + 1}. ${i ? '⬆️ escalation' : 'primary'}: **${c.model}** — installed, ${c.sizeGB ? c.sizeGB.toFixed(1) + ' GB' : 'size n/a'} — on ${c.node}${c.remote ? ' (LAN peer)' : ''} — ${i ? `stronger (strength ${c.strength}); only used if the previous model can't finish` : `${d.why}; ${c.fit?.why || ''}`}`))
@@ -279,7 +373,7 @@ async function runLightStep(step, taskText) {
   const peer = peers.get(step.node)
   if (!peer) return 'peer offline'
   try {
-    await peerFetch(cfg, peer.url + '/v1/chat/completions', { method: 'POST', body, timeout: 30000 })
+    await peerFetch(cfg, peer.url + '/v1/chat/completions', { method: 'POST', body, timeout: LIGHT_PEER_TIMEOUT_MS })
     return ''
   } catch {
     const fb = fallbackToLocal(step, machineList())
@@ -288,6 +382,12 @@ async function runLightStep(step, taskText) {
     await post(ollamaBase() + '/v1/chat/completions', {}, body).catch(() => {})
     return `peer timed out; ran on ${fb.node}`
   }
+}
+async function finishLight(job, step, task) {
+  const note = await runLightStep(step, task)
+  const failed = /timed out|does not fit|failed|unreachable/i.test(note || '')
+  if (!failed) job.doneSteps = [...new Set([...(job.doneSteps || []), step.label])]
+  emit(job, { type: 'route', text: note ? `${step.label}: ${note}` : `${step.label} on ${step.node}` })
 }
 
 async function startJob({ project: name, task, model, runOn, repo, exclude = [], clientId, balance, steps, assignment, readOnly } = {}) {
@@ -316,7 +416,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
   const target = routed && ['auto', 'local'].includes(project.runOn) ? null : pickNode(project)
   if (target && target !== cfg.nodeName) {             // hand off to a peer (it shows its own plan and pause; we mirror its events)
     const peer = peers.get(target)
-    if (!peer) { job.status = 'error'; job.result = `peer ${target} offline`; return job }
+    if (!peer) return failJob(job, `peer ${target} offline`)
     job.node = target
     const sent = (project.auto && !explicit) ? undefined : handoffModel(project.model, cfg.nodeName)
     let remote
@@ -326,13 +426,13 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
     } catch { remote = null }
     if (!remote?.id) {
       try { await peerFetch(cfg, `${peer.url}/api/jobs/client/${job.id}/stop`, { method: 'POST', timeout: 10000 }) } catch {}
-      job.status = 'error'; job.result = `peer ${target} did not accept the job`; return job
+      return failJob(job, `peer ${target} did not accept the job`)
     }
     job.remoteId = remote.id
     const poll = setInterval(async () => {
       try {
         const r = await peerFetch(cfg, `${peer.url}/api/jobs/${remote.id}`)
-        if (!r.ok) { job.status = 'error'; job.result = `peer ${target} lost the job`; clearInterval(poll); return }
+        if (!r.ok) { failJob(job, `peer ${target} lost the job`); clearInterval(poll); return }
         const s = await r.json()
         for (const ev of (s.events || []).slice(job.events.length)) emit(job, ev); job.awaiting = s.awaiting || null; if (s.model) job.model = s.model
         if (job.status !== 'cancelled') job.status = s.status
@@ -344,7 +444,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
 
   let plan
   try { plan = await makePlan(job, project, task, routed, excluded, excl) }
-  catch (e) { job.status = 'error'; job.result = e.message || String(e); return job }
+  catch (e) { return failJob(job, e.message || String(e)) }
   const balancing = balance !== false && cfg.balance?.enabled !== false && peers.list().length >= 1 && (!project.runOn || project.runOn === 'auto')
   const balancePlan = balancing ? planWork(task, machineList()) : null
   if (balancePlan) {
@@ -364,10 +464,8 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
   for (const l of plan.lines) emit(job, { type: 'route', text: l })
   const canPull = pl => pl.suggestions.some(s => s.fits.find(f => f.node === cfg.nodeName)?.ok)
   if (!plan.chain.length && !canPull(plan)) {
-    job.status = 'error'
     const alt = await smallerInstalled(null)
-    job.result = 'No installed model fits in the free memory right now. Close some apps (or unload models) and try again.' + (alt ? ` A smaller model that fits is **${alt.model}**.` : '')
-    return job
+    return failJob(job, 'No installed model fits in the free memory right now. Close some apps (or unload models) and try again.' + (alt ? ` A smaller model that fits is **${alt.model}**.` : ''))
   }
   if (plan.chain[0]) job.model = { provider: plan.chain[0].provider, model: plan.chain[0].model }
   ;(async () => {
@@ -383,6 +481,20 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
         job.awaiting = null
         if (v === 'cancel' || job.status === 'cancelled') return
         if (v === 'timeout') { job.status = 'cancelled'; job.result = 'Cancelled: no reply to the model plan.'; return }
+        if (v?.model) {
+          const picked = chooseGoModel(plan.chain, v.model, cfg.nodeName)
+          const sug = plan.suggestions.find(s => s.model === picked.model?.model)
+          if (sug) {
+            if (!sug.fits.find(f => f.node === cfg.nodeName)?.ok) { emit(job, { type: 'warn', text: `${sug.model} does not fit on ${cfg.nodeName}. Reply go to use an installed model, or STOP.` }); continue }
+            job.consent = true
+            try { await pullModel(job, sug.model) } catch (e) { if (job.status === 'cancelled') return; emit(job, { type: 'warn', text: `download failed: ${e.message}; continuing with ${picked.model.model}` }) }
+            job.consent = false
+          }
+          plan.chain = picked.chain
+          job.model = picked.model
+          emit(job, { type: 'route', text: `Using **${job.model.provider}/${job.model.model}** because you picked it.` })
+          break
+        }
         if (v?.download) {
           const s = typeof v.download === 'number' ? plan.suggestions[v.download - 1] : plan.suggestions.find(x => x.model.includes(v.download)) || plan.suggestions[0]
           if (!s || !s.fits.find(f => f.node === cfg.nodeName)?.ok) { emit(job, { type: 'warn', text: s ? `${s.model} does not fit on ${cfg.nodeName}; run it on a peer (\`ollama pull ${s.model}\` there) or reply \`go\`` : 'no such suggestion' }); continue }
@@ -400,9 +512,15 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
       emit(job, { type: 'route', text: `⏳ Starting in ${delay}s with the models above. Reply **STOP** to cancel (or press Stop), or \`exclude <model>\` to drop one.` })
       const v = await waitDecision(job, delay * 1000)
       if (v === 'cancel' || job.status === 'cancelled') return
+      if (v?.model) {
+        const picked = chooseGoModel(plan.chain, v.model, cfg.nodeName)
+        plan.chain = picked.chain
+        job.model = picked.model
+        emit(job, { type: 'route', text: `Using **${job.model.provider}/${job.model.model}** because you picked it.` })
+      }
       break
     }
-    if (!plan.chain.length) { job.status = 'error'; job.result = 'No installed model fits in the free memory right now.'; return }
+    if (!plan.chain.length) { failJob(job, 'No installed model fits in the free memory right now.'); return }
     if (plan.memory) {
       const unloaded = await M.unloadOthers(ollamaBase(), '').catch(() => [])
       if (unloaded.length) emit(job, { type: 'route', text: `🧹 Unloaded ${unloaded.join(', ')} before loading ${plan.memory.model}` })
@@ -411,9 +529,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
       const fit = M.fits({ sizeGB: plan.memory.sizeGB, nodeMem }, { ...(cfg.router || {}), marginGB: 2 })
       if (!fit.ok) {
         const alt = await smallerInstalled(plan.memory.model)
-        job.status = 'error'
-        job.result = `**${plan.memory.model}** still does not fit (${fit.why}).` + (alt ? ` A smaller model that fits is **${alt.model}**.` : ' No smaller installed model fits either.')
-        emit(job, { type: 'error', text: job.result })
+        failJob(job, `**${plan.memory.model}** still does not fit (${fit.why}).` + (alt ? ` A smaller model that fits is **${alt.model}**.` : ' No smaller installed model fits either.'))
         return
       }
     }
@@ -439,7 +555,8 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
         }
         job.model = { provider: m.provider, model: m.model }
         const ep = router.endpoint(m.provider, project.providers)
-        const useId = await agentModelId(m)
+        let useId = m.model
+        try { useId = await agentModelId(m) } catch (e) { emit(job, { type: 'warn', text: `Could not start ${m.model} (${e.message}). Using the installed tag.` }) }
         const modelId = ep.viaPeer ? `ollama/${useId}` : useId
         const pb = m.paramsB ?? parseFloat((String(m.model).match(/(\d+(?:\.\d+)?)\s*b\b/i) || [])[1]) ?? NaN
         const noSub = !(pb >= (cfg.dsh.subagentMinParamsB ?? 14))      // small local models must not spawn subagents (they loop and exhaust RAM)
@@ -453,6 +570,15 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
         const onEv = ev => {
           emit(job, ev)
           if (ev.type === 'tool_call') job.toolCalls = (job.toolCalls || 0) + 1
+          if (ev.type === 'tool_call' && /^(bash|shell|pwsh)$/.test(ev.tool || '')) { job._cmds ||= new Map(); if (ev.callId) job._cmds.set(ev.callId, ev.input?.command || '') }
+          if (ev.type === 'tool_result' && job._cmds?.has(ev.callId)) {
+            const command = job._cmds.get(ev.callId)
+            const res = String(ev.result || '')
+            const code = res.match(/\[exit code:\s*(-?\d+)\]/i)
+            const ok = ev.status !== 'error' && (!code || code[1] === '0') && !/\bFAILED\b|Traceback|SyntaxError/.test(res)
+            job.testRuns = job.testRuns || []
+            job.testRuns.push({ command, ok })
+          }
           if (ev.type === 'tool_call' && /^(write|edit|multiedit|apply_patch|patch)$/.test(ev.tool || '')) { const f = ev.input?.file_path || ev.input?.path; if (f) files.set(f, ev.tool === 'write' ? 'written' : 'edited') }
           if (ev.type === 'text' && ev.text?.trim()) { job.lastText = ev.text; texts++ }
         }
@@ -478,9 +604,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
             if (job.status === 'cancelled') return
           }
           if (unparsedToolCall(out.final)) {
-            job.status = 'error'
-            job.complete = false
-            job.result = 'The model returned a tool call that did not run.'
+            failJob(job, 'The model returned a tool call that did not run.')
             return
           }
           if (expectsWrittenFile(task) && files.size === 0 && out.sessionId) {
@@ -489,12 +613,24 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
             if (job.status === 'cancelled') return
           }
           if (expectsWrittenFile(task) && files.size === 0) {
-            job.status = 'error'; job.complete = false
-            job.result = 'The model finished without writing any files. Nothing was saved. Try again or pick another model.'
+            failJob(job, 'The model finished without writing any files. Nothing was saved. Try again or pick another model.')
             return
+          }
+          const asked = requestedTests(task)
+          if (asked.length) {
+            const existing = asked.filter(name => fs.existsSync(path.join(dir, name)) || fs.existsSync(path.join(dir, path.basename(name))))
+            const missing = missingRequestedTests(asked, job.testRuns || [], existing)
+            if (missing.length) {
+              const note = `Not done. These requested tests did not both exist and run: ${missing.join(', ')}.`
+              if (routed && i < chain.length - 1) { emit(job, { type: 'warn', text: note }); continue }
+              failJob(job, note)
+              return
+            }
+            job.doneSteps = [...new Set([...(job.doneSteps || []), ...asked.map(name => `Ran ${name}`)])]
           }
           const complete = isComplete(out.final) || !out.toolCalls
           best = { result: clean(out.final) || clean(job.lastText) || '', complete }
+          if (out.toolCalls) job.doneSteps = [...new Set([...(job.doneSteps || []), 'Code'])]
           if (!complete && routed && i < chain.length - 1) continue        // escalate to a stronger model
           break
         }
@@ -506,20 +642,15 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
       const lights = (job.steps || []).filter(s => s.weight === 'light')
       if (thermalPause) emit(job, { type: 'warn', text: 'New steps are paused until the CPU and GPU cool down.' })
       else if (thermalParallel === 1) {
-        for (const s of lights) {
-          const note = await runLightStep(s, task)
-          emit(job, { type: 'route', text: note ? `${s.label}: ${note}` : `${s.label} on ${s.node}` })
-        }
+        for (const s of lights) await finishLight(job, s, task)
       } else {
-        await Promise.all(lights.map(async s => {
-          const note = await runLightStep(s, task)
-          emit(job, { type: 'route', text: note ? `${s.label}: ${note}` : `${s.label} on ${s.node}` })
-        }))
+        await Promise.all(lights.map(s => finishLight(job, s, task)))
       }
-      job.status = 'done'; job.complete = best.complete; job.result = best.result
-    } else job.status = 'error'
+      job.status = 'done'; job.complete = best.complete; markEnded(job); job.result = summaryWithSteps(best.result, job.doneSteps)
+      writeJobLog(job)
+    } else failJob(job, job.result || 'The job failed before it recorded a result.')
     } catch (e) {
-      if (job.status !== 'cancelled') { job.status = 'error'; job.result = e.message || String(e); emit(job, { type: 'error', text: job.result }) }
+      if (job.status !== 'cancelled') failJob(job, e.message || String(e))
     }
   })()
   return job
@@ -561,7 +692,10 @@ function bearerOk(header, key) {
   if (got.length !== want.length) return false
   return timingSafeEqual(got, want)
 }
-const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken)
+// The browser page at / receives an HttpOnly cookie. It counts only on a same-origin
+// fetch, so another local process still needs the bearer token.
+const browserCookie = req => req.headers['sec-fetch-site'] === 'same-origin' && tokenEquals(cookieValue(req.headers.cookie, 'aime_session'), sessionToken())
+const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken()) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken()) || browserCookie(req)
 
 async function v1Models() {
   const all = await router.allModels()
@@ -574,7 +708,7 @@ async function v1Models() {
 
 function agentSummary(job) {
   if (job.status === 'cancelled') return `🛑 ${job.result || 'Job cancelled.'}\n\n_Job ID: ${job.id.slice(0, 8)}_`
-  let t = job.result || ''
+  let t = job.result && /\*\*Steps finished\*\*/.test(job.result) ? tidySummary(job.result) : summaryWithSteps(job.result || '', job.status === 'done' ? job.doneSteps : [])
   if (!t.trim()) t = job.status === 'done' ? (job.toolCalls ? 'The agent finished its work but did not write a closing message.' : 'The agent had no reply.') : `The job ${job.status === 'error' ? 'failed' : job.status}. ${job.events.filter(e => e.type === 'error' || e.type === 'warn').map(e => e.text).slice(-2).join(' ')}`
   if (job.files?.size) t += `\n\n**Files created or changed** (in ~/AIME-Projects/${job.project}):\n` + [...job.files].map(([f, a]) => `- \`${f}\` (${a})`).join('\n')
   if (job.toolCalls && !job.complete) t += '\n\n_Note: the agent stopped before confirming it was finished; check the result or ask it to continue._'
@@ -601,11 +735,17 @@ async function agentCompletion(b, res) {
     await cancelJob(j, 'stopped by you'); return replyText(b, res, `🛑 Stopped job **${j.id.slice(0, 8)}**. Any loaded model has been unloaded.`)
   }
   const waiting = latest(j => j.status === 'pending')
-  const goM = t1.match(/^\/?(go|go ahead|proceed|start( now)?|ok(ay)?|yes|y)\s*[.!]*$/i), dlM = t1.match(/^\/?(?:go\s+)?(?:download|pull)(?:\s+(?:ok|yes|it|now))?(?:\s+(\d+|[\w.:\/-]+))?\s*[.!]*$/i)
-  if (waiting && (goM || dlM)) {
+  const dlM = t1.match(/^\/?(?:go\s+)?(?:download|pull)(?:\s+(?:ok|yes|it|now))?(?:\s+(\d+|[\w.:\/-]+))?\s*[.!]*$/i)
+  const choice = dlM ? null : goRequest(t1)
+  if (waiting && (choice || dlM)) {
     const dl = dlM ? (dlM[1] && /^\d+$/.test(dlM[1]) ? +dlM[1] : dlM[1] && !/^(ok|yes|it|now)$/i.test(dlM[1]) ? dlM[1] : 1) : null
-    if (waiting.remoteId) { const peer = peers.get(waiting.node); if (peer) try { await peerFetch(cfg, `${peer.url}/api/jobs/${waiting.remoteId}/decide`, { method: 'POST', body: dl ? { action: 'download', which: dl } : { action: 'go' } }) } catch {} }
-    else decide(waiting, dl ? { download: dl } : 'go')
+    if (choice?.model) {
+      const picked = chooseGoModel([waiting.model].filter(m => m?.model), choice.model, cfg.nodeName)
+      if (picked.model) waiting.model = picked.model
+    }
+    const decision = dl ? { download: dl } : (choice?.model ? { model: choice.model } : 'go')
+    if (waiting.remoteId) { const peer = peers.get(waiting.node); if (peer) try { await peerFetch(cfg, `${peer.url}/api/jobs/${waiting.remoteId}/decide`, { method: 'POST', body: dl ? { action: 'download', which: dl } : { action: 'go', model: choice?.model || '' } }) } catch {} }
+    else decide(waiting, decision)
     return followJob(waiting, b, res, true, true)
   }
   const exM = t1.length <= 80 && t1.match(/^\/?(?:exclude|without|skip|don'?t use|do not use)\s+(.+?)\s*[.!]*$/i)
@@ -617,6 +757,13 @@ async function agentCompletion(b, res) {
       return followJob(nj, b, res, false)
     }
     sessionExclude.push(...exNames); return replyText(b, res, `🚫 Noted: I won't use ${exNames.join(', ')} for your next job. (To exclude permanently, add them to \`router.exclude\` in ~/.config/aime/config.json or \`exclude\` in a project's .aime/project.json.)`)
+  }
+  const asked = statusRequest(t1)
+  if (asked?.kind === 'active' || asked?.kind === 'project') {
+    const list = [...jobs.values()].sort((a, c) => c.started - a.started)
+    const hit = asked.kind === 'project' ? list.find(j => j.project === asked.project) : latest(isActive)
+    if (asked.kind === 'active' && !hit) { /* no job: answer as chat */ }
+    else return replyText(b, res, hit ? activeJobReport(hit) : `No job for ${asked.project}.`)
   }
   const sm = task.trim().match(/^\/?(status|progress|check|result|attach|resume)\b(?:\s+(?:of\s+)?(?:job\s+)?([0-9a-f]{6,36}))?\s*[?.!]*$/i)
   const voice = !sm && b.aime_voice === true               // spoken question from the desktop app: always a short direct answer, never an agent job
@@ -635,17 +782,22 @@ async function agentCompletion(b, res) {
       }
       m = { provider: d.pick.provider, model: d.pick.model }; prefix = M.describe(d, cls)
       const un = await prepareLocal(m); if (un.unloaded.length) prefix += `\n🧹 Unloaded ${un.unloaded.join(', ')} to make room`
-    } else prefix = `🧭 Project override: using **${m.provider}/${m.model}** (set in .aime/project.json)`
+    } else {
+      prefix = ''
+      console.log(`Project override: using ${m.provider}/${m.model} (set in .aime/project.json)`)
+    }
     const { aime_voice, ...rest } = b
+    const notes = readMemoryNotes()
     if (voice) {
-      try { return await router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: voiceSystem() }, ...history.slice(-6)], tools: undefined }, res, {}) }
+      try { return await router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(voiceSystem(), notes) }, ...history.slice(-6)], tools: undefined }, res, {}) }
       catch (e) {
         console.error('voice: model request failed:', e?.message || e)
         if (!res.headersSent) return replyText(b, res, 'I heard you, but the model did not answer. Ollama is not reachable.')
         throw e
       }
     }
-    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: CHAT_SYSTEM }, ...history], tools: undefined }, res, { prefix: '*' + prefix.replace(/\n/g, '*  \n*') + '*' })
+    const shown = chatPrefix(prefix)
+    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(CHAT_SYSTEM, notes) }, ...history], tools: undefined }, res, shown ? { prefix: '*' + shown.replace(/\n/g, '*  \n*') + '*' } : {})
   }
   let job
   if (sm) {                                            // reattach to a running or finished job
@@ -672,7 +824,8 @@ async function followJob(job, b, res, reattached, quiet = false) {
     if (sse) {
       res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' })
       res.socket?.setNoDelay(true); res.flushHeaders?.(); res.write(': stream open\n\n')
-      chunk(`*AIME job ${id8} on ${job.node} (${job.model.provider}/${job.model.model})${reattached ? ` - ${job.status}` : ''}*  \n`)
+      const stateLabel = job.awaiting ? 'waiting for you' : (job.status === 'pending' ? 'starting' : job.status)
+      chunk(`*AIME job ${id8} on ${job.node} (${job.model.provider}/${job.model.model})${reattached ? ` - ${stateLabel}` : ''}*  \n`)
       const ctx = {}; job.subs ||= new Set()
       sub = ev => { const l = progressLine(ev, ctx); if (l) say(l) }
       const past = quiet ? [] : reattached && !job.awaiting ? job.events.slice(-8) : job.events
@@ -681,8 +834,9 @@ async function followJob(job, b, res, reattached, quiet = false) {
     }
     const t0 = Date.now()
     while (isActive(job) && !gone) {
-      if (job.awaiting && sse) {            // plan shown, waiting for the user's reply: end this stream cleanly, they answer in the next message
-        await new Promise(r => setTimeout(r, 300)); chunk(`\n\n_Job ${id8} is paused._`); chunk('', 'stop'); return
+      if (job.awaiting) {            // plan shown, waiting for the user's reply: end this stream cleanly, they answer in the next message
+        if (!sse) break
+        await new Promise(r => setTimeout(r, 300)); chunk(`\n\n_Job ${id8}: Waiting for you: press Go or pick a model._`); chunk('', 'stop'); return
       }
       await new Promise(r => setTimeout(r, 500))
       if (sse && Date.now() - lastOut >= 15000) say(`⏳ still working… ${Math.round((Date.now() - job.started) / 1000)}s`)
@@ -692,7 +846,7 @@ async function followJob(job, b, res, reattached, quiet = false) {
       }
     }
     if (gone) { if (job.status === 'pending' && !job.awaiting && !reattached) await cancelJob(job, 'chat stopped during the pre-start pause'); return }
-    if (job.awaiting && !sse) return send(res, 200, { id: job.id, object: 'chat.completion', model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: job.events.filter(e => e.type === 'route').slice(-12).map(e => e.text).join('\n') + `\n\n_Job ${id8} is paused; reply go / download N / STOP._` }, finish_reason: 'stop' }] })
+    if (job.awaiting && !sse) return send(res, 200, { id: job.id, object: 'chat.completion', model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: job.events.filter(e => e.type === 'route').slice(-12).map(e => e.text).join('\n') + `\n\n_Job ${id8}: Waiting for you: press Go or pick a model._` }, finish_reason: 'stop' }] })
     const text = agentSummary(job)
     if (sse) { chunk('\n\n---\n\n' + text); chunk('', 'stop') }
     else send(res, 200, { id: job.id, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: b.model, choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] })
@@ -709,7 +863,7 @@ async function followJob(job, b, res, reattached, quiet = false) {
 
 async function handle(req, res, surface) {
   const url = new URL(req.url, 'http://127.0.0.1'); const p = url.pathname
-  if (p.startsWith('/v1/')) res.on('finish', () => console.log(`${new Date().toISOString()} ${req.socket.remoteAddress} ${req.method} ${p} -> ${res.statusCode}`))
+  if (p.startsWith('/v1/')) res.on('finish', () => console.log(`${formatLocal()} ${req.socket.remoteAddress} ${req.method} ${p} -> ${res.statusCode}`))
   try {
     if (surface === 'peer') {
       if (!peerHostAllowed(cfg, req.socket.remoteAddress)) return send(res, 403, { error: 'forbidden' })
@@ -718,10 +872,28 @@ async function handle(req, res, surface) {
       const gate = localGate({ method: req.method, path: p, remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
       if (!gate.ok) return send(res, gate.status, { error: gate.error })
       if (req.method === 'OPTIONS') return send(res, 403, { error: 'forbidden origin' })
+      if (req.socket.remoteAddress) {
+        const uid = readClientUid(req.socket.remotePort, req.socket.localPort)
+        const mine = process.getuid?.()
+        if (uid != null && mine != null && uid !== mine) return send(res, 403, { error: 'forbidden' })
+        req.aimeSameUser = uid != null && uid === mine
+      } else req.aimeSameUser = true
     }
     if (p === '/assets/fonts/VT323-Regular.ttf') { res.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'max-age=86400' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'assets', 'fonts', 'VT323-Regular.ttf'))) }
-    if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(path.join(HERE, '..', 'gui', 'index.html'))) }
-    if (p === '/api/peer/info') return send(res, 200, await selfInfo())
+    if (p === '/' || p === '/index.html') {
+      const headers = {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      }
+      // The cookie is the API token. Hand it only to this user's TCP connection or the 0600 socket.
+      if (req.aimeSameUser) headers['set-cookie'] = `aime_session=${sessionToken()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`
+      res.writeHead(200, headers)
+      return res.end(fs.readFileSync(path.join(HERE, '..', 'gui', 'index.html')))
+    }
+    if (p === '/api/peer/info') {
+      if (surface !== 'peer' && !authed(req)) return send(res, 401, { error: 'unauthorized' })
+      return send(res, 200, await selfInfo())
+    }
     // loopback-only LLM endpoint used by dsh: /llm/<project>/<provider>/v1/chat/completions (adds tool-call repair)
     const lm = p.match(/^\/llm\/([^/]+)\/([^/]+)\/v1\/chat\/completions$/)
     if (lm && req.method === 'POST') {
@@ -745,17 +917,72 @@ async function handle(req, res, surface) {
     if (p === '/v1/models') return send(res, 200, await v1Models())
     if (p === '/v1/chat/completions' && req.method === 'POST') {
       const b = await body(req)
-      if (String(b.model).startsWith('aime-agent/')) return agentCompletion(b, res)
+      if (isAgentModel(b.model)) return agentCompletion(b, res)
       const ctrl = bindAbort(req, res)
       return router.proxyChat(b, res, { admit: model => admitLocalModel(model), signal: ctrl.signal })
     }
     if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list(), deps: surface === 'peer' ? undefined : await deps.check(cfg) })
+    if (p === '/api/shutdown' && req.method === 'POST') {
+      send(res, 200, { stopping: true })
+      setTimeout(() => { try { process.kill(process.pid, 'SIGTERM') } catch { /* already stopping */ } }, 30)
+      return
+    }
     if (p === '/api/hardware' && req.method === 'GET') return send(res, 200, hardwarePublic())
     if (p === '/api/hardware/check' && req.method === 'POST') return send(res, 200, startHardwareCheck())
     if (p === '/api/unload' && req.method === 'POST') { const b = await body(req); return send(res, 200, { unloaded: await M.unloadOthers(ollamaBase(), b.keep) }) }
     if (p === '/api/ctx-variant' && req.method === 'POST') { const b = await body(req); return send(res, 200, { variant: await M.ensureCtxVariant(ollamaBase(), b.model) }) }
     if (p === '/api/route' && req.method === 'POST') { const b = await body(req); const { cls, d } = await routeFor(b.task || '', M_isConv(b.task)); return send(res, 200, { class: cls, pick: d.pick && { provider: d.pick.provider, model: d.pick.model, node: d.pick.node, strength: d.pick.strength }, why: d.why, line: M.describe(d, cls), stronger: (d.stronger || []).map(c => c.model), skipped: (d.skipped || []).map(x => ({ model: x.c.model, why: x.fit.why })), candidates: (d.ranked || []).map(c => ({ model: c.model, node: c.node, strength: c.strength, caps: c.caps, fit: c.fit.why })) }) }
     if (p === '/api/models') return send(res, 200, await router.allModels())
+    if (p === '/api/discover' && req.method === 'GET') {
+      const q = url.searchParams.get('q') || ''
+      const lib = await catalog.searchLibrary(q)
+      let hf = readHfCache()
+      let online = !!lib.online
+      if (process.env.AIME_CATALOG_OFFLINE !== '1') {
+        try {
+          const term = q || 'gguf'
+          const r = await fetch('https://huggingface.co/api/models?search=' + encodeURIComponent(term) + '&filter=gguf&limit=30&sort=downloads', { signal: AbortSignal.timeout(4000) })
+          if (r.ok) { hf = parseHfModels(await r.json()); writeHfCache(hf); online = true }
+        } catch { /* the cached catalog still answers */ }
+      }
+      const mem = { ...M.memInfo(), reclaimGB: 0 }
+      const found = discoverResult([...catalog.load(), ...hf], {
+        query: q, task: url.searchParams.get('task') || '', onlyFit: url.searchParams.get('fit') === '1',
+        maxGB: Number(url.searchParams.get('maxgb') || 0) || 0,
+        nodeMem: mem, rc: cfg.router || {},
+      })
+      return send(res, 200, { rows: found.rows, count: found.count, offline: !online })
+    }
+    if (p === '/api/discover/pull' && req.method === 'POST') {
+      const b = await body(req)
+      const name = b.source === 'huggingface' && !String(b.model || '').startsWith('hf.co/') ? `hf.co/${b.model}` : String(b.model || '')
+      if (!pullAllowed(name, b.confirm === true)) return send(res, 400, { error: 'confirm the download first' })
+      enqueuePull(name)
+      return send(res, 200, { started: true, model: name })
+    }
+    if (p === '/api/discover/progress' && req.method === 'GET') {
+      const since = Math.max(0, Number(url.searchParams.get('since') || 0) || 0)
+      return send(res, 200, {
+        lines: pullState.lines.slice(since),
+        next: pullState.lines.length,
+        done: pullState.done && !pullActive && pullQueue.length === 0,
+        model: pullState.model,
+        error: pullState.error,
+      })
+    }
+    if (p === '/api/models/remove' && req.method === 'POST') {
+      const b = await body(req)
+      const plan = removalPlan(b.model, b.confirm === true, DATA_DIR)
+      if (!plan.ok) return send(res, 400, { error: plan.error })
+      if (plan.kind === 'gguf') {
+        try { fs.unlinkSync(plan.path) } catch { return send(res, 400, { error: 'could not delete the file' }) }
+        return send(res, 200, { removed: true, kind: 'gguf' })
+      }
+      const gone = await post(ollamaBase() + '/api/delete', {}, { model: plan.model })
+      const text = await gone.text()
+      if (!gone.ok) return send(res, 400, { error: (text || 'ollama did not remove it').slice(0, 200) })
+      return send(res, 200, { removed: true, kind: 'ollama' })
+    }
     if (p === '/api/deps') { const s = await deps.check(cfg); return send(res, 200, { status: s, plan: deps.plan(s) }) }
     if (p === '/api/deps/install' && req.method === 'POST') { const b = await body(req); const st = (deps.plan(await deps.check(cfg))).find(x => x.cmd === b.step?.cmd); if (!st) return send(res, 400, { error: 'unknown step: only steps from /api/deps are accepted' }); return send(res, 200, await deps.install(st, b.consent === true)) }
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, listProjects())
@@ -812,7 +1039,8 @@ async function handle(req, res, surface) {
     if (ms && req.method === 'POST') {
       const j = jobs.get(ms[1]); if (!j) return send(res, 404, { error: 'no such job' })
       if (ms[2] === 'stop') return send(res, 200, { stopped: await cancelJob(j, 'stopped from the GUI/API') })
-      const bd = await body(req); const v = bd.action === 'download' ? { download: bd.which || 1 } : 'go'
+      const bd = await body(req); const v = bd.action === 'download' ? { download: bd.which || 1 } : (bd.model ? { model: bd.model } : 'go')
+      if (bd.model) { const picked = chooseGoModel([j.model].filter(m => m?.model), bd.model, cfg.nodeName); if (picked.model) j.model = picked.model }
       if (j.remoteId) { const peer = peers.get(j.node); if (peer) await peerFetch(cfg, `${peer.url}/api/jobs/${j.remoteId}/decide`, { method: 'POST', body: bd }).catch(() => {}); return send(res, 200, { ok: true }) }
       return send(res, 200, { ok: decide(j, v) })
     }
@@ -853,9 +1081,18 @@ let peerSrv = null
 let beacon = null
 let scanListen = null
 function peerSetupView() {
+  const key = String(cfg.apiKey || '')
+  const problem = pairingProblem(key)
   return {
-    enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT, hasKey: !!cfg.apiKey,
-    fingerprint: keyFingerprint(cfg.apiKey),
+    enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT, portOpen: peerPortEnabled(cfg), hasKey: !!key,
+    legacy: problem === 'short',
+    warning: problem === 'short'
+      ? 'This pairing code is the old short kind. Port 8766 stays closed until you generate a new code. The other computer needs the new code too.'
+      : (problem === 'invalid' ? 'The pairing code is not valid. Generate a new code. Port 8766 stays closed.'
+        : (cfg.peer?.enabled && pairingAcceptable(key) && peerAllowlist(cfg).length === 0
+          ? 'Add the other machine to open the peer port. Until that address is listed, the port answers only to refuse the connection. Only a private network address can be added.'
+          : '')),
+    fingerprint: keyFingerprint(key),
     allow: peerAllowlist(cfg).map(url => ({ url, name: (cfg.peers?.names || {})[url] || '' })),
     hint: 'The window stays on 127.0.0.1. LAN access is off until you turn it on here and on the other machine. Both sides enter the same pairing code and add each other. Nothing connects before that. Allow TCP 8766 and UDP 8767 from the local network only. Do not open them to the internet.'
   }
@@ -899,15 +1136,23 @@ function applyPeerSetup(b) {
   }
   for (const k of Object.keys(names)) if (!allow.includes(k)) delete names[k]
   const enabled = b.enabled == null ? !!cfg.peer?.enabled : !!b.enabled
-  if (b.apiKey != null) throw new Error('AIME generates the pairing secret')
   let apiKey = cfg.apiKey || ''
-  if (b.generate) {
-    apiKey = newPairingSecret()
+  const remember = key => {
     const file = pairingSecretPath()
-    fs.writeFileSync(file, apiKey + '\n', { mode: 0o600 })
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, key + '\n', { mode: 0o600 })
     try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ }
   }
-  if (enabled && !pairingAcceptable(apiKey)) throw new Error('AIME generates the pairing secret')
+  if (b.generate) {
+    apiKey = newPairingSecret()
+    remember(apiKey)
+  } else if (b.apiKey != null) {
+    const typed = String(b.apiKey).trim().toLowerCase()
+    if (!pairingAcceptable(typed)) throw new Error('That pairing code is not valid. Generate a code on one machine and type that same code here.')
+    apiKey = typed
+    remember(apiKey)
+  }
+  if (enabled && !pairingAcceptable(apiKey)) throw new Error('Set a pairing code first. Generate one here, or type the code from the other machine.')
   cfg.apiKey = apiKey
   cfg.peer = { ...(cfg.peer || {}), enabled, port: cfg.peer?.port || PEER_PORT }
   cfg.peers = { ...(cfg.peers || {}), allow, names }
@@ -964,6 +1209,9 @@ setInterval(() => {
   thermalParallel = guard.parallelism
 }, 2000).unref()
 server.listen(cfg.listen.port, LOCAL_HOST, () => {
+  try {
+    fs.writeFileSync(path.join(path.dirname(sockPath), 'server.pid'), `${process.pid}\n${buildId()}\n`, { mode: 0o600 })
+  } catch { /* handover still works without the pid file */ }
   console.log(`AIME ${cfg.nodeName} local http://${LOCAL_HOST}:${cfg.listen.port}  (GUI at /, OpenAI API at /v1)`)
   if (peerSrv) console.log(`AIME peer port ${cfg.peer.port}/tcp (TLS, LAN allowlist only)`)
   peers.start()
