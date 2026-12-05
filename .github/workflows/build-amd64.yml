@@ -104,6 +104,7 @@ jobs:
           scripts/check-discover-updates.sh
           scripts/check-secure-boot-efi.sh --self-test
           scripts/install-signed-efi.sh --self-test
+          scripts/check-release-workflow.sh
           installer/cyberdeck-apt-finalize.test.sh
           firstboot/aime-link.test.sh
           firstboot/nomad-docker-install.test.sh
