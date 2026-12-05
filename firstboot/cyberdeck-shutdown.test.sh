@@ -40,9 +40,9 @@ for svc in docker containerd; do
 	grep -q "${svc}.service.d/cyberdeck-stop-timeout.conf" "${apply}" || fail "apply-image does not install the ${svc} stop timeout"
 done
 
-quit_drop="${root}/branding/image/systemd/plymouth-quit.service.d/cyberdeck-timeout.conf"
-grep -q 'TimeoutStartSec=20' "${quit_drop}" || fail "plymouth-quit can still hold the login screen"
-grep -q 'plymouth-quit.service.d/cyberdeck-timeout.conf' "${apply}" || fail "apply-image does not install the plymouth-quit timeout"
+quit_unit="${root}/branding/image/systemd/plymouth-quit.service"
+grep -q 'plymouth quit >/dev/null 2>&1 & exit 0' "${quit_unit}" || fail "plymouth-quit still waits for plymouth"
+grep -q '/usr/lib/systemd/system/plymouth-quit.service' "${apply}" || fail "apply-image does not overwrite the vendor plymouth-quit unit"
 wait_unit="${root}/branding/image/systemd/plymouth-quit-wait.service"
 grep -q 'ExecStart=/bin/true' "${wait_unit}" || fail "plymouth-quit-wait still runs plymouth --wait"
 if grep -v '^[[:space:]]*#' "${wait_unit}" | grep -q 'plymouth --wait'; then

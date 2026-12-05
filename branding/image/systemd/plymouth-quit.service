@@ -1,0 +1,15 @@
+[Unit]
+Description=Terminate Plymouth Boot Screen
+After=systemd-user-sessions.service
+# The vendor unit's `plymouth quit` can sit forever, and its TimeoutSec
+# does not finish the oneshot. multi-user.target waits on that oneshot, so
+# the display manager never starts. Ask Plymouth to quit, but do not wait.
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'plymouth quit >/dev/null 2>&1 & exit 0'
+TimeoutStartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -310,6 +310,16 @@ if [ -f "$B/systemd/plymouth-quit-wait.service" ]; then
 		/etc/systemd/system/multi-user.target.wants/plymouth-quit-wait.service \
 		/etc/systemd/system/plymouth-quit-wait.service.d/cyberdeck-timeout.conf
 fi
+# Same path problem as the wait unit: the wants symlink loads the vendor
+# file, and `plymouth quit` there does not return.
+if [ -f "$B/systemd/plymouth-quit.service" ]; then
+	install -m 0644 "$B/systemd/plymouth-quit.service" \
+		/etc/systemd/system/plymouth-quit.service
+	if [ -d /usr/lib/systemd/system ]; then
+		install -m 0644 "$B/systemd/plymouth-quit.service" \
+			/usr/lib/systemd/system/plymouth-quit.service
+	fi
+fi
 if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
 	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \
 		/etc/systemd/system/cyberdeck-iio-sensor-proxy.service
