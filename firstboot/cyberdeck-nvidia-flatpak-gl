@@ -78,7 +78,7 @@ install_extensions() {
 	if ! run_flatpak flatpak remote-add --if-not-exists "${flag}" flathub https://dl.flathub.org/repo/flathub.flatpakrepo; then
 		echo "NVIDIA Flatpak GL: flathub remote was not added; still trying the extension" >&2
 	fi
-	if ! run_flatpak flatpak install -y --noninteractive "${flag}" flathub \
+	if ! run_flatpak timeout "${CYBERDECK_NVIDIA_GL_TIMEOUT:-600}" flatpak install -y --noninteractive "${flag}" flathub \
 		"org.freedesktop.Platform.GL.nvidia-${branch}//1.4" \
 		"org.freedesktop.Platform.GL32.nvidia-${branch}//1.4"; then
 		echo "NVIDIA Flatpak GL extension was not installed" >&2
@@ -87,6 +87,16 @@ install_extensions() {
 	write_marker "${scope}" "${uid}" "${branch}"
 	echo "NVIDIA Flatpak GL: recorded ${branch}"
 	return 0
+}
+
+flathub_online() {
+	case "${CYBERDECK_NVIDIA_GL_ONLINE:-}" in
+		0) return 1 ;;
+		1) return 0 ;;
+	esac
+	command -v curl >/dev/null 2>&1 || return 0
+	curl -fsS --max-time 5 -o /dev/null https://dl.flathub.org/repo/summary.idx 2>/dev/null \
+		|| curl -fsS --max-time 5 -o /dev/null https://dl.flathub.org/ 2>/dev/null
 }
 
 refresh() {
@@ -99,6 +109,10 @@ refresh() {
 	recorded=$(marker_value branch || true)
 	if [ -n "${recorded}" ] && [ "${recorded}" = "${branch}" ]; then
 		echo "NVIDIA Flatpak GL: ${branch} already recorded"
+		return 0
+	fi
+	if ! flathub_online; then
+		echo "NVIDIA Flatpak GL: Flathub is not reachable; will try after the next apt run"
 		return 0
 	fi
 	scope=$(marker_value scope || true)
@@ -134,6 +148,7 @@ EOF
 	export CYBERDECK_NVIDIA_GL_MARKER="${tmp}/marker"
 	export CYBERDECK_NVIDIA_VERSION_TEXT="550.163.01"
 	export CYBERDECK_EXTRAS_SCOPE=system
+	export CYBERDECK_NVIDIA_GL_ONLINE=1
 	export PATH="${tmp}/bin:${PATH}"
 	if ! "$0" --selected steam; then
 		echo "a Flatpak GL miss failed the caller" >&2
@@ -150,6 +165,17 @@ EOF
 		echo "non-game id tried to install a GL extension" >&2
 		exit 1
 	fi
+	# Offline: the apt hook must not call flatpak at all.
+	: > "${CYBERDECK_NVIDIA_FLATPAK_LOG}"
+	if ! CYBERDECK_NVIDIA_GL_ONLINE=0 "$0" --apt-hook; then
+		echo "offline apt hook failed" >&2
+		exit 1
+	fi
+	if [ -s "${CYBERDECK_NVIDIA_FLATPAK_LOG}" ]; then
+		echo "offline apt hook still called flatpak" >&2
+		exit 1
+	fi
+	grep -q 'timeout' "${CYBERDECK_NVIDIA_GL_HOOK:-$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)/branding/image/99cyberdeck-nvidia-flatpak}"
 	rm -rf "${tmp}"
 	echo "nvidia flatpak gl self-test passed"
 	exit 0
