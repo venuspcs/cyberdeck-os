@@ -102,6 +102,7 @@ jobs:
           firstboot/cyberdeck-nomad-gate --self-test
           installer/cyberdeck-lan-firewall --self-test
           scripts/check-discover-updates.sh
+          installer/cyberdeck-apt-finalize.test.sh
           firstboot/aime-link.test.sh
           firstboot/nomad-docker-install.test.sh
           firstboot/cyberdeck-extras-gui --self-test
