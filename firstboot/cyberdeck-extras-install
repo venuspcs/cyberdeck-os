@@ -2,15 +2,239 @@
 # Install one Suggested Apps package, or every package in a category.
 # The desktop GUI calls this through pkexec. The extras.done timer still
 # runs /usr/sbin/cyberdeck-extras and is not changed here.
+# Flatpak uses --system when CYBERDECK_EXTRAS_SCOPE=system (first boot)
+# and --user when the scope is user (Install Extras). Apt stays root.
 set -eu
 
 catalog_default=/usr/share/cyberdeck/extras-catalog.txt
+
+_load_catalog_lib() {
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	if [ -f "${here}/cyberdeck-catalog.sh" ]; then
+		# shellcheck source=/dev/null
+		. "${here}/cyberdeck-catalog.sh"
+		return 0
+	fi
+	if [ -f /usr/lib/cyberdeck/cyberdeck-catalog.sh ]; then
+		# shellcheck source=/dev/null
+		. /usr/lib/cyberdeck/cyberdeck-catalog.sh
+		return 0
+	fi
+	echo "missing catalog library" >&2
+	return 1
+}
+_load_catalog_lib
 
 record_failure() {
 	pkg=$1
 	out=$2
 	printf '%s\n' "${out}" >> "${log}"
 	echo "FAILED ${pkg}: ${out}" | tee -a "${log}"
+}
+
+run_cmd() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN'
+		# shellcheck disable=SC2145
+		printf ' %s' "$@"
+		printf '\n'
+		return 0
+	fi
+	"$@"
+}
+
+flatpak_as_user() {
+	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
+	if [ "${scope}" = system ] || [ "$(id -u)" -ne 0 ]; then
+		run_cmd "$@"
+		return
+	fi
+	uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ -z "${uid}" ]; then
+		echo "flatpak --user needs the desktop user (PKEXEC_UID)" >&2
+		return 1
+	fi
+	if ! command -v runuser >/dev/null 2>&1 && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ]; then
+		echo "runuser is required to install a user Flatpak from pkexec" >&2
+		return 1
+	fi
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		run_cmd runuser -u "#${uid}" -- "$@"
+		return
+	fi
+	runuser -u "#${uid}" -- "$@"
+}
+
+install_requires() {
+	reqs=$1
+	for token in ${reqs}; do
+		case "${token}" in
+			"") ;;
+			apt:*)
+				name=${token#apt:}
+				[ -n "${name}" ] || return 1
+				run_cmd apt-get install -y "${name}"
+				;;
+			*)
+				echo "unknown requirement ${token}" >&2
+				return 1
+				;;
+		esac
+	done
+}
+
+install_flatpak() {
+	app=$1
+	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
+	case "${scope}" in
+		system) flag=--system ;;
+		*) flag=--user ;;
+	esac
+	if [ "${scope}" = system ]; then
+		run_cmd flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+		run_cmd flatpak install -y --noninteractive --system flathub "${app}"
+	else
+		flatpak_as_user flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+		flatpak_as_user flatpak install -y --noninteractive --user flathub "${app}"
+	fi
+	# flag is recorded so a dry run shows which scope was requested.
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'SCOPE %s\n' "${flag}"
+	fi
+}
+
+install_existing() {
+	pkg=$1
+	case "${pkg}" in
+		nodejs)
+			run_cmd /usr/sbin/cyberdeck-ai-tools --node
+			;;
+		ghidra)
+			run_cmd /usr/sbin/cyberdeck-ai-tools --ghidra
+			;;
+		artex)
+			if [ "${ack}" -ne 1 ]; then
+				echo "Artex needs the testing warning acknowledged." >&2
+				return 1
+			fi
+			run_cmd /usr/sbin/cyberdeck-artex-install --i-acknowledge
+			;;
+		virtualbox-7.2)
+			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && command -v cyberdeck_extra_apt_sources >/dev/null 2>&1; then
+				cyberdeck_extra_apt_sources
+			fi
+			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ]; then
+				apt-get update >> "${log}" 2>&1 || true
+			fi
+			run_cmd apt-get install -y "${pkg}"
+			if [ -x /usr/sbin/cyberdeck-secureboot-sign ]; then
+				if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+					run_cmd /usr/sbin/cyberdeck-secureboot-sign
+				else
+					/usr/sbin/cyberdeck-secureboot-sign \
+						|| echo "VirtualBox module signing did not finish." | tee -a "${log}"
+				fi
+			fi
+			;;
+		*)
+			run_cmd apt-get install -y "${pkg}"
+			;;
+	esac
+}
+
+install_apt_source() {
+	# Every word in source is a Debian package name.
+	# shellcheck disable=SC2086
+	run_cmd apt-get install -y "$@"
+}
+
+install_pkg() {
+	pkg=$1
+	method=$(cyberdeck_catalog_field "${pkg}" method) || {
+		echo "No catalog entry for ${pkg}" >&2
+		return 1
+	}
+	status=$(cyberdeck_catalog_field "${pkg}" status || true)
+	source=$(cyberdeck_catalog_field "${pkg}" source)
+	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
+	case "${status}" in
+		planned|disabled)
+			echo "refusing ${pkg}: ${status}" >&2
+			return 1
+			;;
+	esac
+	case "${method}" in
+		disabled)
+			echo "refusing ${pkg}: disabled" >&2
+			return 1
+			;;
+		existing) install_existing "${pkg}" ;;
+		apt)
+			# shellcheck disable=SC2086
+			install_apt_source ${source}
+			;;
+		flatpak) install_flatpak "${source}" ;;
+		*)
+			echo "unsupported method ${method} for ${pkg}" >&2
+			return 1
+			;;
+	esac
+	install_requires "${reqs}"
+}
+
+pkg_needs_root() {
+	pkg=$1
+	method=$(cyberdeck_catalog_field "${pkg}" method || true)
+	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
+	case "${method}" in
+		existing|apt) return 0 ;;
+	esac
+	case "${reqs}" in
+		*apt:*) return 0 ;;
+	esac
+	return 1
+}
+
+collect_packages() {
+	rows=$(mktemp)
+	cyberdeck_catalog_load > "${rows}"
+	out=""
+	for target in "$@"; do
+		found=0
+		while IFS=$(printf '\037') read -r category package _label _method _source _size _license _url _description _requires status _section; do
+			[ -n "${package}" ] || continue
+			explicit=0
+			catmatch=0
+			[ "${target}" = "${package}" ] && explicit=1
+			[ "${target}" = "${category}" ] && catmatch=1
+			if [ "${explicit}" -eq 0 ] && [ "${catmatch}" -eq 0 ]; then
+				continue
+			fi
+			if [ "${explicit}" -eq 0 ]; then
+				case "${status}" in
+					planned|disabled) continue ;;
+				esac
+			fi
+			case " ${out} " in
+				*" ${package} "*) ;;
+				*) out="${out} ${package}" ;;
+			esac
+			found=1
+		done < "${rows}"
+		if [ "${found}" -ne 1 ]; then
+			echo "No catalog entry for ${target}" >&2
+			rm -f "${rows}"
+			return 1
+		fi
+	done
+	rm -f "${rows}"
+	# shellcheck disable=SC2086
+	set -- ${out}
+	if [ $# -eq 0 ]; then
+		echo "No catalog entry" >&2
+		return 1
+	fi
+	printf '%s\n' "$@"
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -36,6 +260,45 @@ if [ "${1:-}" = "--self-test" ]; then
 		echo "extras log still records only FAILED artex" >&2
 		exit 1
 	fi
+	# Two-column lines still install as method existing.
+	printf 'Graphics gimp\n' > "${tmp}/legacy.txt"
+	CYBERDECK_EXTRAS_CATALOG="${tmp}/legacy.txt"
+	export CYBERDECK_EXTRAS_CATALOG
+	test "$(cyberdeck_catalog_field gimp method)" = existing
+	test "$(cyberdeck_catalog_field gimp source)" = gimp
+	# apt and flatpak methods, including system scope.
+	printf '%s\n' \
+		"Utility	demofp	Demo	flatpak	org.example.Demo					Example flatpak" \
+		"Utility	demoapt	Demo apt	apt	hello-pkg other-pkg					Example apt" \
+		"Utility	later	Later	disabled	later					Not yet		planned" \
+		> "${tmp}/catalog.txt"
+	# The printf above used literal tabs only if the source has them.
+	# Write the rows in Python so the separators are tabs.
+	python3 - "${tmp}/catalog.txt" << 'PY'
+import sys
+rows = [
+    ["Utility", "demofp", "Demo", "flatpak", "org.example.Demo", "", "", "", "Example flatpak", "", "", ""],
+    ["Utility", "demoapt", "Demo apt", "apt", "hello-pkg other-pkg", "", "", "", "Example apt", "", "", ""],
+    ["Utility", "later", "Later", "disabled", "later", "", "", "", "Not yet", "", "planned", ""],
+]
+open(sys.argv[1], "w", encoding="utf-8").write("".join("\t".join(r) + "\n" for r in rows))
+PY
+	CYBERDECK_EXTRAS_CATALOG="${tmp}/catalog.txt"
+	export CYBERDECK_EXTRAS_DRY_RUN=1
+	export CYBERDECK_EXTRAS_SCOPE=system
+	fp=$(install_pkg demofp)
+	printf '%s\n' "${fp}" | grep -q 'flatpak install -y --noninteractive --system flathub org.example.Demo'
+	printf '%s\n' "${fp}" | grep -q 'https://dl.flathub.org/repo/flathub.flatpakrepo'
+	export CYBERDECK_EXTRAS_SCOPE=user
+	userfp=$(install_pkg demofp)
+	printf '%s\n' "${userfp}" | grep -q 'flatpak install -y --noninteractive --user flathub org.example.Demo'
+	aptout=$(install_pkg demoapt)
+	printf '%s\n' "${aptout}" | grep -q 'apt-get install -y hello-pkg other-pkg'
+	if install_pkg later >/dev/null 2>"${tmp}/later.err"; then
+		echo "planned row was installed" >&2
+		exit 1
+	fi
+	grep -q 'refusing later' "${tmp}/later.err"
 	rm -rf "${tmp}"
 	echo "extras install self-test passed"
 	exit 0
@@ -60,28 +323,14 @@ if [ -z "${targets}" ]; then
 fi
 
 catalog=${CYBERDECK_EXTRAS_CATALOG:-${catalog_default}}
+export CYBERDECK_EXTRAS_CATALOG="${catalog}"
 if [ ! -f "${catalog}" ]; then
 	echo "Missing extras catalog ${catalog}" >&2
 	exit 1
 fi
 
-packages=""
-for target in ${targets}; do
-	found=0
-	while read -r category package; do
-		case "${category}" in
-			""|\#*) continue ;;
-		esac
-		if [ "${target}" = "${category}" ] || [ "${target}" = "${package}" ]; then
-			packages="${packages} ${package}"
-			found=1
-		fi
-	done < "${catalog}"
-	if [ "${found}" -ne 1 ]; then
-		echo "No catalog entry for ${target}" >&2
-		exit 1
-	fi
-done
+# shellcheck disable=SC2086
+packages=$(collect_packages ${targets}) || exit 1
 
 log=${CYBERDECK_EXTRAS_LOG:-/var/log/cyberdeck-extras-install.log}
 mkdir -p "$(dirname "${log}")"
@@ -94,41 +343,21 @@ if [ -f /usr/lib/cyberdeck/apt-source.sh ]; then
 	. /usr/lib/cyberdeck/apt-source.sh
 fi
 
-apt-get update >> "${log}" 2>&1 || echo "apt-get update failed, trying anyway" | tee -a "${log}"
+need_apt=0
+for pkg in ${packages}; do
+	if pkg_needs_root "${pkg}"; then
+		need_apt=1
+	fi
+done
+if [ "${need_apt}" -eq 1 ]; then
+	apt-get update >> "${log}" 2>&1 || echo "apt-get update failed, trying anyway" | tee -a "${log}"
+fi
 failed=""
 for pkg in ${packages}; do
 	echo "install ${pkg}" | tee -a "${log}"
 	if ! out=$(
 	set -e
-	case "${pkg}" in
-		nodejs)
-			/usr/sbin/cyberdeck-ai-tools --node
-			;;
-		ghidra)
-			/usr/sbin/cyberdeck-ai-tools --ghidra
-			;;
-		artex)
-			if [ "${ack}" -ne 1 ]; then
-				echo "Artex needs the testing warning acknowledged." | tee -a "${log}" >&2
-				exit 1
-			fi
-			/usr/sbin/cyberdeck-artex-install --i-acknowledge
-			;;
-		virtualbox-7.2)
-			if command -v cyberdeck_extra_apt_sources >/dev/null 2>&1; then
-				cyberdeck_extra_apt_sources
-			fi
-			apt-get update >> "${log}" 2>&1
-			apt-get install -y "${pkg}" >> "${log}" 2>&1 || exit 1
-			if [ -x /usr/sbin/cyberdeck-secureboot-sign ]; then
-				/usr/sbin/cyberdeck-secureboot-sign \
-					|| echo "VirtualBox module signing did not finish." | tee -a "${log}"
-			fi
-			;;
-		*)
-			apt-get install -y "${pkg}" >> "${log}" 2>&1
-			;;
-	esac
+	install_pkg "${pkg}"
 	) 2>&1; then
 		if [ -z "${out}" ]; then
 			out="details in ${log}"

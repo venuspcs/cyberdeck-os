@@ -98,6 +98,7 @@ jobs:
           firstboot/cyberdeck-installer-extras --self-test
           installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
+          scripts/check-installer-pages.sh
           firstboot/cyberdeck-nomad-icons --self-test
           firstboot/cyberdeck-nomad-gate --self-test
           installer/cyberdeck-lan-firewall --self-test

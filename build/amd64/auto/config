@@ -232,6 +232,7 @@ cp "${ROOT}/firstboot/cyberdeck-extras-gui" config/includes.chroot_after_package
 mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
 install -m 0644 "${ROOT}/branding/image/extras-catalog.txt" config/includes.chroot_after_packages/usr/share/cyberdeck/extras-catalog.txt
 install -m 0755 "${ROOT}/firstboot/cyberdeck-extras-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras-install
+install -m 0644 "${ROOT}/firstboot/cyberdeck-catalog.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-catalog.sh
 cp "${ROOT}/branding/image/org.cyberdeck.extras.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.extras.policy
 cp "${ROOT}/firstboot/cyberdeck-artex-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-install
 cp "${ROOT}/firstboot/cyberdeck-ai-tools" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ai-tools

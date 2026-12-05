@@ -11,6 +11,20 @@ import libcalamares
 
 WARNING = "For Testing Purposes Only - use only on your own hardware and network"
 
+# One globalstorage key per packagechooser instance. The unnamed Extras
+# page is packagechooser_packagechooser (Artex and Project Nomad).
+# packagechooser@gamer stores packagechooser_gamer, and the same for
+# every other section page. Confirmed by Calamares' packagechooser
+# instance id, which this tree already uses for packagechooser_packagechooser.
+SECTION_KEYS = [
+]
+
+
+def _items(raw):
+    if isinstance(raw, (list, tuple)):
+        return [str(part).strip() for part in raw if str(part).strip()]
+    return [part.strip() for part in str(raw or "").replace(" ", ",").split(",") if part.strip()]
+
 
 def _online():
     try:
@@ -45,11 +59,16 @@ def _warn(text):
 
 def _record():
     gs = libcalamares.globalstorage
-    raw = gs.value("packagechooser_packagechooser") or ""
-    if isinstance(raw, (list, tuple)):
-        items = [str(part).strip() for part in raw if str(part).strip()]
-    else:
-        items = [part.strip() for part in str(raw).replace(" ", ",").split(",") if part.strip()]
+    items = _items(gs.value("packagechooser_packagechooser") or "")
+    for key in SECTION_KEYS:
+        items.extend(_items(gs.value(key) or ""))
+    # Keep the first copy of each id. Artex and Nomad stay in the same list;
+    # encode splits them from the catalog ids.
+    seen = []
+    for item in items:
+        if item not in seen:
+            seen.append(item)
+    items = seen
     ack = "no"
     display = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_RUNTIME_DIR")
     # The warning is local. The Artex download is not, and it is not done here.
@@ -77,7 +96,7 @@ def _record():
     )
     if encoded.returncode != 0:
         _warn(encoded.stderr or "Could not encode the extras selection.")
-        body = "artex=no\nnomad=no\nack=no\n"
+        body = "artex=no\nnomad=no\nack=no\napps=\n"
     else:
         body = encoded.stdout
     root = gs.value("rootMountPoint") or ""

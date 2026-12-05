@@ -1,10 +1,18 @@
-# category package
-Graphics gimp
-Graphics krita
-Video kdenlive
-Audio audacity
-Ham gqrx-sdr
-AI nodejs
-AI ghidra
-Security artex
-Utility virtualbox-7.2
+# Install Extras catalog. One source for the installer pages and Install Extras.
+# Tab-separated columns:
+# category, package, label, method, source, size, license, url, description, requires, status, section
+# method: existing, apt, or flatpak. status blank means selectable.
+# status planned or disabled is not offered and the installer refuses it.
+# section names the installer page (packagechooser@section). Blank means Install Extras only.
+# requires is space-separated, for example apt:steam-devices.
+# A line without a tab is still accepted as: category package
+# (method existing, source = package name).
+Graphics	gimp	gimp	existing	gimp			https://www.gimp.org	Image editor			
+Graphics	krita	krita	existing	krita			https://krita.org	Drawing and painting			
+Video	kdenlive	kdenlive	existing	kdenlive			https://kdenlive.org	Video editor			
+Audio	audacity	audacity	existing	audacity			https://www.audacityteam.org	Audio editor			
+Ham	gqrx-sdr	gqrx-sdr	existing	gqrx-sdr			https://www.gqrx.dk	Software radio receiver			
+AI	nodejs	nodejs	existing	nodejs			https://nodejs.org	Node.js 24, DeepSeek Harness, and REA			
+AI	ghidra	ghidra	existing	ghidra			https://ghidra-sre.org	Reverse-engineering suite			
+Security	artex	artex_(testing_only)	existing	artex				Testing only. The warning must be accepted.			
+Utility	virtualbox-7.2	virtualbox-7.2	existing	virtualbox-7.2			https://www.virtualbox.org	Virtual machines			
