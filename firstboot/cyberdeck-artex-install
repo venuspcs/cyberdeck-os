@@ -202,6 +202,9 @@ Terminal=false
 Categories=System;
 EOF
 printf '%s\n' "${warning}" > /usr/share/doc/artex/TESTING-ONLY.txt
+if [ -x /usr/sbin/cyberdeck-nomad-icons ]; then
+	/usr/sbin/cyberdeck-nomad-icons || true
+fi
 echo "No AIME privileges were granted."
 echo "Bind Artex to ${bind_addr} and point its model at ${llm_url}."
 systemctl enable cyberdeck-artex.service

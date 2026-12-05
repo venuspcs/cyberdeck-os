@@ -1,57 +1,115 @@
 #!/bin/sh
-# Show Project Nomad once it is installed. Until then show Setup.
+# After Project Nomad is installed, replace the Setup icon with the
+# local launchers. A failed install keeps Setup.
 set -eu
+
+R=${CYBERDECK_ICON_ROOT:-}
+SRC=${CYBERDECK_ICON_SRC:-/usr/share/cyberdeck/branding/desktop}
+
+place_for_users() {
+	file=$1
+	desktop_name=$2
+	if [ ! -f "${file}" ]; then
+		return 0
+	fi
+	install -d -m 0755 "${R}/etc/skel/Desktop"
+	install -m 0755 "${file}" "${R}/etc/skel/Desktop/${desktop_name}"
+	if [ -n "${R}" ]; then
+		find "${R}/home" -mindepth 2 -maxdepth 2 -type d -name Desktop 2>/dev/null | while read -r desk; do
+			install -m 0755 "${file}" "${desk}/${desktop_name}"
+		done
+		return 0
+	fi
+	getent passwd | awk -F: '$3 >= 1000 && $3 < 65000 { print $1 ":" $6 }' | while IFS=: read -r u h; do
+		if [ -d "${h}/Desktop" ]; then
+			install -m 0755 -o "${u}" "${file}" "${h}/Desktop/${desktop_name}" || true
+		fi
+	done
+}
+
+remove_setup() {
+	rm -f "${R}/etc/skel/Desktop/Project-Nomad-Setup.desktop" \
+		"${R}/usr/share/applications/cyberdeck-nomad-setup.desktop" \
+		"${R}/etc/xdg/autostart/cyberdeck-nomad-setup.desktop"
+	if [ -n "${R}" ]; then
+		find "${R}/home" -name 'Project-Nomad-Setup.desktop' -delete 2>/dev/null || true
+		return 0
+	fi
+	getent passwd | awk -F: '$3 >= 1000 && $3 < 65000 { print $6 }' | while read -r h; do
+		rm -f "${h}/Desktop/Project-Nomad-Setup.desktop"
+	done
+}
+
 if [ "${1:-}" = "--self-test" ]; then
 	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 	grep -q 'Project Nomad' "${root}/branding/image/desktop/Project-Nomad.desktop"
 	grep -q '127.0.0.1:8443' "${root}/branding/image/desktop/Project-Nomad.desktop"
-	grep -q 'Categories=Network;Education;Utility;' "${root}/branding/image/desktop/Project-Nomad.desktop"
+	grep -q '127.0.0.1:3443' "${root}/branding/image/desktop/Open-WebUI.desktop"
+	grep -q '127.0.0.1:3000:8080' "${root}/firstboot/nomad-compose.yml.in"
+	grep -q 'cyberdeck-artex-open' "${root}/branding/image/desktop/Artex.desktop"
+	grep -q '127.0.0.1:8787' "${root}/firstboot/cyberdeck-artex-install"
+	tmp=$(mktemp -d)
+	mkdir -p "${tmp}/home/richard/Desktop" "${tmp}/usr/share/applications" "${tmp}/etc/skel/Desktop" \
+		"${tmp}/var/lib/cyberdeck" "${tmp}/usr/bin"
+	printf '%s\n' '[Desktop Entry]' > "${tmp}/home/richard/Desktop/Project-Nomad-Setup.desktop"
+	CYBERDECK_ICON_ROOT="${tmp}" CYBERDECK_ICON_SRC="${root}/branding/image/desktop" "$0"
+	test -f "${tmp}/home/richard/Desktop/Project-Nomad-Setup.desktop"
+	if [ -f "${tmp}/home/richard/Desktop/Project-Nomad.desktop" ]; then
+		echo "Nomad launcher was added before a successful install" >&2
+		exit 1
+	fi
+	touch "${tmp}/var/lib/cyberdeck/nomad.done"
+	printf '%s\n' '#!/bin/sh' 'exec xdg-open http://127.0.0.1:8787' > "${tmp}/usr/bin/cyberdeck-artex-open"
+	chmod 755 "${tmp}/usr/bin/cyberdeck-artex-open"
+	CYBERDECK_ICON_ROOT="${tmp}" CYBERDECK_ICON_SRC="${root}/branding/image/desktop" "$0"
+	if [ -f "${tmp}/home/richard/Desktop/Project-Nomad-Setup.desktop" ]; then
+		echo "Setup icon stayed after Nomad installed" >&2
+		exit 1
+	fi
+	test -f "${tmp}/home/richard/Desktop/Project-Nomad.desktop"
+	test -f "${tmp}/home/richard/Desktop/Open-WebUI.desktop"
+	test -f "${tmp}/home/richard/Desktop/Artex.desktop"
+	test -f "${tmp}/usr/share/applications/cyberdeck-nomad.desktop"
+	test -f "${tmp}/usr/share/applications/cyberdeck-open-webui.desktop"
+	test -f "${tmp}/usr/share/applications/cyberdeck-artex.desktop"
+	grep -q '127.0.0.1:8443' "${tmp}/home/richard/Desktop/Project-Nomad.desktop"
+	grep -q '127.0.0.1:3443' "${tmp}/home/richard/Desktop/Open-WebUI.desktop"
+	grep -q 'cyberdeck-artex-open' "${tmp}/home/richard/Desktop/Artex.desktop"
+	rm -rf "${tmp}"
 	echo "nomad icon self-test passed"
 	exit 0
 fi
-marker=/var/lib/cyberdeck/nomad.done
-installed=0
+
+marker="${R}/var/lib/cyberdeck/nomad.done"
+ready=0
 if [ -f "${marker}" ]; then
-	installed=1
+	ready=1
 fi
-if [ -f /library/nomad/compose.yml ] || [ -d /library/nomad ]; then
-	installed=1
-fi
-if command -v docker >/dev/null 2>&1 && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q '^nomad_'; then
-	installed=1
-fi
-setup=/usr/share/applications/cyberdeck-nomad-setup.desktop
-webui_src=/usr/share/cyberdeck/branding/desktop/Open-WebUI.desktop
-webui=/usr/share/applications/cyberdeck-open-webui.desktop
-nomad=/usr/share/applications/cyberdeck-nomad.desktop
-if [ "${installed}" = 1 ]; then
-	mkdir -p /var/lib/cyberdeck
+
+install -d -m 0755 "${R}/usr/share/applications"
+if [ "${ready}" = 1 ]; then
+	mkdir -p "${R}/var/lib/cyberdeck"
 	touch "${marker}"
-	rm -f /etc/xdg/autostart/cyberdeck-nomad-setup.desktop
-	nomad_src=/usr/share/cyberdeck/branding/desktop/Project-Nomad.desktop
-	if [ -f "${nomad_src}" ]; then
-		install -m 0755 "${nomad_src}" "${nomad}"
+	remove_setup
+	if [ -f "${SRC}/Project-Nomad.desktop" ]; then
+		install -m 0755 "${SRC}/Project-Nomad.desktop" "${R}/usr/share/applications/cyberdeck-nomad.desktop"
+		place_for_users "${SRC}/Project-Nomad.desktop" Project-Nomad.desktop
 	fi
-	if [ -f "${nomad}" ]; then
-		install -m 0755 "${nomad}" /etc/skel/Desktop/Project-Nomad.desktop
-		getent passwd | awk -F: '$3 >= 1000 && $3 < 65000 { print $1 ":" $6 }' | while IFS=: read -r u h; do
-			if [ -d "${h}/Desktop" ]; then
-				install -m 0755 -o "${u}" "${nomad}" "${h}/Desktop/Project-Nomad.desktop" || true
-			fi
-		done
-	fi
-	rm -f /etc/skel/Desktop/Project-Nomad-Setup.desktop
-	# Open WebUI only appears once Nomad is installed.
-	if [ -f "${webui_src}" ]; then
-		install -m 0755 "${webui_src}" "${webui}"
-		install -m 0755 "${webui_src}" /etc/skel/Desktop/Open-WebUI.desktop
-		getent passwd | awk -F: '$3 >= 1000 && $3 < 65000 { print $1 ":" $6 }' | while IFS=: read -r u h; do
-			if [ -d "${h}/Desktop" ]; then
-				install -m 0755 -o "${u}" "${webui_src}" "${h}/Desktop/Open-WebUI.desktop" || true
-			fi
-		done
+	if [ -f "${SRC}/Open-WebUI.desktop" ]; then
+		install -m 0755 "${SRC}/Open-WebUI.desktop" "${R}/usr/share/applications/cyberdeck-open-webui.desktop"
+		place_for_users "${SRC}/Open-WebUI.desktop" Open-WebUI.desktop
 	fi
 else
-	rm -f /etc/skel/Desktop/Project-Nomad.desktop
-	rm -f "${webui}" /etc/skel/Desktop/Open-WebUI.desktop
+	rm -f "${R}/etc/skel/Desktop/Project-Nomad.desktop" \
+		"${R}/etc/skel/Desktop/Open-WebUI.desktop" \
+		"${R}/usr/share/applications/cyberdeck-open-webui.desktop"
+fi
+
+# Artex is its own extra. Show it once the installer has written the opener.
+if [ -x "${R}/usr/bin/cyberdeck-artex-open" ] || [ -f "${R}/var/lib/cyberdeck/artex-ack" ]; then
+	artex_src="${SRC}/Artex.desktop"
+	if [ -f "${artex_src}" ]; then
+		install -m 0755 "${artex_src}" "${R}/usr/share/applications/cyberdeck-artex.desktop"
+		place_for_users "${artex_src}" Artex.desktop
+	fi
 fi

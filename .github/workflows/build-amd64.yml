@@ -98,6 +98,8 @@ jobs:
           firstboot/cyberdeck-installer-extras --self-test
           installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
+          firstboot/cyberdeck-nomad-icons --self-test
+          firstboot/nomad-docker-install.test.sh
           firstboot/cyberdeck-extras-gui --self-test
           installer/cyberdeck-debrand --self-test
 

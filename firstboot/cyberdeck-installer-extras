@@ -1,6 +1,7 @@
 #!/bin/sh
 # Record the installer's Extras choices. Artex installs only after its
-# testing warning is accepted. Project Nomad stays a manual setup link.
+# testing warning is accepted. Project Nomad is installed on first boot
+# when this file says nomad=yes and a network is up.
 set -eu
 
 encode() {

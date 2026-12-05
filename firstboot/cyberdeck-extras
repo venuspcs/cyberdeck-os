@@ -102,6 +102,21 @@ if [ -f "${conf}" ]; then
 			echo "FAILED artex"
 		fi
 	fi
+	nomad=$(awk -F= '/^nomad=/{print $2}' "${conf}")
+	if [ "${nomad}" = yes ]; then
+		if [ -f /etc/cyberdeck/no-nomad ]; then
+			echo "FAILED nomad: this Lite image does not install Project Nomad."
+		elif [ -f /var/lib/cyberdeck/nomad.done ]; then
+			echo "SUCCESS nomad: already installed"
+		else
+			echo "install nomad"
+			if /usr/sbin/cyberdeck-nomad-setup --unattended && [ -f /var/lib/cyberdeck/nomad.done ]; then
+				echo "SUCCESS nomad: Project Nomad and Open WebUI installed"
+			else
+				echo "FAILED nomad: Project Nomad setup did not finish. The Setup icon stays."
+			fi
+		fi
+	fi
 fi
 
 echo "Not in Debian 13, and no signed package is shipped: kismet, speedcrunch, foxtrotgps, briar, veracrypt."
