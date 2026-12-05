@@ -154,6 +154,9 @@ cp "${ROOT}/firstboot/org.cyberdeck.zram.policy" config/includes.chroot_after_pa
 cp "${ROOT}/firstboot/zram-generator.conf" config/includes.chroot_after_packages/etc/systemd/zram-generator.conf
 cp "${ROOT}/firstboot/cyberdeck-zram-ensure.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-zram-ensure.service
 ln -sfn ../cyberdeck-zram-ensure.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-zram-ensure.service
+install -m 0755 "${ROOT}/firstboot/cyberdeck-nouveau-entry" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nouveau-entry
+cp "${ROOT}/firstboot/cyberdeck-nouveau-entry.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nouveau-entry.service
+ln -sfn ../cyberdeck-nouveau-entry.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nouveau-entry.service
 cp "${ROOT}/firstboot/nomad-compose.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-compose.yml.in
 cp "${ROOT}/firstboot/nomad-ollama.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-ollama.sh
 cp "${ROOT}/firstboot/nomad-meshtastic.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-meshtastic.sh

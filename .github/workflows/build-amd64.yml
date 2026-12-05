@@ -93,6 +93,7 @@ jobs:
           firstboot/cyberdeck-theme --self-test
           firstboot/cyberdeck-autorotate --self-test
           firstboot/cyberdeck-touch-input --self-test
+          firstboot/cyberdeck-nouveau-entry --self-test
           firstboot/cyberdeck-lock-auth --self-test
           firstboot/cyberdeck-nomad-stop --self-test
           firstboot/cyberdeck-shutdown.test.sh

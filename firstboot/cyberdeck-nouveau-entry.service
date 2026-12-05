@@ -1,0 +1,14 @@
+[Unit]
+Description=Use nouveau when the boot entry asks for it
+DefaultDependencies=no
+After=local-fs.target
+Before=display-manager.service
+ConditionKernelCommandLine=cyberdeck.nouveau=1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/cyberdeck-nouveau-entry
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
