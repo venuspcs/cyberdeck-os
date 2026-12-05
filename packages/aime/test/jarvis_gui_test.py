@@ -6,7 +6,7 @@ except ImportError:
     print('SKIP jarvis gui test (PyQt6 not installed)'); sys.exit(0)
 os.environ.update(QT_QPA_PLATFORM='offscreen', AIME_GUI_NOSINGLE='1')
 tmp = tempfile.mkdtemp(); os.environ['AIME_CONFIG_DIR'] = tmp + '/cfg'; os.environ['XDG_DATA_HOME'] = tmp + '/data'; os.makedirs(tmp + '/cfg')
-json.dump({}, open(tmp + '/cfg/config.json', 'w'))
+json.dump({'jarvis': {'enabled': False}}, open(tmp + '/cfg/config.json', 'w'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'desktop'))
 import aime_gui
 from PyQt6.QtWidgets import QApplication
@@ -21,6 +21,8 @@ def pump(n=5):
     for _ in range(n): app.processEvents()
 def cfgj(): return json.load(open(tmp + '/cfg/config.json')).get('jarvis', {})
 
+from jarvis import cfg as jcfg
+ok(jcfg.DEFAULTS['enabled'] is True, 'a new install starts Jarvis')
 w = aime_gui.Main(); w.show(); pump()
 heavy = ('jarvis.runtime', 'jarvis.orb', 'jarvis.mini', 'jarvis.captions', 'jarvis.theme')
 ok(w.jv is None and not any(m in sys.modules for m in heavy), 'OFF: no JARVIS modules imported, no runtime')

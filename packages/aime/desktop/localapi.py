@@ -45,6 +45,27 @@ class UnixHTTPConnection(HTTPConnection):
         self.sock.connect(self._unix)
 
 
+def error_message(status, reason, raw):
+    """The server's JSON error, when it sent one. Otherwise the HTTP status line."""
+    text = raw.decode('utf-8', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw or '')
+    try:
+        msg = json.loads(text).get('error')
+    except (ValueError, AttributeError):
+        msg = ''
+    if msg:
+        return str(msg)
+    return text.strip() or ('HTTP Error %s: %s' % (status, reason))
+
+
+class ApiError(urllib.error.HTTPError):
+    def __init__(self, url, status, reason, message):
+        super().__init__(url, status, reason, {}, None)
+        self.aime_message = message or ('HTTP Error %s: %s' % (status, reason))
+
+    def __str__(self):
+        return self.aime_message
+
+
 def request_json(method, url, body=None, headers=None, timeout=5):
     data = None if body is None else json.dumps(body).encode()
     hdrs = auth_headers(headers)
@@ -60,8 +81,12 @@ def request_json(method, url, body=None, headers=None, timeout=5):
         resp = conn.getresponse()
         raw = resp.read()
         if resp.status >= 400:
-            raise urllib.error.HTTPError(url, resp.status, resp.reason, hdrs, None)
+            raise ApiError(url, resp.status, resp.reason, error_message(resp.status, resp.reason, raw))
         return json.loads(raw or b'null')
     req = urllib.request.Request(url, method=method, data=data, headers=hdrs)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read() or b'null')
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read() or b'null')
+    except urllib.error.HTTPError as err:
+        raw = err.read() if err.fp else b''
+        raise ApiError(url, err.code, err.reason, error_message(err.code, err.reason, raw)) from None

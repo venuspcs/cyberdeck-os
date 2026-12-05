@@ -3,7 +3,7 @@ import copy, json, os
 
 CONFIG = os.path.join(os.environ.get('AIME_CONFIG_DIR') or os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'aime'), 'config.json')
 DEFAULTS = {
-    'enabled': False,                                   # master switch: everything below is inert while this is False
+    'enabled': True,                                    # 1.0.8: Jarvis starts on. A saved enabled:false stays off.
     'features': {'theme': True, 'orb': True, 'mini': True, 'captions': True, 'voice': False, 'wake': True, 'vision': False, 'control': False},
     'themeName': 'Jarvis',
     'customThemes': {},

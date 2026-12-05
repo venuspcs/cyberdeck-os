@@ -8,7 +8,7 @@ os.environ.update(
 )
 os.makedirs(td + '/cfg', exist_ok=True)
 os.makedirs(td + '/home', exist_ok=True)
-json.dump({}, open(td + '/cfg/config.json', 'w'))
+json.dump({'jarvis': {'enabled': False}}, open(td + '/cfg/config.json', 'w'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'desktop'))
 fails = 0
 
@@ -64,9 +64,9 @@ root = os.path.join(os.path.dirname(__file__), '..')
 gui = open(os.path.join(root, 'desktop', 'aime_gui.py')).read()
 ok('(on when two or more are paired' not in gui, 'the old load-balancing wording is gone')
 ok('when two or more are paired' in gui, 'the load-balancing wording says when two or more are paired')
-ok('Version 1.0.7.1' in gui, 'About says 1.0.7.1')
-ok(json.load(open(os.path.join(root, 'package.json')))['version'] == '1.0.7.1', 'package version is 1.0.7.1')
-ok("version: '1.0.7.1'" in open(os.path.join(root, 'src', 'server.mjs')).read(), 'the service reports 1.0.7.1')
+ok('Version 1.0.8' in gui, 'About says 1.0.8')
+ok(json.load(open(os.path.join(root, 'package.json')))['version'] == '1.0.8', 'package version is 1.0.8')
+ok("version: '1.0.8'" in open(os.path.join(root, 'src', 'server.mjs')).read(), 'the service reports 1.0.8')
 
 j = cfg.load()
 theme.store_custom_theme(j, 'Night', {'bg': '#101820', 'accent': '#ff8800', 'text': '#f4f7f8'}, 'VT323', 'Noto Sans', 18)

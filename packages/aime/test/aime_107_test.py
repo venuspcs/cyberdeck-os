@@ -117,9 +117,9 @@ ok('maxgb=' in page and 'SearchThread' in page and 'setWordWrap(False)' in page,
 api = open(os.path.join(os.path.dirname(__file__), '..', 'desktop', 'localapi.py')).read()
 ok('parts.query' in api, 'the local socket keeps the query string')
 gui = open(os.path.join(os.path.dirname(__file__), '..', 'desktop', 'aime_gui.py')).read()
-ok('Version 1.0.7.1' in gui and 'Rebuild from reference' in gui and 'Last seen' in gui and 'UpdatePanel' in gui, 'About, chat, jobs, and peers show the 1.0.7 controls')
-ok("version: '1.0.7.1'" in open(os.path.join(os.path.dirname(__file__), '..', 'src', 'server.mjs')).read(), 'the service reports 1.0.7.1')
-ok(json.load(open(os.path.join(os.path.dirname(__file__), '..', 'package.json')))['version'] == '1.0.7.1', 'package version is 1.0.7.1')
+ok('Version 1.0.8' in gui and 'Rebuild from reference' in gui and 'Last seen' in gui and 'UpdatePanel' in gui, 'About, chat, jobs, and peers show the 1.0.8 controls')
+ok("version: '1.0.8'" in open(os.path.join(os.path.dirname(__file__), '..', 'src', 'server.mjs')).read(), 'the service reports 1.0.8')
+ok(json.load(open(os.path.join(os.path.dirname(__file__), '..', 'package.json')))['version'] == '1.0.8', 'package version is 1.0.8')
 
 print('PASS aime 1.0.7' if not fails else 'FAIL aime 1.0.7')
 sys.exit(1 if fails else 0)

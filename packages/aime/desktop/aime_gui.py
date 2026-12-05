@@ -112,6 +112,14 @@ def _start_backend():
     subprocess.run(['systemctl', '--user', 'start', 'aime'], capture_output=True)
 
 
+def jarvis_default_on(cfg):
+    """Jarvis is on unless this computer's config explicitly turned it off."""
+    block = cfg.get('jarvis') if isinstance(cfg, dict) else None
+    if not isinstance(block, dict) or 'enabled' not in block:
+        return True
+    return bool(block.get('enabled'))
+
+
 def ensure_service():
     # After a Flatpak update the previous server keeps the port. A 401 means that old server is still there.
     if in_flatpak() or os.environ.get('AIME_BUILD'):
@@ -371,8 +379,8 @@ class Main(QMainWindow):
         self._show_port_warning()
         t0 = self.state.get('tab', 0); t0 = PAGE_KEYS.index(t0) if t0 in PAGE_KEYS else t0 if isinstance(t0, int) else 0
         self.tabs.setCurrentIndex(min(t0, self.tabs.count() - 1)); self.tabs.currentChanged.connect(lambda i: self.save())
-        try: jarvis_on = bool(read_cfg().get('jarvis', {}).get('enabled'))
-        except Exception: jarvis_on = False
+        try: jarvis_on = jarvis_default_on(read_cfg())
+        except Exception: jarvis_on = True
         if jarvis_on: self.set_jarvis(True, persist=False, goto=self.state.get('tab'))
         self.render()
         self.timer = QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(2000); QTimer.singleShot(100, self.poll)
@@ -916,7 +924,22 @@ class Main(QMainWindow):
             paint({'enabled': bool((c.get('peer') or {}).get('enabled')), 'hasKey': bool(key), 'code': '', 'fingerprint': '', 'warning': 'This pairing code is the old short kind. Generate a new code. Port 8766 stays closed until you do.' if short else '', 'allow': [{'url': u, 'name': names.get(u, '')} for u in allow]})
 
     def lan_toggled(self, on):
-        self.apply_peer_setup({'enabled': bool(on)})
+        if not on:
+            self.apply_peer_setup({'enabled': False})
+            return
+        if not getattr(self, '_pairing_has_key', False):
+            self.apply_peer_setup({'generate': True, 'enabled': True})
+            path = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or os.path.join('/tmp', 'aime-runtime-%s' % os.getuid()), 'aime', 'pairing-secret')
+            try:
+                secret = open(path, encoding='utf-8').read().strip()
+            except OSError:
+                secret = ''
+            if secret:
+                QMessageBox.information(self, 'AIME', 'AIME generated this pairing code. Type the same code on the other machine. It is not sent over the network.\n\n' + secret)
+            else:
+                QMessageBox.warning(self, 'AIME', 'Set pairing code first.')
+            return
+        self.apply_peer_setup({'enabled': True})
 
     def set_pairing_code(self):
         self.apply_peer_setup({'generate': True})
@@ -1013,7 +1036,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.7.1' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.8' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -1024,7 +1047,7 @@ class Main(QMainWindow):
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
         from update_ui import UpdatePanel
-        self.update_panel = UpdatePanel('1.0.7.1', w)
+        self.update_panel = UpdatePanel('1.0.8', w)
         v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')
@@ -1110,8 +1133,8 @@ class Main(QMainWindow):
         v.addWidget(sec)
         g = QGroupBox('JARVIS Mode (optional)'); gv = QVBoxLayout(g)
         self.jv_toggle = QCheckBox('Enable JARVIS Mode')
-        try: self.jv_toggle.setChecked(bool(read_cfg().get('jarvis', {}).get('enabled')))
-        except Exception: self.jv_toggle.setChecked(False)
+        try: self.jv_toggle.setChecked(jarvis_default_on(read_cfg()))
+        except Exception: self.jv_toggle.setChecked(True)
         gv.addWidget(self.jv_toggle)
         self.jv_state = QLabel('Off: normal AIME window. No orb, voice or vision code is running.'); gv.addWidget(self.jv_state)
         self.jv_box = QVBoxLayout(); gv.addLayout(self.jv_box); self.jv_toggle.toggled.connect(self.set_jarvis); v.insertWidget(0, wrap_box(g))

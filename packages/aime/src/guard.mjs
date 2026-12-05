@@ -90,7 +90,8 @@ export function isListedProject(name) {
 }
 
 export function peerPortEnabled(cfg) {
-  return !!(pairingAcceptable(cfg.apiKey) && cfg.peer?.enabled === true && peerAllowlist(cfg).length > 0)
+  // The port can listen before a peer is added. peerHostAllowed still refuses anyone not on the allowlist.
+  return !!(pairingAcceptable(cfg.apiKey) && cfg.peer?.enabled === true)
 }
 
 // A peer address the user typed. Private LAN IPs only. Never a public host.

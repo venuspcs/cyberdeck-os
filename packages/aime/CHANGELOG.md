@@ -1,8 +1,11 @@
 # AIME changelog
 
-## 1.0.7.1
+## 1.0.8
 
+- Pairing accepts a code typed on both machines. Ticking LAN access with no code generates one and shows it. The peer port listens once that code is set, and only an added address is allowed to use it.
 - After an upgrade, a leftover AIME that still holds port 8765 and answers 401 is stopped, and the new service is started. Only an AIME server or another AIME Flatpak instance is signaled.
+- JARVIS Mode starts on. A computer where it was turned off stays off.
+- HTTP errors in the window show the server's message.
 
 ## 1.0.7
 

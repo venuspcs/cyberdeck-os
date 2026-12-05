@@ -153,7 +153,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.7.1', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.8', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -1084,11 +1084,14 @@ function peerSetupView() {
   const key = String(cfg.apiKey || '')
   const problem = pairingProblem(key)
   return {
-    enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT, hasKey: !!key,
+    enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT, portOpen: peerPortEnabled(cfg), hasKey: !!key,
     legacy: problem === 'short',
     warning: problem === 'short'
       ? 'This pairing code is the old short kind. Port 8766 stays closed until you generate a new code. The other computer needs the new code too.'
-      : (problem === 'invalid' ? 'The pairing code is not valid. Generate a new code. Port 8766 stays closed.' : ''),
+      : (problem === 'invalid' ? 'The pairing code is not valid. Generate a new code. Port 8766 stays closed.'
+        : (cfg.peer?.enabled && pairingAcceptable(key) && peerAllowlist(cfg).length === 0
+          ? 'Add the other machine to open the peer port. Until that address is listed, the port answers only to refuse the connection. Only a private network address can be added.'
+          : '')),
     fingerprint: keyFingerprint(key),
     allow: peerAllowlist(cfg).map(url => ({ url, name: (cfg.peers?.names || {})[url] || '' })),
     hint: 'The window stays on 127.0.0.1. LAN access is off until you turn it on here and on the other machine. Both sides enter the same pairing code and add each other. Nothing connects before that. Allow TCP 8766 and UDP 8767 from the local network only. Do not open them to the internet.'
@@ -1133,15 +1136,23 @@ function applyPeerSetup(b) {
   }
   for (const k of Object.keys(names)) if (!allow.includes(k)) delete names[k]
   const enabled = b.enabled == null ? !!cfg.peer?.enabled : !!b.enabled
-  if (b.apiKey != null) throw new Error('AIME generates the pairing secret')
   let apiKey = cfg.apiKey || ''
-  if (b.generate) {
-    apiKey = newPairingSecret()
+  const remember = key => {
     const file = pairingSecretPath()
-    fs.writeFileSync(file, apiKey + '\n', { mode: 0o600 })
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, key + '\n', { mode: 0o600 })
     try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ }
   }
-  if (enabled && !pairingAcceptable(apiKey)) throw new Error('AIME generates the pairing secret')
+  if (b.generate) {
+    apiKey = newPairingSecret()
+    remember(apiKey)
+  } else if (b.apiKey != null) {
+    const typed = String(b.apiKey).trim().toLowerCase()
+    if (!pairingAcceptable(typed)) throw new Error('That pairing code is not valid. Generate a code on one machine and type that same code here.')
+    apiKey = typed
+    remember(apiKey)
+  }
+  if (enabled && !pairingAcceptable(apiKey)) throw new Error('Set a pairing code first. Generate one here, or type the code from the other machine.')
   cfg.apiKey = apiKey
   cfg.peer = { ...(cfg.peer || {}), enabled, port: cfg.peer?.port || PEER_PORT }
   cfg.peers = { ...(cfg.peers || {}), allow, names }
