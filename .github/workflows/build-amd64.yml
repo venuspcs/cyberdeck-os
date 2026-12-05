@@ -94,6 +94,7 @@ jobs:
           firstboot/cyberdeck-autorotate --self-test
           firstboot/cyberdeck-touch-input --self-test
           firstboot/cyberdeck-nouveau-entry --self-test
+          sh scripts/test-nvidia-kernel.sh --self-test
           firstboot/cyberdeck-lock-auth --self-test
           firstboot/cyberdeck-nomad-stop --self-test
           firstboot/cyberdeck-shutdown.test.sh
