@@ -8,7 +8,7 @@ import { Router, isAgentModel } from './router.mjs'; import { Peers, loadAvg, st
 import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, peerTargetError, ownLanAddresses, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch, clearHandshakeFailures, lockedOutPeers, peerFailureKind, peerResultMessage } from './peerlink.mjs'
-import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
+import { discoveryOwnAddresses, keyFingerprint, scanLan, scanResponse, startBeacon } from './peerscan.mjs'
 import { writePatch, runDsh, isComplete, unparsedToolCall, expectsWrittenFile, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask, requestedTests, missingRequestedTests } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracked } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
@@ -1087,9 +1087,11 @@ async function handle(req, res, surface) {
       clearTimeout(scanListen)
       scanListen = setTimeout(() => { if (cfg.peer) cfg.peer.scanning = false }, 20000)
       scanListen.unref?.()
-      const found = await scanLan(1200)
-      for (const item of found) peers.noteIdentity(item?.name, item?.url)
-      return send(res, 200, { found, ...peerBook() })
+      const own = discoveryOwnAddresses()
+      const found = await scanLan(1200, own)
+      // A beacon reply is not a TLS-PSK handshake. It must not mark Connected,
+      // warn about a shared name, or ask to move a saved address.
+      return send(res, 200, scanResponse(found, peerBook(), own))
     }
     send(res, 404, { error: 'not found' })
   } catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message }); else res.end(); if (e.status === 413 || e.status === 408) req.destroy() }
