@@ -418,6 +418,12 @@ PY
 		exit 1
 	fi
 	grep -q 'refusing win11-theme' "${tmp}/win11.err"
+	phone=$(install_pkg kdeconnect)
+	printf '%s\n' "${phone}" | grep -q 'apt-get install -y kdeconnect'
+	if grep -qx kdeconnect "${root}/packages/amd64/"*.list.chroot; then
+		echo "KDE Connect must not be preinstalled" >&2
+		exit 1
+	fi
 	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
 	rm -rf "${tmp}"
 	echo "extras install self-test passed"

@@ -20,6 +20,7 @@ SECTION_KEYS = [
     "packagechooser_gamer",
     "packagechooser_aitools",
     "packagechooser_windows",
+    "packagechooser_phone",
 ]
 
 
