@@ -22,6 +22,7 @@ SECTION_KEYS = [
     "packagechooser_windows",
     "packagechooser_phone",
     "packagechooser_ham",
+    "packagechooser_utilities",
 ]
 
 

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Service
+Name=Cyberdeck image tools
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=application/x-iso9660-image;application/x-raw-disk-image;application/x-cd-image;
+Actions=mount;flash;
+
+[Desktop Action mount]
+Name=Mount disk image
+Exec=udisksctl loop-setup -f %f
+
+[Desktop Action flash]
+Name=Flash with Etcher
+Exec=/usr/bin/cyberdeck-etcher-flash %f

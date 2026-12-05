@@ -142,6 +142,72 @@ install_existing() {
 	esac
 }
 
+verify_sha256() {
+	file=$1
+	sum=$2
+	printf '%s  %s\n' "${sum}" "${file}" | sha256sum -c -
+}
+
+install_binary_deb() {
+	source=$1
+	pkg=$2
+	# shellcheck disable=SC2086
+	set -- ${source}
+	url=${1:-}
+	sum=${2:-}
+	if [ -z "${url}" ] || [ "${#sum}" -ne 64 ]; then
+		echo "${pkg} needs a URL and a 64-character sha256" >&2
+		return 1
+	fi
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN curl -fsSL %s\n' "${url}"
+		printf 'RUN sha256sum -c %s\n' "${sum}"
+		printf 'RUN apt-get install -y %s\n' "$(basename "${url}")"
+		if [ "${pkg}" = etcher ]; then
+			printf 'RUN etcher service menu\n'
+		fi
+		return 0
+	fi
+	work=$(mktemp -d)
+	file="${work}/$(basename "${url}")"
+	uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ] && command -v runuser >/dev/null 2>&1; then
+		chown "${uid}" "${work}"
+		runuser -u "#${uid}" -- curl -fsSL -o "${file}" "${url}"
+	else
+		curl -fsSL -o "${file}" "${url}"
+	fi
+	if ! verify_sha256 "${file}" "${sum}"; then
+		echo "${pkg} checksum did not match. Nothing was installed." >&2
+		rm -rf "${work}"
+		return 1
+	fi
+	echo "checksum verified for ${pkg}"
+	apt-get install -y "${file}"
+	rm -rf "${work}"
+	if [ "${pkg}" = etcher ]; then
+		install_etcher_service_menu
+	fi
+}
+
+install_etcher_service_menu() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN etcher service menu\n'
+		return 0
+	fi
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	repo=$(CDPATH= cd -- "${here}/.." && pwd)
+	desktop=/usr/share/cyberdeck/cyberdeck-image-tools.desktop
+	flash=/usr/share/cyberdeck/cyberdeck-etcher-flash
+	if [ ! -f "${desktop}" ]; then
+		desktop=${repo}/firstboot/cyberdeck-image-tools.desktop
+		flash=${repo}/firstboot/cyberdeck-etcher-flash
+	fi
+	install -d -m 0755 /usr/share/kio/servicemenus /usr/bin
+	install -m 0644 "${desktop}" /usr/share/kio/servicemenus/cyberdeck-image-tools.desktop
+	install -m 0755 "${flash}" /usr/bin/cyberdeck-etcher-flash
+}
+
 install_apt_source() {
 	# Every word in source is a Debian package name.
 	# shellcheck disable=SC2086
@@ -174,6 +240,7 @@ install_pkg() {
 			install_apt_source ${source}
 			;;
 		flatpak) install_flatpak "${source}" ;;
+		binary-deb) install_binary_deb "${source}" "${pkg}" ;;
 		*)
 			echo "unsupported method ${method} for ${pkg}" >&2
 			return 1
@@ -263,7 +330,7 @@ pkg_needs_root() {
 	method=$(cyberdeck_catalog_field "${pkg}" method || true)
 	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
 	case "${method}" in
-		existing|apt) return 0 ;;
+		existing|apt|binary-deb) return 0 ;;
 	esac
 	case "${reqs}" in
 		*apt:*) return 0 ;;
@@ -428,6 +495,38 @@ PY
 	printf '%s\n' "${chirp}" | grep -q 'flathub com.chirpmyradio.chirp'
 	if grep -qx chirp "${root}/packages/amd64/full.list.chroot"; then
 		echo "Debian chirp is still in the Full image" >&2
+		exit 1
+	fi
+	printf 'hello\n' > "${tmp}/hello"
+	good=$(sha256sum "${tmp}/hello" | awk '{print $1}')
+	verify_sha256 "${tmp}/hello" "${good}"
+	if verify_sha256 "${tmp}/hello" 0000000000000000000000000000000000000000000000000000000000000000; then
+		echo "a bad checksum was accepted" >&2
+		exit 1
+	fi
+	etcher=$(install_pkg etcher)
+	printf '%s\n' "${etcher}" | grep -q 'https://github.com/balena-io/etcher/releases/download/v2.1.9/balena-etcher_2.1.9_amd64.deb'
+	printf '%s\n' "${etcher}" | grep -q '7e0d0e0986e5d0f3d9c03a4c0004f9891235150e0da99fa0bc332d8c03f1a4c0'
+	printf '%s\n' "${etcher}" | grep -q 'apt-get install -y balena-etcher_2.1.9_amd64.deb'
+	printf '%s\n' "${etcher}" | grep -q 'etcher service menu'
+	if grep -q sudo "${root}/firstboot/cyberdeck-image-tools.desktop" "${root}/firstboot/cyberdeck-etcher-flash"; then
+		echo "Etcher actions use sudo" >&2
+		exit 1
+	fi
+	if command -v desktop-file-validate >/dev/null 2>&1; then
+		# KDE service menus use Type=Service. desktop-file-validate only
+		# allows MimeType and Actions on Type=Application. Stock KDE menus
+		# get the same two messages. Anything else is a real error.
+		notes=$(desktop-file-validate "${root}/firstboot/cyberdeck-image-tools.desktop" 2>&1 || true)
+		other=$(printf '%s\n' "${notes}" | grep -v 'only valid for type "Application"' || true)
+		if [ -n "${other}" ]; then
+			printf '%s\n' "${other}" >&2
+			echo "Etcher service menu did not parse" >&2
+			exit 1
+		fi
+	fi
+	if grep -q 'id: virtualbox-7.2' "${root}/installer/calamares/modules/packagechooser@utilities.conf"; then
+		echo "VirtualBox was moved onto the Utilities page" >&2
 		exit 1
 	fi
 	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
