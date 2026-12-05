@@ -6,6 +6,7 @@
 - The Tools section no longer has a Find models button. Model search stays in the Model database section.
 - Local AI shows Installed Models, then the model database, then Installed Tools, then Tools. Tools that are already installed stay in Installed Tools unless Show installed is on.
 - Check 3rd Party Sources is off until you tick it, and that choice is remembered. Only then does AIME search the MCP Registry and Flathub. Recommended tools stay first. Nothing is installed until you review the command, and API keys are not written to the install log. The last search is kept for offline use.
+- Asking Jarvis to open a page still works after Jarvis is already on.
 - The Local AI tables let you drag the edge of a column to resize it. Model, Tool, or What it does fills the leftover space. The widths are remembered, and double-clicking a divider fits that column.
 - The model database leaves out models that are already installed. Show installed, off unless you tick it, lists them with Installed in the This machine column and the checkbox off. The count matches the rows on screen.
 - Voicebox and Chatterbox write a run script for NVIDIA, AMD, or CPU instead of crashing. Piper English voice is marked installed only after the voice files are on disk. A tool that does not finish installing is not marked installed.

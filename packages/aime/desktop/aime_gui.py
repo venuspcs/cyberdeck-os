@@ -440,6 +440,8 @@ class Main(QMainWindow):
             self.jv.shell.select(goto if isinstance(goto, str) and goto in self.jv.shell.keys else here)
             self.jv_toggle.blockSignals(True); self.jv_toggle.setChecked(True); self.jv_toggle.blockSignals(False)
             self.jv_state.setText('On: HUD theme, orb, mini window (F6) and captions. Voice and vision follow in the next steps.')
+        elif on and self.jv and isinstance(goto, str):
+            self.jv.shell.select(goto)
         elif not on and self.jv:
             from jarvis import cfg
             here = self.cur_page(); jv = self.jv; self.jv = None
