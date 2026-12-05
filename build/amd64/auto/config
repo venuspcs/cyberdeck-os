@@ -187,7 +187,7 @@ rm -f config/includes.chroot_after_packages/usr/share/cyberdeck/*.flatpak \
 if [ "${PROFILE}" = full ]; then
 	aime_fp=$(find "${ROOT}/build/amd64/aime-flatpak" -maxdepth 1 -name '*.flatpak' -print -quit)
 	if [ -z "${aime_fp}" ]; then
-		echo "Full image needs the AIME 1.0.6 bundle. Run scripts/fetch-aime-flatpak.sh." >&2
+		echo "Full image needs the published AIME bundle. Run scripts/fetch-aime-flatpak.sh." >&2
 		exit 1
 	fi
 	install -m 0644 "${aime_fp}" "config/includes.chroot_after_packages/usr/share/cyberdeck/$(basename "${aime_fp}")"
@@ -247,6 +247,8 @@ cp "${ROOT}/firstboot/cyberdeck-conky.desktop" config/includes.chroot_after_pack
 # System KDE default. A normal Conky window is saved at logout and restored
 # on top of the autostart HUD. excludeApps=conky stops that restore.
 cp "${ROOT}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc
+cp "${ROOT}/branding/image/PlasmaDiscoverUpdates" config/includes.chroot_after_packages/etc/xdg/PlasmaDiscoverUpdates
+cp "${ROOT}/branding/image/discoverrc" config/includes.chroot_after_packages/etc/xdg/discoverrc
 cp "${ROOT}/installer/cyberdeck-lan-firewall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lan-firewall
 cp "${ROOT}/firstboot/nomad-supply.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-supply.yml.in
 cp "${ROOT}/firstboot/cyberdeck-verbose.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/verbose.sh
@@ -258,11 +260,15 @@ cp "${ROOT}/firstboot/cyberdeck-lock-auth" config/includes.chroot_after_packages
 cp "${ROOT}/firstboot/cyberdeck-installer-extras" config/includes.chroot_after_packages/usr/bin/cyberdeck-installer-extras
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nomad-stop" config/includes.chroot_after_packages/usr/libexec/cyberdeck/cyberdeck-nomad-stop
 cp "${ROOT}/firstboot/9990-cyberdeck-groups" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-groups
-mkdir -p config/includes.chroot_after_packages/etc/calamares/modules/cyberdeckextras
+# Calamares searches "local" (the settings.conf directory) and
+# /usr/lib/calamares/modules. /etc/calamares/modules is not searched,
+# and a module left there makes the installer fail at startup.
+mkdir -p config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras
 cp "${ROOT}/installer/calamares/modules/cyberdeckextras/module.desc" \
-	config/includes.chroot_after_packages/etc/calamares/modules/cyberdeckextras/module.desc
+	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/module.desc
 cp "${ROOT}/installer/calamares/modules/cyberdeckextras/main.py" \
-	config/includes.chroot_after_packages/etc/calamares/modules/cyberdeckextras/main.py
+	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/main.py
+sh "${ROOT}/scripts/check-calamares-extras-path.sh" config/includes.chroot_after_packages
 debdir=$(mktemp -d)
 sh "${ROOT}/packages/cyberdeck-archive-keyring/build-deb.sh" "${debdir}"
 cp "${debdir}"/cyberdeck-archive-keyring_*.deb config/includes.chroot_after_packages/usr/share/cyberdeck/
@@ -283,6 +289,7 @@ cp "${ROOT}/firstboot/cyberdeck-nomad.pam" config/includes.chroot_after_packages
 cp "${ROOT}/firstboot/access-cyberdeck-nomad.conf" config/includes.chroot_after_packages/etc/security/access-cyberdeck-nomad.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-auth.service
+cp "${ROOT}/firstboot/cyberdeck-nomad-gate-keygen.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-keygen.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.path" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.path
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.filter" config/includes.chroot_after_packages/etc/fail2ban/filter.d/cyberdeck-nomad-gate.conf
@@ -294,6 +301,7 @@ ln -sfn ../cyberdeck-nomad-bind.path config/includes.chroot_after_packages/etc/s
 ln -sfn ../cyberdeck-nomad-bind.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.service
 ln -sfn ../cyberdeck-nomad-gate.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-gate.service
 ln -sfn ../cyberdeck-nomad-gate-auth.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-auth.service
+ln -sfn ../cyberdeck-nomad-gate-keygen.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-keygen.service
 cp "${ROOT}/firstboot/90-cyberdeck-multiwan" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/90-cyberdeck-multiwan
 cp "${ROOT}/firstboot/95-cyberdeck-docker-egress" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/95-cyberdeck-docker-egress
 mkdir -p config/includes.chroot_after_packages/etc/docker

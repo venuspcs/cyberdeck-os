@@ -8,7 +8,10 @@ bind_addr=127.0.0.1:8787
 llm_url=http://127.0.0.1:11434/v1
 
 write_env() {
-	dest=$1
+	# POSIX sh has no local. dest is the install directory (/opt/artex).
+	# Naming this parameter dest overwrote that directory, so chmod looked
+	# for /opt/artex/.env/.env and the rest of the install never ran.
+	env_dest=$1
 	bind=$2
 	llm=$3
 	case "${bind}" in
@@ -26,7 +29,7 @@ write_env() {
 			;;
 	esac
 	umask 077
-	cat > "${dest}" <<EOF
+	cat > "${env_dest}" <<EOF
 ARTEX_BIND_ADDR=${bind}
 ARTEX_LLM_PROVIDER=ollama
 ARTEX_LLM_BASE_URL=${llm}
@@ -49,8 +52,24 @@ if [ "${1:-}" = "--self-test" ]; then
 	tmp=$(mktemp -d)
 	pgpass=test-pg
 	token=test-token
+	dest=/opt/artex
 	write_env "${tmp}/env" "127.0.0.1:8787" "http://127.0.0.1:11434/v1"
+	if [ "${dest}" != /opt/artex ]; then
+		echo "write_env changed dest to ${dest}" >&2
+		exit 1
+	fi
 	grep -q 'ARTEX_BIND_ADDR=127.0.0.1:8787' "${tmp}/env"
+	# The install path writes ${dest}/.env and then chmod's that file.
+	# A clobbered dest turns the chmod into /opt/artex/.env/.env.
+	dest="${tmp}/opt/artex"
+	mkdir -p "${dest}"
+	write_env "${dest}/.env" "127.0.0.1:8787" "http://127.0.0.1:11434/v1"
+	chmod 600 "${dest}/.env"
+	test -f "${dest}/.env"
+	if [ -e "${dest}/.env/.env" ]; then
+		echo "write_env wrote an extra .env under the env file" >&2
+		exit 1
+	fi
 	if write_env "${tmp}/bad" "0.0.0.0:8787" "http://127.0.0.1:11434/v1"; then
 		echo "artex accepted a public bind" >&2
 		exit 1
@@ -183,6 +202,9 @@ Terminal=false
 Categories=System;
 EOF
 printf '%s\n' "${warning}" > /usr/share/doc/artex/TESTING-ONLY.txt
+if [ -x /usr/sbin/cyberdeck-nomad-icons ]; then
+	/usr/sbin/cyberdeck-nomad-icons || true
+fi
 echo "No AIME privileges were granted."
 echo "Bind Artex to ${bind_addr} and point its model at ${llm_url}."
 systemctl enable cyberdeck-artex.service

@@ -1,12 +1,44 @@
 #!/bin/sh
-# Calamares sources-final can write a classic sources.list beside the
-# deb822 file. Apt then prints "configured multiple times" for every
-# suite. Keep the deb822 file and leave sources.list with no deb lines.
+# Calamares leaves the live USB (file:/run/live/medium) as an apt source,
+# and sources-final can write a classic sources.list beside debian.sources.
+# Apt then errors on the missing medium and warns that every suite is
+# configured twice. Keep one deb822 debian.sources.
 set -u
-mkdir -p /etc/apt/sources.list.d
+root=${CYBERDECK_APT_ROOT:-}
+list="${root}/etc/apt/sources.list"
+dir="${root}/etc/apt/sources.list.d"
+mkdir -p "${dir}"
+
+strip_live() {
+	file=$1
+	[ -f "${file}" ] || return 0
+	if ! grep -q '/run/live/medium' "${file}"; then
+		return 0
+	fi
+	if [ "${file}" = "${list}" ]; then
+		grep -v '/run/live/medium' "${file}" > "${file}.cyberdeck" || true
+		mv "${file}.cyberdeck" "${file}"
+		return 0
+	fi
+	rm -f "${file}"
+}
+
+strip_live "${list}"
+for file in "${dir}"/*; do
+	strip_live "${file}"
+done
+
+branding="${root}/usr/share/cyberdeck/branding/debian.sources"
+dest="${dir}/debian.sources"
+if [ -f "${branding}" ]; then
+	if [ ! -f "${dest}" ] || grep -q '^deb ' "${dest}" || grep -q '/run/live/medium' "${dest}"; then
+		install -m 0644 "${branding}" "${dest}"
+	fi
+fi
+
 printf '%s\n' '# Cyberdeck OS apt sources live in /etc/apt/sources.list.d/debian.sources' \
-	> /etc/apt/sources.list
-rm -f /etc/apt/sources.list.d/debian.list \
-	/etc/apt/sources.list.d/backports.list \
-	/etc/apt/sources.list.d/cyberdeck-backports.list
+	> "${list}"
+rm -f "${dir}/debian.list" \
+	"${dir}/backports.list" \
+	"${dir}/cyberdeck-backports.list"
 exit 0

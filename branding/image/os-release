@@ -1,11 +1,11 @@
 NAME="Cyberdeck OS"
-PRETTY_NAME="Cyberdeck OS Beta 3.1"
-VERSION="Beta 3.1"
-VERSION_ID=beta3.1
+PRETTY_NAME="Cyberdeck OS Beta 3.2"
+VERSION="Beta 3.2"
+VERSION_ID=beta3.2
 VERSION_CODENAME=trixie
-VARIANT="Beta 3.1"
-VARIANT_ID=beta3.1
-BUILD_ID=beta3.1
+VARIANT="Beta 3.2"
+VARIANT_ID=beta3.2
+BUILD_ID=beta3.2
 ID=cyberdeck
 ID_LIKE=debian
 HOME_URL="https://github.com/venuspcs/cyberdeck-os"

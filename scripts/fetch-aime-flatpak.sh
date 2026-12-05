@@ -1,15 +1,12 @@
 #!/bin/sh
-# Download the newest successful AIME Flatpak built from branch aime-1.0.6.
-# The bundle is accepted only when its metadata says 1.0.6 and the sha256
-# matches the checksum that workflow printed.
+# Download the newest published AIME Flatpak (the aime-v* release marked
+# Latest). The bundle is accepted only when its metadata matches that tag
+# and its sha256 matches the SHA256SUMS published with the release.
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 DEST="${ROOT}/build/amd64/aime-flatpak"
 REPO="${AIME_REPO:-venuspcs/cyberdeck-os}"
-BRANCH="${AIME_BRANCH:-aime-1.0.6}"
-WORKFLOW="${AIME_WORKFLOW:-aime-flatpak.yml}"
-WANT_VERSION="${AIME_VERSION:-1.0.6}"
 
 parse_recorded_sha() {
 	awk '
@@ -28,6 +25,37 @@ metadata_has_version() {
 	grep -Rqs "version=\"${ver}\"" "${dir}" && return 0
 	grep -Rqs "version=${ver}" "${dir}" && return 0
 	return 1
+}
+
+# Newest published aime-v* release. Prefer the one GitHub marks Latest.
+# Drafts and pre-releases are not shipped in the ISO.
+select_aime_tag() {
+	python3 -c '
+import json, sys
+rels = json.load(sys.stdin)
+published = [
+    r for r in rels
+    if str(r.get("tagName", "")).startswith("aime-v")
+    and not r.get("isDraft")
+    and not r.get("isPrerelease")
+]
+latest = [r for r in published if r.get("isLatest")]
+pick = (latest or published or [None])[0]
+if not pick:
+    sys.exit(1)
+print(pick["tagName"])
+'
+}
+
+version_from_tag() {
+	tag=$1
+	case "${tag}" in
+		aime-v[0-9]*) printf '%s\n' "${tag#aime-v}" ;;
+		*)
+			echo "Not an AIME release tag: ${tag}" >&2
+			return 1
+			;;
+	esac
 }
 
 # flatpak build-import-bundle opens an existing ostree repo. A fresh
@@ -61,14 +89,34 @@ import_bundle() {
 }
 
 if [ "${1:-}" = "--self-test" ]; then
-	got=$(printf '%s\n' 'flatpak	Record bundle checksum	0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  AIME-1.0.6-x86_64.flatpak' | parse_recorded_sha)
+	got=$(printf '%s\n' 'flatpak	Record bundle checksum	0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  AIME-aime-v1.0.8-x86_64.flatpak' | parse_recorded_sha)
 	[ "${got}" = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" ]
 	tmp=$(mktemp -d)
 	mkdir -p "${tmp}/files"
-	printf '%s\n' '<release version="1.0.6"/>' > "${tmp}/files/app.metainfo.xml"
-	metadata_has_version "${tmp}" "1.0.6"
-	if metadata_has_version "${tmp}" "1.0.5"; then
+	printf '%s\n' '<release version="1.0.8"/>' > "${tmp}/files/app.metainfo.xml"
+	metadata_has_version "${tmp}" "1.0.8"
+	if metadata_has_version "${tmp}" "1.0.6"; then
 		echo "version matcher accepted the wrong version" >&2
+		exit 1
+	fi
+	[ "$(version_from_tag aime-v1.0.8)" = "1.0.8" ]
+	tag=$(printf '%s\n' '[{"tagName":"v0.6.2-beta3.2","isDraft":false,"isPrerelease":true,"isLatest":false},{"tagName":"aime-v1.0.9","isDraft":true,"isPrerelease":false,"isLatest":false},{"tagName":"aime-v1.0.8","isDraft":false,"isPrerelease":false,"isLatest":true},{"tagName":"aime-v1.0.7","isDraft":false,"isPrerelease":false,"isLatest":false}]' | select_aime_tag)
+	[ "${tag}" = "aime-v1.0.8" ]
+	tag=$(printf '%s\n' '[{"tagName":"v0.9.0","isDraft":false,"isPrerelease":false,"isLatest":true},{"tagName":"aime-v1.0.8","isDraft":false,"isPrerelease":false,"isLatest":false}]' | select_aime_tag)
+	[ "${tag}" = "aime-v1.0.8" ]
+	if printf '%s\n' '[{"tagName":"aime-v9.9.9","isDraft":true,"isPrerelease":false,"isLatest":false}]' | select_aime_tag >/dev/null; then
+		echo "a draft AIME release was selected" >&2
+		exit 1
+	fi
+	printf 'bundle\n' > "${tmp}/AIME-aime-v1.0.8-x86_64.flatpak"
+	(
+		cd "${tmp}"
+		sha256sum AIME-aime-v1.0.8-x86_64.flatpak > SHA256SUMS
+		sha256sum -c SHA256SUMS
+	)
+	printf 'nope\n' > "${tmp}/AIME-aime-v1.0.8-x86_64.flatpak"
+	if ( cd "${tmp}" && sha256sum -c SHA256SUMS >/dev/null 2>&1 ); then
+		echo "a mismatched AIME sha256 was accepted" >&2
 		exit 1
 	fi
 	rm -rf "${tmp}"
@@ -89,7 +137,9 @@ if [ "${1:-}" = "--self-test" ]; then
 			rm -rf "${repo}"
 			repo=$(mktemp -d)
 			import_bundle "${AIME_IMPORT_BUNDLE}" "${repo}" "${parent}/tree"
-			metadata_has_version "${parent}/tree" "${WANT_VERSION}"
+			if [ -n "${AIME_VERSION:-}" ]; then
+				metadata_has_version "${parent}/tree" "${AIME_VERSION}"
+			fi
 			echo "imported bundle with ostree mode ${IMPORT_MODE}"
 			rm -rf "${parent}"
 		fi
@@ -104,51 +154,28 @@ fi
 
 command -v gh >/dev/null 2>&1 || { echo "gh is required to download the AIME Flatpak." >&2; exit 1; }
 
-json=$(gh run list --repo "${REPO}" --workflow "${WORKFLOW}" --branch "${BRANCH}" --status success --limit 10 --json databaseId,headSha,url,conclusion)
-run=$(printf '%s' "${json}" | python3 -c '
-import json, sys
-runs = json.load(sys.stdin)
-if not runs:
-    sys.exit(1)
-run = runs[0]
-print("%s %s %s" % (run["databaseId"], run["headSha"], run["url"]))
-') || {
-	echo "No successful AIME Flatpak run on ${BRANCH}." >&2
+json=$(gh release list --repo "${REPO}" --limit 40 --json tagName,isDraft,isPrerelease,isLatest)
+tag=$(printf '%s' "${json}" | select_aime_tag) || {
+	echo "No published AIME release (aime-v*) was found." >&2
 	exit 1
 }
+ver=$(version_from_tag "${tag}")
+echo "AIME release ${tag} (${ver})"
 
-run_id=${run%% *}
-rest=${run#* }
-sha=${rest%% *}
-url=${rest#* }
-echo "AIME Flatpak run ${run_id} (${sha})"
-echo "${url}"
-
-recorded=$(gh run view "${run_id}" --repo "${REPO}" --log | parse_recorded_sha) || {
-	echo "The AIME workflow log has no sha256 for a .flatpak bundle." >&2
-	exit 1
-}
-
-rm -rf "${DEST}"
-mkdir -p "${DEST}"
-gh run download "${run_id}" --repo "${REPO}" --dir "${DEST}"
-flatpak=$(find "${DEST}" -type f -name '*.flatpak' -print -quit)
+stage=$(mktemp -d)
+gh release download "${tag}" --repo "${REPO}" --dir "${stage}" --clobber \
+	--pattern '*.flatpak' --pattern 'SHA256SUMS'
+flatpak=$(find "${stage}" -type f -name '*.flatpak' -print -quit)
 if [ -z "${flatpak}" ]; then
-	echo "The AIME run did not contain a .flatpak bundle." >&2
+	echo "The AIME release ${tag} did not contain a .flatpak bundle." >&2
+	exit 1
+fi
+if ! ( cd "${stage}" && sha256sum -c SHA256SUMS ); then
+	echo "AIME flatpak sha256 does not match the published SHA256SUMS for ${tag}." >&2
 	exit 1
 fi
 base=$(basename "${flatpak}")
-if [ "${flatpak}" != "${DEST}/${base}" ]; then
-	mv "${flatpak}" "${DEST}/${base}"
-	flatpak="${DEST}/${base}"
-fi
-find "${DEST}" -mindepth 1 -type d -exec rm -rf {} + 2>/dev/null || true
-
 actual=$(sha256sum "${flatpak}" | awk '{print $1}')
-if [ "${actual}" != "${recorded}" ]; then
-	echo "AIME flatpak sha256 ${actual} does not match the workflow record ${recorded}." >&2
-	exit 1
-fi
 
 if ! command -v flatpak >/dev/null 2>&1 || ! command -v ostree >/dev/null 2>&1; then
 	sudo apt-get update
@@ -158,18 +185,23 @@ repo=$(mktemp -d)
 parent=$(mktemp -d)
 import_bundle "${flatpak}" "${repo}" "${parent}/tree"
 echo "ostree repo mode ${IMPORT_MODE}"
-if ! metadata_has_version "${parent}/tree" "${WANT_VERSION}"; then
-	echo "AIME bundle metadata is not ${WANT_VERSION}." >&2
-	rm -rf "${repo}" "${parent}"
+if ! metadata_has_version "${parent}/tree" "${ver}"; then
+	echo "AIME bundle metadata is not ${ver}." >&2
+	rm -rf "${repo}" "${parent}" "${stage}"
 	exit 1
 fi
-echo "AIME metadata version ${WANT_VERSION}"
+echo "AIME metadata version ${ver}"
 rm -rf "${repo}" "${parent}"
 
+rm -rf "${DEST}"
+mkdir -p "${DEST}"
+mv "${flatpak}" "${DEST}/${base}"
+sha=$(gh release view "${tag}" --repo "${REPO}" --json targetCommitish --jq '.targetCommitish')
 printf '%s  %s\n' "${actual}" "${base}" > "${DEST}/SHA256SUMS"
 printf '%s\n' "${sha}" > "${DEST}/SOURCE-SHA"
-printf '%s\n' "${WANT_VERSION}" > "${DEST}/VERSION"
-printf '%s\n' "${run_id}" > "${DEST}/RUN-ID"
+printf '%s\n' "${ver}" > "${DEST}/VERSION"
+printf '%s\n' "${tag}" > "${DEST}/RUN-ID"
 ln -sfn "${base}" "${DEST}/AIME.flatpak"
+rm -rf "${stage}"
 echo "AIME flatpak sha256 ${actual}"
 ( cd "${DEST}" && sha256sum -c SHA256SUMS )

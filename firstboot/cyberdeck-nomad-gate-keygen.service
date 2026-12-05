@@ -1,0 +1,11 @@
+[Unit]
+Description=Create the Nomad gate session key
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/cyberdeck-nomad-gate keygen
+
+[Install]
+WantedBy=cyberdeck-nomad-gate.service

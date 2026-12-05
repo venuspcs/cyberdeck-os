@@ -6,6 +6,13 @@ set -eu
 
 catalog_default=/usr/share/cyberdeck/extras-catalog.txt
 
+record_failure() {
+	pkg=$1
+	out=$2
+	printf '%s\n' "${out}" >> "${log}"
+	echo "FAILED ${pkg}: ${out}" | tee -a "${log}"
+}
+
 if [ "${1:-}" = "--self-test" ]; then
 	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 	test -x "${root}/firstboot/cyberdeck-extras-install"
@@ -14,10 +21,22 @@ if [ "${1:-}" = "--self-test" ]; then
 	grep -q '/usr/sbin/cyberdeck-extras-install' "${root}/branding/image/org.cyberdeck.extras.policy"
 	grep -q 'auth_admin' "${root}/branding/image/org.cyberdeck.extras.policy"
 	grep -q 'cyberdeck-secureboot-sign' "${root}/firstboot/cyberdeck-extras-install"
+	grep -q 'record_failure "${pkg}" "${out}"' "${root}/firstboot/cyberdeck-extras-install"
 	if grep -q 'auth_admin_keep\|allow_any>yes\|NOPASSWD' "${root}/branding/image/org.cyberdeck.extras.policy"; then
 		echo "extras policy must ask for a password" >&2
 		exit 1
 	fi
+	tmp=$(mktemp -d)
+	export CYBERDECK_EXTRAS_LOG="${tmp}/extras.log"
+	log=${CYBERDECK_EXTRAS_LOG}
+	record_failure artex "chmod: cannot access '/opt/artex/.env/.env': Not a directory"
+	grep -q "FAILED artex:" "${log}"
+	grep -q "/opt/artex/.env/.env" "${log}"
+	if grep -qx 'FAILED artex' "${log}"; then
+		echo "extras log still records only FAILED artex" >&2
+		exit 1
+	fi
+	rm -rf "${tmp}"
 	echo "extras install self-test passed"
 	exit 0
 fi
@@ -64,8 +83,8 @@ for target in ${targets}; do
 	fi
 done
 
-log=/var/log/cyberdeck-extras-install.log
-mkdir -p /var/log
+log=${CYBERDECK_EXTRAS_LOG:-/var/log/cyberdeck-extras-install.log}
+mkdir -p "$(dirname "${log}")"
 touch "${log}"
 chmod 644 "${log}" || true
 
@@ -79,7 +98,7 @@ apt-get update >> "${log}" 2>&1 || echo "apt-get update failed, trying anyway" |
 failed=""
 for pkg in ${packages}; do
 	echo "install ${pkg}" | tee -a "${log}"
-	if ! (
+	if ! out=$(
 	set -e
 	case "${pkg}" in
 		nodejs)
@@ -110,10 +129,16 @@ for pkg in ${packages}; do
 			apt-get install -y "${pkg}" >> "${log}" 2>&1
 			;;
 	esac
-	); then
-		echo "FAILED ${pkg} (details in ${log})" | tee -a "${log}"
+	) 2>&1; then
+		if [ -z "${out}" ]; then
+			out="details in ${log}"
+		fi
+		record_failure "${pkg}" "${out}"
 		failed="${failed} ${pkg}"
 		continue
+	fi
+	if [ -n "${out}" ]; then
+		printf '%s\n' "${out}" >> "${log}"
 	fi
 	echo "installed ${pkg}" | tee -a "${log}"
 done

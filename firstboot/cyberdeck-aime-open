@@ -1,7 +1,12 @@
 #!/bin/sh
-# Open the AIME download page. The address lives only in aime-url.
+# Open the installed AIME Flatpak. The download page is only the fallback.
 set -eu
-url=$(tr -d '[:space:]' < /usr/share/cyberdeck/aime-url)
+if command -v flatpak >/dev/null 2>&1 \
+	&& flatpak info io.github.venuspcs.AIME >/dev/null 2>&1; then
+	exec flatpak run io.github.venuspcs.AIME
+fi
+urlfile=${CYBERDECK_AIME_URL_FILE:-/usr/share/cyberdeck/aime-url}
+url=$(tr -d '[:space:]' < "${urlfile}")
 case "$url" in
 	https://*) ;;
 	*)

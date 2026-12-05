@@ -49,16 +49,14 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             tag="${{ github.event.inputs.tag }}"
             title="${{ github.event.inputs.title }}"
-            case "${tag}" in
-              v0.6.1-beta3.1)
-                title='Cyberdeck OS Beta 3.1 (private test)'
-                ;;
-            esac
           else
             tag="${GITHUB_REF_NAME}"
             case "${tag}" in
+              v0.6.2-beta3.2)
+                title='Cyberdeck OS Beta 3.2'
+                ;;
               v0.6.1-beta3.1)
-                title='Cyberdeck OS Beta 3.1 (private test)'
+                title='Cyberdeck OS Beta 3.1'
                 ;;
               v0.6.0-beta3)
                 title='Cyberdeck OS Beta 3 (Scythe)'
@@ -130,7 +128,7 @@ jobs:
         if: steps.download.outputs.found != 'true'
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-efi-amd64-bin grub-efi-ia32-bin grub-pc-bin isolinux syslinux-utils mtools
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-efi-amd64-bin grub-efi-amd64-signed grub-efi-ia32-bin grub-pc-bin shim-signed isolinux syslinux-utils mtools
           curl -fsSL -o /tmp/live-build.deb https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb
           sudo apt-get install -y /tmp/live-build.deb
           lb --version
@@ -159,8 +157,10 @@ jobs:
           fi
           sums=""
           for iso in "${isos[@]}"; do
-            base=$(basename "${iso}")
-            case "${base}" in
+            # Match the artifact path. Both images extract as
+            # cyberdeck-os-amd64-amd64.hybrid.iso, so the basename
+            # cannot tell Lite from Full.
+            case "${iso}" in
               *lite*) name=cyberdeck-os-amd64-lite.hybrid.iso ;;
               *) name=cyberdeck-os-amd64-full.hybrid.iso ;;
             esac
@@ -229,7 +229,8 @@ jobs:
             draft=(--draft)
           fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" "${draft[@]}" --prerelease --title "${TITLE}" --notes-file "${notes}"
+            # A rerun must not rename the release or flip it back to a draft.
+            gh release edit "${TAG}" --prerelease --title "${TITLE}" --notes-file "${notes}"
             gh release upload "${TAG}" "${assets[@]}" --clobber
           else
             gh release create "${TAG}" "${assets[@]}" "${draft[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${notes}"
