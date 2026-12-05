@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Windows game launchers
+Comment=Battle.net, EA app, Ubisoft Connect, and Rockstar Games Launcher through Lutris
+Exec=/usr/bin/cyberdeck-lutris-launchers
+Icon=applications-games
+Terminal=false
+Categories=Game;
+StartupNotify=false

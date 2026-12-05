@@ -179,7 +179,83 @@ install_pkg() {
 			return 1
 			;;
 	esac
+	case "${pkg}" in
+		steam|heroic|lutris|bottles|cartridges|itch|windows-launchers)
+			note_nvidia_gl "${pkg}"
+			;;
+	esac
+	if [ "${pkg}" = windows-launchers ]; then
+		install_windows_launcher_shortcut
+	fi
 	install_requires "${reqs}"
+}
+
+note_nvidia_gl() {
+	pkg=$1
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN cyberdeck-nvidia-flatpak-gl --selected %s\n' "${pkg}"
+		return 0
+	fi
+	script=/usr/sbin/cyberdeck-nvidia-flatpak-gl
+	if [ ! -x "${script}" ]; then
+		here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+		if [ -x "${here}/cyberdeck-nvidia-flatpak-gl" ]; then
+			script=${here}/cyberdeck-nvidia-flatpak-gl
+		else
+			echo "NVIDIA Flatpak GL helper is not installed; skipping" >&2
+			return 0
+		fi
+	fi
+	"${script}" --selected "${pkg}" || echo "NVIDIA Flatpak GL extension was not installed" >&2
+	return 0
+}
+
+install_windows_launcher_shortcut() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN windows-launchers shortcut\n'
+		return 0
+	fi
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	repo=$(CDPATH= cd -- "${here}/.." && pwd)
+	desktop=/usr/share/cyberdeck/cyberdeck-windows-launchers.desktop
+	readme=/usr/share/cyberdeck/windows-launchers.txt
+	launcher=/usr/bin/cyberdeck-lutris-launchers
+	if [ ! -f "${desktop}" ]; then
+		desktop=${repo}/firstboot/cyberdeck-windows-launchers.desktop
+		readme=${repo}/firstboot/windows-launchers.txt
+		launcher=${repo}/firstboot/cyberdeck-lutris-launchers
+	fi
+	if [ ! -f "${desktop}" ] || [ ! -f "${readme}" ]; then
+		echo "Windows launcher shortcut files are missing" >&2
+		return 1
+	fi
+	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
+	if [ "${scope}" = system ]; then
+		install -d -m 0755 /usr/share/applications /usr/share/cyberdeck /usr/bin
+		install -m 0644 "${desktop}" /usr/share/applications/cyberdeck-windows-launchers.desktop
+		install -m 0644 "${readme}" /usr/share/cyberdeck/windows-launchers.txt
+		if [ -f "${launcher}" ]; then
+			install -m 0755 "${launcher}" /usr/bin/cyberdeck-lutris-launchers
+		fi
+		return 0
+	fi
+	home_dir=${HOME:-}
+	if [ "$(id -u)" -eq 0 ]; then
+		uid=${PKEXEC_UID:-${SUDO_UID:-}}
+		if [ -n "${uid}" ]; then
+			home_dir=$(getent passwd "${uid}" | awk -F: '{print $6}')
+		fi
+	fi
+	if [ -z "${home_dir}" ]; then
+		echo "Windows launcher shortcut needs the desktop user" >&2
+		return 1
+	fi
+	install -d -m 0755 "${home_dir}/.local/share/applications" "${home_dir}/.local/share/cyberdeck"
+	install -m 0644 "${desktop}" "${home_dir}/.local/share/applications/cyberdeck-windows-launchers.desktop"
+	install -m 0644 "${readme}" "${home_dir}/.local/share/cyberdeck/windows-launchers.txt"
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid:-}" ]; then
+		chown -R "${uid}:${uid}" "${home_dir}/.local/share/applications/cyberdeck-windows-launchers.desktop" "${home_dir}/.local/share/cyberdeck"
+	fi
 }
 
 pkg_needs_root() {
@@ -299,6 +375,24 @@ PY
 		exit 1
 	fi
 	grep -q 'refusing later' "${tmp}/later.err"
+	export CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt"
+	export CYBERDECK_EXTRAS_SCOPE=system
+	steam=$(install_pkg steam)
+	printf '%s\n' "${steam}" | grep -q 'flatpak install -y --noninteractive --system flathub com.valvesoftware.Steam'
+	printf '%s\n' "${steam}" | grep -q 'apt-get install -y steam-devices'
+	printf '%s\n' "${steam}" | grep -q 'cyberdeck-nvidia-flatpak-gl --selected steam'
+	launchers=$(install_pkg windows-launchers)
+	printf '%s\n' "${launchers}" | grep -q 'flathub net.lutris.Lutris'
+	printf '%s\n' "${launchers}" | grep -q 'windows-launchers shortcut'
+	if grep -q sudo "${root}/firstboot/cyberdeck-lutris-launchers" "${root}/firstboot/cyberdeck-windows-launchers.desktop"; then
+		echo "Windows launcher shortcut uses sudo" >&2
+		exit 1
+	fi
+	if grep -q '^default:' "${root}/installer/calamares/modules/packagechooser@gamer.conf"; then
+		echo "Gamer page must not preselect anything" >&2
+		exit 1
+	fi
+	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
 	rm -rf "${tmp}"
 	echo "extras install self-test passed"
 	exit 0

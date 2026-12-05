@@ -16,3 +16,11 @@ AI	nodejs	nodejs	existing	nodejs			https://nodejs.org	Node.js 24, DeepSeek Harne
 AI	ghidra	ghidra	existing	ghidra			https://ghidra-sre.org	Reverse-engineering suite			
 Security	artex	artex_(testing_only)	existing	artex				Testing only. The warning must be accepted.			
 Utility	virtualbox-7.2	virtualbox-7.2	existing	virtualbox-7.2			https://www.virtualbox.org	Virtual machines			
+Gamer	steam	Steam	flatpak	com.valvesoftware.Steam	Large download		https://store.steampowered.com	Steam game store. Also installs Debian steam-devices for controllers.	apt:steam-devices		gamer
+Gamer	heroic	Heroic Games Launcher	flatpak	com.heroicgameslauncher.hgl	Large download		https://heroicgameslauncher.com	GOG, Epic, and Amazon Games.			gamer
+Gamer	lutris	Lutris	flatpak	net.lutris.Lutris	Large download		https://lutris.net	Installer for Windows games.			gamer
+Gamer	bottles	Bottles	flatpak	com.usebottles.bottles	Large download		https://usebottles.com	Windows programs in a bottle.			gamer
+Gamer	cartridges	Cartridges	flatpak	page.kramo.Cartridges	Large download		https://apps.kde.org/cartridges/	One library for games from several stores.			gamer
+Gamer	itch	itch app	flatpak	io.itch.itch	Large download		https://itch.io/app	The itch.io app.			gamer
+Gamer	windows-launchers	Windows game launchers (via Lutris)	flatpak	net.lutris.Lutris	Large download		https://lutris.net	Installs Lutris and a shortcut to the Battle.net, EA app, Ubisoft Connect, and Rockstar pages.			gamer
+Gamer	epic-launcher	Epic Games Store	disabled	https://launcher.epicgames.com/	96 MB		https://launcher.epicgames.com/	Coming when Epic publishes a stable package. The preview deb has no pinned checksum.		planned	gamer

@@ -1,0 +1,3 @@
+// Re-check the Flatpak NVIDIA GL extension after a driver package changes.
+// A miss must not fail apt.
+DPkg::Post-Invoke { "/usr/sbin/cyberdeck-nvidia-flatpak-gl --apt-hook || true"; };

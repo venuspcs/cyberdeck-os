@@ -1,0 +1,20 @@
+#!/bin/sh
+# Open the Lutris installer pages for the Windows launchers Richard asked
+# for on 28 Nov 2026. Lutris itself is installed with this shortcut.
+# Slugs checked on lutris.net on 5 Dec 2026.
+set -eu
+for url in \
+	https://lutris.net/games/battlenet/ \
+	https://lutris.net/games/ea-app/ \
+	https://lutris.net/games/ubisoft-connect/ \
+	https://lutris.net/games/rockstar-games-launcher/
+do
+	if command -v xdg-open >/dev/null 2>&1; then
+		xdg-open "${url}" || true
+	else
+		printf '%s\n' "${url}"
+	fi
+done
+if command -v flatpak >/dev/null 2>&1; then
+	flatpak run net.lutris.Lutris || true
+fi
