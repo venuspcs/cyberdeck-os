@@ -123,6 +123,14 @@ ok([page.b_refresh.text(), page.b_license.text(), page.b_install.text()] == ['Re
 ok(page.b_model_search.text() == 'Search', 'model search stays on the model database')
 ok(page.tools_box.title() == 'Installed Tools', 'Installed Tools is labeled')
 ok(page.database_box.title() == 'Model database', 'Model database is labeled')
+from PyQt6.QtWidgets import QGroupBox
+box_titles = []
+parent_lay = page.installed_box.parentWidget().layout()
+for i in range(parent_lay.count()):
+    widget = parent_lay.itemAt(i).widget()
+    if isinstance(widget, QGroupBox):
+        box_titles.append(widget.title())
+ok(box_titles[:4] == ['Installed Models', 'Model database', 'Installed Tools', 'Tools'], 'Local AI sections are models, database, installed tools, then tools')
 from sectionresize import HeightGrip, VerticalSection
 sections = [page.models_section, page.tools_section, page.catalog_section, page.results_section, page.log_section]
 ok(all(isinstance(s, VerticalSection) and isinstance(s.grip, HeightGrip) for s in sections), 'each Local AI list has its own resize grip')

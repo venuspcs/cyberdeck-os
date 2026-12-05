@@ -188,7 +188,6 @@ class LocalAiPage(QWidget):
         self.b_model_remove = QPushButton('Uninstall selected models…')
         self.b_model_remove.clicked.connect(self.uninstall_selected_models)
         iv.addWidget(self.b_model_remove)
-        sv.addWidget(self.installed_box)
         self.tools_box = QGroupBox('Installed Tools')
         tool_v = QVBoxLayout(self.tools_box)
         self.installed_tools = QTableWidget(0, 3)
@@ -202,10 +201,13 @@ class LocalAiPage(QWidget):
         self.b_tool_remove = QPushButton('Uninstall selected tools…')
         self.b_tool_remove.clicked.connect(self.uninstall_selected_tools)
         tool_v.addWidget(self.b_tool_remove)
-        sv.addWidget(self.tools_box)
         catalog = QGroupBox('Tools')
         self.catalog_box = catalog
         cv = QVBoxLayout(catalog)
+        self.tool_show_installed = QCheckBox('Show installed')
+        self.tool_show_installed.setChecked(False)
+        self.tool_show_installed.toggled.connect(lambda _on: self._paint_tools())
+        cv.addWidget(self.tool_show_installed)
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(['Install', 'Tool', 'What it does', 'Size', 'License', 'This machine'])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -229,7 +231,6 @@ class LocalAiPage(QWidget):
         row.addWidget(self.b_install)
         row.addStretch(1)
         cv.addLayout(row)
-        sv.addWidget(catalog)
         db = QGroupBox('Model database')
         self.database_box = db
         dv = QVBoxLayout(db)
@@ -285,7 +286,10 @@ class LocalAiPage(QWidget):
         self._pull_since = 0
         self._pull_timer = QTimer(self)
         self._pull_timer.timeout.connect(self._poll_pull)
+        sv.addWidget(self.installed_box)
         sv.addWidget(db)
+        sv.addWidget(self.tools_box)
+        sv.addWidget(catalog)
         log_box = QGroupBox('Install log')
         self.log_box = log_box
         lv = QVBoxLayout(log_box)
@@ -475,11 +479,10 @@ class LocalAiPage(QWidget):
             mark = mark_tool(tool, state, models=models)
             ranked.append((tool, mark))
         ranked.sort(key=lambda pair: ({'absent': 0, 'update': 1, 'installed': 2}.get(pair[1]['state'], 0), pair[0]['name'].lower()))
-        self.tools = [tool for tool, _mark in ranked]
-        self.table.setRowCount(len(self.tools))
-        for i, (t, mark) in enumerate(ranked):
-            self._fill_row(i, t, mark, storage.size_cell(t['size_label'], t.get('size_bytes') or 0, free))
-        self.table.resizeRowsToContents()
+        self._ranked = ranked
+        self._tool_free = free
+        self._all_tools = [tool for tool, _mark in ranked]
+        self._paint_tools()
         self._fill_installed_models(models)
         self._fill_installed_tools(state)
         missing = [t['id'] for t, mark in ranked if mark['state'] == 'missing']
@@ -504,8 +507,23 @@ class LocalAiPage(QWidget):
             self.installed_models.setCellWidget(i, 0, box)
             self.installed_models.setItem(i, 1, QTableWidgetItem(name))
 
+    def _paint_tools(self):
+        from . import storage
+        show = self.tool_show_installed.isChecked()
+        visible = []
+        for tool, mark in getattr(self, '_ranked', None) or []:
+            if mark['state'] == 'installed' and not show:
+                continue
+            visible.append((tool, mark))
+        self.tools = [tool for tool, _mark in visible]
+        free = getattr(self, '_tool_free', 0)
+        self.table.setRowCount(len(self.tools))
+        for i, (tool, mark) in enumerate(visible):
+            self._fill_row(i, tool, mark, storage.size_cell(tool['size_label'], tool.get('size_bytes') or 0, free))
+        self.table.resizeRowsToContents()
+
     def _fill_installed_tools(self, state):
-        self.installed_rows = installed_tool_rows(self.tools, state)
+        self.installed_rows = installed_tool_rows(getattr(self, '_all_tools', None) or self.tools, state)
         self.installed_tools.setRowCount(len(self.installed_rows))
         for i, row in enumerate(self.installed_rows):
             box = QCheckBox()
@@ -618,7 +636,8 @@ class LocalAiPage(QWidget):
             name += '  (recorded install is missing)'
         if mark['text']:
             name = f'{mark["text"]} — {name}'
-        values = (name, tool['summary'], size_text, tool['license'], f"{tool['fit_status']}: {tool['fit_reason']}")
+        machine = 'Installed' if mark['state'] == 'installed' else f"{tool['fit_status']}: {tool['fit_reason']}"
+        values = (name, tool['summary'], size_text, tool['license'], machine)
         for col, val in enumerate(values, start=1):
             item = QTableWidgetItem(val)
             if col == 1 and mark['state'] == 'installed':
