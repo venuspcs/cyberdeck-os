@@ -4,10 +4,10 @@ import fs from 'node:fs'; import path from 'node:path'; import { randomUUID, tim
 import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'
 import http from 'node:http'
 import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
-import { Router, isAgentModel } from './router.mjs'; import { Peers, loadAvg } from './peers.mjs'
-import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid } from './guard.mjs'
+import { Router, isAgentModel } from './router.mjs'; import { Peers, loadAvg, statusForSaved } from './peers.mjs'
+import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, peerTargetError, ownLanAddresses, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
-import { listenPeer, peerFetch } from './peerlink.mjs'
+import { listenPeer, peerFetch, clearHandshakeFailures, lockedOutPeers, peerFailureKind, peerResultMessage } from './peerlink.mjs'
 import { keyFingerprint, scanLan, startBeacon } from './peerscan.mjs'
 import { writePatch, runDsh, isComplete, unparsedToolCall, expectsWrittenFile, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask, requestedTests, missingRequestedTests } from './dsh.mjs'
 const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
@@ -153,7 +153,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.8', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.9', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -921,7 +921,11 @@ async function handle(req, res, surface) {
       const ctrl = bindAbort(req, res)
       return router.proxyChat(b, res, { admit: model => admitLocalModel(model), signal: ctrl.signal })
     }
-    if (p === '/api/status') return send(res, 200, { self: await selfInfo(), peers: peers.list(), deps: surface === 'peer' ? undefined : await deps.check(cfg) })
+    if (p === '/api/status') {
+      const status = { self: await selfInfo(), peers: peers.list(), deps: surface === 'peer' ? undefined : await deps.check(cfg) }
+      if (surface !== 'peer') Object.assign(status, peerBook())
+      return send(res, 200, status)
+    }
     if (p === '/api/shutdown' && req.method === 'POST') {
       send(res, 200, { stopping: true })
       setTimeout(() => { try { process.kill(process.pid, 'SIGTERM') } catch { /* already stopping */ } }, 30)
@@ -1052,15 +1056,30 @@ async function handle(req, res, surface) {
     }
     if (surface === 'local' && p === '/api/peers/test' && req.method === 'POST') {
       const b = await body(req)
+      const problem = peerTargetError(b.url || b.address || '')
+      if (problem) return send(res, 400, { ok: false, reason: 'rejected', error: problem, message: problem })
       let url
-      try { url = parsePeerInput(b.url || b.address || '') } catch (e) { return send(res, 400, { error: e.message }) }
-      const key = b.apiKey || cfg.apiKey
-      if (!key) return send(res, 400, { error: 'enter the pairing code first' })
+      try { url = parsePeerInput(b.url || b.address || '') } catch (e) { return send(res, 400, { ok: false, reason: 'rejected', error: e.message, message: e.message }) }
+      const typed = b.apiKey == null ? '' : String(b.apiKey).trim().toLowerCase()
+      if (b.apiKey != null && typed && !pairingAcceptable(typed)) return send(res, 400, { ok: false, reason: 'rejected', error: 'That pairing code is not valid. Generate a code on one machine and type that same code here.', message: 'That pairing code is not valid. Generate a code on one machine and type that same code here.' })
+      const key = typed || cfg.apiKey
+      if (!key) return send(res, 400, { ok: false, reason: 'rejected', error: 'enter the pairing code first', message: 'enter the pairing code first' })
       try {
         const r = await peerFetch({ ...cfg, apiKey: key }, url + '/api/peer/info', { timeout: 4000, listed: false })
+        if (!r.ok) {
+          const message = peerResultMessage({ ok: false, reason: 'unreachable' })
+          return send(res, 200, { ok: false, url, reason: 'unreachable', message, name: '' })
+        }
         const info = await r.json()
-        return send(res, 200, { ok: !!r.ok, url, name: info?.name || '', fingerprint: keyFingerprint(key) })
-      } catch (e) { return send(res, 200, { ok: false, url, error: e.message || 'no answer' }) }
+        const name = String(info?.name || '').slice(0, 80)
+        peers.noteIdentity(name, url)
+        const message = peerResultMessage({ ok: true, name })
+        return send(res, 200, { ok: true, url, reason: 'connected', name, message, fingerprint: keyFingerprint(key) })
+      } catch (e) {
+        const reason = peerFailureKind(e)
+        const message = peerResultMessage({ ok: false, reason })
+        return send(res, 200, { ok: false, url, reason, message, name: '' })
+      }
     }
     if (surface === 'local' && p === '/api/peers/scan' && req.method === 'POST') {
       if (!cfg.peer) cfg.peer = {}
@@ -1068,7 +1087,9 @@ async function handle(req, res, surface) {
       clearTimeout(scanListen)
       scanListen = setTimeout(() => { if (cfg.peer) cfg.peer.scanning = false }, 20000)
       scanListen.unref?.()
-      return send(res, 200, { found: await scanLan(1200) })
+      const found = await scanLan(1200)
+      for (const item of found) peers.noteIdentity(item?.name, item?.url)
+      return send(res, 200, { found, ...peerBook() })
     }
     send(res, 404, { error: 'not found' })
   } catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message }); else res.end(); if (e.status === 413 || e.status === 408) req.destroy() }
@@ -1080,9 +1101,18 @@ server.on('error', e => { console.error(e); process.exit(1) })
 let peerSrv = null
 let beacon = null
 let scanListen = null
+function peerBook() {
+  const lockouts = lockedOutPeers()
+  const savedPeers = peerAllowlist(cfg).map(url => {
+    const st = statusForSaved(url, peers.outcome(url), lockouts)
+    return { url, name: (cfg.peers?.names || {})[url] || '', status: st.label, state: st.status }
+  })
+  return { savedPeers, lockouts, moves: peers.moveList(), sameName: peers.sameName || null }
+}
 function peerSetupView() {
   const key = String(cfg.apiKey || '')
   const problem = pairingProblem(key)
+  const book = peerBook()
   return {
     enabled: !!cfg.peer?.enabled, port: cfg.peer?.port || PEER_PORT, portOpen: peerPortEnabled(cfg), hasKey: !!key,
     legacy: problem === 'short',
@@ -1093,7 +1123,8 @@ function peerSetupView() {
           ? 'Add the other machine to open the peer port. Until that address is listed, the port answers only to refuse the connection. Only a private network address can be added.'
           : '')),
     fingerprint: keyFingerprint(key),
-    allow: peerAllowlist(cfg).map(url => ({ url, name: (cfg.peers?.names || {})[url] || '' })),
+    allow: book.savedPeers,
+    ...book,
     hint: 'The window stays on 127.0.0.1. LAN access is off until you turn it on here and on the other machine. Both sides enter the same pairing code and add each other. Nothing connects before that. Allow TCP 8766 and UDP 8767 from the local network only. Do not open them to the internet.'
   }
 }
@@ -1131,6 +1162,8 @@ function applyPeerSetup(b) {
   }
   if (b.add) {
     const url = parsePeerInput(b.add.url || b.add.address || b.add)
+    const problem = peerTargetError(url, ownLanAddresses(), { allowLoopback: true })
+    if (problem) throw new Error(problem)
     if (!allow.includes(url)) allow.push(url)
     if (b.add.name) names[url] = String(b.add.name).slice(0, 80)
   }
@@ -1143,15 +1176,19 @@ function applyPeerSetup(b) {
     fs.writeFileSync(file, key + '\n', { mode: 0o600 })
     try { fs.chmodSync(file, 0o600) } catch { /* mode flag */ }
   }
+  let keyChanged = false
   if (b.generate) {
     apiKey = newPairingSecret()
     remember(apiKey)
+    keyChanged = true
   } else if (b.apiKey != null) {
     const typed = String(b.apiKey).trim().toLowerCase()
     if (!pairingAcceptable(typed)) throw new Error('That pairing code is not valid. Generate a code on one machine and type that same code here.')
     apiKey = typed
     remember(apiKey)
+    keyChanged = true
   }
+  if (keyChanged) clearHandshakeFailures()
   if (enabled && !pairingAcceptable(apiKey)) throw new Error('Set a pairing code first. Generate one here, or type the code from the other machine.')
   cfg.apiKey = apiKey
   cfg.peer = { ...(cfg.peer || {}), enabled, port: cfg.peer?.port || PEER_PORT }

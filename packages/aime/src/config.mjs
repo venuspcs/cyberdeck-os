@@ -54,7 +54,8 @@ export function loadGlobal() {
   if (!cfg.peer) cfg.peer = { enabled: false, port: PEER_PORT }
   if (process.env.AIME_PORT) cfg.listen.port = +process.env.AIME_PORT
   if (process.env.AIME_PEER_PORT) cfg.peer.port = +process.env.AIME_PEER_PORT
-  if (process.env.AIME_NODE_NAME) cfg.nodeName = process.env.AIME_NODE_NAME
+  if (!String(cfg.nodeName || '').trim()) cfg.nodeName = os.hostname()
+  if (String(process.env.AIME_NODE_NAME || '').trim()) cfg.nodeName = String(process.env.AIME_NODE_NAME).trim()
   if (process.env.AIME_OLLAMA_URL) cfg.providers.ollama.baseURL = process.env.AIME_OLLAMA_URL
   if (!loopbackBase(cfg.providers?.ollama?.baseURL)) cfg.providers.ollama.baseURL = 'http://127.0.0.1:11434/v1'
   if (process.env.AIME_STATIC_PEERS) cfg.peers.allow = process.env.AIME_STATIC_PEERS.split(',').filter(Boolean)

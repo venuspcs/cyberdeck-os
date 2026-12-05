@@ -1,5 +1,13 @@
 # AIME changelog
 
+## 1.0.9
+
+- A computer that fails the pairing handshake too many times is blocked for 10 minutes, then it can try again. A successful handshake clears that block. Typing the pairing code again clears every block. The Peers page names the address and how many minutes are left.
+- Add peer checks the address before it saves. This computer's own addresses, loopback, addresses that are not on the local network, and bad ports are refused. AIME then tries the address and says whether it connected, whether nothing answered, or whether the pairing code does not match. An address that does not answer can still be saved, after you confirm.
+- Each saved peer shows Connected, Not answering, Code mismatch, or Locked out. Each one has Test and Remove.
+- If a saved peer answers from a new address, AIME asks before it changes the saved address.
+- A machine with no name uses this computer's hostname. If the other machine uses the same name, AIME says so and tells you to rename one in Settings.
+
 ## 1.0.8
 
 - Pairing accepts a code typed on both machines. Ticking LAN access with no code generates one and shows it. The peer port listens once that code is set, and only an added address is allowed to use it.
