@@ -57,4 +57,32 @@ grep -q "themes/breeze/Main.qml" "$root/build/amd64/config/hooks/normal/0600-cyb
 for f in firstboot/cyberdeck-gpu installer/cyberdeck-installed-fix build/amd64/config/hooks/normal/0600-cyberdeck-apply.hook.chroot; do grep -q "install -d -o sddm -g sddm /var/lib/sddm" "$root/$f"; done
 grep -q "cyberdeck-sddm.conf" "$root/build/amd64/auto/config"
 grep -q "theme.conf.user" "$root/installer/cyberdeck-apply-image"
+grep -q -- '--memtest memtest86+' "$root/build/amd64/auto/config"
+grep -q 'InputMethod=qtvirtualkeyboard' "$root/branding/image/sddm-cyberdeck.conf"
+grep -q 'Fingerprint=false' "$root/branding/image/kscreenlockerrc"
+grep -q 'dialout' "$root/installer/calamares/modules/users.conf"
+grep -q 'packagechooser' "$root/installer/calamares/settings.conf"
+grep -q 'default: artex' "$root/installer/calamares/modules/packagechooser.conf"
+grep -q 'For Testing Purposes Only' "$root/installer/calamares/modules/cyberdeckextras/main.py"
+grep -q 'cyberdeck-os-amd64-full.hybrid.iso.part-' "$root/.github/workflows/release.yml"
+grep -q 'cyberdeck-os-amd64-lite.hybrid.iso.part-' "$root/.github/workflows/release.yml"
+if grep -q 'cyberdeck-os-amd64-amd64.hybrid.iso.part' "$root/.github/workflows/release.yml"; then
+	echo 'release asset glob still uses the old amd64-amd64 name' >&2
+	exit 1
+fi
+if grep -q 'plymouth-set-default-theme cyberdeck-sitebg' "$root/installer/cyberdeck-apply-image"; then
+	echo 'optional Plymouth theme must not become the default' >&2
+	exit 1
+fi
+if grep -q 'branding/image/cyberdeck.sources' "$root/installer/cyberdeck-apply-image"; then
+	echo 'do not copy cyberdeck.sources over the keyring conffile' >&2
+	exit 1
+fi
+while read -r name; do
+	case "${name}" in
+		""|\#*) continue ;;
+	esac
+	printf '%s\n' "$lite" | grep -qx "$name"
+	printf '%s\n' "$(cat "$here/ci.list.chroot")" | grep -qx "$name"
+done < "$here/beta31.list"
 echo PASS amd64 profiles

@@ -2,6 +2,26 @@
 
 Draft notes for the next image. Nothing here is a published GitHub Release until that image is tagged.
 
+## Beta 3.1
+
+### One Conky HUD at login
+
+The HUD window is a normal window, so KDE's session manager saved it at logout and opened it again at the next login, on top of the HUD started by the autostart entry. On the Rig that saved session listed both `~/.config/cyberdeck/conky.conf` and `/etc/cyberdeck/conky.conf`. Adding `conky` to `[General] excludeApps` in `ksmserverrc` left a single HUD. That setting is the system KDE default at `/etc/xdg/ksmserverrc`, installed with the Conky autostart files. Existing entries in `excludeApps` stay (`cyberdeck-conky-session` and `spectacle`).
+
+The session file is copied into the image with the Conky autostart files. Discover does not deliver it. An in-place machine gets it by running `cyberdeck-apply-image` again. A new install gets it from `cyberdeck-installed-fix`. An account's `~/.config/ksmserverrc` overrides `/etc/xdg/ksmserverrc` and keeps the extra HUD until that file is replaced. Both scripts replace it for each account under `/home`.
+
+The Conky switch starts `/usr/bin/cyberdeck-conky-session`, the same program the autostart entry runs. The static `/etc/cyberdeck/conky.conf` is no longer installed.
+
+### Private test image
+
+Beta 3.1 is a Lite and a Full AMD64 image for hardware testing. The planned tag is `v0.6.1-beta3.1`, and that release stays a draft. It has not been booted on real hardware. The public download is still Beta 3 (Scythe).
+
+The image installs `cyberdeck-archive-keyring` (version 2026.12.05, including the apt pin). It does not write `cyberdeck.sources` itself. Publishing 2026.12.05 to the live apt repository needs the signing key.
+
+`cyberdeck-theme` changes only the lock-screen wallpaper keys. A lock timeout set by the user stays put.
+
+Also in this image, and untested on hardware: Maliit in the session, Qt Virtual Keyboard on the login screen, a 15-second shutdown timeout with 90 seconds for Docker and containerd, memtest86+, lm-sensors, auto-rotate when a touchscreen and accelerometer are present, button and tablet tools, and the microcontroller tools listed in [docs/BETA3.1.md](docs/BETA3.1.md). Nomad is not `compose stop`ped at shutdown. That would mark its `unless-stopped` containers, so Nomad, Open WebUI, and the Nomad Ollama would stay down after reboot. dockerd stops them. Arduino IDE 2, arduino-cli, PlatformIO, and ufbt are upstream builds installed during the image build. Flipper One's released host tool in Debian is `rockusb`. The on-device Flipper OS installer is not embedded.
+
 ## Beta 3 (Scythe)
 
 Published as the pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), with a Full and a Lite ISO.

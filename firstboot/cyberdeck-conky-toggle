@@ -17,6 +17,6 @@ else
 	if [ -f "$auto" ]; then
 		sed -i 's/^X-GNOME-Autostart-enabled=.*/X-GNOME-Autostart-enabled=true/' "$auto" || true
 	fi
-	conky -c /etc/cyberdeck/conky.conf >/dev/null 2>&1 &
+	/usr/bin/cyberdeck-conky-session >/dev/null 2>&1 &
 	echo "Conky HUD on"
 fi

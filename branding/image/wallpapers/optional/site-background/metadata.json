@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Cyberdeck OS"
+            }
+        ],
+        "Id": "cyberdeck-site-background",
+        "License": "All rights reserved",
+        "Name": "Site Background (optional)"
+    }
+}

@@ -12,7 +12,7 @@ The checklists under the milestones are the original planning list. Those boxes 
 - [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The current download is Beta 3.
 - [x] **Beta 2 (Harrow).** In-place upgrade on the maintainer's test machines: an Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti. Both booted Plasma on Wayland. No public ISO, and no `v0.5.0-beta2` tag.
 - [x] **Beta 3 (Scythe)**, [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Public pre-release with a Full and a Lite ISO.
-- [ ] **Beta 3.1.** Fixes and additions from Beta 3 hardware testing, for every ISO. The full list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt) and below.
+- [ ] **Beta 3.1.** Private test images, tag `v0.6.1-beta3.1`, kept as a draft release. Not a public download, and not tested on real hardware. The item list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt). The image summary and hardware checklist are in [BETA3.1.md](BETA3.1.md).
 - [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 ## Milestone 0 — Planning baseline
@@ -170,11 +170,15 @@ Shutdown and reboot hang (Lite with Nomad, all ISOs)
   processes, until Ctrl+Alt+Del is pressed.
 - Ship /etc/systemd/system.conf.d/10-cyberdeck-shutdown.conf with [Manager]
   DefaultTimeoutStopSec=15s.
-- Stop Nomad before docker.service goes down: a cyberdeck-nomad-stop.service ordered
-  Before=docker.service (so it stops first) running `docker compose -f
-  /library/nomad/compose.yml stop -t 10` and the same for supply.yml; or set
-  stop_grace_period in both compose files. Check docker.service KillMode (leave the
-  default control-group so containers' shims are killed with the unit).
+- Do not `docker compose stop` Nomad at shutdown. The compose projects use
+  `restart: unless-stopped`. A manual stop marks the containers stopped, so
+  Nomad, Open WebUI, and the Nomad Ollama stay down after every reboot.
+  dockerd already stops running containers with their own stop timeouts.
+  Exempt docker.service and containerd.service from the 15s cap with
+  TimeoutStopSec=90 so MySQL and Qdrant can finish. Docker CE ships
+  docker.service with KillMode=process, not control-group, so stopping
+  the unit does not by itself kill container shims. dockerd is what
+  stops the containers during that 90 seconds.
 - Seen on the Getac and left alone, with no kernel parameters added: a correctable NVMe
   PCIe RxErr at shutdown (harmless) and "watchdog did not stop".
 

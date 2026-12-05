@@ -43,7 +43,6 @@ rm -f /etc/sudoers.d/cyberdeck-session /etc/sudoers.d/10-installer
 install -d -m 0755 /etc/xdg /etc/skel/.config /etc/cyberdeck
 install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
-install -m 0644 "$B/conky.conf" /etc/cyberdeck/conky.conf
 if [ -f "$B/ksmserverrc" ]; then
 	install -m 0644 "$B/ksmserverrc" /etc/xdg/ksmserverrc
 	install -m 0644 "$B/ksmserverrc" /etc/skel/.config/ksmserverrc
@@ -145,6 +144,30 @@ if [ -f "$B/wallpapers/daybreak-2560x1600.jpg" ]; then
 	install -m 0644 "$B/wallpapers/daybreak-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
 	install -m 0644 "$B/wallpapers/nightwatch-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/nightwatch-2560x1600.jpg
 fi
+# Optional art. These paths are not the Daybreak, Nightwatch, GRUB, Plymouth, or SDDM defaults.
+if [ -d "$B/wallpapers/optional/site-background" ]; then
+	rm -rf /usr/share/wallpapers/cyberdeck-site-background
+	mkdir -p /usr/share/wallpapers/cyberdeck-site-background
+	cp -a "$B/wallpapers/optional/site-background/." /usr/share/wallpapers/cyberdeck-site-background/
+fi
+if [ -d "$B/wallpapers/optional/cyberdeck-os-banner" ]; then
+	rm -rf /usr/share/wallpapers/cyberdeck-os-banner
+	mkdir -p /usr/share/wallpapers/cyberdeck-os-banner
+	cp -a "$B/wallpapers/optional/cyberdeck-os-banner/." /usr/share/wallpapers/cyberdeck-os-banner/
+fi
+if [ -d "$B/grub/optional" ]; then
+	mkdir -p /usr/share/grub/themes/cyberdeck/optional
+	cp -a "$B/grub/optional/." /usr/share/grub/themes/cyberdeck/optional/
+fi
+if [ -d "$B/plymouth/cyberdeck-sitebg" ]; then
+	rm -rf /usr/share/plymouth/themes/cyberdeck-sitebg
+	mkdir -p /usr/share/plymouth/themes/cyberdeck-sitebg
+	cp -a "$B/plymouth/cyberdeck-sitebg/." /usr/share/plymouth/themes/cyberdeck-sitebg/
+fi
+if [ -d "$B/sddm/optional" ]; then
+	mkdir -p /usr/share/wallpapers/cyberdeck/optional
+	cp -a "$B/sddm/optional/." /usr/share/wallpapers/cyberdeck/optional/
+fi
 # Breeze login screen: Cyberdeck wallpaper instead of KDE's stock one.
 if [ -d /usr/share/sddm/themes/breeze ]; then
 	bg=/usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
@@ -238,6 +261,56 @@ install -m 0644 "$B/cyberdeck-chrome.service" /etc/systemd/system/cyberdeck-chro
 install -m 0644 "$B/cyberdeck-chrome.timer" /etc/systemd/system/cyberdeck-chrome.timer
 install -m 0644 "$B/cyberdeck-extras.service" /etc/systemd/system/cyberdeck-extras.service
 install -m 0644 "$B/cyberdeck-extras.timer" /etc/systemd/system/cyberdeck-extras.timer
+
+# The keyring package owns cyberdeck.sources. Do not copy that file here.
+# A second copy makes apt stop and ask which conffile to keep.
+keyring_deb=$(find /usr/share/cyberdeck -maxdepth 1 -name 'cyberdeck-archive-keyring_*.deb' -print -quit || true)
+if [ -n "${keyring_deb}" ]; then
+	dpkg -i "${keyring_deb}"
+fi
+if [ -f "$B/systemd/10-cyberdeck-shutdown.conf" ]; then
+	install -D -m 0644 "$B/systemd/10-cyberdeck-shutdown.conf" \
+		/etc/systemd/system.conf.d/10-cyberdeck-shutdown.conf
+fi
+# compose stop marks unless-stopped containers as stopped, so Nomad stays
+# down after reboot. Remove that unit if an earlier image installed it.
+# dockerd stops the containers. docker and containerd get 90s to finish.
+systemctl disable cyberdeck-nomad-stop.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/cyberdeck-nomad-stop.service \
+	/etc/systemd/system/docker.service.wants/cyberdeck-nomad-stop.service \
+	/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-stop.service
+if [ -x /usr/libexec/cyberdeck/cyberdeck-nomad-stop ]; then
+	# Replace a script that still runs compose stop. The image copy is a no-op.
+	if grep -v '^[[:space:]]*#' /usr/libexec/cyberdeck/cyberdeck-nomad-stop | grep -E -q 'docker[[:space:]]+compose|docker-compose|compose[[:space:]]+stop'; then
+		printf '%s\n' '#!/bin/sh' 'echo "cyberdeck-nomad-stop: not stopping containers; dockerd owns shutdown" >&2' 'exit 0' \
+			> /usr/libexec/cyberdeck/cyberdeck-nomad-stop
+		chmod 755 /usr/libexec/cyberdeck/cyberdeck-nomad-stop
+	fi
+fi
+for drop in \
+	docker.service.d/cyberdeck-stop-timeout.conf \
+	containerd.service.d/cyberdeck-stop-timeout.conf
+do
+	if [ -f "$B/systemd/${drop}" ]; then
+		install -D -m 0644 "$B/systemd/${drop}" "/etc/systemd/system/${drop}"
+	fi
+done
+if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
+	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \
+		/etc/systemd/system/cyberdeck-iio-sensor-proxy.service
+fi
+if [ -f "$B/systemd/cyberdeck-lock-auth.service" ]; then
+	install -m 0644 "$B/systemd/cyberdeck-lock-auth.service" \
+		/etc/systemd/system/cyberdeck-lock-auth.service
+fi
+if [ -x /usr/sbin/cyberdeck-lock-auth ]; then
+	/usr/sbin/cyberdeck-lock-auth || true
+fi
+for unit in input-remapper.service cyberdeck-iio-sensor-proxy.service cyberdeck-lock-auth.service; do
+	if [ -e "/lib/systemd/system/${unit}" ] || [ -e "/etc/systemd/system/${unit}" ] || [ -e "/usr/lib/systemd/system/${unit}" ]; then
+		systemctl enable "${unit}" || true
+	fi
+done
 
 if [ "${1:-}" = "--packages" ]; then
 	profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)
@@ -422,7 +495,32 @@ if [ "${1:-}" = "--packages" ]; then
 		echo "AIME bundle is not version 1.0.6." >&2
 		exit 1
 	fi
-	flatpak install -y --system --noninteractive "${aime_fp}"
+	# flatpak info needs /proc/sys/kernel/random/boot_id, which the chroot
+	# does not have. The runtime tree is the check that works here.
+	runtime_dir=/var/lib/flatpak/runtime/org.freedesktop.Platform/x86_64/25.08
+	if [ ! -d "${runtime_dir}" ]; then
+		flatpak install -y --noninteractive --system flathub \
+			org.freedesktop.Platform/x86_64/25.08
+	fi
+	aime_log=$(mktemp)
+	if ! flatpak install -y --system --noninteractive "${aime_fp}" >"${aime_log}" 2>&1; then
+		cat "${aime_log}" >&2
+		# Only the Flathub redirect is retried, and only onto a runtime
+		# that is already on disk. Any other failure stops the build.
+		# The GL extension is installed from the existing remote first so
+		# --no-deps does not leave the app without it.
+		if grep -q 'Number of redirects hit maximum amount' "${aime_log}" \
+			&& [ -d "${runtime_dir}" ]; then
+			echo "Flathub redirected while loading the bundle runtime repo. Installing the app onto the runtime already present."
+			flatpak install -y --noninteractive --system flathub \
+				org.freedesktop.Platform.GL.default/x86_64/25.08
+			flatpak install -y --system --noninteractive --no-deps "${aime_fp}"
+		else
+			rm -f "${aime_log}"
+			exit 1
+		fi
+	fi
+	rm -f "${aime_log}"
 	# flatpak info needs /proc/sys/kernel/random/boot_id. The app tree
 	# is the check that works in the live-build chroot.
 	if [ ! -d /var/lib/flatpak/app/io.github.venuspcs.AIME ]; then

@@ -1,0 +1,6 @@
+---
+type: "job"
+name: "cyberdeckextras"
+interface: "python"
+script: "main.py"
+noconfig: true

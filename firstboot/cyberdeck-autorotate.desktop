@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cyberdeck auto-rotate
+Comment=Turn on automatic rotation when this device has a touchscreen and an accelerometer
+Exec=/usr/bin/cyberdeck-autorotate
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=1
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

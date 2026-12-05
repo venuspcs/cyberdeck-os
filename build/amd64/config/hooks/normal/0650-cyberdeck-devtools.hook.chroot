@@ -1,0 +1,55 @@
+#!/bin/sh
+# Tools that are legal to redistribute but are not in Debian 13.
+# Arduino IDE 2 is AGPL-3.0. arduino-cli is GPL-3.0. Both are the upstream
+# Linux builds. PlatformIO core is Apache-2.0. ufbt is GPL-3.0.
+# Nothing here is committed as a binary. Flipper One's released host tool
+# is the Debian rockusb package, installed from the package list.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+
+install -d -m 0755 /opt/arduino-ide /usr/local/bin /usr/share/applications
+
+ide_url=https://github.com/arduino/arduino-ide/releases/download/2.3.11/arduino-ide_2.3.11_Linux_64bit.AppImage
+ide_sha=f243f8f894ebec50cbdf0e4decc4f31dd16f22254250de6243eab80ed83d3a90
+cli_url=https://github.com/arduino/arduino-cli/releases/download/v1.6.0/arduino-cli_1.6.0_Linux_64bit.tar.gz
+cli_sha=321ee249f44c78053234fec0f36101092bc6021bf24939e15e0cc2449c5ed250
+
+tmp=$(mktemp -d)
+trap 'rm -rf "${tmp}"' EXIT
+curl -fsSL -o "${tmp}/arduino-ide.AppImage" "${ide_url}"
+echo "${ide_sha}  ${tmp}/arduino-ide.AppImage" | sha256sum -c -
+install -m 0755 "${tmp}/arduino-ide.AppImage" /opt/arduino-ide/arduino-ide.AppImage
+curl -fsSL -o "${tmp}/arduino-cli.tar.gz" "${cli_url}"
+echo "${cli_sha}  ${tmp}/arduino-cli.tar.gz" | sha256sum -c -
+tar -xzf "${tmp}/arduino-cli.tar.gz" -C "${tmp}"
+cli=$(find "${tmp}" -type f -name arduino-cli -print -quit)
+if [ -z "${cli}" ]; then
+	echo "arduino-cli tarball did not contain arduino-cli" >&2
+	exit 1
+fi
+install -m 0755 "${cli}" /usr/local/bin/arduino-cli
+
+python3 -m venv /opt/cyberdeck-devtools
+/opt/cyberdeck-devtools/bin/pip install --disable-pip-version-check --no-cache-dir \
+	'platformio==6.2.0' 'ufbt==0.2.6'
+ln -sfn /opt/cyberdeck-devtools/bin/platformio /usr/local/bin/platformio
+ln -sfn /opt/cyberdeck-devtools/bin/pio /usr/local/bin/pio
+ln -sfn /opt/cyberdeck-devtools/bin/ufbt /usr/local/bin/ufbt
+
+cat > /usr/share/applications/arduino-ide.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Arduino IDE 2
+GenericName=Arduino IDE
+Comment=Arduino IDE 2. Official Linux build, AGPL-3.0. Not the older Debian IDE.
+Exec=env APPIMAGE_EXTRACT_AND_RUN=1 /opt/arduino-ide/arduino-ide.AppImage %f
+Icon=applications-electronics
+Terminal=false
+Categories=Development;Electronics;
+StartupNotify=true
+EOF
+
+test -x /usr/local/bin/arduino-cli
+test -x /usr/local/bin/ufbt
+test -x /usr/local/bin/platformio
+test -x /opt/arduino-ide/arduino-ide.AppImage

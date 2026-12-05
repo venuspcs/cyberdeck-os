@@ -10,7 +10,7 @@ AIME, the offline AI agent, has its own release track. Versions, install notes, 
 
 Cyberdeck OS is a free, open-source Linux system for cyberdecks, homestead computers, and anyone who wants a machine that can carry an offline library. It is a Debian 13 live system you can also install. Its job is to run Project Nomad, a set of apps on this computer (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), without turning the disk into a general-purpose download pile.
 
-The current public download is **Beta 3 (Scythe)**, pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), on the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). It is two AMD64 images, Full and Lite. Join the parts, check `SHA256SUMS`, then write a USB. The step-by-step is [INSTALL.md](INSTALL.md). The Beta 3 release notes say to use a USB of 16 GB or larger for Full and 4 GB or larger for Lite. The install guide also says 8 GB or larger. Pick a stick that can hold the image you joined. Writing the stick erases it.
+The current public download is **Beta 3 (Scythe)**, pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), on the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). It is two AMD64 images, Full and Lite. Join the parts, check `SHA256SUMS`, then write a USB. The step-by-step is [INSTALL.md](INSTALL.md). The Beta 3 release notes say to use a USB of 16 GB or larger for Full and 4 GB or larger for Lite. The install guide also says 8 GB or larger. Pick a stick that can hold the image you joined. Writing the stick erases it. Beta 3.1 (`v0.6.1-beta3.1`) is a private draft for hardware testing. It is not this public download, and it has not been tested on real hardware. See [BETA3.1.md](BETA3.1.md).
 
 ## Key features
 
@@ -102,7 +102,7 @@ New for 3.1, for tablets, keyboards, and mice:
 
 Also on the list:
 
-- A shutdown hang. With Nomad running, shutdown can wait on leftover container processes until Ctrl+Alt+Del. The plan is a 15-second stop timeout and a service that stops Nomad before Docker shuts down.
+- A shutdown hang. With Nomad running, shutdown can wait on leftover container processes until Ctrl+Alt+Del. The image sets a 15-second stop timeout. `docker.service` and `containerd.service` get 90 seconds so MySQL and Qdrant can finish. It does not `compose stop` Nomad, because those containers use `unless-stopped` and a manual stop leaves them down after reboot.
 - Install Extras and a Nomad page inside the installer.
 - A signed apt repository so machines can update without reflashing. It was not built for Beta 3. The workflow does not publish until a signing key is supplied outside the repository, and GitHub Pages stays off.
 - A Secure Boot Machine Owner Key step for VirtualBox in Install Extras. The branch already has a menu tool that signs VirtualBox and NVIDIA modules with a key for that machine. The next reboot still enrolls the key on the blue screen.

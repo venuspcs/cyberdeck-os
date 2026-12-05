@@ -309,14 +309,7 @@ def apply_desktop(wall, scheme):
         subprocess.run(["plasma-apply-colorscheme", scheme], check=False)
     if not wall:
         return
-    lock = Path.home() / ".config" / "kscreenlockerrc"
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    lock.write_text(
-        "[Greeter]\nWallpaperPlugin=org.kde.image\n\n"
-        "[Greeter][Wallpaper][org.kde.image][General]\n"
-        f"Image={wall}\nFillMode=2\n",
-        encoding="utf-8",
-    )
+    apply_lock_wallpaper(config_home() / ".config" / "kscreenlockerrc", wall)
     apply_lock_and_browser(wall)
 
 
@@ -342,6 +335,142 @@ def sync_gtk(mode):
         ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", color_scheme],
     ):
         subprocess.run(args, check=False)
+
+
+def lock_wallpaper_commands(config_file, wall):
+    """kwriteconfig6 calls that touch only the greeter wallpaper keys."""
+    tool = os.environ.get("CYBERDECK_KWRITECONFIG", "kwriteconfig6")
+    base = [tool, "--file", str(config_file)]
+    nested = [
+        "--group",
+        "Greeter",
+        "--group",
+        "Wallpaper",
+        "--group",
+        "org.kde.image",
+        "--group",
+        "General",
+    ]
+    return [
+        base + ["--group", "Greeter", "--key", "WallpaperPlugin", "org.kde.image"],
+        base + nested + ["--key", "Image", wall],
+        base + nested + ["--key", "FillMode", "2"],
+    ]
+
+
+def apply_lock_wallpaper(config_file, wall):
+    """Change the lock-screen wallpaper without rewriting the rest of the file."""
+    import subprocess
+
+    path = Path(config_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_text("", encoding="utf-8")
+    for cmd in lock_wallpaper_commands(path, wall):
+        subprocess.run(cmd, check=False)
+
+
+def self_test_lock_wallpaper():
+    import stat
+    import tempfile
+
+    tmp = Path(tempfile.mkdtemp())
+    home = tmp / "home"
+    lock = home / ".config" / "kscreenlockerrc"
+    lock.parent.mkdir(parents=True)
+    lock.write_text(
+        "[Daemon]\nAutolock=true\nTimeout=42\nLockOnResume=false\n\n"
+        "[Greeter]\nWallpaperPlugin=org.kde.image\n",
+        encoding="utf-8",
+    )
+    fake = tmp / "kwriteconfig6"
+    fake.write_text(
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "path = None\n"
+        "groups = []\n"
+        "key = None\n"
+        "value = None\n"
+        "i = 0\n"
+        "while i < len(args):\n"
+        "    a = args[i]\n"
+        "    if a == '--file':\n"
+        "        path = args[i + 1]; i += 2; continue\n"
+        "    if a == '--group':\n"
+        "        groups.append(args[i + 1]); i += 2; continue\n"
+        "    if a == '--key':\n"
+        "        key = args[i + 1]; i += 2; continue\n"
+        "    value = a; i += 1\n"
+        "section = ']['.join(groups)\n"
+        "header = '[' + section + ']'\n"
+        "text = Path(path).read_text(encoding='utf-8') if Path(path).exists() else ''\n"
+        "lines = text.splitlines()\n"
+        "out = []\n"
+        "in_sec = False\n"
+        "wrote = False\n"
+        "seen = False\n"
+        "for line in lines:\n"
+        "    if line.startswith('[') and line.endswith(']'):\n"
+        "        if in_sec and not wrote:\n"
+        "            out.append(key + '=' + value)\n"
+        "            wrote = True\n"
+        "        in_sec = line == header\n"
+        "        if in_sec:\n"
+        "            seen = True\n"
+        "        out.append(line)\n"
+        "        continue\n"
+        "    if in_sec and line.startswith(key + '='):\n"
+        "        out.append(key + '=' + value)\n"
+        "        wrote = True\n"
+        "        continue\n"
+        "    out.append(line)\n"
+        "if not seen:\n"
+        "    if out and out[-1] != '':\n"
+        "        out.append('')\n"
+        "    out.append(header)\n"
+        "    out.append(key + '=' + value)\n"
+        "elif in_sec and not wrote:\n"
+        "    out.append(key + '=' + value)\n"
+        "Path(path).write_text('\\n'.join(out) + '\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    os.environ["CYBERDECK_KWRITECONFIG"] = str(fake)
+    os.environ["CYBERDECK_THEME_HOME"] = str(home)
+    apply_lock_wallpaper(lock, "/usr/share/wallpapers/cyberdeck/nightwatch.jpg")
+    text = lock.read_text(encoding="utf-8")
+    for needle in (
+        "Timeout=42",
+        "LockOnResume=false",
+        "Autolock=true",
+        "WallpaperPlugin=org.kde.image",
+        "Image=/usr/share/wallpapers/cyberdeck/nightwatch.jpg",
+        "FillMode=2",
+    ):
+        if needle not in text:
+            print(f"lock file lost or missed {needle}:\n{text}", file=sys.stderr)
+            sys.exit(1)
+    if text.count("[Daemon]") != 1:
+        print(text, file=sys.stderr)
+        sys.exit(1)
+    import shutil
+
+    real = shutil.which("kwriteconfig6")
+    if real:
+        real_home = tmp / "real"
+        real_lock = real_home / ".config" / "kscreenlockerrc"
+        real_lock.parent.mkdir(parents=True)
+        real_lock.write_text("[Daemon]\nTimeout=7\n", encoding="utf-8")
+        os.environ["CYBERDECK_KWRITECONFIG"] = real
+        os.environ["CYBERDECK_THEME_HOME"] = str(real_home)
+        apply_lock_wallpaper(real_lock, "/tmp/wall.jpg")
+        real_text = real_lock.read_text(encoding="utf-8")
+        if "Timeout=7" not in real_text or "FillMode=2" not in real_text.splitlines():
+            print(real_text, file=sys.stderr)
+            sys.exit(1)
+    print("lock wallpaper self-test passed")
 
 
 def apply_lock_and_browser(wall):
@@ -422,6 +551,9 @@ def watch():
 
 
 def main():
+    if "--self-test" in sys.argv:
+        self_test_lock_wallpaper()
+        return
     if "--drop-hidden-override" in sys.argv:
         index = sys.argv.index("--drop-hidden-override")
         if index + 1 >= len(sys.argv):
