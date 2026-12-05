@@ -7,7 +7,7 @@ Actions=mount;flash;
 
 [Desktop Action mount]
 Name=Mount disk image
-Exec=udisksctl loop-setup -f %f
+Exec=/usr/bin/cyberdeck-image-mount %f
 
 [Desktop Action flash]
 Name=Flash with Etcher

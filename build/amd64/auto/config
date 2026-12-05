@@ -242,6 +242,7 @@ install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-launchers.desktop" config/i
 install -m 0644 "${ROOT}/firstboot/windows-launchers.txt" config/includes.chroot_after_packages/usr/share/cyberdeck/windows-launchers.txt
 install -m 0644 "${ROOT}/firstboot/cyberdeck-image-tools.desktop" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-image-tools.desktop
 install -m 0755 "${ROOT}/firstboot/cyberdeck-etcher-flash" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-etcher-flash
+install -m 0755 "${ROOT}/firstboot/cyberdeck-image-mount" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-image-mount
 install -m 0644 "${ROOT}/branding/image/99cyberdeck-nvidia-flatpak" config/includes.chroot_after_packages/etc/apt/apt.conf.d/99cyberdeck-nvidia-flatpak
 cp "${ROOT}/branding/image/org.cyberdeck.extras.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.extras.policy
 cp "${ROOT}/firstboot/cyberdeck-artex-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-install

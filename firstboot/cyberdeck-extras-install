@@ -222,13 +222,16 @@ install_etcher_service_menu() {
 	repo=$(CDPATH= cd -- "${here}/.." && pwd)
 	desktop=/usr/share/cyberdeck/cyberdeck-image-tools.desktop
 	flash=/usr/share/cyberdeck/cyberdeck-etcher-flash
+	mounter=/usr/share/cyberdeck/cyberdeck-image-mount
 	if [ ! -f "${desktop}" ]; then
 		desktop=${repo}/firstboot/cyberdeck-image-tools.desktop
 		flash=${repo}/firstboot/cyberdeck-etcher-flash
+		mounter=${repo}/firstboot/cyberdeck-image-mount
 	fi
 	install -d -m 0755 /usr/share/kio/servicemenus /usr/bin
 	install -m 0644 "${desktop}" /usr/share/kio/servicemenus/cyberdeck-image-tools.desktop
 	install -m 0755 "${flash}" /usr/bin/cyberdeck-etcher-flash
+	install -m 0755 "${mounter}" /usr/bin/cyberdeck-image-mount
 }
 
 install_apt_source() {
@@ -548,6 +551,8 @@ PY
 	printf '%s\n' "${etcher}" | grep -q '7e0d0e0986e5d0f3d9c03a4c0004f9891235150e0da99fa0bc332d8c03f1a4c0'
 	printf '%s\n' "${etcher}" | grep -q 'apt-get install -y balena-etcher_2.1.9_amd64.deb'
 	printf '%s\n' "${etcher}" | grep -q 'etcher service menu'
+	grep -q 'Exec=/usr/bin/cyberdeck-image-mount %f' "${root}/firstboot/cyberdeck-image-tools.desktop"
+	"${root}/firstboot/cyberdeck-image-mount" --self-test
 	if grep -q sudo "${root}/firstboot/cyberdeck-image-tools.desktop" "${root}/firstboot/cyberdeck-etcher-flash"; then
 		echo "Etcher actions use sudo" >&2
 		exit 1

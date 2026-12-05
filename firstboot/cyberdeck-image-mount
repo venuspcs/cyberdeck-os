@@ -1,0 +1,72 @@
+#!/bin/sh
+# Mount a disk image for the desktop user. udisks does the work, so no
+# root command is used. An ISO mounts as one filesystem; a raw disk image
+# mounts each partition it has.
+set -u
+udisks=${CYBERDECK_UDISKSCTL:-udisksctl}
+
+if [ "${1:-}" = --self-test ]; then
+	tmp=$(mktemp -d)
+	cat > "${tmp}/udisksctl" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$STUB_LOG"
+case "$1" in
+	loop-setup) echo "Mapped file $4 as /dev/loop7." ;;
+	mount)
+		case "$3" in
+			/dev/loop7) [ "${STUB_WHOLE:-1}" = 1 ] || exit 1; echo "Mounted /dev/loop7 at /media/u/ISO" ;;
+			/dev/loop7p1) echo "Mounted /dev/loop7p1 at /media/u/boot" ;;
+			*) exit 1 ;;
+		esac
+		;;
+esac
+STUB
+	chmod 755 "${tmp}/udisksctl"
+	export STUB_LOG="${tmp}/log"
+	: > "${tmp}/img.iso"
+	CYBERDECK_UDISKSCTL="${tmp}/udisksctl" CYBERDECK_LOOP_PARTS="" "$0" "${tmp}/img.iso" >/dev/null
+	grep -q "loop-setup -f ${tmp}/img.iso --no-user-interaction" "${STUB_LOG}"
+	grep -q 'mount -b /dev/loop7' "${STUB_LOG}"
+	: > "${STUB_LOG}"
+	STUB_WHOLE=0 CYBERDECK_UDISKSCTL="${tmp}/udisksctl" CYBERDECK_LOOP_PARTS="/dev/loop7p1" "$0" "${tmp}/img.iso" >/dev/null
+	grep -q 'mount -b /dev/loop7p1' "${STUB_LOG}"
+	if grep 'sudo' "$0" | grep -v 'grep' | grep -q .; then
+		echo "image mount calls a root helper" >&2
+		exit 1
+	fi
+	rm -rf "${tmp}"
+	echo "image mount self-test passed"
+	exit 0
+fi
+
+image=${1:-}
+if [ -z "${image}" ] || [ ! -f "${image}" ]; then
+	echo "usage: cyberdeck-image-mount IMAGE" >&2
+	exit 2
+fi
+out=$("${udisks}" loop-setup -f "${image}" --no-user-interaction 2>&1) || {
+	printf '%s\n' "${out}" >&2
+	exit 1
+}
+dev=$(printf '%s\n' "${out}" | sed -n 's/.* as \(\/dev\/loop[0-9]*\)\.*$/\1/p' | head -n 1)
+if [ -z "${dev}" ]; then
+	printf 'could not read the loop device from: %s\n' "${out}" >&2
+	exit 1
+fi
+if "${udisks}" mount -b "${dev}" --no-user-interaction; then
+	exit 0
+fi
+# Partitioned image: udev needs a moment to create loopNpM.
+sleep 1
+parts=${CYBERDECK_LOOP_PARTS-$(ls "${dev}"p* 2>/dev/null)}
+mounted=0
+for part in ${parts}; do
+	if "${udisks}" mount -b "${part}" --no-user-interaction; then
+		mounted=1
+	fi
+done
+if [ "${mounted}" -eq 1 ]; then
+	exit 0
+fi
+echo "Nothing on ${dev} could be mounted. The loop device is still set up." >&2
+exit 1
