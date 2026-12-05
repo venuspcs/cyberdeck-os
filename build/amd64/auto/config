@@ -187,7 +187,7 @@ rm -f config/includes.chroot_after_packages/usr/share/cyberdeck/*.flatpak \
 if [ "${PROFILE}" = full ]; then
 	aime_fp=$(find "${ROOT}/build/amd64/aime-flatpak" -maxdepth 1 -name '*.flatpak' -print -quit)
 	if [ -z "${aime_fp}" ]; then
-		echo "Full image needs the AIME 1.0.6 bundle. Run scripts/fetch-aime-flatpak.sh." >&2
+		echo "Full image needs the published AIME bundle. Run scripts/fetch-aime-flatpak.sh." >&2
 		exit 1
 	fi
 	install -m 0644 "${aime_fp}" "config/includes.chroot_after_packages/usr/share/cyberdeck/$(basename "${aime_fp}")"
