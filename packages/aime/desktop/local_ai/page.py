@@ -11,6 +11,7 @@ from sectionresize import VerticalSection
 from .install import (already, append_install_log, find_container, install_log_path, install_selected,
                       listed_ollama_models, load_state, mark_tool)
 from .wire import wire_installed
+from .columns import apply_columns
 from .manage import batch_download_prompt, installed_tool_rows, plan_uninstall, visible_model_rows
 
 ACCEPT_ALL = 2
@@ -181,7 +182,7 @@ class LocalAiPage(QWidget):
         self.installed_models.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.installed_models.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.installed_models.verticalHeader().setVisible(False)
-        self.installed_models.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        apply_columns(self.installed_models, 'models.installed')
         self.models_section = VerticalSection('tools.installed_models', self.installed_models, 180, label='Installed Models')
         iv.addWidget(self.models_section)
         self.b_model_remove = QPushButton('Uninstall selected models…')
@@ -195,7 +196,7 @@ class LocalAiPage(QWidget):
         self.installed_tools.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.installed_tools.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.installed_tools.verticalHeader().setVisible(False)
-        self.installed_tools.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        apply_columns(self.installed_tools, 'tools.installed')
         self.tools_section = VerticalSection('tools.installed_tools', self.installed_tools, 180, label='Installed Tools')
         tool_v.addWidget(self.tools_section)
         self.b_tool_remove = QPushButton('Uninstall selected tools…')
@@ -213,8 +214,7 @@ class LocalAiPage(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.setWordWrap(False)
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        apply_columns(self.table, 'tools.catalog')
         self.catalog_section = VerticalSection('tools.catalog', self.table, 220, label='Available tools')
         cv.addWidget(self.catalog_section)
         row = QHBoxLayout()
@@ -274,8 +274,7 @@ class LocalAiPage(QWidget):
         self.model_table.setAlternatingRowColors(True)
         self.model_table.setWordWrap(False)
         self.model_table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.model_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.model_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        apply_columns(self.model_table, 'models.database')
         self.results_section = VerticalSection('tools.model_results', self.model_table, 260, label='Model database results')
         dv.addWidget(self.results_section)
         self.b_model_pull = QPushButton('Download selected…')
@@ -483,7 +482,6 @@ class LocalAiPage(QWidget):
         self.table.setRowCount(len(self.tools))
         for i, (t, mark) in enumerate(ranked):
             self._fill_row(i, t, mark, storage.size_cell(t['size_label'], t.get('size_bytes') or 0, free))
-        self.table.resizeColumnsToContents()
         self.table.resizeRowsToContents()
         self._fill_installed_models(models)
         self._fill_installed_tools(state)

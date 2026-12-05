@@ -3,6 +3,7 @@
 ## 1.0.9
 
 - Test and Save on the Add peer dialog, and Test on a saved peer, check the address in the background. The window stays usable. The buttons are off and the page says Testing until the check finishes.
+- The Local AI tables let you drag the edge of a column to resize it. Model, Tool, or What it does fills the leftover space. The widths are remembered, and double-clicking a divider fits that column.
 - The model database leaves out models that are already installed. Show installed, off unless you tick it, lists them with Installed in the This machine column and the checkbox off. The count matches the rows on screen.
 - Voicebox and Chatterbox write a run script for NVIDIA, AMD, or CPU instead of crashing. Piper English voice is marked installed only after the voice files are on disk. A tool that does not finish installing is not marked installed.
 - A connection that drops (including a reset) is shown as Not answering, so the address can still be saved after you confirm. It is not treated as a wrong pairing code.
