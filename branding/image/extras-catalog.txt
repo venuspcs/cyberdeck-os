@@ -28,3 +28,4 @@ AI	winapps	WinApps	disabled				https://github.com/winapps-org/winapps	Planned. D
 Windows	wine-compat	Windows apps (Wine/Bottles)	flatpak	com.usebottles.bottles	Large download		https://usebottles.com	Windows programs through Flatpak Bottles. System Wine is not installed.			windows
 Windows	win11-theme	Windows 11 look-alike desktop	disabled					Planned. What the look-alike mode should change has not been decided.		planned	windows
 Phone	kdeconnect	Phone Link	apt	kdeconnect	1.2 MB		https://kdeconnect.kde.org	Texts, files, clipboard, and media. iPhone texts are experimental. Not preinstalled.			phone
+Ham	chirp-next	CHIRP-next	flatpak	com.chirpmyradio.chirp			https://chirpmyradio.com	Replaces Debian CHIRP. No UV-32 entry. Baofeng UV-32 owners pick UV-17ProGPS.			ham

@@ -424,6 +424,12 @@ PY
 		echo "KDE Connect must not be preinstalled" >&2
 		exit 1
 	fi
+	chirp=$(install_pkg chirp-next)
+	printf '%s\n' "${chirp}" | grep -q 'flathub com.chirpmyradio.chirp'
+	if grep -qx chirp "${root}/packages/amd64/full.list.chroot"; then
+		echo "Debian chirp is still in the Full image" >&2
+		exit 1
+	fi
 	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
 	rm -rf "${tmp}"
 	echo "extras install self-test passed"
