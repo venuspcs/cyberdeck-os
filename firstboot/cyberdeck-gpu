@@ -60,15 +60,14 @@ secureboot_state() {
 		echo 0
 		return 0
 	fi
-	for var in /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c; do
-		if [ -r "${var}" ]; then
-			# 4 attribute bytes, then the value byte.
-			val=$(od -An -t u1 -j 4 -N 1 "${var}" 2>/dev/null | tr -d ' ')
-			[ "${val}" = 1 ] && { echo 1; return 0; }
-			echo 0
-			return 0
-		fi
-	done
+	var=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+	if [ -r "${var}" ]; then
+		# 4 attribute bytes, then the value byte.
+		val=$(od -An -t u1 -j 4 -N 1 "${var}" 2>/dev/null | tr -d ' ')
+		[ "${val}" = 1 ] && { echo 1; return 0; }
+		echo 0
+		return 0
+	fi
 	if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
 		echo 1
 		return 0

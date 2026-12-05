@@ -131,6 +131,7 @@ check dry_no_sb "$(printf '%s\n' "${out}" | awk -F= '/^nouveau=/{print $2}')" "0
 check dry_no_sb_session "$(printf '%s\n' "${out}" | awk -F= '/^session=/{print $2}')" "plasmax11"
 # In nouveau mode the script must not write the forcing Xorg file or the blacklist.
 gpu_src=$(cat "${gpu}")
+# shellcheck disable=SC2016
 case "${gpu_src}" in
 	*'if [ "${nouveau}" = 1 ]; then'*) echo "ok nouveau_branch" ;;
 	*) echo "FAIL nouveau_branch" >&2; fail=1 ;;
