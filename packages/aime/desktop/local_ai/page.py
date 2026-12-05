@@ -250,12 +250,16 @@ class LocalAiPage(QWidget):
         self.model_size.addItem('32 GB or smaller', 32)
         self.model_fit = QCheckBox('Only models that fit this machine')
         self.model_fit.setChecked(True)
+        self.model_show_installed = QCheckBox('Show installed')
+        self.model_show_installed.setChecked(False)
+        self.model_show_installed.toggled.connect(lambda _on: self._paint_model_rows())
         self.b_model_search = QPushButton('Search')
         self.b_model_search.clicked.connect(self.find_models)
         filters.addWidget(self.model_q, 1)
         filters.addWidget(self.model_task)
         filters.addWidget(self.model_size)
         filters.addWidget(self.model_fit)
+        filters.addWidget(self.model_show_installed)
         filters.addWidget(self.b_model_search)
         dv.addLayout(filters)
         self.model_note = QLabel('')
@@ -366,25 +370,42 @@ class LocalAiPage(QWidget):
             self.model_note.setText('Search did not finish. ' + err)
             QMessageBox.warning(self, 'AIME', err)
             return
-        rows = visible_model_rows((res or {}).get('rows') or [], self.model_fit.isChecked())
+        self._search_raw = list((res or {}).get('rows') or [])
+        self._search_offline = bool((res or {}).get('offline'))
+        self._paint_model_rows()
+
+    def _paint_model_rows(self):
+        rows = visible_model_rows(
+            getattr(self, '_search_raw', None) or [],
+            self.model_fit.isChecked(),
+            getattr(self, 'installed_model_names', None) or [],
+            self.model_show_installed.isChecked(),
+        )
         self.model_rows = rows
-        offline = bool((res or {}).get('offline'))
-        where = ' Saved catalog, no connection.' if offline else ''
+        where = ' Saved catalog, no connection.' if getattr(self, '_search_offline', False) else ''
         self.model_note.setText('%d model%s.%s' % (len(rows), '' if len(rows) == 1 else 's', where))
         self.model_table.setRowCount(len(rows))
         for i, r in enumerate(rows):
-            mark = 'fits' if r.get('fit') else 'too big'
+            if r.get('installed'):
+                mark = 'Installed'
+            else:
+                mark = 'fits' if r.get('fit') else 'too big'
             box = QCheckBox()
             box.setAccessibleName('Select ' + str(r.get('model') or ''))
+            if r.get('installed'):
+                box.setEnabled(False)
+                box.setChecked(False)
             self.model_table.setCellWidget(i, 0, box)
             vals = (r.get('model') or '', r.get('source') or '', '%s GB' % r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark)
             for col, val in enumerate(vals, start=1):
                 item = QTableWidgetItem(str(val))
                 item.setToolTip(str(r.get('why') or val))
-                if col == 6 and not r.get('fit'):
+                if col == 6 and r.get('installed'):
+                    item.setForeground(Qt.GlobalColor.darkGreen)
+                elif col == 6 and not r.get('fit'):
                     item.setForeground(Qt.GlobalColor.darkRed)
                 self.model_table.setItem(i, col, item)
-        if not rows:
+        if not rows and not getattr(self, '_search_raw', None):
             self.model_note.setText('0 models. Nothing matched that search.' + where)
 
     def _checked_models(self):

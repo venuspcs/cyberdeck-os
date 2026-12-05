@@ -29,6 +29,17 @@ rows = [
 shown = visible_model_rows(rows, True)
 ok(len(shown) == 1 and shown[0]['model'] == 'small:1b', 'a too-big model is absent when the fit filter is on')
 ok(len(visible_model_rows(rows, False)) == 2, 'the filter off still lists the model that does not fit')
+installed_rows = [
+    {'model': 'qwen3:8b', 'source': 'ollama', 'quant': 'Q4_K_M', 'fit': True, 'sizeGB': 5},
+    {'model': 'qwen3:4b', 'source': 'ollama', 'quant': 'Q4_K_M', 'fit': True, 'sizeGB': 2.5},
+    {'model': 'org/demo', 'source': 'huggingface', 'quant': 'Q4_K_M', 'fit': True, 'sizeGB': 4},
+    {'model': 'org/demo', 'source': 'huggingface', 'quant': 'Q5_K_M', 'fit': True, 'sizeGB': 5},
+]
+have = ['qwen3:8b', 'hf.co/org/demo:Q4_K_M']
+hidden = visible_model_rows(installed_rows, False, have, False)
+ok([r['model'] + ':' + r['quant'] for r in hidden] == ['qwen3:4b:Q4_K_M', 'org/demo:Q5_K_M'], 'installed Ollama tags and Hugging Face quants are hidden')
+shown_have = visible_model_rows(installed_rows, False, have, True)
+ok(len(shown_have) == 4 and sum(1 for r in shown_have if r.get('installed')) == 2, 'Show installed puts Installed on the matching rows and the count is the full list')
 prompt = batch_download_prompt(rows)
 ok('41.2 GB' in prompt and 'huge:70b' in prompt and 'confirm' in prompt.lower(), 'the download confirm shows the total size')
 ok(plan_model_removal([{'provider': 'ollama', 'model': 'qwen'}], False)['ok'] is False, 'model uninstall without confirm does nothing')
