@@ -14,8 +14,10 @@ WARNING = "For Testing Purposes Only - use only on your own hardware and network
 # One globalstorage key per packagechooser instance. The unnamed Extras
 # page is packagechooser_packagechooser (Artex and Project Nomad).
 # packagechooser@gamer stores packagechooser_gamer, and the same for
-# every other section page. Confirmed by Calamares' packagechooser
-# instance id, which this tree already uses for packagechooser_packagechooser.
+# every other section page. Calamares builds the key as
+# "packagechooser_" + InstanceKey.id() (make_gs_key in
+# src/modules/packagechooser/Config.cpp, read Dec 5, 2026). Not yet
+# confirmed in a QEMU install run.
 SECTION_KEYS = [
     "packagechooser_gamer",
     "packagechooser_aitools",
