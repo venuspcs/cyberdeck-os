@@ -99,6 +99,7 @@ jobs:
           installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
           firstboot/cyberdeck-nomad-icons --self-test
+          firstboot/aime-link.test.sh
           firstboot/nomad-docker-install.test.sh
           firstboot/cyberdeck-extras-gui --self-test
           installer/cyberdeck-debrand --self-test
