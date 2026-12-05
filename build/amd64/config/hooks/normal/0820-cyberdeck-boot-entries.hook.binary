@@ -70,8 +70,8 @@ if [ -f boot/grub/efi.img ]; then
 	mv "${new}" boot/grub/efi.img
 	check_img=$(mktemp -d)
 	mcopy -i boot/grub/efi.img -s ::/EFI "${check_img}/"
-	"${check_signed}" "${check_img}"
+	"${check_signed}" "${check_img}" ../chroot
 	rm -rf "${extract}" "${check_img}"
 fi
-"${check_signed}" .
+"${check_signed}" . ../chroot
 test -s EFI/boot/bootia32.efi
