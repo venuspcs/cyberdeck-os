@@ -6,7 +6,11 @@ The system is a Debian 13 live and installable OS. Its job is to run Project Nom
 
 A plain-language overview of the project, the public downloads, tested hardware, and what comes next is in [docs/OVERVIEW.md](docs/OVERVIEW.md).
 
-**Status: Beta 3.1 is the latest download,** [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1), in lite and full editions. It has been tested in virtual machines only and has not been tested on real hardware. See [docs/BETA3.1.md](docs/BETA3.1.md). [Beta 3 (Scythe), v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Beta 1 (Plow) and Alpha 3 (Hatchet) stay up as earlier images.
+**Status: Beta 3.2 (`v0.6.2-beta3.2`) is the version in this tree.** It is a Full and a Lite image. It has been tested in QEMU only and has not been tested on real hardware. It is not tagged or published yet. The published pre-release is still [Beta 3.1, v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). [Beta 3 (Scythe), v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Beta 1 (Plow) and Alpha 3 (Hatchet) stay up as earlier images.
+
+## Beta 3.2
+
+Beta 3.2 is the bug-fix release on top of Beta 3.1. The fixes are listed in [CHANGELOG.md](CHANGELOG.md). It has been tested in QEMU only. Do not treat boot, the installer, Secure Boot, or the extras as confirmed on real hardware until that test is done. This version is not published.
 
 ## Beta 3.1
 
@@ -46,11 +50,11 @@ What is in the branch, including items that shipped in Beta 3.1:
 - **Secure Boot module signing.** `cyberdeck-secureboot-sign` (menu name: Set up VirtualBox for Secure Boot) signs VirtualBox and NVIDIA DKMS modules with a machine-local Machine Owner Key. The next reboot still enrolls that key on the blue MokManager screen.
 - **Artex (optional).** Install Extras lists it under Security. It is not part of the base image. It binds to loopback and refuses any model URL that is not local Ollama on port 11434. The installer prints: "For Testing Purposes Only - use only on your own hardware and network".
 
-The current download is **Beta 3.1**, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Earlier images: [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) and [Alpha 3 (Hatchet)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3).
+The version in this tree is **Beta 3.2**, `v0.6.2-beta3.2`. It is not published yet. The published download is [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Earlier images: [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) and [Alpha 3 (Hatchet)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3).
 
 ## Install
 
-Download the parts for the image you want from [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1): `cyberdeck-os-amd64-lite.hybrid.iso.part-aa` (about 1.8 GB, one file; Lite is under 1900M) or `cyberdeck-os-amd64-full.hybrid.iso.part-aa` to `part-ad` (about 7.2 GB joined), plus `SHA256SUMS`. Join and verify steps are in [docs/releases/beta3.1.md](docs/releases/beta3.1.md).
+Until Beta 3.2 is tagged, download the parts for the image you want from [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1): `cyberdeck-os-amd64-lite.hybrid.iso.part-aa` (about 1.8 GB, one file; Lite is under 1900M) or `cyberdeck-os-amd64-full.hybrid.iso.part-aa` to `part-ad` (about 7.2 GB joined), plus `SHA256SUMS`. Join and verify steps are in [docs/releases/beta3.1.md](docs/releases/beta3.1.md).
 
 Linux, in the folder that contains the parts (Lite shown; use `full` for the other image):
 
@@ -146,7 +150,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO (Full and Lite) | Latest download: Beta 3.1, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1), tested in virtual machines only. Previous stable beta: Beta 3 (Scythe), [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO (Full and Lite) | Tree version: Beta 3.2, `v0.6.2-beta3.2`, QEMU only, not published. Published pre-release: Beta 3.1, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). Previous stable beta: Beta 3 (Scythe), [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
@@ -177,7 +181,7 @@ Reports use the columns in [docs/HARDWARE.md](docs/HARDWARE.md). Add a row by op
 3. **Beta 2 (Harrow)** was an in-place test upgrade. It has no public ISO.
 4. **Beta 3 (Scythe)** is published as the previous stable beta [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) (3 December 2026). It has booted on real hardware (see the table above).
 5. **Beta 3.1** is published as the pre-release [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) (5 December 2026). It has been tested in virtual machines only and is untested on real hardware.
-6. **After Beta 3.1,** [docs/ROADMAP.md](docs/ROADMAP.md) still calls for a generic ARM64 UEFI image (on hold, planned for RC1), then the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2), then the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
+6. **Beta 3.2** (`v0.6.2-beta3.2`) is the bug-fix image in this tree. It is not tagged. After it, [docs/ROADMAP.md](docs/ROADMAP.md) still calls for a generic ARM64 UEFI image (on hold, planned for RC1), then the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2), then the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 Finished images are published on GitHub Releases with SHA256 checksums. Files larger than 2 GB are split, and the plan is still to mirror those on SourceForge. Numbered releases take a homestead-tool codename.
 

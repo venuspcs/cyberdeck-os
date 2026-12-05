@@ -1,4 +1,4 @@
-# Optional Beta 3.1 artwork
+# Optional Beta 3.2 artwork
 
 These wallpapers, and the optional GRUB, Plymouth, and SDDM files next to
 the default theme, are choices. They are not the defaults. Daybreak,

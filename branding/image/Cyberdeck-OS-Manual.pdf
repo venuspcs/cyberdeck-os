@@ -9,7 +9,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 4 0 obj
-<< /Length 2007 >>
+<< /Length 1984 >>
 stream
 BT
 /F1 11 Tf
@@ -22,7 +22,7 @@ BT
 () '
 (Cyberdeck OS How-To guide) '
 () '
-(Status: written for Beta 3 \(Scythe\). The chapters below match this image. They are not a) '
+(Status: written for Beta 3.2. The chapters below match this image. They are not a) '
 (substitute for the specification.) '
 () '
 (This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.) '
@@ -50,7 +50,7 @@ BT
 () '
 (Installing) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
+(Status: written for Beta 3.2.) '
 () '
 (Download the ISO from GitHub Releases. Join the parts if the release split the file, check) '
 (SHA256, then write the USB. Secure Boot can stay on. The full walk-through is) '
@@ -62,20 +62,20 @@ BT
 (alongside needs a GPT disk with free space. Manual partitioning is the advanced path.) '
 (Calamares asks for the account password. See [Disk encryption]\(encryption.md\).) '
 () '
-(The boot menu title is Cyberdeck OS Beta 3 \(Scythe\). It lists the 7.3 backports kernel,) '
+(The boot menu title is Cyberdeck OS Beta 3.2. It lists the 7.3 backports kernel, the) '
 ET
 endstream
 endobj
 5 0 obj
-<< /Length 2375 >>
+<< /Length 2425 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-(the Debian 13 6.12 kernel, and a Safe graphics line \(nomodeset, Plasma on X11\). An NVIDIA) '
-(card boots the 6.12 kernel, which is the one the packaged driver builds against. The) '
-(finish screen says to remove the USB drive, then restart.) '
+(Debian 13 6.12 kernel, and a Safe graphics line \(nomodeset, Plasma on X11\). An NVIDIA card) '
+(boots the 6.12 kernel, which is the one the packaged driver builds against. The finish) '
+(screen says to remove the USB drive, then restart.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -83,7 +83,7 @@ BT
 () '
 (Live use) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
+(Status: written for Beta 3.2.) '
 () '
 (The live user is cyberdeck with password cyberdeck. The boot menu prints that password.) '
 (The account can use sudo without a password. SDDM shows Cyberdeck, not "Debian Live user",) '
@@ -108,35 +108,41 @@ BT
 () '
 (Updates) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
+(Status: written for Beta 3.2.) '
 () '
 (unattended-upgrades installs Debian security and stable updates. It does not reboot the) '
 (machine for you. Backports stay available for the kernel, Mesa, and most firmware.) '
 (firmware-mediatek stays on Debian 13.) '
 () '
+(A Beta 3.2 install already has the Cyberdeck apt repository. cyberdeck-archive-keyring) '
+(owns the source file and the pin, so Cyberdeck packages win over Debian when both ship the) '
+(same name. An older machine adds the repository with the steps in) '
+([docs/apt-repo.md]\(../apt-repo.md\). Do not paste a second cyberdeck.sources over the one) '
+(the package installed.) '
+() '
 (Flatpak updates run from a daily timer. Discover shows package and Flatpak updates. Apt) '
+ET
+endstream
+endobj
+6 0 obj
+<< /Length 2196 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (takes a Snapper snapshot before it changes packages.) '
 () '
 (Google Chrome, Docker CE, Brave, Signal, VS Code, VirtualBox, and Grok Bot update from) '
 (their own signed repositories after Install Extras has added those repositories.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
-ET
-endstream
-endobj
-6 0 obj
-<< /Length 2279 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 () '
 (repair-rollback.md) '
 () '
 (Repair and rollback) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
+(Status: written for Beta 3.2.) '
 () '
 (At the installed GRUB menu, the advanced or main list includes snapshot entries from) '
 (grub-btrfs after apt has taken a snapshot. Booting a snapshot returns the Btrfs root to) '
@@ -151,7 +157,7 @@ BT
 () '
 (Maintaining the OS and Nomad) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
+(Status: written for Beta 3.2.) '
 () '
 (Wi-Fi) '
 () '
@@ -173,22 +179,22 @@ BT
 (colors. Nightwatch is every other time, with the BreezeDark colors. GTK follows that) '
 (change: gtk-theme is Breeze or Breeze-Dark, color-scheme is default or prefer-dark, and) '
 (~/.config/gtk-3.0/settings.ini and gtk-4.0/settings.ini get the same theme name and) '
+ET
+endstream
+endobj
+7 0 obj
+<< /Length 2125 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (gtk-application-prefer-dark-theme. Apps that follow the system, including Electron, then) '
 (match the desktop.) '
 () '
 (Choosing a dark color scheme or a dark global theme turns auto day/night off. The colors) '
 (you picked stay as they are. The wallpaper is set to Nightwatch) '
 (\(/usr/share/wallpapers/cyberdeck/nightwatch.jpg\) once, and GTK is set to Breeze-Dark so) '
-ET
-endstream
-endobj
-7 0 obj
-<< /Length 2088 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (those apps do not remain on the light Breeze theme. Choosing a light scheme or a light) '
 (global theme turns auto day/night back on. The watcher reads ColorScheme and) '
 (LookAndFeelPackage in ~/.config/kdeglobals. It does not treat the BreezeDark scheme it) '
@@ -231,22 +237,22 @@ BT
 () '
 (Adding software) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
-() '
-(Debian packages install with apt. The host sources are Debian 13 \(main, contrib, non-free,) '
-(non-free-firmware\), updates, security, and backports. Do not add Ubuntu, Sid, or Testing.) '
-() '
-(These are already in the full image: the network tools \(nmap, zenmap, Wireshark, tcpdump,) '
 ET
 endstream
 endobj
 8 0 obj
-<< /Length 2295 >>
+<< /Length 2316 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+(Status: written for Beta 3.2.) '
+() '
+(Debian packages install with apt. The host sources are Debian 13 \(main, contrib, non-free,) '
+(non-free-firmware\), updates, security, and backports. Do not add Ubuntu, Sid, or Testing.) '
+() '
+(These are already in the full image: the network tools \(nmap, zenmap, Wireshark, tcpdump,) '
 (and the rest of that set except Kismet\), qBittorrent, Tor Browser launcher, KeePassXC,) '
 (Syncthing, GParted, Okular, BleachBit, Remmina, FileZilla, Ark, 7-Zip, Xarchiver, KCalc,) '
 (Qalculate!, Galculator, the build tools, Git, Rust from Debian, Node, Go, the radio tools) '
@@ -270,7 +276,7 @@ BT
 () '
 (Other systems with Distrobox) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
+(Status: written for Beta 3.2.) '
 () '
 (The image includes Distrobox and Podman. Use them when a program is packaged for Ubuntu or) '
 (Arch.) '
@@ -289,22 +295,22 @@ BT
 (drives.md) '
 () '
 (Drives and Project Nomad) '
-() '
-(Status: written for Beta 3 \(Scythe\).) '
-() '
-(Project Nomad Setup asks where /library lives, writes it to fstab by UUID, and orders) '
-(Docker after that mount. It then starts Nomad admin on port 8080 of this computer, with no) '
-(password. From another computer on the local network, use) '
 ET
 endstream
 endobj
 9 0 obj
-<< /Length 2734 >>
+<< /Length 2842 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+() '
+(Status: written for Beta 3.2.) '
+() '
+(Project Nomad Setup asks where /library lives, writes it to fstab by UUID, and orders) '
+(Docker after that mount. It then starts Nomad admin on port 8080 of this computer, with no) '
+(password. From another computer on the local network, use) '
 (https://&lt;this-computer&gt;:8443. Accept the certificate once and sign in with a) '
 (Cyberdeck administrator account. Open WebUI for people is https://127.0.0.1:3443 here and) '
 (https://&lt;this-computer&gt;:3443 on the LAN. The desktop icon opens the local address.) '
@@ -332,7 +338,7 @@ BT
 () '
 (Meshtastic) '
 () '
-(Status: written for Beta 3 \(Scythe\).) '
+(Status: written for Beta 3.2.) '
 () '
 (meshtasticd is installed from the Meshtastic repository configured for Debian 13. It) '
 (starts when a USB radio is plugged in, and it stays off \(it does not fail boot\) when no) '
@@ -347,22 +353,22 @@ BT
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
 (ham-tools.md) '
-() '
-(Ham and SDR tools) '
-() '
-(Status: written for Beta 3 \(Scythe\).) '
-() '
-(The full image includes GQRX, WSJT-X, Fldigi, CHIRP, JS8Call, Pat, Dire Wolf, Xastir, and) '
 ET
 endstream
 endobj
 10 0 obj
-<< /Length 389 >>
+<< /Length 554 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+() '
+(Ham and SDR tools) '
+() '
+(Status: written for Beta 3.2.) '
+() '
+(The full image includes GQRX, WSJT-X, Fldigi, CHIRP, JS8Call, Pat, Dire Wolf, Xastir, and) '
 (gpsd. FoxtrotGPS is not in Debian 13, so it is not installed. Map tiles you add yourself) '
 (belong under /library.) '
 () '
@@ -402,20 +408,20 @@ xref
 0000000058 00000 n 
 0000000158 00000 n 
 0000000228 00000 n 
-0000002287 00000 n 
-0000004714 00000 n 
-0000007045 00000 n 
-0000009185 00000 n 
-0000011532 00000 n 
-0000014318 00000 n 
-0000014759 00000 n 
-0000014886 00000 n 
-0000015013 00000 n 
-0000015140 00000 n 
-0000015267 00000 n 
-0000015394 00000 n 
-0000015521 00000 n 
+0000002264 00000 n 
+0000004741 00000 n 
+0000006989 00000 n 
+0000009166 00000 n 
+0000011534 00000 n 
+0000014428 00000 n 
+0000015034 00000 n 
+0000015161 00000 n 
+0000015288 00000 n 
+0000015415 00000 n 
+0000015542 00000 n 
+0000015669 00000 n 
+0000015796 00000 n 
 trailer << /Size 18 /Root 1 0 R >>
 startxref
-15649
+15924
 %%EOF

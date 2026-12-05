@@ -52,6 +52,9 @@ jobs:
           else
             tag="${GITHUB_REF_NAME}"
             case "${tag}" in
+              v0.6.2-beta3.2)
+                title='Cyberdeck OS Beta 3.2'
+                ;;
               v0.6.1-beta3.1)
                 title='Cyberdeck OS Beta 3.1'
                 ;;

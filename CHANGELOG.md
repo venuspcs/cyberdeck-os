@@ -2,6 +2,23 @@
 
 Notes for published images and work toward the next one.
 
+## Beta 3.2 (v0.6.2-beta3.2)
+
+Bug fixes from a clean install of Beta 3.1 on an ASUS Vivobook S16 on 5 December 2026. This version is not tagged. It has been tested in QEMU only and has not been tested on real hardware. [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) stays the published pre-release until this image is tagged.
+
+1. The Calamares extras module is installed under `/usr/lib/calamares/modules`, which is a path Calamares searches. The build fails if it is not.
+2. The installer asks for a network before it opens. Offline, a dialog offers Wi-Fi settings, Retry, or Install offline. The extras module still loads with no network and skips downloads.
+3. The Artex installer no longer overwrites its install directory while writing `.env`, so the service and menu entry are created. The extras log includes the command's own error text.
+4. Choosing Project Nomad in the installer runs the Nomad install on first boot and logs success or failure. Open WebUI is part of that stack and stays on 127.0.0.1. A finished install replaces the Setup icon with menu and desktop launchers for Project Nomad, Open WebUI, and Artex. The Setup icon stays if the install does not finish.
+5. The AIME desktop icon runs the installed Flatpak. It opens the download page only when the Flatpak is not installed.
+6. The full image ships the newest published AIME release (the `aime-v*` tag marked Latest) and checks its sha256.
+7. A oneshot creates the Nomad gate session key before the auth service. Both gate services require that unit and start after it. The key stays mode 600.
+8. ufw allows AIME's peer ports 8766/tcp and 8767/udp from private networks only (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16).
+9. New installs check for software updates automatically, every day, and apply system updates immediately. The defaults are in `/etc/xdg/PlasmaDiscoverUpdates` and `/etc/xdg/discoverrc`.
+10. After install, the live-medium apt source is removed and Debian is listed once, in `debian.sources`.
+11. The ISO EFI boot uses Debian's signed shim and signed GRUB, plus `EFI/debian/grub.cfg` that finds the ISO. A QEMU boot with Microsoft keys enrolled fails if the firmware reports an invalid signature. This is not a hardware result.
+12. The release workflow names Lite and Full from the artifact path, so Lite no longer overwrites Full. A rerun does not rename the release to a private-test draft.
+
 ## Beta 3.1 (v0.6.1-beta3.1)
 
 Published as the pre-release [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) on 5 December 2026 (America/Chicago). It is a Lite and a Full AMD64 image. It has been tested in QEMU only and has not been booted on real hardware. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta.
