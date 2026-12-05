@@ -1,5 +1,10 @@
 # AIME changelog
 
+## 1.0.10
+
+- About → Download and install now runs Flatpak on the host, so the update works from inside the AIME Flatpak. The downloaded bundle is passed as a path the host can see. After a successful install or rollback, AIME tells you to restart.
+- Ticking Check 3rd Party Sources immediately searches the MCP Registry and Flathub in the background and refreshes the Tools table. A status line says when it is searching, what it found, or why it failed. A Search 3rd party sources button next to Refresh hardware runs the search again. Unticking hides those rows. Recommended tools stay first.
+
 ## 1.0.9
 
 - Chat on Auto uses a small model that does not hide a long thinking step, and it stays loaded. A reply that is only thinking, or that fails, names the model and the reason. "do it", "please do", and "go ahead" start a job that is waiting, or the build the last reply offered. A build request writes its job file right away. An 800M model is counted as 0.8B.

@@ -97,8 +97,9 @@ class CatalogThread(QThread):
 
     def run(self):
         try:
-            from .sources import collect_third_party
-            self.done.emit(collect_third_party(True), '')
+            from .sources import collect_third_party_checked
+            tools, err = collect_third_party_checked(True)
+            self.done.emit(tools, err)
         except Exception as exc:
             self.done.emit([], str(exc)[:300])
 
@@ -224,6 +225,9 @@ class LocalAiPage(QWidget):
         self.third_party.toggled.connect(self._third_party_toggled)
         cv.addWidget(self.tool_show_installed)
         cv.addWidget(self.third_party)
+        self.catalog_status = QLabel('')
+        self.catalog_status.setWordWrap(True)
+        cv.addWidget(self.catalog_status)
         self._extra_tools = []
         self._catalog_thread = None
         self.table = QTableWidget(0, 6)
@@ -239,12 +243,16 @@ class LocalAiPage(QWidget):
         cv.addWidget(self.catalog_section)
         row = QHBoxLayout()
         self.b_refresh = QPushButton('Refresh hardware')
+        self.b_search_third = QPushButton('Search 3rd party sources')
         self.b_license = QPushButton('Read license of selected row')
         self.b_install = QPushButton('Install ticked tools…')
         self.b_refresh.clicked.connect(self._refresh_clicked)
+        self.b_search_third.setEnabled(self.third_party.isChecked())
+        self.b_search_third.clicked.connect(self._search_third_party)
         self.b_license.clicked.connect(self.show_selected_license)
         self.b_install.clicked.connect(self.install_ticked)
         row.addWidget(self.b_refresh)
+        row.addWidget(self.b_search_third)
         row.addWidget(self.b_license)
         row.addWidget(self.b_install)
         row.addStretch(1)
@@ -486,9 +494,12 @@ class LocalAiPage(QWidget):
 
     def _third_party_toggled(self, on):
         from .sources import read_cache, save_third_party
-        save_third_party(bool(on))
-        if not on:
+        enabled = bool(on)
+        save_third_party(enabled)
+        self.b_search_third.setEnabled(enabled)
+        if not enabled:
             self._extra_tools = []
+            self.catalog_status.setText('')
             self.refresh()
             return
         self._extra_tools = read_cache()
@@ -500,19 +511,28 @@ class LocalAiPage(QWidget):
             return
         if self._catalog_thread and self._catalog_thread.isRunning():
             return
+        self.b_search_third.setEnabled(False)
+        self.catalog_status.setText('Searching 3rd party sources...')
         worker = CatalogThread()
         self._catalog_thread = worker
         worker.done.connect(self._catalog_ready)
         worker.start()
 
     def _catalog_ready(self, tools, err):
+        self.b_search_third.setEnabled(self.third_party.isChecked())
         if not self.third_party.isChecked():
+            self.catalog_status.setText('')
             return
         if err:
+            self.catalog_status.setText('3rd-party search failed: ' + err)
             self._say(err)
+        elif tools:
+            self.catalog_status.setText('Found %s 3rd-party source(s).' % len(tools))
+        else:
+            self.catalog_status.setText('No 3rd-party sources found.')
         if tools:
             self._extra_tools = tools
-            self.refresh()
+        self.refresh()
 
     def _review_mcp(self, tool):
         d = QDialog(self)

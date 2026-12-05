@@ -11,8 +11,9 @@ from PyQt6.QtCore import QThread, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from updatecheck import (
-    OFFLINE, Offline, auto_due, check_now, command_is_user_level, load_update_settings,
-    parse_remote_lines, prepare_github_install, prepare_remote_install, save_update_settings,
+    OFFLINE, Offline, auto_due, check_now, command_is_user_level, host_flatpak_argv,
+    load_update_settings, parse_remote_lines, prepare_github_install, prepare_remote_install,
+    save_update_settings,
 )
 
 APP_ID = 'io.github.venuspcs.AIME'
@@ -42,7 +43,7 @@ class _CheckThread(QThread):
 
 def list_user_remotes():
     try:
-        out = subprocess.run(['flatpak', 'remotes', '--user', '--columns=name,url'], capture_output=True, text=True, timeout=8)
+        out = subprocess.run(host_flatpak_argv(['flatpak', 'remotes', '--user', '--columns=name,url']), capture_output=True, text=True, timeout=8)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Offline(str(exc)) from exc
     return parse_remote_lines(out.stdout or '')
@@ -50,7 +51,7 @@ def list_user_remotes():
 
 def remote_app_version(name):
     try:
-        out = subprocess.run(['flatpak', 'remote-info', '--user', name, APP_ID], capture_output=True, text=True, timeout=20)
+        out = subprocess.run(host_flatpak_argv(['flatpak', 'remote-info', '--user', name, APP_ID]), capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Offline(str(exc)) from exc
     if out.returncode != 0:
@@ -194,7 +195,7 @@ class UpdatePanel(QWidget):
             QMessageBox.warning(self, 'AIME', 'AIME will not install an update with root.')
             return
         try:
-            out = subprocess.run(plan['argv'], capture_output=True, text=True, timeout=600)
+            out = subprocess.run(host_flatpak_argv(plan['argv']), capture_output=True, text=True, timeout=600)
         except (OSError, subprocess.TimeoutExpired) as exc:
             QMessageBox.warning(self, 'AIME', str(exc)[:400])
             return
@@ -203,7 +204,9 @@ class UpdatePanel(QWidget):
             QMessageBox.warning(self, 'AIME', (text or 'Flatpak did not install the update.')[:500])
             return
         how = 'sha256' if plan.get('verified') == 'sha256' else 'the Flatpak signature'
-        self.status.setText('Installed %s after checking %s. Restart AIME to use it.' % (info.get('latest') or 'the update', how))
+        msg = 'Installed %s after checking %s. Restart AIME to use it.' % (info.get('latest') or 'the update', how)
+        self.status.setText(msg)
+        QMessageBox.information(self, 'AIME', msg)
         self._refresh_rollback()
 
     def _previous_bundle(self):
@@ -225,11 +228,13 @@ class UpdatePanel(QWidget):
         if QMessageBox.question(self, 'AIME', 'Install the previous bundle again? This does not use root.') != QMessageBox.StandardButton.Yes:
             return
         try:
-            out = subprocess.run(argv, capture_output=True, text=True, timeout=600)
+            out = subprocess.run(host_flatpak_argv(argv), capture_output=True, text=True, timeout=600)
         except (OSError, subprocess.TimeoutExpired) as exc:
             QMessageBox.warning(self, 'AIME', str(exc)[:400])
             return
         if out.returncode != 0:
             QMessageBox.warning(self, 'AIME', ((out.stdout or '') + (out.stderr or ''))[:500] or 'Rollback did not finish.')
             return
-        self.status.setText('The previous bundle is installed. Restart AIME to use it.')
+        msg = 'The previous bundle is installed. Restart AIME to use it.'
+        self.status.setText(msg)
+        QMessageBox.information(self, 'AIME', msg)

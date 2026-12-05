@@ -1047,7 +1047,7 @@ def _install_flatpak(tool, log=None, run=None):
     argv = flatpak_install_argv(tool.get('flatpak_id'))
     _log(log, ' '.join(argv))
     if run is None:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=3600)
+        proc = subprocess.run(host_argv(argv), capture_output=True, text=True, timeout=3600)
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout or 'flatpak install failed').strip().splitlines()
             raise RuntimeError(detail[-1] if detail else 'flatpak install failed')
