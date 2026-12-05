@@ -11,6 +11,7 @@ from sectionresize import VerticalSection
 from .install import (already, append_install_log, find_container, install_log_path, install_selected,
                       listed_ollama_models, load_state, mark_tool)
 from .wire import wire_installed
+from .columns import apply_columns
 from .manage import batch_download_prompt, installed_tool_rows, plan_uninstall, visible_model_rows
 
 ACCEPT_ALL = 2
@@ -89,6 +90,17 @@ class SearchThread(QThread):
             self.done.emit(self.gen, res if isinstance(res, dict) else {}, '')
         except Exception as exc:
             self.done.emit(self.gen, {}, str(exc)[:300])
+
+
+class CatalogThread(QThread):
+    done = pyqtSignal(object, str)
+
+    def run(self):
+        try:
+            from .sources import collect_third_party
+            self.done.emit(collect_third_party(True), '')
+        except Exception as exc:
+            self.done.emit([], str(exc)[:300])
 
 
 class InstallThread(QThread):
@@ -181,13 +193,12 @@ class LocalAiPage(QWidget):
         self.installed_models.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.installed_models.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.installed_models.verticalHeader().setVisible(False)
-        self.installed_models.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        apply_columns(self.installed_models, 'models.installed')
         self.models_section = VerticalSection('tools.installed_models', self.installed_models, 180, label='Installed Models')
         iv.addWidget(self.models_section)
         self.b_model_remove = QPushButton('Uninstall selected models…')
         self.b_model_remove.clicked.connect(self.uninstall_selected_models)
         iv.addWidget(self.b_model_remove)
-        sv.addWidget(self.installed_box)
         self.tools_box = QGroupBox('Installed Tools')
         tool_v = QVBoxLayout(self.tools_box)
         self.installed_tools = QTableWidget(0, 3)
@@ -195,16 +206,26 @@ class LocalAiPage(QWidget):
         self.installed_tools.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.installed_tools.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.installed_tools.verticalHeader().setVisible(False)
-        self.installed_tools.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        apply_columns(self.installed_tools, 'tools.installed')
         self.tools_section = VerticalSection('tools.installed_tools', self.installed_tools, 180, label='Installed Tools')
         tool_v.addWidget(self.tools_section)
         self.b_tool_remove = QPushButton('Uninstall selected tools…')
         self.b_tool_remove.clicked.connect(self.uninstall_selected_tools)
         tool_v.addWidget(self.b_tool_remove)
-        sv.addWidget(self.tools_box)
         catalog = QGroupBox('Tools')
         self.catalog_box = catalog
         cv = QVBoxLayout(catalog)
+        self.tool_show_installed = QCheckBox('Show installed')
+        self.tool_show_installed.setChecked(False)
+        self.tool_show_installed.toggled.connect(lambda _on: self._paint_tools())
+        from .sources import third_party_enabled
+        self.third_party = QCheckBox('Check 3rd Party Sources')
+        self.third_party.setChecked(third_party_enabled())
+        self.third_party.toggled.connect(self._third_party_toggled)
+        cv.addWidget(self.tool_show_installed)
+        cv.addWidget(self.third_party)
+        self._extra_tools = []
+        self._catalog_thread = None
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(['Install', 'Tool', 'What it does', 'Size', 'License', 'This machine'])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -213,26 +234,21 @@ class LocalAiPage(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.setWordWrap(False)
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        apply_columns(self.table, 'tools.catalog')
         self.catalog_section = VerticalSection('tools.catalog', self.table, 220, label='Available tools')
         cv.addWidget(self.catalog_section)
         row = QHBoxLayout()
         self.b_refresh = QPushButton('Refresh hardware')
         self.b_license = QPushButton('Read license of selected row')
         self.b_install = QPushButton('Install ticked tools…')
-        self.b_find = QPushButton('Find models…')
-        self.b_refresh.clicked.connect(self.refresh)
+        self.b_refresh.clicked.connect(self._refresh_clicked)
         self.b_license.clicked.connect(self.show_selected_license)
         self.b_install.clicked.connect(self.install_ticked)
-        self.b_find.clicked.connect(self.find_models)
         row.addWidget(self.b_refresh)
         row.addWidget(self.b_license)
         row.addWidget(self.b_install)
-        row.addWidget(self.b_find)
         row.addStretch(1)
         cv.addLayout(row)
-        sv.addWidget(catalog)
         db = QGroupBox('Model database')
         self.database_box = db
         dv = QVBoxLayout(db)
@@ -250,12 +266,16 @@ class LocalAiPage(QWidget):
         self.model_size.addItem('32 GB or smaller', 32)
         self.model_fit = QCheckBox('Only models that fit this machine')
         self.model_fit.setChecked(True)
+        self.model_show_installed = QCheckBox('Show installed')
+        self.model_show_installed.setChecked(False)
+        self.model_show_installed.toggled.connect(lambda _on: self._paint_model_rows())
         self.b_model_search = QPushButton('Search')
         self.b_model_search.clicked.connect(self.find_models)
         filters.addWidget(self.model_q, 1)
         filters.addWidget(self.model_task)
         filters.addWidget(self.model_size)
         filters.addWidget(self.model_fit)
+        filters.addWidget(self.model_show_installed)
         filters.addWidget(self.b_model_search)
         dv.addLayout(filters)
         self.model_note = QLabel('')
@@ -270,8 +290,7 @@ class LocalAiPage(QWidget):
         self.model_table.setAlternatingRowColors(True)
         self.model_table.setWordWrap(False)
         self.model_table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.model_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.model_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        apply_columns(self.model_table, 'models.database')
         self.results_section = VerticalSection('tools.model_results', self.model_table, 260, label='Model database results')
         dv.addWidget(self.results_section)
         self.b_model_pull = QPushButton('Download selected…')
@@ -285,7 +304,10 @@ class LocalAiPage(QWidget):
         self._pull_since = 0
         self._pull_timer = QTimer(self)
         self._pull_timer.timeout.connect(self._poll_pull)
+        sv.addWidget(self.installed_box)
         sv.addWidget(db)
+        sv.addWidget(self.tools_box)
+        sv.addWidget(catalog)
         log_box = QGroupBox('Install log')
         self.log_box = log_box
         lv = QVBoxLayout(log_box)
@@ -317,6 +339,8 @@ class LocalAiPage(QWidget):
         except Exception as e:
             self._say('Could not copy the old host folder: ' + str(e)[:200])
         self.refresh()
+        if self.third_party.isChecked():
+            QTimer.singleShot(0, self._search_third_party)
         QTimer.singleShot(0, self._resume_storage)
         # Apply badges again once the page is on screen. The first pass can run
         # before the window is shown; this one uses the same installed.json and Ollama list.
@@ -366,25 +390,42 @@ class LocalAiPage(QWidget):
             self.model_note.setText('Search did not finish. ' + err)
             QMessageBox.warning(self, 'AIME', err)
             return
-        rows = visible_model_rows((res or {}).get('rows') or [], self.model_fit.isChecked())
+        self._search_raw = list((res or {}).get('rows') or [])
+        self._search_offline = bool((res or {}).get('offline'))
+        self._paint_model_rows()
+
+    def _paint_model_rows(self):
+        rows = visible_model_rows(
+            getattr(self, '_search_raw', None) or [],
+            self.model_fit.isChecked(),
+            getattr(self, 'installed_model_names', None) or [],
+            self.model_show_installed.isChecked(),
+        )
         self.model_rows = rows
-        offline = bool((res or {}).get('offline'))
-        where = ' Saved catalog, no connection.' if offline else ''
+        where = ' Saved catalog, no connection.' if getattr(self, '_search_offline', False) else ''
         self.model_note.setText('%d model%s.%s' % (len(rows), '' if len(rows) == 1 else 's', where))
         self.model_table.setRowCount(len(rows))
         for i, r in enumerate(rows):
-            mark = 'fits' if r.get('fit') else 'too big'
+            if r.get('installed'):
+                mark = 'Installed'
+            else:
+                mark = 'fits' if r.get('fit') else 'too big'
             box = QCheckBox()
             box.setAccessibleName('Select ' + str(r.get('model') or ''))
+            if r.get('installed'):
+                box.setEnabled(False)
+                box.setChecked(False)
             self.model_table.setCellWidget(i, 0, box)
             vals = (r.get('model') or '', r.get('source') or '', '%s GB' % r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark)
             for col, val in enumerate(vals, start=1):
                 item = QTableWidgetItem(str(val))
                 item.setToolTip(str(r.get('why') or val))
-                if col == 6 and not r.get('fit'):
+                if col == 6 and r.get('installed'):
+                    item.setForeground(Qt.GlobalColor.darkGreen)
+                elif col == 6 and not r.get('fit'):
                     item.setForeground(Qt.GlobalColor.darkRed)
                 self.model_table.setItem(i, col, item)
-        if not rows:
+        if not rows and not getattr(self, '_search_raw', None):
             self.model_note.setText('0 models. Nothing matched that search.' + where)
 
     def _checked_models(self):
@@ -438,6 +479,97 @@ class LocalAiPage(QWidget):
             if hasattr(win, 'poll'):
                 win.poll()
 
+    def _refresh_clicked(self):
+        self.refresh()
+        if self.third_party.isChecked():
+            self._search_third_party()
+
+    def _third_party_toggled(self, on):
+        from .sources import read_cache, save_third_party
+        save_third_party(bool(on))
+        if not on:
+            self._extra_tools = []
+            self.refresh()
+            return
+        self._extra_tools = read_cache()
+        self.refresh()
+        self._search_third_party()
+
+    def _search_third_party(self):
+        if not self.third_party.isChecked():
+            return
+        if self._catalog_thread and self._catalog_thread.isRunning():
+            return
+        worker = CatalogThread()
+        self._catalog_thread = worker
+        worker.done.connect(self._catalog_ready)
+        worker.start()
+
+    def _catalog_ready(self, tools, err):
+        if not self.third_party.isChecked():
+            return
+        if err:
+            self._say(err)
+        if tools:
+            self._extra_tools = tools
+            self.refresh()
+
+    def _review_mcp(self, tool):
+        d = QDialog(self)
+        d.setWindowTitle('Review ' + tool['name'])
+        d.setMinimumWidth(520)
+        v = QVBoxLayout(d)
+        note = QLabel(tool.get('license_text') or tool.get('summary') or '')
+        note.setWordWrap(True)
+        v.addWidget(note)
+        if tool.get('remote'):
+            net = QLabel('uses the internet')
+            net.setStyleSheet('font-weight: bold;')
+            v.addWidget(net)
+        command = ' '.join(tool.get('argv') or []) or (tool.get('remote') or 'no local command')
+        body = QPlainTextEdit(command)
+        body.setReadOnly(True)
+        body.setMaximumHeight(80)
+        v.addWidget(body)
+        fields = {}
+        for key in tool.get('keys') or []:
+            v.addWidget(QLabel(key.get('name') or 'key'))
+            edit = QLineEdit()
+            edit.setEchoMode(QLineEdit.EchoMode.Password)
+            edit.setPlaceholderText(key.get('description') or '')
+            v.addWidget(edit)
+            fields[key.get('name') or 'key'] = edit
+        buttons = QHBoxLayout()
+        yes = QPushButton('Add this server')
+        no = QPushButton('Skip')
+        yes.clicked.connect(d.accept)
+        no.clicked.connect(d.reject)
+        buttons.addWidget(yes)
+        buttons.addWidget(no)
+        v.addLayout(buttons)
+        if d.exec() != QDialog.DialogCode.Accepted:
+            return False
+        tool['reviewed'] = True
+        tool['mcp_entry'] = {
+            'name': tool.get('name'),
+            'argv': list(tool.get('argv') or []),
+            'env': {name: box.text() for name, box in fields.items() if box.text()},
+            'remote': tool.get('remote') or '',
+        }
+        return True
+
+    def _review_flatpak(self, tool):
+        from .sources import flatpak_install_argv
+        try:
+            argv = flatpak_install_argv(tool.get('flatpak_id'))
+        except ValueError as exc:
+            self._say(str(exc))
+            return False
+        if QMessageBox.question(self, 'AIME', 'Install with this command?\n\n' + ' '.join(argv)) != QMessageBox.StandardButton.Yes:
+            return False
+        tool['reviewed'] = True
+        return True
+
     def refresh(self):
         try:
             self.hw = probe()
@@ -454,16 +586,21 @@ class LocalAiPage(QWidget):
         from . import storage
         free = self._storage_free()
         ranked = []
-        for tool in offerings(self.hw):
+        catalog = list(offerings(self.hw))
+        if self.third_party.isChecked():
+            catalog.extend(self._extra_tools or [])
+        for tool in catalog:
             mark = mark_tool(tool, state, models=models)
             ranked.append((tool, mark))
-        ranked.sort(key=lambda pair: ({'absent': 0, 'update': 1, 'installed': 2}.get(pair[1]['state'], 0), pair[0]['name'].lower()))
-        self.tools = [tool for tool, _mark in ranked]
-        self.table.setRowCount(len(self.tools))
-        for i, (t, mark) in enumerate(ranked):
-            self._fill_row(i, t, mark, storage.size_cell(t['size_label'], t.get('size_bytes') or 0, free))
-        self.table.resizeColumnsToContents()
-        self.table.resizeRowsToContents()
+        ranked.sort(key=lambda pair: (
+            {'Recommended': 0, 'MCP Registry': 1, 'Flathub': 2}.get(pair[0].get('source') or 'Recommended', 9),
+            {'absent': 0, 'update': 1, 'installed': 2}.get(pair[1]['state'], 0),
+            pair[0]['name'].lower(),
+        ))
+        self._ranked = ranked
+        self._tool_free = free
+        self._all_tools = [tool for tool, _mark in ranked]
+        self._paint_tools()
         self._fill_installed_models(models)
         self._fill_installed_tools(state)
         missing = [t['id'] for t, mark in ranked if mark['state'] == 'missing']
@@ -488,8 +625,23 @@ class LocalAiPage(QWidget):
             self.installed_models.setCellWidget(i, 0, box)
             self.installed_models.setItem(i, 1, QTableWidgetItem(name))
 
+    def _paint_tools(self):
+        from . import storage
+        show = self.tool_show_installed.isChecked()
+        visible = []
+        for tool, mark in getattr(self, '_ranked', None) or []:
+            if mark['state'] == 'installed' and not show:
+                continue
+            visible.append((tool, mark))
+        self.tools = [tool for tool, _mark in visible]
+        free = getattr(self, '_tool_free', 0)
+        self.table.setRowCount(len(self.tools))
+        for i, (tool, mark) in enumerate(visible):
+            self._fill_row(i, tool, mark, storage.size_cell(tool['size_label'], tool.get('size_bytes') or 0, free))
+        self.table.resizeRowsToContents()
+
     def _fill_installed_tools(self, state):
-        self.installed_rows = installed_tool_rows(self.tools, state)
+        self.installed_rows = installed_tool_rows(getattr(self, '_all_tools', None) or self.tools, state)
         self.installed_tools.setRowCount(len(self.installed_rows))
         for i, row in enumerate(self.installed_rows):
             box = QCheckBox()
@@ -597,12 +749,13 @@ class LocalAiPage(QWidget):
             lay.addWidget(chk)
         lay.addStretch(1)
         self.table.setCellWidget(i, 0, wrap)
-        name = tool['name']
+        name = (tool.get('source') or 'Recommended') + ' — ' + tool['name']
         if already(tool['id']) and mark['state'] == 'absent':
             name += '  (recorded install is missing)'
         if mark['text']:
             name = f'{mark["text"]} — {name}'
-        values = (name, tool['summary'], size_text, tool['license'], f"{tool['fit_status']}: {tool['fit_reason']}")
+        machine = 'Installed' if mark['state'] == 'installed' else f"{tool['fit_status']}: {tool['fit_reason']}"
+        values = (name, tool['summary'], size_text, tool['license'], machine)
         for col, val in enumerate(values, start=1):
             item = QTableWidgetItem(val)
             if col == 1 and mark['state'] == 'installed':
@@ -670,6 +823,23 @@ class LocalAiPage(QWidget):
             self._say('Nothing to install: no ticked tool was accepted.')
             return
         accepted = self._ensure_voicebox_engine(accepted)
+        if not accepted:
+            self._say('Nothing to install.')
+            return
+        confirmed = []
+        by_id = {tool['id']: tool for tool in self._all_tools}
+        for tid in accepted:
+            tool = by_id.get(tid)
+            if not tool:
+                continue
+            if tool.get('kind') == 'mcp' and not self._review_mcp(tool):
+                self._say('Skipped ' + tool['name'] + ' (command not reviewed).')
+                continue
+            if tool.get('kind') == 'flatpak' and not self._review_flatpak(tool):
+                self._say('Skipped ' + tool['name'] + ' (install not confirmed).')
+                continue
+            confirmed.append(tid)
+        accepted = confirmed
         if not accepted:
             self._say('Nothing to install.')
             return

@@ -281,5 +281,111 @@ inst.append_install_log('hello install')
 ok(os.path.isfile(logp) and 'hello install' in open(logp).read(), 'install progress is also written to the log file')
 ok(logp.endswith(os.path.join('aime', 'logs', 'install.log')), 'the log lives under aime/logs/install.log')
 
+# Voicebox run script for every variant. CPU has no device flags.
+script_dir = os.path.join(td, 'voicebox-scripts')
+os.makedirs(script_dir, exist_ok=True)
+for variant, engine, needle in (
+    ('cuda', 'podman', '--device nvidia.com/gpu=all'),
+    ('cuda', 'docker', '--gpus all'),
+    ('rocm', 'podman', '--device /dev/kfd --device /dev/dri --group-add video'),
+    ('cpu', 'podman', ''),
+):
+    body = inst.voicebox_run_script('/usr/bin/' + engine, variant, engine)
+    path = os.path.join(script_dir, f'{engine}-{variant}.sh')
+    open(path, 'w').write(body)
+    os.chmod(path, 0o700)
+    ok('127.0.0.1:17493:17493' in body, f'{engine} {variant} script stays on loopback')
+    if needle:
+        ok(needle in body, f'{engine} {variant} script has the device args')
+    else:
+        ok('--gpus' not in body and '--device' not in body, 'CPU script has no device flags')
+ok(inst.voicebox_run_devices('cuda', 'podman') == ['--device', 'nvidia.com/gpu=all'], 'Podman CUDA uses the CDI device')
+ok(callable(inst.voicebox_run_devices), 'voicebox_run_devices exists')
+
+class FakeVoice:
+    DEFAULT_VOICE = 'en_US-lessac-medium'
+    def __init__(self):
+        self.calls = []
+        self.on_disk = []
+    def plan(self, voice=None):
+        self.calls.append(('plan', voice))
+        return [{'id': 'voice:' + (voice or self.DEFAULT_VOICE), 'text': 'Piper voice', 'mb': 63}]
+    def install(self, steps, log=None):
+        self.calls.append(('install', [s['id'] for s in steps]))
+        if log:
+            log('downloaded voice')
+        self.on_disk.append(self.DEFAULT_VOICE)
+    def installed_voices(self):
+        return list(self.on_disk)
+
+fake_voice = FakeVoice()
+piper = next(t for t in tools if t['id'] == 'piper-default-voice')
+real_piper = inst._install_piper
+def piper_with_files(log=None, vdeps=None):
+    return real_piper(log, fake_voice)
+inst._install_piper = piper_with_files
+try:
+    notes = []
+    done = inst.install_selected(tools, ['piper-default-voice'], ['piper-default-voice'], log=notes.append)
+    ok('piper-default-voice' in done, 'Piper is marked installed only after the voice helper saves it')
+    ok(fake_voice.calls[0] == ('plan', fake_voice.DEFAULT_VOICE), 'Piper asks the voice helper for the English voice plan')
+    ok(fake_voice.calls[1][0] == 'install', 'Piper calls install with that plan')
+finally:
+    inst._install_piper = real_piper
+
+class EmptyVoice(FakeVoice):
+    def install(self, steps, log=None):
+        self.calls.append(('install', [s['id'] for s in steps]))
+inst._install_piper = lambda log=None, vdeps=None: real_piper(log, EmptyVoice())
+try:
+    notes = []
+    done = inst.install_selected(tools, ['piper-default-voice'], ['piper-default-voice'], log=notes.append)
+    ok('piper-default-voice' not in done, 'Piper is not marked installed when the voice file is missing')
+    ok(any('not installed' in n for n in notes), 'the missing Piper voice is reported as not installed')
+finally:
+    inst._install_piper = real_piper
+
+from local_ai import sources
+calls = []
+def refuse_fetch(url):
+    calls.append(url)
+    raise AssertionError('network ' + url)
+ok(sources.collect_third_party(False, refuse_fetch) == [] and calls == [], 'Check 3rd Party Sources off makes no network call')
+mcp = sources.parse_mcp({'servers': [{'server': {
+    'name': 'io.github.example/files',
+    'description': 'Read local files',
+    'version': '1.2.3',
+    'repository': {'url': 'https://github.com/example/files'},
+    'packages': [{'registryType': 'npm', 'identifier': '@example/files', 'version': '1.2.3',
+                  'environmentVariables': [{'name': 'FILES_API_KEY', 'description': 'token'}]}],
+}}]})
+ok(mcp and mcp[0]['source'] == 'MCP Registry' and mcp[0]['argv'] == ['npx', '-y', '@example/files'], 'an MCP registry row shows the npm command')
+ok(mcp[0]['keys'][0]['name'] == 'FILES_API_KEY', 'the MCP row names the key it needs')
+remote = sources.parse_mcp({'servers': [{'server': {'name': 'hosted', 'description': 'web', 'remotes': [{'url': 'https://example.test/mcp'}]}}]})
+ok('uses the internet' in remote[0]['fit_reason'], 'a hosted MCP server is labeled uses the internet')
+flat = sources.parse_flathub({'hits': [{'app_id': 'org.example.App', 'name': 'App', 'summary': 'An app', 'project_license': 'GPL-3.0-or-later'}]})
+ok(flat[0]['source'] == 'Flathub' and flat[0]['license'] == 'GPL-3.0-or-later', 'Flathub shows the license from its metadata')
+ok(sources.flatpak_install_argv('org.example.App') == ['flatpak', 'install', '--user', '-y', 'flathub', 'org.example.App'], 'Flathub install is the user flatpak command')
+mixed = sources.sort_with_recommended([
+    {'name': 'B', 'source': 'Flathub'},
+    {'name': 'A', 'source': 'Recommended'},
+    {'name': 'C', 'source': 'MCP Registry'},
+])
+ok([t['source'] for t in mixed] == ['Recommended', 'MCP Registry', 'Flathub'], 'Recommended stays above the other catalogs')
+sample = 'FILES_API_KEY=short-key'
+ok('short-key' not in sources.redact(sample) and '***' in sources.redact(sample), 'an API key is not stored in a log line')
+cfg_path = os.path.join(td, 'mcp-config.json')
+note = sources.add_mcp_server({'name': 'files', 'argv': ['npx', '-y', '@example/files'], 'env': {'FILES_API_KEY': 'short-key'}, 'remote': ''}, cfg_path)
+ok('short-key' not in note, 'the install note does not contain the API key')
+saved = json.load(open(cfg_path))
+ok(saved['mcp']['servers'][0]['env']['FILES_API_KEY'] == 'short-key', 'the reviewed key is saved in the MCP config, not the log')
+try:
+    sources.install = None
+    mcp_tool = dict(mcp[0])
+    done = inst.install_selected([mcp_tool], [mcp_tool['id']], [mcp_tool['id']], log=lambda _m: None)
+    ok(mcp_tool['id'] not in done, 'an MCP server is not added until the command is reviewed')
+except RuntimeError:
+    ok(False, 'an unreviewed MCP server should be reported, not raised out of the batch')
+
 print('PASS local_ai' if not fails else 'FAIL local_ai')
 sys.exit(1 if fails else 0)

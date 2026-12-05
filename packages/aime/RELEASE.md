@@ -1,12 +1,19 @@
-AIME 1.0.8. Two machines can pair with a code you type on both. An upgrade replaces an older copy that is still holding the port.
+AIME 1.0.9. Peers stay listed when a check misses, Local AI is easier to scan, and chat on Auto answers without a hidden thinking pause.
 
 ## What changed
 
-- Type the same pairing code on both computers. Saving a peer stores that code. Ticking LAN access with no code yet generates one and shows it.
-- The peer port opens once the code is set. Only an address you add is allowed to connect, and only on a private network.
-- After an upgrade, AIME stops an older copy that still answers on port 8765, including one that returns unauthorized, then starts the new service.
-- JARVIS Mode starts on. If you already turned it off, it stays off.
-- When the service refuses a request, the window shows that message.
+- Test and Save check a peer address in the background. The window stays usable and says Testing until the check finishes.
+- A network scan only lists other machines. It does not mark them connected, and it does not warn about a shared name or a moved address. Those happen only after a successful pairing check. A scan ignores this computer's own addresses.
+- One missed check keeps a peer for 30 seconds. A wrong pairing code, or the same name as this computer, still removes it at once.
+- A dropped connection is Not answering, so you can still save the address after you confirm. It is not treated as a wrong pairing code.
+- The model database hides models that are already installed. Show installed lists them with the checkbox off. The count matches the rows on screen.
+- Local AI shows Installed Models, the model database, Installed Tools, then Tools. Installed tools stay in Installed Tools unless Show installed is on.
+- You can drag column edges in those tables. The widths are remembered. Double-click a divider to fit that column.
+- The Tools section no longer has a Find models button. Model search stays on the model database.
+- Check 3rd Party Sources is off until you tick it. Only then does AIME search the MCP Registry and Flathub. Recommended tools stay first. Nothing installs until you review the command, and API keys are not written to the install log.
+- Voicebox and Chatterbox write a run script for NVIDIA, AMD, or CPU. Piper English voice is marked installed only after the voice files are on disk.
+- Chat on Auto uses a small model that does not spend the reply on hidden thinking, and it stays loaded. If a reply is only thinking, or the model fails, the window names the model and the reason.
+- "do it", "please do", and "go ahead" approve a job that is waiting, or start the build the last reply offered. A build request writes its job file right away.
 
 ## Install
 
@@ -17,7 +24,7 @@ AIME 1.0.8. Two machines can pair with a code you type on both. An upgrade repla
 4. Install it: `flatpak install --user @BUNDLE@`
 5. Open **AIME** from your app menu, or run `flatpak run io.github.venuspcs.AIME`.
 
-## Upgrade from 1.0.7 or 1.0.6
+## Upgrade from 1.0.8
 
 Chat, memory, and jobs stay on this computer.
 
@@ -25,7 +32,7 @@ Chat, memory, and jobs stay on this computer.
 
 `flatpak install --user @BUNDLE@`
 
-Open AIME. If an older copy is still running, this version stops it and takes the port.
+Open AIME. The About tab shows 1.0.9.
 
 Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
 
@@ -34,3 +41,4 @@ Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
 - AIME never runs as root. The update installs with Flatpak for your user. It does not use sudo.
 - Stopping the previous AIME only signals an AIME server or another AIME Flatpak instance.
 - The coding agent runs in a sandbox with no network and no access to the host.
+- A third-party tool is not installed until you review the command. API keys are not written to the install log.

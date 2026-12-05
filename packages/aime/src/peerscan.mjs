@@ -1,8 +1,9 @@
 // Explicit LAN discovery. A scan lists machines; it never adds them.
 // The pairing key is not in any packet. Only a short fingerprint is.
 import dgram from 'node:dgram'
+import os from 'node:os'
 import { createHash, randomBytes } from 'node:crypto'
-import { isLoopback, isPrivate, PEER_PORT } from './guard.mjs'
+import { ipv4, isLoopback, isPrivate, PEER_PORT } from './guard.mjs'
 
 export const DISCOVERY_PORT = 8767
 
@@ -35,7 +36,28 @@ function lanAddress(ip) {
   return isLoopback(ip) || isPrivate(ip)
 }
 
-export function scanLan(timeoutMs = 1200) {
+// Every address on this computer. A scan must not list or judge those.
+export function discoveryOwnAddresses(ifaces = os.networkInterfaces()) {
+  const out = new Set(['127.0.0.1', '0.0.0.0', '::1'])
+  for (const list of Object.values(ifaces || {})) for (const n of list || []) {
+    const ip = ipv4(n.address) || String(n.address || '')
+    if (ip) out.add(ip)
+  }
+  return out
+}
+
+export function scanResponse(found, book = {}, own = discoveryOwnAddresses()) {
+  const visible = (found || []).filter(item => item && !own.has(item.address))
+  return {
+    found: visible,
+    savedPeers: book.savedPeers || [],
+    lockouts: book.lockouts || [],
+    moves: [],
+    sameName: null,
+  }
+}
+
+export function scanLan(timeoutMs = 1200, ownAddresses = discoveryOwnAddresses()) {
   return new Promise(resolve => {
     const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true })
     const nonce = randomBytes(4).toString('hex')
@@ -52,6 +74,7 @@ export function scanLan(timeoutMs = 1200) {
       const j = readPacket(msg)
       if (!j || j.op !== 'here' || j.n !== nonce) return
       if (!lanAddress(rinfo.address)) return
+      if (ownAddresses && ownAddresses.has(rinfo.address)) return
       const port = Number(j.port) || PEER_PORT
       const url = `https://${rinfo.address}:${port}`
       found.set(url, { name: String(j.name || ''), url, fingerprint: String(j.fp || ''), address: rinfo.address })

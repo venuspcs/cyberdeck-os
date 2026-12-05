@@ -65,8 +65,14 @@ const txt=(tag,text,cls)=>{const n=document.createElement(tag);if(cls)n.classNam
 async function refresh(){
   const s=await api('/api/status');$('node').textContent=`${s.self.name} · load ${s.self.load} · ${s.self.busy} running`
   const peers=$('peers');clear(peers)
-  if(!s.peers.length)peers.textContent='none yet'
-  else s.peers.forEach(p=>{const d=txt('div','','item');d.append(txt('b',p.name),document.createElement('br'),document.createTextNode(`${p.models.length} models · load ${p.load} · ${p.busy?'busy':'idle'} · last seen ${localStamp(p.seen)}`));peers.append(d)})
+  const saved=Array.isArray(s.savedPeers)?s.savedPeers:[]
+  const locks=Array.isArray(s.lockouts)?s.lockouts:[]
+  if(s.sameName&&s.sameName.warning)peers.append(txt('div',s.sameName.warning,'warn'))
+  locks.forEach(l=>{if(l&&l.message)peers.append(txt('div',l.message,'warn'))})
+  ;(s.moves||[]).forEach(m=>{if(m&&m.prompt)peers.append(txt('div',m.prompt,'warn'))})
+  saved.forEach(p=>{const d=txt('div','','item');d.append(txt('b',p.name||'unnamed'),document.createTextNode('  '+(p.url||'')),document.createElement('br'),document.createTextNode(p.status||'Not answering'));peers.append(d)})
+  if(!(s.peers||[]).length&&!saved.length&&!locks.length&&!(s.sameName&&s.sameName.warning))peers.textContent='none yet'
+  else (s.peers||[]).forEach(p=>{const d=txt('div','','item');d.append(txt('b',p.name),document.createElement('br'),document.createTextNode(`${p.models.length} models · load ${p.load} · ${p.busy?'busy':'idle'} · last seen ${localStamp(p.seen)}`));peers.append(d)})
   allModels=await api('/api/models')
   const models=$('models');clear(models)
   if(!allModels.length)models.append(txt('span','no models — pull one with Ollama','warn'))

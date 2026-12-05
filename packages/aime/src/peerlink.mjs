@@ -1,7 +1,7 @@
 // The one network port: TLS with a pre-shared pairing key. The key is never written on the wire.
 import https from 'node:https'
 import { hkdfSync } from 'node:crypto'
-import { PEER_PORT, peerAllowed, sourceAllowed } from './guard.mjs'
+import { PEER_PORT, ipv4, peerAllowed, sourceAllowed } from './guard.mjs'
 
 export const PSK_CIPHERS = 'ECDHE-PSK-CHACHA20-POLY1305:ECDHE-PSK-AES256-CBC-SHA384'
 const IDENTITY = 'aime'
@@ -13,12 +13,74 @@ export function pskFromKey(key) {
   return Buffer.from(hkdfSync('sha256', buf.subarray(0, 16), buf.subarray(16), 'aime-psk', 32))
 }
 
+const LOCK_MS = 10 * 60 * 1000
+const LOCK_MAX = 8
 const handshakeFails = new Map()
-export function handshakeAllowed(ip, fails = handshakeFails) {
-  return (fails.get(ip) || 0) < 8
+
+export function canonIp(ip) {
+  return ipv4(ip) || String(ip || '')
 }
-export function noteHandshakeFailure(ip, fails = handshakeFails) {
-  fails.set(ip, (fails.get(ip) || 0) + 1)
+
+function freshFailure(rec, now) {
+  if (rec == null) return null
+  const row = typeof rec === 'number' ? { count: rec, firstAt: now } : rec
+  if (!row || !Number.isFinite(row.firstAt) || now - row.firstAt >= LOCK_MS) return null
+  return { count: row.count || 0, firstAt: row.firstAt }
+}
+
+export function handshakeAllowed(ip, fails = handshakeFails, now = Date.now()) {
+  const key = canonIp(ip)
+  const row = freshFailure(fails.get(key), now)
+  if (!row) { if (fails.has(key)) fails.delete(key); return true }
+  return row.count < LOCK_MAX
+}
+
+export function noteHandshakeFailure(ip, fails = handshakeFails, now = Date.now()) {
+  const key = canonIp(ip)
+  const row = freshFailure(fails.get(key), now)
+  if (!row) fails.set(key, { count: 1, firstAt: now })
+  else fails.set(key, { count: row.count + 1, firstAt: row.firstAt })
+}
+
+export function noteHandshakeSuccess(ip, fails = handshakeFails) {
+  fails.delete(canonIp(ip))
+}
+
+export function clearHandshakeFailures(fails = handshakeFails) {
+  fails.clear()
+}
+
+export function lockedOutPeers(fails = handshakeFails, now = Date.now()) {
+  const out = []
+  for (const [ip, rec] of [...fails.entries()]) {
+    const row = freshFailure(rec, now)
+    if (!row) { fails.delete(ip); continue }
+    if (row.count < LOCK_MAX) continue
+    const minutes = Math.max(1, Math.ceil((LOCK_MS - (now - row.firstAt)) / 60000))
+    out.push({
+      ip,
+      minutes,
+      message: `Too many failed tries from ${ip}. Try again in ${minutes} minutes.`
+    })
+  }
+  return out
+}
+
+export function peerFailureKind(err) {
+  const code = String(err?.code || '')
+  const msg = String(err?.message || '')
+  const blob = `${code} ${msg}`
+  if (['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET'].includes(code)) return 'unreachable'
+  if (/socket hang up/i.test(msg)) return 'unreachable'
+  if (/peer timeout|^timeout/i.test(msg) && !/ssl|tls|handshake/i.test(msg)) return 'unreachable'
+  if (code.startsWith('ERR_SSL') || /handshake|ssl|tls|psk|eproto|wrong version|bad record|decryption failed|alert /i.test(blob)) return 'mismatch'
+  return 'unreachable'
+}
+
+export function peerResultMessage({ ok = false, name = '', reason = '' } = {}) {
+  if (ok) return `Connected to ${name || 'the other machine'}`
+  if (reason === 'mismatch') return "AIME answered but the pairing code doesn't match"
+  return 'Nothing answered at that address (is AIME open there, and is port 8766 allowed?)'
 }
 
 // Headers for a peer call. The pairing key must not appear here; TLS-PSK carries it.
@@ -69,15 +131,31 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
 }
 
 export function listenPeer(cfg, handler) {
+  const counted = new WeakSet()
   const server = https.createServer({
     ciphers: PSK_CIPHERS,
     pskCallback(socket, identity) {
       const ip = socket?.remoteAddress || ''
       if (!handshakeAllowed(ip)) return null
-      if (!cfg.apiKey || identity !== IDENTITY) { noteHandshakeFailure(ip); return null }
-      try { return pskFromKey(cfg.apiKey) } catch { noteHandshakeFailure(ip); return null }
+      if (!cfg.apiKey || identity !== IDENTITY) {
+        noteHandshakeFailure(ip)
+        if (socket) counted.add(socket)
+        return null
+      }
+      try { return pskFromKey(cfg.apiKey) } catch {
+        noteHandshakeFailure(ip)
+        if (socket) counted.add(socket)
+        return null
+      }
     }
   }, handler)
+  server.on('secureConnection', sock => noteHandshakeSuccess(sock?.remoteAddress || ''))
+  server.on('tlsClientError', (_err, sock) => {
+    if (!sock || counted.has(sock)) return
+    const ip = sock.remoteAddress || ''
+    if (!handshakeAllowed(ip)) return
+    noteHandshakeFailure(ip)
+  })
   server.on('connection', sock => { if (!sourceAllowed(sock.remoteAddress)) sock.destroy() })
   server.listen(cfg.peer?.port || PEER_PORT, '0.0.0.0')
   return server

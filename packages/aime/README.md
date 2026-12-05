@@ -1,6 +1,6 @@
 # AIME
 
-AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.8 is the current release of the app that lives in this repository under `packages/aime`. Version 1.0.7 is the previous public release. The release before that is 1.0.2. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
+AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.9 is the version of the app in this tree. Version 1.0.8 is the latest published download. Version 1.0.7 is the public release before that. The release before that is 1.0.2. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
 
 What AIME is, which versions are public, and what is planned next: [Overview and roadmap](OVERVIEW.md).
 
@@ -47,14 +47,14 @@ This does not need root. Flatpak fetches the freedesktop runtime from Flathub wh
 
 ## Upgrade from 1.0.7, 1.0.6, or 1.0.2
 
-Your chat, memory notes, jobs, and settings stay in the user data folder. The new bundle does not replace that folder. If an older AIME is still running, 1.0.8 stops that copy and starts its own service. You do not have to run `flatpak kill` first. Pairing uses one code you type on both machines. Tick LAN access with no code yet and AIME generates one and shows it.
+Your chat, memory notes, jobs, and settings stay in the user data folder. The new bundle does not replace that folder. If an older AIME is still running, 1.0.9 stops that copy and starts its own service. You do not have to run `flatpak kill` first. Pairing uses one code you type on both machines. Tick LAN access with no code yet and AIME generates one and shows it. The published download is still the 1.0.8 bundle until 1.0.9 is published. The notes for 1.0.9 are in `RELEASE.md`.
 
 ```sh
 sha256sum -c SHA256SUMS
 flatpak install --user AIME-aime-v1.0.8-x86_64.flatpak
 ```
 
-Open AIME again. The About tab shows 1.0.8. To go back, install the older bundle the same way: `flatpak install --user` on that file. About → Updates can also keep the previous bundle and roll back.
+Open AIME again. The About tab shows 1.0.9 once that bundle is installed. To go back, install the older bundle the same way: `flatpak install --user` on that file. About → Updates can also keep the previous bundle and roll back.
 
 You can leave the schedule on Manual. Check now looks for a newer `aime-v*` release. It does not download until you confirm, and it says so when there is no connection.
 
@@ -82,7 +82,7 @@ If pkexec is missing, the window names the package and does not pretend the setu
 - Arch: `sudo pacman -S --needed polkit`
 - openSUSE: `sudo zypper install -y polkit`
 
-Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the GitHub releases search for AIME. The address is `firstboot/aime-url`. A build shows up on that page only after a release is published. The notes for 1.0.8 are `RELEASE-NOTES-1.0.8.md` in this folder. JARVIS Mode starts on. If you already turned it off, that choice stays. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
+Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the GitHub releases search for AIME. The address is `firstboot/aime-url`. A build shows up on that page only after a release is published. The notes for 1.0.9 are `RELEASE.md` in this folder. The 1.0.8 notes remain in `RELEASE-NOTES-1.0.8.md`. JARVIS Mode starts on. If you already turned it off, that choice stays. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
 
 ## Model router (`aime-agent/auto`, the default)
 Discovers installed models (local Ollama, LAN peers, extra providers), tags capabilities, routes by task type (chat -> small fast model, coding -> best coder that fits, hard/failed -> escalate), and gates every pick on free RAM/VRAM (unloads the previous model first). Per-project `model` in `.aime/project.json` always wins. Capability table: `~/.config/aime/models.json`. `router.maxParamsB` caps model size per machine (e.g. 8 on a small machine; the shipped default is no cap).

@@ -5,8 +5,9 @@ Security policy: this app runs as your user and never as root. The only privileg
 you explicitly approved, through an interactive pkexec prompt. By default the password is asked every time and nothing is cached.
 An opt-in Settings switch can remember the password in RAM only, with a timer, and only for AIME install/update/repair via the
 allowlisted helper. Chat, the coding agent, and agent root dialogs never use a remembered password."""
-import atexit, json, os, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
-from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name, apply_still_delta, go_message, model_from_choice, pairing_label, busy_count
+import atexit, json, os, re, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
+from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name, apply_still_delta, apply_chat_delta, finish_chat_text, read_chat_delta, go_message, model_from_choice, pairing_label, busy_count
+from peerstatus import address_rejected, lockout_message, move_prompt, peer_target_error, probe_message, same_name_warning, save_anyway_prompt
 from promptgate import allow_prompt, append_audit, note_root_requests, purpose_for_helper, purpose_for_request
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QFont, QIcon, QPixmap, QTextCursor
@@ -80,15 +81,25 @@ def bg(fn, cb=None):
 
 class ChatStream(QThread):
     delta = pyqtSignal(str)
+    thought = pyqtSignal(str)
     finished_ok = pyqtSignal(str)
 
-    def __init__(self, model, text, voice=False):
-        super().__init__(); self.model, self.text, self.voice = model, text, voice
+    def __init__(self, model, text, voice=False, history=None):
+        super().__init__()
+        self.model, self.text, self.voice = model, text, voice
+        self.history = history or []
+        self.shown_model = ''
+        self.saw_content = False
+        self.saw_thinking = False
+        self.reason = ''
 
     def run(self):
         err = ''
         try:
-            body = json.dumps({'model': self.model, 'stream': True, 'messages': [{'role': 'user', 'content': self.text}], **({'aime_voice': True} if self.voice else {})}).encode()
+            messages = list(self.history)
+            if not messages or messages[-1].get('role') != 'user' or messages[-1].get('content') != self.text:
+                messages.append({'role': 'user', 'content': self.text})
+            body = json.dumps({'model': self.model, 'stream': True, 'messages': messages, **({'aime_voice': True} if self.voice else {})}).encode()
             req = urllib.request.Request(API + '/v1/chat/completions', data=body, headers=api_headers())
             with urllib.request.urlopen(req, timeout=120) as r:
                 for raw in r:
@@ -96,11 +107,34 @@ class ChatStream(QThread):
                     if not line.startswith('data:'): continue
                     data = line[5:].strip()
                     if data == '[DONE]': break
-                    try: d = json.loads(data)['choices'][0]['delta'].get('content')
+                    try: event = json.loads(data)
                     except Exception: continue
-                    if d: self.delta.emit(d)
+                    kind, piece, model = read_chat_delta(event)
+                    if model and not str(model).startswith('aime-agent'):
+                        self.shown_model = str(model).split('/')[-1]
+                    if kind == 'thinking' and piece:
+                        self.saw_thinking = True
+                        label = (self.shown_model + ': thinking…') if self.shown_model else 'thinking…'
+                        self.thought.emit(label)
+                    elif kind == 'content' and piece:
+                        self.saw_content = True
+                        if not self.shown_model:
+                            found = re.search(r'\*\*([^*]+)\*\*', piece)
+                            if found: self.shown_model = found.group(1).split('/')[-1]
+                        self.delta.emit(piece)
+        except urllib.error.HTTPError as e:
+            self.reason = f'HTTP {e.code}'
+            err = self.reason
+        except TimeoutError:
+            self.reason = 'timed out'
+            err = self.reason
         except Exception as e:
-            err = str(e)
+            msg = str(e)
+            low = msg.lower()
+            if 'timed out' in low or 'timeout' in low: self.reason = 'timed out'
+            elif 'cancel' in low: self.reason = 'cancelled'
+            else: self.reason = msg or 'the stream ended with no answer'
+            err = self.reason
         self.finished_ok.emit(err)
 
 
@@ -439,6 +473,8 @@ class Main(QMainWindow):
             self.jv.shell.select(goto if isinstance(goto, str) and goto in self.jv.shell.keys else here)
             self.jv_toggle.blockSignals(True); self.jv_toggle.setChecked(True); self.jv_toggle.blockSignals(False)
             self.jv_state.setText('On: HUD theme, orb, mini window (F6) and captions. Voice and vision follow in the next steps.')
+        elif on and self.jv and isinstance(goto, str):
+            self.jv.shell.select(goto)
         elif not on and self.jv:
             from jarvis import cfg
             here = self.cur_page(); jv = self.jv; self.jv = None
@@ -505,18 +541,27 @@ class Main(QMainWindow):
         if show_user:
             self._conversation = True
             self.turns.append(self._turn('user', text))
+        history = [{'role': t['role'], 'content': t['text']} for t in self.turns if t.get('text', '').strip() and t.get('role') in ('user', 'assistant')]
         turn = self._turn('assistant', ''); self.turns.append(turn)
-        s = ChatStream(f'aime-agent/{self.project()}', text, voice); self.streams.append(s)
+        s = ChatStream(f'aime-agent/{self.project()}', text, voice, history); self.streams.append(s)
         if self.jv: self.jv.feed_user(text, voice) if show_user else self.jv.new_turn(voice)
         def on_delta(d):
-            turn['text'] = apply_still_delta(turn['text'], d); self.render()
+            if d and '⏳ still working' in d:
+                turn['text'] = apply_still_delta(turn['text'], d)
+            else:
+                turn['text'] = apply_chat_delta(turn['text'], d)
+            self.render()
             if self.jv: self.jv.feed_ai(turn['text'])
+        def on_thought(d):
+            turn['text'] = apply_chat_delta(turn['text'], d, thinking=True); self.render()
         def on_done(err):
-            if err: turn['text'] += f'\n\n⚠️ connection problem: {err}'
+            if s.saw_content and err:
+                turn['text'] += f'\n\n⚠️ connection problem: {err}'
+            elif not s.saw_content:
+                turn['text'] = finish_chat_text(turn['text'], s.shown_model, s.reason or err, s.saw_content, s.saw_thinking)
             if self.jv: self.jv._last_text = turn['text']; self.jv.end_turn()
-            if not turn['text'].strip(): turn['text'] = '_(no reply)_'
             self.render(); self.save(); self.streams.remove(s) if s in self.streams else None
-        s.delta.connect(on_delta); s.finished_ok.connect(on_done); s.start(); self.render()
+        s.delta.connect(on_delta); s.thought.connect(on_thought); s.finished_ok.connect(on_done); s.start(); self.render()
 
     def _turn(self, role, text):
         return {'role': role, 'text': text, 'at': time.time()}
@@ -862,6 +907,9 @@ class Main(QMainWindow):
         self.b_add_peer.clicked.connect(lambda: self.peer_dialog()); self.b_scan.clicked.connect(self.scan_peers); self.b_code.clicked.connect(self.set_pairing_code)
         for b in (self.b_add_peer, self.b_scan, self.b_code): row.addWidget(b)
         row.addStretch(1); v.addLayout(row)
+        self.p_lock = QLabel(''); self.p_lock.setWordWrap(True); self.p_lock.setVisible(False); v.addWidget(self.p_lock)
+        self.p_same = QLabel(''); self.p_same.setWordWrap(True); self.p_same.setVisible(False); v.addWidget(self.p_same)
+        self._moves_seen = set(); self._offering_move = False; self._peer_sig = None
         self.peer_rows = QVBoxLayout(); v.addLayout(self.peer_rows)
         v.addWidget(QLabel('Online now'))
         self.pt = table(['Machine', 'URL', 'Free RAM', 'Free VRAM', 'Models', 'Busy', 'Load', 'Last seen'])
@@ -895,24 +943,83 @@ class Main(QMainWindow):
         self._pairing_shown = not self._pairing_shown
         self._paint_pairing_code()
 
-    def refresh_peers(self):
-        def paint(setup):
+    def _paint_peer_rows(self, setup):
+        if setup.get('enabled') is not None and hasattr(self, 'p_lan'):
             self.p_lan.blockSignals(True); self.p_lan.setChecked(bool(setup.get('enabled'))); self.p_lan.blockSignals(False)
             if hasattr(self, 's_lan'):
                 self.s_lan.blockSignals(True); self.s_lan.setChecked(bool(setup.get('enabled'))); self.s_lan.blockSignals(False)
+        if 'fingerprint' in setup or 'hasKey' in setup or 'warning' in setup:
             self._pairing_code = setup.get('code') or ''
             self._paint_pairing_code(setup.get('fingerprint') or '', bool(setup.get('hasKey') or setup.get('code')), setup.get('warning') or '')
-            while self.peer_rows.count():
-                item = self.peer_rows.takeAt(0)
-                if item.widget(): item.widget().deleteLater()
-            for peer in setup.get('allow') or []:
-                line = QWidget(); h = QHBoxLayout(line); h.setContentsMargins(0, 0, 0, 0)
-                lab = QLabel(f"{peer.get('name') or 'unnamed'}  {peer.get('url')}"); lab.setWordWrap(True); h.addWidget(lab, 1)
-                for text, fn in (('Test', lambda p=peer: self.test_peer(p)), ('Edit', lambda p=peer: self.peer_dialog(p)), ('Remove', lambda p=peer: self.remove_peer(p))):
-                    b = QPushButton(text); b.clicked.connect(fn); h.addWidget(b)
-                self.peer_rows.addWidget(line)
+        locks = []
+        for row in setup.get('lockouts') or []:
+            if isinstance(row, dict) and row.get('message'): locks.append(str(row.get('message')))
+            elif isinstance(row, dict) and row.get('ip'): locks.append(lockout_message(row.get('ip'), row.get('minutes') or 1))
+        if hasattr(self, 'p_lock'):
+            self.p_lock.setText('\n'.join(locks)); self.p_lock.setVisible(bool(locks))
+        same = setup.get('sameName') if isinstance(setup.get('sameName'), dict) else {}
+        warning = same.get('warning') or (same_name_warning(same.get('name')) if same.get('name') else '')
+        if hasattr(self, 'p_same'):
+            self.p_same.setText(warning); self.p_same.setVisible(bool(warning))
+        while self.peer_rows.count():
+            item = self.peer_rows.takeAt(0)
+            if item.widget(): item.widget().deleteLater()
+        saved = setup.get('allow') if isinstance(setup.get('allow'), list) else setup.get('savedPeers') or []
+        for peer in saved:
+            if not isinstance(peer, dict): continue
+            line = QWidget(); h = QHBoxLayout(line); h.setContentsMargins(0, 0, 0, 0)
+            status = peer.get('status') or 'Not answering'
+            lab = QLabel(f"{peer.get('name') or 'unnamed'}  {peer.get('url')}  {status}"); lab.setWordWrap(True); h.addWidget(lab, 1)
+            for text, fn in (('Test', None), ('Edit', lambda p=peer: self.peer_dialog(p)), ('Remove', lambda p=peer: self.remove_peer(p))):
+                b = QPushButton(text)
+                if text == 'Test':
+                    b.clicked.connect(lambda _=False, p=peer, btn=b: self.test_peer(p, btn))
+                else:
+                    b.clicked.connect(fn)
+                h.addWidget(b)
+            self.peer_rows.addWidget(line)
+        self._peer_sig = (
+            tuple((p.get('url'), p.get('name'), p.get('status')) for p in saved if isinstance(p, dict)),
+            tuple(locks),
+            warning,
+        )
+
+    def _apply_peer_book(self, st):
+        if not hasattr(self, 'peer_rows') or getattr(self, '_offering_move', False): return
+        saved = st.get('savedPeers')
+        if not isinstance(saved, list): return
+        lockouts = st.get('lockouts') or []
+        same = st.get('sameName') if isinstance(st.get('sameName'), dict) else {}
+        warning = same.get('warning') or ''
+        sig = (
+            tuple((p.get('url'), p.get('name'), p.get('status')) for p in saved if isinstance(p, dict)),
+            tuple((row.get('message') or lockout_message(row.get('ip'), row.get('minutes') or 1)) for row in lockouts if isinstance(row, dict)),
+            warning,
+        )
+        if sig != getattr(self, '_peer_sig', None):
+            self._paint_peer_rows({'allow': saved, 'lockouts': lockouts, 'sameName': same})
+        self._offer_moves(st.get('moves') or [])
+
+    def _offer_moves(self, moves):
+        if getattr(self, '_offering_move', False): return
+        for mv in moves or []:
+            if not isinstance(mv, dict): continue
+            key = (mv.get('name') or '', mv.get('to') or '')
+            if not key[0] or not key[1] or key in self._moves_seen: continue
+            self._moves_seen.add(key)
+            prompt = mv.get('prompt') or move_prompt(mv.get('name'), mv.get('ip') or '')
+            self._offering_move = True
+            try:
+                yes = QMessageBox.question(self, 'AIME', prompt) == QMessageBox.StandardButton.Yes
+            finally:
+                self._offering_move = False
+            if not yes: continue
+            self.apply_peer_setup({'remove': mv.get('from'), 'add': {'url': mv.get('to'), 'name': mv.get('name') or ''}})
+            return
+
+    def refresh_peers(self):
         try:
-            paint(http('GET', '/api/peers/setup'))
+            setup = http('GET', '/api/peers/setup')
         except Exception:
             c = {}
             try: c = read_cfg()
@@ -921,7 +1028,9 @@ class Main(QMainWindow):
             names = (c.get('peers') or {}).get('names') or {}
             key = c.get('apiKey') or ''
             short = bool(key) and len(str(key)) < 64
-            paint({'enabled': bool((c.get('peer') or {}).get('enabled')), 'hasKey': bool(key), 'code': '', 'fingerprint': '', 'warning': 'This pairing code is the old short kind. Generate a new code. Port 8766 stays closed until you do.' if short else '', 'allow': [{'url': u, 'name': names.get(u, '')} for u in allow]})
+            setup = {'enabled': bool((c.get('peer') or {}).get('enabled')), 'hasKey': bool(key), 'code': '', 'fingerprint': '', 'warning': 'This pairing code is the old short kind. Generate a new code. Port 8766 stays closed until you do.' if short else '', 'allow': [{'url': u, 'name': names.get(u, ''), 'status': 'Not answering'} for u in allow]}
+        self._paint_peer_rows(setup)
+        self._offer_moves(setup.get('moves') or [])
 
     def lan_toggled(self, on):
         if not on:
@@ -971,33 +1080,86 @@ class Main(QMainWindow):
         for b in (test, save, cancel): buttons.addWidget(b)
         f.addRow(buttons)
         out = {'ok': False}
-        def do_test():
-            try:
-                res = http('POST', '/api/peers/test', {'url': addr.text().strip(), 'apiKey': code.text().strip()}, timeout=8)
-            except Exception as e:
-                QMessageBox.warning(d, 'AIME', str(e)[:300]); return
-            if res.get('ok'):
-                if res.get('name') and not name.text().strip(): name.setText(res['name'])
-                QMessageBox.information(d, 'AIME', f"Reached {res.get('name') or 'the peer'} at {res.get('url')}. Fingerprint {res.get('fingerprint')}. Add this machine on the other side with the same code.")
-            else:
-                QMessageBox.warning(d, 'AIME', res.get('error') or 'No answer. Turn on LAN access there, and use the same pairing code.')
-        def do_save():
+        def commit():
             body = {'add': {'url': addr.text().strip(), 'name': name.text().strip()}}
             if code.text().strip(): body['apiKey'] = code.text().strip()
             if existing and existing.get('url') and existing['url'] != addr.text().strip():
                 body['remove'] = existing['url']
             try: http('POST', '/api/peers/setup', body, timeout=8)
             except Exception as e:
-                QMessageBox.warning(d, 'AIME', str(e)[:300]); return
-            out['ok'] = True; d.accept()
+                QMessageBox.warning(d, 'AIME', str(e)[:300]); return False
+            out['ok'] = True; d.accept(); return True
+        def do_test():
+            def show(res):
+                if res.get('ok') and res.get('name') and not name.text().strip(): name.setText(res['name'])
+                box = QMessageBox.information if res.get('ok') else QMessageBox.warning
+                box(d, 'AIME', probe_message(res))
+            self._probe_later(addr.text().strip(), code.text().strip(), show, (test, save), hint)
+        def do_save():
+            def finish(res):
+                text = probe_message(res)
+                if res.get('reason') == 'mismatch':
+                    QMessageBox.warning(d, 'AIME', text); return
+                if not res.get('ok') and (res.get('reason') == 'rejected' or address_rejected(text)):
+                    QMessageBox.warning(d, 'AIME', text); return
+                if res.get('ok'):
+                    if res.get('name') and not name.text().strip(): name.setText(res['name'])
+                    QMessageBox.information(d, 'AIME', probe_message(res))
+                    commit(); return
+                if QMessageBox.question(d, 'AIME', save_anyway_prompt(text)) != QMessageBox.StandardButton.Yes: return
+                commit()
+            self._probe_later(addr.text().strip(), code.text().strip(), finish, (test, save), hint)
         test.clicked.connect(do_test); save.clicked.connect(do_save); cancel.clicked.connect(d.reject)
         if d.exec() and out['ok']: self.refresh_peers()
 
-    def test_peer(self, peer):
-        try: res = http('POST', '/api/peers/test', {'url': peer.get('url')}, timeout=8)
+    def _probe_address(self, url, code=''):
+        problem = peer_target_error(url)
+        if problem:
+            return {'ok': False, 'reason': 'rejected', 'message': problem, 'error': problem}
+        body = {'url': url}
+        if code: body['apiKey'] = code
+        try:
+            res = http('POST', '/api/peers/test', body, timeout=8)
         except Exception as e:
-            QMessageBox.warning(self, 'AIME', str(e)[:300]); return
-        QMessageBox.information(self, 'AIME', 'Reached the peer.' if res.get('ok') else (res.get('error') or 'No answer.'))
+            text = str(e)[:300]
+            reason = 'rejected' if address_rejected(text) else 'unreachable'
+            return {'ok': False, 'reason': reason, 'message': text, 'error': text}
+        return res if isinstance(res, dict) else {'ok': False, 'reason': 'unreachable', 'message': ''}
+
+    def _probe_later(self, url, code, on_result, buttons=(), hint=None):
+        """POST /api/peers/test off the window thread. Buttons stay off until it returns."""
+        for b in buttons:
+            b.setEnabled(False)
+        previous = hint.text() if hint is not None else ''
+        if hint is not None:
+            hint.setText('Testing...')
+        self.statusBar().showMessage('Testing...')
+        def done(res, err):
+            self.statusBar().clearMessage()
+            for b in buttons:
+                try: b.setEnabled(True)
+                except RuntimeError: pass
+            if hint is not None:
+                try: hint.setText(previous)
+                except RuntimeError: pass
+            if err or not isinstance(res, dict):
+                text = str(err)[:300] if err else 'Nothing answered at that address (is AIME open there, and is port 8766 allowed?)'
+                res = {'ok': False, 'reason': 'unreachable', 'message': text, 'error': text}
+            on_result(res)
+        bg(lambda: self._probe_address(url, code), done)
+
+    def test_peer(self, peer, button=None):
+        buttons = (button,) if button is not None else ()
+        if button is not None:
+            button.setText('Testing...')
+        def show(res):
+            if button is not None:
+                try: button.setText('Test')
+                except RuntimeError: pass
+            box = QMessageBox.information if res.get('ok') else QMessageBox.warning
+            box(self, 'AIME', probe_message(res))
+            self.refresh_peers()
+        self._probe_later(peer.get('url') or '', '', show, buttons)
 
     def remove_peer(self, peer):
         if QMessageBox.question(self, 'AIME', f"Remove {peer.get('name') or peer.get('url')}?") != QMessageBox.StandardButton.Yes: return
@@ -1007,7 +1169,11 @@ class Main(QMainWindow):
         def done(res, err):
             if err or not isinstance(res, dict):
                 QMessageBox.warning(self, 'AIME', str(err)[:300] if err else 'Scan failed.'); return
+            self._offer_moves(res.get('moves') or [])
             found = res.get('found') or []
+            same = res.get('sameName') if isinstance(res.get('sameName'), dict) else {}
+            if same.get('name') and any((item.get('name') or '') == same.get('name') for item in found):
+                QMessageBox.warning(self, 'AIME', same.get('warning') or same_name_warning(same.get('name')))
             if not found:
                 QMessageBox.information(self, 'AIME', 'No other AIME computer answered. On the other machine, open Peers and click Scan as well, with LAN access on. AIME only answers a scan while that window is open. Nothing was added.'); return
             d = QDialog(self); d.setWindowTitle('Machines on this network'); v = QVBoxLayout(d)
@@ -1036,7 +1202,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.8' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.9' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -1047,7 +1213,7 @@ class Main(QMainWindow):
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
         from update_ui import UpdatePanel
-        self.update_panel = UpdatePanel('1.0.8', w)
+        self.update_panel = UpdatePanel('1.0.9', w)
         v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')
@@ -1056,9 +1222,11 @@ class Main(QMainWindow):
     def build_settings(self):
 
         w = QWidget(); v = QVBoxLayout(w); f = QFormLayout()
+        self.s_name = QLineEdit(); self.s_name.setPlaceholderText("this computer's hostname")
         self.s_delay = QSpinBox(); self.s_delay.setRange(0, 120); self.s_delay.setSuffix(' s'); self.s_ask = QCheckBox('Wait for my reply when a better model is available to download')
         self.s_cat = QCheckBox('Check the Ollama library for newer/better models (when online)'); self.s_max = QSpinBox(); self.s_max.setRange(0, 400); self.s_max.setSpecialValueText('no limit'); self.s_max.setSuffix(' B params')
         self.s_margin = QDoubleSpinBox(); self.s_margin.setRange(0, 16); self.s_margin.setSuffix(' GB'); self.s_excl = QLineEdit(); self.s_win = QSpinBox(); self.s_win.setRange(30, 3600); self.s_win.setSuffix(' s')
+        f.addRow('Name of this machine', self.s_name)
         f.addRow('Pause before a job starts', self.s_delay); f.addRow('', self.s_ask); f.addRow('', self.s_cat); f.addRow('Largest model on this machine', self.s_max)
         f.addRow('Keep free RAM', self.s_margin); f.addRow('Never use models (comma separated)', self.s_excl); f.addRow('Chat stream window', self.s_win); v.addLayout(f)
         lan = QGroupBox('LAN peers')
@@ -1147,7 +1315,7 @@ class Main(QMainWindow):
         try: c = read_cfg()
         except Exception:
             self.statusBar().showMessage('Config file is unreadable. Settings were not loaded.'); c = {}
-        r = c.get('router', {}); self.s_delay.setValue(c.get('plan', {}).get('delaySec', 10)); self.s_ask.setChecked(c.get('plan', {}).get('askOnSuggestions', True))
+        r = c.get('router', {}); self.s_name.setText(str(c.get('nodeName') or '')); self.s_delay.setValue(c.get('plan', {}).get('delaySec', 10)); self.s_ask.setChecked(c.get('plan', {}).get('askOnSuggestions', True))
         self.s_cat.setChecked(c.get('catalog', {}).get('enabled', True)); self.s_max.setValue(int(r.get('maxParamsB') or 0)); self.s_margin.setValue(r.get('marginGB', 3))
         ex = r.get('exclude') or []
         if isinstance(ex, str): ex = [x.strip() for x in ex.split(',') if x.strip()]
@@ -1172,6 +1340,7 @@ class Main(QMainWindow):
         try: c = read_cfg()
         except Exception:
             self.statusBar().showMessage('Settings were not saved: the config file is unreadable.'); return
+        c['nodeName'] = self.s_name.text().strip()
         c.setdefault('plan', {}).update({'delaySec': self.s_delay.value(), 'askOnSuggestions': self.s_ask.isChecked()}); c.setdefault('catalog', {})['enabled'] = self.s_cat.isChecked()
         r = c.setdefault('router', {}); r['maxParamsB'] = self.s_max.value() or None; r['marginGB'] = self.s_margin.value(); r['exclude'] = [x.strip() for x in self.s_excl.text().split(',') if x.strip()]
         c['streamWindowSec'] = self.s_win.value()
@@ -1330,6 +1499,8 @@ class Main(QMainWindow):
     def on_poll(self, res, err):
         self.busy_poll = False
         self._arm_poll(poll_interval_ms(poll_is_active(res, bool(self.streams))))
+        if isinstance(res, dict) and isinstance(res.get('status'), dict):
+            self._apply_peer_book(res['status'])
         fp = poll_fingerprint(res)
         if fp is not None and fp == getattr(self, '_poll_fp', None):
             return

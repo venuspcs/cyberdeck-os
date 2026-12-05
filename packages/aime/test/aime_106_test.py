@@ -29,6 +29,17 @@ rows = [
 shown = visible_model_rows(rows, True)
 ok(len(shown) == 1 and shown[0]['model'] == 'small:1b', 'a too-big model is absent when the fit filter is on')
 ok(len(visible_model_rows(rows, False)) == 2, 'the filter off still lists the model that does not fit')
+installed_rows = [
+    {'model': 'qwen3:8b', 'source': 'ollama', 'quant': 'Q4_K_M', 'fit': True, 'sizeGB': 5},
+    {'model': 'qwen3:4b', 'source': 'ollama', 'quant': 'Q4_K_M', 'fit': True, 'sizeGB': 2.5},
+    {'model': 'org/demo', 'source': 'huggingface', 'quant': 'Q4_K_M', 'fit': True, 'sizeGB': 4},
+    {'model': 'org/demo', 'source': 'huggingface', 'quant': 'Q5_K_M', 'fit': True, 'sizeGB': 5},
+]
+have = ['qwen3:8b', 'hf.co/org/demo:Q4_K_M']
+hidden = visible_model_rows(installed_rows, False, have, False)
+ok([r['model'] + ':' + r['quant'] for r in hidden] == ['qwen3:4b:Q4_K_M', 'org/demo:Q5_K_M'], 'installed Ollama tags and Hugging Face quants are hidden')
+shown_have = visible_model_rows(installed_rows, False, have, True)
+ok(len(shown_have) == 4 and sum(1 for r in shown_have if r.get('installed')) == 2, 'Show installed puts Installed on the matching rows and the count is the full list')
 prompt = batch_download_prompt(rows)
 ok('41.2 GB' in prompt and 'huge:70b' in prompt and 'confirm' in prompt.lower(), 'the download confirm shows the total size')
 ok(plan_model_removal([{'provider': 'ollama', 'model': 'qwen'}], False)['ok'] is False, 'model uninstall without confirm does nothing')
@@ -64,9 +75,9 @@ root = os.path.join(os.path.dirname(__file__), '..')
 gui = open(os.path.join(root, 'desktop', 'aime_gui.py')).read()
 ok('(on when two or more are paired' not in gui, 'the old load-balancing wording is gone')
 ok('when two or more are paired' in gui, 'the load-balancing wording says when two or more are paired')
-ok('Version 1.0.8' in gui, 'About says 1.0.8')
-ok(json.load(open(os.path.join(root, 'package.json')))['version'] == '1.0.8', 'package version is 1.0.8')
-ok("version: '1.0.8'" in open(os.path.join(root, 'src', 'server.mjs')).read(), 'the service reports 1.0.8')
+ok('Version 1.0.9' in gui, 'About says 1.0.9')
+ok(json.load(open(os.path.join(root, 'package.json')))['version'] == '1.0.9', 'package version is 1.0.9')
+ok("version: '1.0.9'" in open(os.path.join(root, 'src', 'server.mjs')).read(), 'the service reports 1.0.9')
 
 j = cfg.load()
 theme.store_custom_theme(j, 'Night', {'bg': '#101820', 'accent': '#ff8800', 'text': '#f4f7f8'}, 'VT323', 'Noto Sans', 18)
@@ -107,14 +118,44 @@ page.resize(480, 520)
 page.show()
 app.processEvents()
 ok(page.installed_box.title() == 'Installed Models', 'Installed Models is labeled')
+ok(not hasattr(page, 'b_find'), 'the Tools section has no Find models button')
+ok([page.b_refresh.text(), page.b_license.text(), page.b_install.text()] == ['Refresh hardware', 'Read license of selected row', 'Install ticked tools…'], 'the Tools row is refresh, license, and install')
+ok(page.b_model_search.text() == 'Search', 'model search stays on the model database')
+ok(page.third_party.text() == 'Check 3rd Party Sources' and page.third_party.isChecked() is False, 'third-party catalogs are off until the user ticks the box')
 ok(page.tools_box.title() == 'Installed Tools', 'Installed Tools is labeled')
 ok(page.database_box.title() == 'Model database', 'Model database is labeled')
+from PyQt6.QtWidgets import QGroupBox
+box_titles = []
+parent_lay = page.installed_box.parentWidget().layout()
+for i in range(parent_lay.count()):
+    widget = parent_lay.itemAt(i).widget()
+    if isinstance(widget, QGroupBox):
+        box_titles.append(widget.title())
+ok(box_titles[:4] == ['Installed Models', 'Model database', 'Installed Tools', 'Tools'], 'Local AI sections are models, database, installed tools, then tools')
 from sectionresize import HeightGrip, VerticalSection
 sections = [page.models_section, page.tools_section, page.catalog_section, page.results_section, page.log_section]
 ok(all(isinstance(s, VerticalSection) and isinstance(s.grip, HeightGrip) for s in sections), 'each Local AI list has its own resize grip')
 ok(len({s.key for s in sections}) == 5, 'each grip remembers a different section')
 ok(all(s.grip.cursor().shape() == Qt.CursorShape.SizeVerCursor for s in sections), 'the grips drag up and down')
 ok(page.model_table.wordWrap() is False, 'the license column stays on one line')
+from PyQt6.QtWidgets import QHeaderView
+db = page.model_table.horizontalHeader()
+ok(db.sectionResizeMode(2) == QHeaderView.ResizeMode.Interactive, 'Source can be dragged')
+ok(db.sectionResizeMode(3) == QHeaderView.ResizeMode.Interactive, 'Size can be dragged')
+ok(db.sectionResizeMode(4) == QHeaderView.ResizeMode.Interactive, 'Quant can be dragged')
+ok(db.sectionResizeMode(5) == QHeaderView.ResizeMode.Interactive, 'License can be dragged')
+ok(db.sectionResizeMode(6) == QHeaderView.ResizeMode.Interactive, 'This machine can be dragged')
+ok(db.sectionResizeMode(1) == QHeaderView.ResizeMode.Stretch, 'the Model column fills leftover space')
+ok(page.table.horizontalHeader().sectionResizeMode(2) == QHeaderView.ResizeMode.Stretch, 'What it does fills leftover space')
+ok(page.installed_tools.horizontalHeader().sectionResizeMode(1) == QHeaderView.ResizeMode.Stretch, 'the Tool column fills leftover space')
+page.model_table.horizontalHeader().resizeSection(2, 180)
+from PyQt6.QtTest import QTest
+QTest.qWait(400)
+from local_ai.columns import load_column_states
+saved = load_column_states()
+ok('models.database' in saved and saved['models.database'], 'column widths are saved in the config folder')
+page.model_table.horizontalHeader().sectionHandleDoubleClicked.emit(3)
+app.processEvents()
 before = page.results_section.height()
 page.results_section.apply_height(before + 90)
 page.results_section.persist()

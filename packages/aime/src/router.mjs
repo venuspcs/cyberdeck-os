@@ -2,6 +2,7 @@
 // endpoint, or a LAN peer's AIME), lists models, and proxies chat completions (streaming passthrough).
 import { post } from './http.mjs'
 import { peerFetch } from './peerlink.mjs'
+import { beginGeneration, endGeneration } from './models.mjs'
 
 // "auto" and "aime" mean the local router. They are not provider ids.
 export function resolveProvider(provider, providers = {}) {
@@ -82,17 +83,26 @@ export class Router {
     // a peer exposes its local models as "<provider>/<model>"; ask it for its own default provider. Ollama stays on that machine.
     const upstreamModel = ep.viaPeer ? `${this.peers.get(provider.slice(5)).defaultProvider || 'ollama'}/${model}` : model
     const payload = { ...body, model: upstreamModel }
-    const transport = this.transportFor(ep)
-    const r = transport ? await transport(ep.baseURL + '/chat/completions', ep.headers, payload, opts.signal) : await post(ep.baseURL + '/chat/completions', ep.headers, payload, opts.signal)
-    const type = r.headers['content-type'] || 'application/json'
-    if (opts.prefix && r.ok && body.stream) {          // announce the router's choice as the first streamed chunk
-      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' }); res.flushHeaders?.()
-      res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: { role: 'assistant', content: opts.prefix + '\n\n' }, finish_reason: null }] })}\n\n`)
-    } else if (opts.prefix && r.ok) {
-      const j = await r.json(); const c = j.choices?.[0]; if (c?.message) c.message.content = opts.prefix + '\n\n' + (c.message.content || '')
-      res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(j))
-    } else res.writeHead(r.status, { 'content-type': type })
-    try { for await (const chunk of r.stream) res.write(chunk) } finally { res.end() }
+    if (opts.keepAlive && !ep.viaPeer) payload.keep_alive = opts.keepAlive
+    if (opts.think === false && !ep.viaPeer) payload.think = false
+    const track = !ep.viaPeer
+    if (track) beginGeneration(model)
+    let r
+    try {
+      const transport = this.transportFor(ep)
+      r = transport ? await transport(ep.baseURL + '/chat/completions', ep.headers, payload, opts.signal) : await post(ep.baseURL + '/chat/completions', ep.headers, payload, opts.signal)
+      const type = r.headers['content-type'] || 'application/json'
+      if (opts.prefix && r.ok && body.stream) {          // announce the router's choice as the first streamed chunk
+        res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' }); res.flushHeaders?.()
+        res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: { role: 'assistant', content: opts.prefix + '\n\n' }, finish_reason: null }] })}\n\n`)
+      } else if (opts.prefix && r.ok) {
+        const j = await r.json(); const c = j.choices?.[0]; if (c?.message) c.message.content = opts.prefix + '\n\n' + (c.message.content || '')
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); return
+      } else res.writeHead(r.status, { 'content-type': type })
+      try { for await (const chunk of r.stream) res.write(chunk) } finally { res.end() }
+    } finally {
+      if (track) endGeneration(model)
+    }
   }
 }
 const auth = p => (p.apiKey || (p.apiKeyEnv && process.env[p.apiKeyEnv])) ? { authorization: `Bearer ${p.apiKey || process.env[p.apiKeyEnv]}` } : {}

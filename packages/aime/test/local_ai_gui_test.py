@@ -117,6 +117,10 @@ os.makedirs(os.path.dirname(art), exist_ok=True)
 open(art, 'wb').write(b'app')
 inst.save_state({'yue2-studio': {'id': 'yue2-studio', 'name': 'YuE2 Studio', 'kind': 'yue2', 'path': art, 'version': '5.0.0'}})
 w3 = LocalAiPage()
+ok('yue2-studio' not in [t['id'] for t in w3.tools], 'an installed tool is hidden from Tools and listed under Installed Tools')
+ok(any(row['id'] == 'yue2-studio' for row in w3.installed_rows), 'the installed tool is in Installed Tools')
+w3.tool_show_installed.setChecked(True)
+app.processEvents()
 row = next(i for i, t in enumerate(w3.tools) if t['id'] == 'yue2-studio')
 label = w3.table.item(row, 1).text()
 ok('Installed' in label and '5.0.0' in label and '✓' in label, f'installed row says so in words ({label})')
@@ -132,6 +136,8 @@ ok('Installed' not in (w4.table.item(row, 1).text() or '') or 'not found' in (w4
 ok('Listed as installed, not found' in (w4.table.item(row, 1).text() or ''), 'a failed verify says the row was listed, not found')
 inst.save_state({'yue2-studio': {'id': 'yue2-studio', 'kind': 'yue2', 'path': art, 'version': '1.0.0'}})
 w5 = LocalAiPage()
+w5.tool_show_installed.setChecked(True)
+app.processEvents()
 row = next(i for i, t in enumerate(w5.tools) if t['id'] == 'yue2-studio')
 text = w5.table.item(row, 1).text()
 box = row_checkbox(w5.table.cellWidget(row, 0))
@@ -195,6 +201,9 @@ def covers(widget, page):
 hit = [lab.text() for lab in main.findChildren(QLabel) if lab.text() in ('Project', 'Model', 'Run on', 'Exclude') and covers(lab, host)]
 ok(not hit, f'Local AI page has no overlapping foreign labels ({hit})')
 ok(not main.pj_model.isVisible() and not main.pj_run.isVisible() and not main.c_model.isVisible(), 'Projects and chat controls stay hidden on Local AI')
+
+host.tool_show_installed.setChecked(True)
+app.processEvents()
 
 def row_of(tid):
     i = next(i for i, t in enumerate(host.tools) if t['id'] == tid)

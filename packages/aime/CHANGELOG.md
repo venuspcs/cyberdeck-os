@@ -1,5 +1,25 @@
 # AIME changelog
 
+## 1.0.9
+
+- Chat on Auto uses a small model that does not hide a long thinking step, and it stays loaded. A reply that is only thinking, or that fails, names the model and the reason. "do it", "please do", and "go ahead" start a job that is waiting, or the build the last reply offered. A build request writes its job file right away. An 800M model is counted as 0.8B.
+- Test and Save on the Add peer dialog, and Test on a saved peer, check the address in the background. The window stays usable. The buttons are off and the page says Testing until the check finishes.
+- The Tools section no longer has a Find models button. Model search stays in the Model database section.
+- Local AI shows Installed Models, then the model database, then Installed Tools, then Tools. Tools that are already installed stay in Installed Tools unless Show installed is on.
+- Check 3rd Party Sources is off until you tick it, and that choice is remembered. Only then does AIME search the MCP Registry and Flathub. Recommended tools stay first. Nothing is installed until you review the command, and API keys are not written to the install log. The last search is kept for offline use.
+- Asking Jarvis to open a page still works after Jarvis is already on.
+- The Local AI tables let you drag the edge of a column to resize it. Model, Tool, or What it does fills the leftover space. The widths are remembered, and double-clicking a divider fits that column.
+- The model database leaves out models that are already installed. Show installed, off unless you tick it, lists them with Installed in the This machine column and the checkbox off. The count matches the rows on screen.
+- Voicebox and Chatterbox write a run script for NVIDIA, AMD, or CPU instead of crashing. Piper English voice is marked installed only after the voice files are on disk. A tool that does not finish installing is not marked installed.
+- A connection that drops (including a reset) is shown as Not answering, so the address can still be saved after you confirm. It is not treated as a wrong pairing code.
+- One missed check does not remove a peer. It stays for 30 seconds after it was last seen. A wrong pairing code, or the same name as this computer, still removes it at once.
+- A network scan only lists other machines. It does not mark them connected, and it does not warn that two machines share a name or that a machine moved. Those happen only after a successful pairing check. A scan ignores this computer's own addresses, so scanning alone never says both machines have the same name.
+- A computer that fails the pairing handshake too many times is blocked for 10 minutes, then it can try again. A successful handshake clears that block. Typing the pairing code again clears every block. The Peers page names the address and how many minutes are left.
+- Add peer checks the address before it saves. This computer's own addresses, loopback, addresses that are not on the local network, and bad ports are refused. AIME then tries the address and says whether it connected, whether nothing answered, or whether the pairing code does not match. An address that does not answer can still be saved, after you confirm.
+- Each saved peer shows Connected, Not answering, Code mismatch, or Locked out. Each one has Test and Remove.
+- If a saved peer answers from a new address, AIME asks before it changes the saved address.
+- A machine with no name uses this computer's hostname. If the other machine uses the same name, AIME says so and tells you to rename one in Settings.
+
 ## 1.0.8
 
 - Pairing accepts a code typed on both machines. Ticking LAN access with no code generates one and shows it. The peer port listens once that code is set, and only an added address is allowed to use it.

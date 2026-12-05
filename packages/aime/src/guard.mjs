@@ -110,6 +110,47 @@ export function parsePeerInput(text) {
   if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new Error('bad port')
   return `https://${ip}:${port}`
 }
+
+export function ownLanAddresses(ifaces = os.networkInterfaces()) {
+  const out = []
+  for (const list of Object.values(ifaces || {})) for (const n of list || []) {
+    if ((n.family !== 'IPv4' && n.family !== 4) || n.internal) continue
+    const ip = ipv4(n.address)
+    if (ip && isPrivate(ip) && !isLoopback(ip)) out.push(ip)
+  }
+  return [...new Set(out)]
+}
+
+// What the Add peer dialog refuses before it saves. Loopback stays acceptable
+// on the setup API so two AIME processes on one computer can still pair in tests.
+export function peerTargetError(text, ownIps = ownLanAddresses(), { allowLoopback = false } = {}) {
+  const raw = String(text || '').trim()
+  const bare = raw.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0].toLowerCase()
+  if (!bare.startsWith('[')) {
+    const colon = bare.lastIndexOf(':')
+    if (colon >= 0) {
+      const portText = bare.slice(colon + 1)
+      if (!/^\d+$/.test(portText) || Number(portText) < 1 || Number(portText) > 65535) return 'That port is not valid.'
+    }
+  }
+  const hostOnly = bare.startsWith('[') ? bare.slice(1).split(']')[0] : bare.split(':')[0]
+  if (!allowLoopback && (hostOnly === 'localhost' || hostOnly === '::1' || hostOnly === '127.0.0.1')) return 'That address is this computer (loopback).'
+  let url
+  try { url = parsePeerInput(raw) } catch (e) {
+    const msg = String(e?.message || '')
+    if (/bad port/i.test(msg)) return 'That port is not valid.'
+    if (/local network|lan ip|not valid|enter an address/i.test(msg)) return /enter an address/i.test(msg) ? 'Enter an address.' : 'That address is not on a local network.'
+    return msg || 'That address is not valid.'
+  }
+  const u = new URL(url)
+  const ip = u.hostname === 'localhost' ? '127.0.0.1' : u.hostname
+  const port = Number(u.port)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return 'That port is not valid.'
+  if (isLoopback(ip)) return allowLoopback ? '' : 'That address is this computer (loopback).'
+  if (!isPrivate(ip)) return 'That address is not on a local network.'
+  if ((ownIps || []).map(item => ipv4(item)).includes(ip)) return 'That address is this computer.'
+  return ''
+}
 export function peerPathAllowed(p, { remoteJobs = false } = {}) {
   if (p === '/api/peer/info' || p === '/v1/models' || p === '/v1/chat/completions') return true
   if (remoteJobs && (p === '/api/jobs' || p.startsWith('/api/jobs/'))) return true

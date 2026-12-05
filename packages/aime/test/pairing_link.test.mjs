@@ -66,8 +66,10 @@ async function ready(node) {
   const file = path.join(node.base, 'run', 'aime', 'api-token')
   for (let i = 0; i < 50; i++) {
     if (fs.existsSync(file)) {
-      const res = await call(node.apiPort, path.join(node.base, 'run'), '/api/status')
-      if (res.status === 200) return
+      try {
+        const res = await call(node.apiPort, path.join(node.base, 'run'), '/api/status')
+        if (res.status === 200) return
+      } catch { /* the token file is written before the port is open */ }
     }
     await new Promise(r => setTimeout(r, 100))
   }

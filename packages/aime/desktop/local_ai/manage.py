@@ -6,15 +6,70 @@ from __future__ import annotations
 import os
 
 
-def visible_model_rows(rows, only_fit):
-    """When only_fit is set, models that do not fit (including unlabeled ones) stay hidden."""
+def _ollama_name_tag(text):
+    name = str(text or '').strip()
+    if not name or name.startswith('hf.co/'):
+        return None
+    if name.endswith(':latest'):
+        name = name[:-7]
+    if ':' not in name:
+        return name, 'latest'
+    base, tag = name.rsplit(':', 1)
+    return base, tag or 'latest'
+
+
+def model_installed(row, installed):
+    """True when this search row is the same Ollama tag or the same Hugging Face quant file."""
+    if not isinstance(row, dict):
+        return False
+    model = str(row.get('model') or '').strip()
+    source = str(row.get('source') or '').lower()
+    quant = str(row.get('quant') or '').strip()
+    names = []
+    for item in installed or []:
+        if isinstance(item, dict):
+            names.append(str(item.get('name') or item.get('model') or ''))
+        else:
+            names.append(str(item or ''))
+    hf = source == 'huggingface' or model.startswith('hf.co/')
+    if hf:
+        repo = model[6:] if model.startswith('hf.co/') else model
+        repo = repo.lower()
+        quant_l = quant.lower()
+        for name in names:
+            low = name.lower()
+            if repo and repo in low and (not quant_l or quant_l in low or quant_l == 'gguf'):
+                return True
+        return False
+    want = _ollama_name_tag(model)
+    if not want:
+        return False
+    base, tag = want
+    for name in names:
+        got = _ollama_name_tag(name)
+        if got and got[0] == base and got[1] == tag:
+            return True
+    return False
+
+
+def visible_model_rows(rows, only_fit, installed=None, show_installed=False):
+    """When only_fit is set, models that do not fit (including unlabeled ones) stay hidden.
+
+    Installed models stay out unless show_installed is on. Those rows are marked installed.
+    """
     out = []
     for row in rows or []:
         if not isinstance(row, dict):
             continue
         if only_fit and not row.get('fit'):
             continue
-        out.append(row)
+        have = model_installed(row, installed)
+        if have and not show_installed:
+            continue
+        item = dict(row)
+        if have:
+            item['installed'] = True
+        out.append(item)
     return out
 
 

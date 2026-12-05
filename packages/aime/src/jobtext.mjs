@@ -2,11 +2,32 @@
 
 export function goRequest(text) {
   const t = String(text || '').trim()
-  if (/^\/?(?:go ahead|proceed|start(?: now)?|ok(?:ay)?|yes|y)\s*[.!]*$/i.test(t)) return { go: true, model: '' }
+  if (/^\/?(?:go ahead|please do(?: it)?|do it|proceed|start(?: now)?|ok(?:ay)?|yes|y)\s*[.!]*$/i.test(t)) return { go: true, model: '' }
   const named = t.match(/^\/?go\s+(?:with\s+)?([\w.:/-]+)\s*[.!]*$/i)
   if (named && !/^ahead$/i.test(named[1])) return { go: true, model: named[1] }
   if (/^\/?go\s*[.!]*$/i.test(t)) return { go: true, model: '' }
   return null
+}
+
+const OFFER = /\b(?:i(?:'ll| will)|i can|let me|want me to)\b/i
+const BUILD = /\b(?:build|create|write|make|code|implement|set up)\b/i
+function messageText(message) {
+  if (typeof message?.content === 'string') return message.content
+  if (Array.isArray(message?.content)) return message.content.map(part => part?.text || '').join('\n')
+  return ''
+}
+// The last assistant turn offered to build something, and this message approves it.
+export function taskFromOffer(messages, approval = '') {
+  const list = Array.isArray(messages) ? messages : []
+  const lastAssistant = [...list].reverse().find(m => m?.role === 'assistant' && messageText(m).trim())
+  const said = messageText(lastAssistant)
+  if (!OFFER.test(said) || !BUILD.test(said)) return ''
+  const skip = String(approval || '').trim()
+  const prior = [...list].reverse().find(m => m?.role === 'user' && messageText(m).trim() && messageText(m).trim() !== skip)
+  return messageText(prior).trim()
+}
+export function wantsNewProject(text) {
+  return /\bnew project\b/i.test(String(text || ''))
 }
 
 export function statusRequest(text) {
