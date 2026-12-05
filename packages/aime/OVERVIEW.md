@@ -6,7 +6,7 @@ AIME has its own release track. The Cyberdeck OS image plan stays in [docs/ROADM
 
 ## What AIME is
 
-AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z` (the current public tag is `aime-v1.0.8`).
+AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z`. This tree is 1.0.9. The latest published tag is `aime-v1.0.8`.
 
 The download is a Flatpak. You install it yourself. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. A Beta 3 full test image can also carry the unpublished 1.0.6 Flatpak. That copy is not one of the release tags below.
 
@@ -21,9 +21,10 @@ These tags are the AIME releases on GitHub. The current public download is [AIME
 | [aime-v1.0.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.1) | Dec 1, 2026 | Fixes the talk key on KDE Plasma. Inside the Flatpak, AIME uses the computer's own `qdbus6`. If that program is missing, or if the app cannot reach the computer, the message says which one it is. |
 | [aime-v1.0.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.2) | Dec 1, 2026 | Fixes the talk key on Debian and Cyberdeck OS. The Flatpak asks the computer's shell where `qdbus6` is, then runs that program. It no longer falls through to the qtchooser `qdbus`, which cannot find Qt. |
 | [aime-v1.0.7](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.7) | Dec 4, 2026 | Each Local AI list has its own drag handle, and the height stays. Search runs again when you change the words, the size, the category, or "fits this machine," and the list says how many matched. The license line stays on one line. Saved memory notes are used in every chat. Times use this computer's time zone. You can rebuild an app or a website from a spec, a file, or a screenshot. About can check for a newer AIME (Manual, Daily, Weekly, Monthly, or Never); nothing downloads until you confirm, the file is checked, and the previous bundle is kept. |
-| [aime-v1.0.8](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.8) | Dec 5, 2026 | Current public download. Two machines pair with a code typed on both. LAN access with no code generates one and shows it. The peer port opens once that code is set, and only an address you add is allowed. An upgrade stops an older copy that still holds the port. JARVIS Mode starts on unless it was already turned off. A refused request shows the service's own message. |
+| [aime-v1.0.8](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.8) | Dec 5, 2026 | Latest published download. Two machines pair with a code typed on both. LAN access with no code generates one and shows it. The peer port opens once that code is set, and only an address you add is allowed. An upgrade stops an older copy that still holds the port. JARVIS Mode starts on unless it was already turned off. A refused request shows the service's own message. |
+| 1.0.9 (this tree) | not published yet | Peer checks no longer freeze the window or drop a machine after one miss. A scan is not a handshake. Local AI hides what is already installed, remembers column widths, and can search the MCP Registry and Flathub when you ask. Voicebox and Piper install only when the files are actually there. Chat on Auto skips hidden thinking, and "do it" starts the job. |
 
-The 1.0.0, 1.0.1, 1.0.2, 1.0.7, and 1.0.8 notes share the same security lines: AIME never runs as root, and the coding agent runs in a sandbox with no network, no access to the rest of the computer, and only the project folder you gave it. The 1.0.8 notes are on the [release page](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.8). The [RELEASE.md](RELEASE.md) in this folder matches that note.
+The 1.0.0, 1.0.1, 1.0.2, 1.0.7, and 1.0.8 notes share the same security lines: AIME never runs as root, and the coding agent runs in a sandbox with no network, no access to the rest of the computer, and only the project folder you gave it. The 1.0.8 notes are on the [release page](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.8). The [RELEASE.md](RELEASE.md) in this folder describes 1.0.9.
 
 ## In testing
 
@@ -62,6 +63,16 @@ Draft notes on that branch still call 1.0.6 the first public release. This page 
 - The load-balancing line says "when two or more are paired."
 - Settings → Look can create, name, save, and apply a theme (colors and fonts). It is stored in the config file and comes back on the next start. The Jarvis theme stays built in.
 - The host helper package is labeled with the version in `package.json` (1.0.6) instead of staying labeled 1.0.0.
+
+## 1.0.9
+
+The version in this tree. It is not published yet. The notes are [RELEASE.md](RELEASE.md).
+
+- Test and Save check a peer in the background. A scan only lists other machines, and one missed check keeps a peer for 30 seconds. A dropped connection is Not answering.
+- Local AI lists installed models and tools before the catalogs. Installed rows are hidden from the catalogs unless Show installed is on. Columns can be dragged and the widths are remembered.
+- Check 3rd Party Sources stays off until you tick it. MCP Registry and Flathub results are not installed until you review the command.
+- Voicebox writes a run script for NVIDIA, AMD, or CPU. Piper is marked installed only after the voice files are on disk.
+- Chat on Auto uses a small non-reasoning model and keeps it loaded. An empty reply names the model and the reason. "do it" approves a waiting job or the build the last reply offered.
 
 ## 1.0.8
 
