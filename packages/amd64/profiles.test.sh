@@ -89,6 +89,11 @@ if grep -q 'plymouth-set-default-theme cyberdeck-sitebg' "$root/installer/cyberd
 	echo 'optional Plymouth theme must not become the default' >&2
 	exit 1
 fi
+grep -q '/usr/share/sddm/themes/breeze/theme.conf.sitebg' "$root/installer/cyberdeck-apply-image"
+if grep -q 'theme.conf.sitebg" /usr/share/sddm/themes/breeze/theme.conf.user' "$root/installer/cyberdeck-apply-image"; then
+	echo 'optional SDDM background must not replace the default' >&2
+	exit 1
+fi
 if grep -q 'branding/image/cyberdeck.sources' "$root/installer/cyberdeck-apply-image"; then
 	echo 'do not copy cyberdeck.sources over the keyring conffile' >&2
 	exit 1
