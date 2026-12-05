@@ -296,12 +296,19 @@ do
 		install -D -m 0644 "$B/systemd/${drop}" "/etc/systemd/system/${drop}"
 	fi
 done
-# Replace the vendor plymouth-quit-wait unit. A drop-in is not enough:
-# TimeoutSec=0 means infinity, and that oneshot is wanted by multi-user.target.
+# The package wants symlink points at the vendor unit file. A copy in /etc
+# is not what that symlink loads. Overwrite the vendor unit and drop the
+# wants link. TimeoutSec=0 would otherwise hold multi-user.target forever.
 if [ -f "$B/systemd/plymouth-quit-wait.service" ]; then
 	install -m 0644 "$B/systemd/plymouth-quit-wait.service" \
 		/etc/systemd/system/plymouth-quit-wait.service
-	rm -f /etc/systemd/system/plymouth-quit-wait.service.d/cyberdeck-timeout.conf
+	if [ -d /usr/lib/systemd/system ]; then
+		install -m 0644 "$B/systemd/plymouth-quit-wait.service" \
+			/usr/lib/systemd/system/plymouth-quit-wait.service
+	fi
+	rm -f /usr/lib/systemd/system/multi-user.target.wants/plymouth-quit-wait.service \
+		/etc/systemd/system/multi-user.target.wants/plymouth-quit-wait.service \
+		/etc/systemd/system/plymouth-quit-wait.service.d/cyberdeck-timeout.conf
 fi
 if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
 	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \

@@ -48,6 +48,7 @@ grep -q 'ExecStart=/bin/true' "${wait_unit}" || fail "plymouth-quit-wait still r
 if grep -v '^[[:space:]]*#' "${wait_unit}" | grep -q 'plymouth --wait'; then
 	fail "plymouth-quit-wait still runs plymouth --wait"
 fi
-grep -q 'plymouth-quit-wait.service' "${apply}" || fail "apply-image does not install the plymouth-quit-wait replacement"
+grep -q '/usr/lib/systemd/system/plymouth-quit-wait.service' "${apply}" || fail "apply-image does not overwrite the vendor plymouth-quit-wait unit"
+grep -q 'multi-user.target.wants/plymouth-quit-wait.service' "${apply}" || fail "apply-image does not drop the plymouth-quit-wait wants link"
 
 echo "cyberdeck-shutdown test passed"
