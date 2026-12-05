@@ -67,10 +67,22 @@ def apply_columns(table, key):
         return
     table._aime_columns = key
 
-    def persist(*_args):
+    # sectionResized runs while Qt is laying the header out. Calling saveState
+    # or starting a timer from that signal crashes the offscreen platform.
+    # A timer owned by the table notices a size change and writes it afterwards.
+    seen = {'sizes': None}
+
+    def remember():
+        try:
+            sizes = tuple(header.sectionSize(i) for i in range(header.count()))
+        except RuntimeError:
+            return
+        if sizes == seen['sizes']:
+            return
+        seen['sizes'] = sizes
         try:
             save_column_state(key, bytes(header.saveState()))
-        except (OSError, TypeError, ValueError):
+        except (OSError, RuntimeError, TypeError, ValueError):
             pass
 
     def autofit(index):
@@ -78,12 +90,17 @@ def apply_columns(table, key):
         table.resizeColumnToContents(index)
         if index == stretch:
             header.setSectionResizeMode(index, QHeaderView.ResizeMode.Stretch)
+        remember()
 
     def connect_later():
         try:
-            header.sectionResized.connect(persist)
             header.sectionHandleDoubleClicked.connect(autofit)
         except RuntimeError:
             pass
     from PyQt6.QtCore import QTimer
     QTimer.singleShot(0, connect_later)
+    timer = QTimer(table)
+    timer.setInterval(150)
+    timer.timeout.connect(remember)
+    timer.start()
+    table._aime_column_timer = timer

@@ -148,7 +148,8 @@ ok(db.sectionResizeMode(1) == QHeaderView.ResizeMode.Stretch, 'the Model column 
 ok(page.table.horizontalHeader().sectionResizeMode(2) == QHeaderView.ResizeMode.Stretch, 'What it does fills leftover space')
 ok(page.installed_tools.horizontalHeader().sectionResizeMode(1) == QHeaderView.ResizeMode.Stretch, 'the Tool column fills leftover space')
 page.model_table.horizontalHeader().resizeSection(2, 180)
-app.processEvents()
+from PyQt6.QtTest import QTest
+QTest.qWait(400)
 from local_ai.columns import load_column_states
 saved = load_column_states()
 ok('models.database' in saved and saved['models.database'], 'column widths are saved in the config folder')
