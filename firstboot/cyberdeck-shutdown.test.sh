@@ -40,10 +40,14 @@ for svc in docker containerd; do
 	grep -q "${svc}.service.d/cyberdeck-stop-timeout.conf" "${apply}" || fail "apply-image does not install the ${svc} stop timeout"
 done
 
-for svc in plymouth-quit plymouth-quit-wait; do
-	drop="${root}/branding/image/systemd/${svc}.service.d/cyberdeck-timeout.conf"
-	grep -q 'TimeoutSec=20' "${drop}" || fail "${svc} can still hold the login screen"
-	grep -q "${svc}.service.d/cyberdeck-timeout.conf" "${apply}" || fail "apply-image does not install the ${svc} timeout"
-done
+quit_drop="${root}/branding/image/systemd/plymouth-quit.service.d/cyberdeck-timeout.conf"
+grep -q 'TimeoutStartSec=20' "${quit_drop}" || fail "plymouth-quit can still hold the login screen"
+grep -q 'plymouth-quit.service.d/cyberdeck-timeout.conf' "${apply}" || fail "apply-image does not install the plymouth-quit timeout"
+wait_unit="${root}/branding/image/systemd/plymouth-quit-wait.service"
+grep -q 'ExecStart=/bin/true' "${wait_unit}" || fail "plymouth-quit-wait still runs plymouth --wait"
+if grep -v '^[[:space:]]*#' "${wait_unit}" | grep -q 'plymouth --wait'; then
+	fail "plymouth-quit-wait still runs plymouth --wait"
+fi
+grep -q 'plymouth-quit-wait.service' "${apply}" || fail "apply-image does not install the plymouth-quit-wait replacement"
 
 echo "cyberdeck-shutdown test passed"

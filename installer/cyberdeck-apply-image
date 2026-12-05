@@ -290,13 +290,19 @@ fi
 for drop in \
 	docker.service.d/cyberdeck-stop-timeout.conf \
 	containerd.service.d/cyberdeck-stop-timeout.conf \
-	plymouth-quit.service.d/cyberdeck-timeout.conf \
-	plymouth-quit-wait.service.d/cyberdeck-timeout.conf
+	plymouth-quit.service.d/cyberdeck-timeout.conf
 do
 	if [ -f "$B/systemd/${drop}" ]; then
 		install -D -m 0644 "$B/systemd/${drop}" "/etc/systemd/system/${drop}"
 	fi
 done
+# Replace the vendor plymouth-quit-wait unit. A drop-in is not enough:
+# TimeoutSec=0 means infinity, and that oneshot is wanted by multi-user.target.
+if [ -f "$B/systemd/plymouth-quit-wait.service" ]; then
+	install -m 0644 "$B/systemd/plymouth-quit-wait.service" \
+		/etc/systemd/system/plymouth-quit-wait.service
+	rm -f /etc/systemd/system/plymouth-quit-wait.service.d/cyberdeck-timeout.conf
+fi
 if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
 	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \
 		/etc/systemd/system/cyberdeck-iio-sensor-proxy.service
