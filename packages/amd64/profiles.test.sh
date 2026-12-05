@@ -17,6 +17,12 @@ if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|libreoffice|vlc|flat
 	exit 1
 fi
 printf '%s\n' "$full" | grep -qx libreoffice
+printf '%s\n' "$full" | grep -qx libreoffice-kf6
+printf '%s\n' "$(cat "$here/ci.list.chroot")" | grep -qx libreoffice-kf6
+if printf '%s\n' "$lite" | grep -qx libreoffice-kf6; then
+	echo 'Lite must not install LibreOffice' >&2
+	exit 1
+fi
 printf '%s\n' "$full" | grep -qx vlc
 printf '%s\n' "$boot" | grep -qx shim-signed
 printf '%s\n' "$boot" | grep -qx grub-efi-ia32-bin
