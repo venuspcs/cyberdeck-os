@@ -49,12 +49,12 @@ if [ "${1:-}" = "--self-test" ]; then
 	grep -q 'cyberdeck-artex-open' "${root}/branding/image/desktop/Artex.desktop"
 	grep -q '127.0.0.1:8787' "${root}/firstboot/cyberdeck-artex-install"
 	tmp=$(mktemp -d)
-	mkdir -p "${tmp}/home/richard/Desktop" "${tmp}/usr/share/applications" "${tmp}/etc/skel/Desktop" \
+	mkdir -p "${tmp}/home/user/Desktop" "${tmp}/usr/share/applications" "${tmp}/etc/skel/Desktop" \
 		"${tmp}/var/lib/cyberdeck" "${tmp}/usr/bin"
-	printf '%s\n' '[Desktop Entry]' > "${tmp}/home/richard/Desktop/Project-Nomad-Setup.desktop"
+	printf '%s\n' '[Desktop Entry]' > "${tmp}/home/user/Desktop/Project-Nomad-Setup.desktop"
 	CYBERDECK_ICON_ROOT="${tmp}" CYBERDECK_ICON_SRC="${root}/branding/image/desktop" "$0"
-	test -f "${tmp}/home/richard/Desktop/Project-Nomad-Setup.desktop"
-	if [ -f "${tmp}/home/richard/Desktop/Project-Nomad.desktop" ]; then
+	test -f "${tmp}/home/user/Desktop/Project-Nomad-Setup.desktop"
+	if [ -f "${tmp}/home/user/Desktop/Project-Nomad.desktop" ]; then
 		echo "Nomad launcher was added before a successful install" >&2
 		exit 1
 	fi
@@ -62,19 +62,19 @@ if [ "${1:-}" = "--self-test" ]; then
 	printf '%s\n' '#!/bin/sh' 'exec xdg-open http://127.0.0.1:8787' > "${tmp}/usr/bin/cyberdeck-artex-open"
 	chmod 755 "${tmp}/usr/bin/cyberdeck-artex-open"
 	CYBERDECK_ICON_ROOT="${tmp}" CYBERDECK_ICON_SRC="${root}/branding/image/desktop" "$0"
-	if [ -f "${tmp}/home/richard/Desktop/Project-Nomad-Setup.desktop" ]; then
+	if [ -f "${tmp}/home/user/Desktop/Project-Nomad-Setup.desktop" ]; then
 		echo "Setup icon stayed after Nomad installed" >&2
 		exit 1
 	fi
-	test -f "${tmp}/home/richard/Desktop/Project-Nomad.desktop"
-	test -f "${tmp}/home/richard/Desktop/Open-WebUI.desktop"
-	test -f "${tmp}/home/richard/Desktop/Artex.desktop"
+	test -f "${tmp}/home/user/Desktop/Project-Nomad.desktop"
+	test -f "${tmp}/home/user/Desktop/Open-WebUI.desktop"
+	test -f "${tmp}/home/user/Desktop/Artex.desktop"
 	test -f "${tmp}/usr/share/applications/cyberdeck-nomad.desktop"
 	test -f "${tmp}/usr/share/applications/cyberdeck-open-webui.desktop"
 	test -f "${tmp}/usr/share/applications/cyberdeck-artex.desktop"
-	grep -q '127.0.0.1:8443' "${tmp}/home/richard/Desktop/Project-Nomad.desktop"
-	grep -q '127.0.0.1:3443' "${tmp}/home/richard/Desktop/Open-WebUI.desktop"
-	grep -q 'cyberdeck-artex-open' "${tmp}/home/richard/Desktop/Artex.desktop"
+	grep -q '127.0.0.1:8443' "${tmp}/home/user/Desktop/Project-Nomad.desktop"
+	grep -q '127.0.0.1:3443' "${tmp}/home/user/Desktop/Open-WebUI.desktop"
+	grep -q 'cyberdeck-artex-open' "${tmp}/home/user/Desktop/Artex.desktop"
 	rm -rf "${tmp}"
 	echo "nomad icon self-test passed"
 	exit 0
