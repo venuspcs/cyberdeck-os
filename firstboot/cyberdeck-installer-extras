@@ -121,20 +121,16 @@ apply_choices() {
 	apps=$(awk -F= '/^apps=/{print $2}' "${conf}")
 	installer=${CYBERDECK_EXTRAS_INSTALL:-/usr/sbin/cyberdeck-extras-install}
 	if [ -n "${apps}" ]; then
-		if ! extras_online; then
-			echo "Offline. Selected apps will install on the next boot with a network." >&2
-			write_pending "${apps}"
-		elif [ -x "${installer}" ] || [ -n "${CYBERDECK_EXTRAS_INSTALL:-}" ]; then
-			# Ids are catalog tokens. Split them into separate arguments.
-			# shellcheck disable=SC2086,SC2046
-			if ! CYBERDECK_EXTRAS_SCOPE=system "${installer}" $(printf '%s\n' "${apps}" | tr ',' ' '); then
-				echo "Selected apps did not finish. They will be tried again at first boot." >&2
-				write_pending "${apps}"
-			fi
+		# Calamares runs this in the install chroot with a short timeout.
+		# Large apps (Steam and the runtimes) must not download here, so
+		# the choice is always queued. cyberdeck-extras installs it on the
+		# installed system once a network is up, then clears the file.
+		if extras_online; then
+			echo "Selected apps will install on first boot." >&2
 		else
-			echo "extras installer is missing; recording the selection for first boot" >&2
-			write_pending "${apps}"
+			echo "Offline. Selected apps will install on the next boot with a network." >&2
 		fi
+		write_pending "${apps}"
 	fi
 	if [ "${artex}" = yes ]; then
 		if [ "${ack}" != yes ]; then
@@ -256,21 +252,15 @@ EOF
 		echo "online apps apply failed" >&2
 		exit 1
 	fi
-	if [ ! -f "${CYBERDECK_EXTRAS_CALLED}" ]; then
-		echo "online apply did not call the installer" >&2
+	if [ -f "${CYBERDECK_EXTRAS_CALLED}" ]; then
+		echo "online apply downloaded apps inside the installer" >&2
 		exit 1
 	fi
-	if [ "$(wc -l < "${CYBERDECK_EXTRAS_CALLED}")" -ne 1 ]; then
-		echo "online apply called the installer more than once" >&2
+	if ! cmp -s "${tmp}/expect-pending" "${CYBERDECK_EXTRAS_PENDING}"; then
+		echo "online apply did not queue the apps for first boot" >&2
 		exit 1
 	fi
-	grep -q 'steam' "${CYBERDECK_EXTRAS_CALLED}"
-	grep -q 'nodejs' "${CYBERDECK_EXTRAS_CALLED}"
-	grep -qx system "${CYBERDECK_EXTRAS_CALLED}.scope"
-	if [ -f "${CYBERDECK_EXTRAS_PENDING}" ]; then
-		echo "online apply left extras-pending behind" >&2
-		exit 1
-	fi
+	grep -q 'CYBERDECK_EXTRAS_SCOPE=system /usr/sbin/cyberdeck-extras-install' "$(dirname "$0")/cyberdeck-extras"
 	rm -rf "${tmp}"
 	grep -q 'Network extras are skipped' "$(dirname "$0")/../installer/calamares/modules/cyberdeckextras/main.py"
 	grep -q 'return None' "$(dirname "$0")/../installer/calamares/modules/cyberdeckextras/main.py"
