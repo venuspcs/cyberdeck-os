@@ -83,8 +83,31 @@ install_requires() {
 	done
 }
 
+have_flatpak() {
+	case "${CYBERDECK_HAVE_FLATPAK:-}" in
+		0) return 1 ;;
+		1) return 0 ;;
+	esac
+	command -v flatpak >/dev/null 2>&1
+}
+
+# Lite ships without flatpak to stay lean. Install it only when a Flatpak
+# app is chosen. This runs as root (first boot or pkexec).
+ensure_flatpak() {
+	if have_flatpak; then
+		return 0
+	fi
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
+		echo "flatpak is not installed and this is not running as root" >&2
+		return 1
+	fi
+	echo "flatpak is not installed; installing it first"
+	run_cmd apt-get install -y flatpak
+}
+
 install_flatpak() {
 	app=$1
+	ensure_flatpak
 	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
 	case "${scope}" in
 		system) flag=--system ;;
@@ -334,6 +357,7 @@ pkg_needs_root() {
 	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
 	case "${method}" in
 		existing|apt|binary-deb) return 0 ;;
+		flatpak) have_flatpak || return 0 ;;
 	esac
 	case "${reqs}" in
 		*apt:*) return 0 ;;
@@ -451,6 +475,18 @@ PY
 	printf '%s\n' "${steam}" | grep -q 'flatpak install -y --noninteractive --system flathub com.valvesoftware.Steam'
 	printf '%s\n' "${steam}" | grep -q 'apt-get install -y steam-devices'
 	printf '%s\n' "${steam}" | grep -q 'cyberdeck-nvidia-flatpak-gl --selected steam'
+	nofp=$(CYBERDECK_HAVE_FLATPAK=0 install_pkg chirp-next)
+	printf '%s\n' "${nofp}" | grep -q 'apt-get install -y flatpak'
+	printf '%s\n' "${nofp}" | grep -q 'flathub com.chirpmyradio.chirp'
+	if ! CYBERDECK_HAVE_FLATPAK=0 pkg_needs_root chirp-next; then
+		echo "a Flatpak app on a system without flatpak must run apt-get update" >&2
+		exit 1
+	fi
+	withfp=$(CYBERDECK_HAVE_FLATPAK=1 install_pkg chirp-next)
+	if printf '%s\n' "${withfp}" | grep -q 'apt-get install -y flatpak'; then
+		echo "flatpak was reinstalled although it is present" >&2
+		exit 1
+	fi
 	launchers=$(install_pkg windows-launchers)
 	printf '%s\n' "${launchers}" | grep -q 'flathub net.lutris.Lutris'
 	printf '%s\n' "${launchers}" | grep -q 'windows-launchers shortcut'
