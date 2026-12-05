@@ -43,17 +43,35 @@ grub-mkimage -O i386-efi -o EFI/boot/bootia32.efi -p /boot/grub \
 	normal configfile linux boot chain \
 	search search_fs_file search_label search_fs_uuid \
 	efi_gop all_video gfxterm gzio
-# The live efi.img is only large enough for bootx64.efi. Rebuild it so bootia32.efi fits.
+# Debian-signed shim and GRUB. The signed GRUB reads EFI/debian/grub.cfg,
+# which finds the ISO and loads /boot/grub/grub.cfg. Unsigned or mismatched
+# files show "Secure Boot Violation" on factory keys.
+hook_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+repo=$(CDPATH= cd -- "${hook_dir}/../../../../.." && pwd)
+install_signed=${repo}/scripts/install-signed-efi.sh
+check_signed=${repo}/scripts/check-secure-boot-efi.sh
+if [ ! -x "${install_signed}" ]; then
+	echo "missing ${install_signed}" >&2
+	exit 1
+fi
+# The ISO filesystem and the El Torito efi.img both have to carry the pair.
+"${install_signed}" . ../chroot
 if [ -f boot/grub/efi.img ]; then
 	extract=$(mktemp -d)
 	mcopy -i boot/grub/efi.img -s ::/EFI "${extract}/" 2>/dev/null || true
 	mkdir -p "${extract}/EFI/boot"
 	cp -f EFI/boot/bootia32.efi "${extract}/EFI/boot/bootia32.efi"
+	"${install_signed}" "${extract}" ../chroot
 	new=$(mktemp)
+	# shim, signed grub, MokManager, bootia32, and grub.cfg.
 	dd if=/dev/zero of="${new}" bs=1M count=16 status=none
 	mkfs.vfat -n CYBERDECK "${new}" >/dev/null
 	mcopy -i "${new}" -s "${extract}/EFI" ::/
 	mv "${new}" boot/grub/efi.img
-	rm -rf "${extract}"
+	check_img=$(mktemp -d)
+	mcopy -i boot/grub/efi.img -s ::/EFI "${check_img}/"
+	"${check_signed}" "${check_img}"
+	rm -rf "${extract}" "${check_img}"
 fi
+"${check_signed}" .
 test -s EFI/boot/bootia32.efi
