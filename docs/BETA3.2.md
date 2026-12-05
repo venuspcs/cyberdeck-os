@@ -18,6 +18,8 @@ The live menu has a line named **Live (nouveau, Secure Boot)**. It is not the de
 
 The installed blacklist file `cyberdeck-blacklist-nouveau.conf` is not removed by a kernel parameter. When that command line flag is set, `cyberdeck-nouveau-entry` runs before the display manager, comments the blacklist out, and loads nouveau. If nouveau does not bind, the script logs that and still exits 0 so boot continues.
 
+`cyberdeck-gpu` also honours the flag: it does not load the NVIDIA modules, does not write the Xorg file that forces the `nvidia` driver, leaves the blacklist file alone, loads nouveau with modeset on, and points the glx alternative at Mesa. The same nouveau path is used automatically when Secure Boot is on and the proprietary module does not load (unsigned or MOK not enrolled). A later boot where the module loads puts glx back on auto.
+
 This entry has not been tried with Secure Boot on, and it has not been tried on the Rig.
 
 ## Hardware checklist
