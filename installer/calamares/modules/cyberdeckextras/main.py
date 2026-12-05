@@ -23,6 +23,8 @@ SECTION_KEYS = [
     "packagechooser_phone",
     "packagechooser_ham",
     "packagechooser_utilities",
+    "packagechooser_creative",
+    "packagechooser_presets",
 ]
 
 

@@ -7,10 +7,10 @@
 # requires is space-separated, for example apt:steam-devices.
 # A line without a tab is still accepted as: category package
 # (method existing, source = package name).
-Graphics	gimp	gimp	existing	gimp			https://www.gimp.org	Image editor			
-Graphics	krita	krita	existing	krita			https://krita.org	Drawing and painting			
-Video	kdenlive	kdenlive	existing	kdenlive			https://kdenlive.org	Video editor			
-Audio	audacity	audacity	existing	audacity			https://www.audacityteam.org	Audio editor			
+Graphics	gimp	gimp	existing	gimp			https://www.gimp.org	Image editor			creative
+Graphics	krita	krita	existing	krita			https://krita.org	Drawing and painting			creative
+Video	kdenlive	kdenlive	existing	kdenlive			https://kdenlive.org	Video editor			creative
+Audio	audacity	audacity	existing	audacity			https://www.audacityteam.org	Audio editor			creative
 Ham	gqrx-sdr	gqrx-sdr	existing	gqrx-sdr			https://www.gqrx.dk	Software radio receiver			
 AI	nodejs	nodejs	existing	nodejs			https://nodejs.org	Node.js 24, DeepSeek Harness, and REA			aitools
 AI	ghidra	ghidra	existing	ghidra			https://ghidra-sre.org	Reverse-engineering suite			
@@ -30,3 +30,5 @@ Windows	win11-theme	Windows 11 look-alike desktop	disabled					Planned. What the
 Phone	kdeconnect	Phone Link	apt	kdeconnect	1.2 MB		https://kdeconnect.kde.org	Texts, files, clipboard, and media. iPhone texts are experimental. Not preinstalled.			phone
 Ham	chirp-next	CHIRP-next	flatpak	com.chirpmyradio.chirp			https://chirpmyradio.com	Replaces Debian CHIRP. No UV-32 entry. Baofeng UV-32 owners pick UV-17ProGPS.			ham
 Utility	etcher	balenaEtcher	binary-deb	https://github.com/balena-io/etcher/releases/download/v2.1.9/balena-etcher_2.1.9_amd64.deb 7e0d0e0986e5d0f3d9c03a4c0004f9891235150e0da99fa0bc332d8c03f1a4c0	145 MB	Apache-2.0	https://etcher.balena.io	Write a disk image to a USB drive. v2.1.9, checksum from the publisher SHA256SUMS.Linux.x64.txt.			utilities
+Preset	minimal	Minimal / Low-Power	preset					No extra apps. Power defaults are unchanged.			presets
+Preset	max-everything	Max Everything	preset					Every selectable extra except Artex. If both presets are checked, this one wins.			presets

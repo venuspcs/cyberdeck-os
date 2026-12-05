@@ -75,6 +75,9 @@ while IFS=$(printf '\037') read -r category package label _method _source _size 
 	case "${status}" in
 		planned|disabled) continue ;;
 	esac
+	case "${_method}" in
+		preset|disabled) continue ;;
+	esac
 	# Artex starts checked. Its testing-only warning still has to be accepted.
 	state=off
 	[ "${package}" = artex ] && state=on

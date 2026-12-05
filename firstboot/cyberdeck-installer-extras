@@ -28,6 +28,8 @@ encode() {
 	artex=no
 	nomad=no
 	apps=""
+	want_max=0
+	want_min=0
 	old=$IFS
 	IFS=', '
 	# shellcheck disable=SC2086
@@ -41,6 +43,8 @@ encode() {
 		case "${item}" in
 			artex) artex=yes ;;
 			nomad) nomad=yes ;;
+			max-everything) want_max=1 ;;
+			minimal) want_min=1 ;;
 			*)
 				if ! cyberdeck_catalog_field "${item}" package >/dev/null 2>&1; then
 					echo "dropped unknown extras id ${item}" >&2
@@ -60,6 +64,25 @@ encode() {
 				;;
 		esac
 	done
+	if [ "${want_max}" -eq 1 ]; then
+		if [ "${want_min}" -eq 1 ]; then
+			echo "both presets selected; Max Everything wins" >&2
+		fi
+		apps=$(cyberdeck_catalog_load | awk -F '\037' '
+			$2 == "" { next }
+			$2 == "artex" || $2 == "nomad" || $2 == "minimal" || $2 == "max-everything" { next }
+			$4 == "disabled" || $4 == "preset" { next }
+			$11 == "planned" || $11 == "disabled" { next }
+			index($3, "testing_only") { next }
+			{
+				if (out == "") out = $2
+				else out = out "," $2
+			}
+			END { print out }
+		')
+	elif [ "${want_min}" -eq 1 ]; then
+		apps=""
+	fi
 	if [ "${artex}" = yes ] && [ "${ack}" != yes ]; then
 		artex=no
 	fi
@@ -160,6 +183,13 @@ PY
 	export CYBERDECK_EXTRAS_CATALOG="${cat_file}"
 	multi=$(encode "steam,nodejs,not-real,later" no 2>"${tmp}/encode.err")
 	printf '%s\n' "${multi}" | grep -qx 'apps=steam,nodejs'
+	maximum=$(encode "max-everything" no)
+	printf '%s\n' "${maximum}" | grep -qx 'apps=steam,nodejs'
+	minimum=$(encode "minimal,steam,nodejs" no)
+	printf '%s\n' "${minimum}" | grep -qx 'apps='
+	bothp=$(encode "minimal,max-everything" no 2>"${tmp}/preset.err")
+	printf '%s\n' "${bothp}" | grep -qx 'apps=steam,nodejs'
+	grep -q 'Max Everything wins' "${tmp}/preset.err"
 	grep -q 'dropped unknown extras id not-real' "${tmp}/encode.err"
 	grep -q 'dropped disabled extras id later' "${tmp}/encode.err"
 	conf="${tmp}/installer-extras.conf"

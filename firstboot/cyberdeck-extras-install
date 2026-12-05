@@ -241,6 +241,9 @@ install_pkg() {
 			;;
 		flatpak) install_flatpak "${source}" ;;
 		binary-deb) install_binary_deb "${source}" "${pkg}" ;;
+		preset)
+			echo "preset ${pkg} is recorded by the installer and is not a package"
+			;;
 		*)
 			echo "unsupported method ${method} for ${pkg}" >&2
 			return 1
