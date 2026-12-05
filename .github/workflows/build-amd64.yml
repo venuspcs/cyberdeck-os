@@ -96,6 +96,7 @@ jobs:
           firstboot/cyberdeck-nomad-stop --self-test
           firstboot/cyberdeck-shutdown.test.sh
           firstboot/cyberdeck-installer-extras --self-test
+          installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
           firstboot/cyberdeck-extras-gui --self-test
           installer/cyberdeck-debrand --self-test

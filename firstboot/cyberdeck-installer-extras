@@ -25,6 +25,20 @@ encode() {
 	printf 'artex=%s\nnomad=%s\nack=%s\n' "${artex}" "${nomad}" "${ack}"
 }
 
+# nmcli "full", or a short fetch of the Debian mirror. Anything else is offline.
+extras_online() {
+	if command -v nmcli >/dev/null 2>&1; then
+		state=$(nmcli networking connectivity 2>/dev/null || true)
+		case "${state}" in
+			full) return 0 ;;
+		esac
+	fi
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsS --max-time 8 -o /dev/null http://deb.debian.org/debian/ && return 0
+	fi
+	return 1
+}
+
 apply_choices() {
 	conf=${CYBERDECK_INSTALLER_EXTRAS:-/etc/cyberdeck/installer-extras.conf}
 	if [ ! -f "${conf}" ]; then
@@ -33,19 +47,25 @@ apply_choices() {
 	artex=$(awk -F= '/^artex=/{print $2}' "${conf}")
 	nomad=$(awk -F= '/^nomad=/{print $2}' "${conf}")
 	ack=$(awk -F= '/^ack=/{print $2}' "${conf}")
+	installer=${CYBERDECK_EXTRAS_INSTALL:-/usr/sbin/cyberdeck-extras-install}
 	if [ "${artex}" = yes ]; then
 		if [ "${ack}" != yes ]; then
 			echo "Artex was selected without the testing warning." >&2
 			exit 1
 		fi
-		if [ -x /usr/sbin/cyberdeck-extras-install ]; then
-			/usr/sbin/cyberdeck-extras-install artex --i-acknowledge \
+		if ! extras_online; then
+			echo "Offline. Skipping Artex. It can be installed after you connect." >&2
+		elif [ -x "${installer}" ]; then
+			"${installer}" artex --i-acknowledge \
 				|| echo "Artex did not finish. Install Extras can try again." >&2
 		fi
 	fi
 	if [ "${nomad}" = yes ]; then
 		install -d -m 0755 /etc/cyberdeck
 		: > /etc/cyberdeck/nomad-selected
+		if ! extras_online; then
+			echo "Offline. Project Nomad will be installed on the next boot with a network." >&2
+		fi
 	fi
 }
 
@@ -69,6 +89,36 @@ if [ "${1:-}" = "--self-test" ]; then
 		echo "apply installed Artex without the warning" >&2
 		exit 1
 	fi
+	mkdir -p "${tmp}/bin"
+	cat > "${tmp}/bin/nmcli" <<'EOF'
+#!/bin/sh
+printf '%s\n' none
+EOF
+	cat > "${tmp}/bin/curl" <<'EOF'
+#!/bin/sh
+exit 1
+EOF
+	chmod 755 "${tmp}/bin/"*
+	cat > "${tmp}/extras-install" <<'EOF'
+#!/bin/sh
+echo called > "$CYBERDECK_EXTRAS_CALLED"
+exit 0
+EOF
+	chmod 755 "${tmp}/extras-install"
+	printf 'artex=yes\nnomad=no\nack=yes\n' > "${conf}"
+	export PATH="${tmp}/bin:${PATH}"
+	export CYBERDECK_EXTRAS_CALLED="${tmp}/called"
+	if ! CYBERDECK_INSTALLER_EXTRAS="${conf}" CYBERDECK_EXTRAS_INSTALL="${tmp}/extras-install" "$0" apply; then
+		echo "offline apply failed the install" >&2
+		exit 1
+	fi
+	if [ -f "${CYBERDECK_EXTRAS_CALLED}" ]; then
+		echo "offline apply tried to install Artex" >&2
+		exit 1
+	fi
+	rm -rf "${tmp}"
+	grep -q 'Network extras are skipped' "$(dirname "$0")/../installer/calamares/modules/cyberdeckextras/main.py"
+	grep -q 'return None' "$(dirname "$0")/../installer/calamares/modules/cyberdeckextras/main.py"
 	echo "installer extras self-test passed"
 	exit 0
 fi

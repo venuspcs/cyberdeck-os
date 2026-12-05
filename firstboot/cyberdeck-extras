@@ -88,6 +88,22 @@ if command -v flatpak >/dev/null 2>&1; then
 	done
 fi
 
+# Choices recorded by the installer. Artex needs the network and the
+# testing warning. A miss here is logged and does not stop the rest.
+conf=/etc/cyberdeck/installer-extras.conf
+if [ -f "${conf}" ]; then
+	artex=$(awk -F= '/^artex=/{print $2}' "${conf}")
+	ack=$(awk -F= '/^ack=/{print $2}' "${conf}")
+	if [ "${artex}" = yes ] && [ "${ack}" = yes ] && [ ! -x /usr/bin/cyberdeck-artex-open ]; then
+		echo "install artex"
+		if /usr/sbin/cyberdeck-extras-install artex --i-acknowledge; then
+			echo "installed artex"
+		else
+			echo "FAILED artex"
+		fi
+	fi
+fi
+
 echo "Not in Debian 13, and no signed package is shipped: kismet, speedcrunch, foxtrotgps, briar, veracrypt."
 echo "Debian already provides rustc, cargo, and rust-analyzer. rustup is optional."
 date -Is > "$DONE"
