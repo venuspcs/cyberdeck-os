@@ -1,8 +1,19 @@
 # Roadmap
 
-Cyberdeck OS is pre-alpha. Milestone 1 has an AMD64 live-build tree, a GitHub Actions workflow, and a built full hybrid ISO. What that image actually did under QEMU is in [build/amd64/README.md](../build/amd64/README.md). Checked items are done in the docs or in that image. Unchecked items are not accepted yet.
+Cyberdeck OS is in public beta on AMD64. The product requirements are in [SPEC.md](SPEC.md). What the early full ISO did under QEMU is in [build/amd64/README.md](../build/amd64/README.md). AIME's versions and plans are in [packages/aime/OVERVIEW.md](../packages/aime/OVERVIEW.md).
 
-The product requirements are in [SPEC.md](SPEC.md).
+A plain-language overview of Cyberdeck OS is in [OVERVIEW.md](OVERVIEW.md).
+
+The checklists under the milestones are the original planning list. Those boxes were not reticked when Alpha 3 and Beta 1 shipped, so an empty box is not a claim that the public ISO lacks that item.
+
+## Release track
+
+- [x] **Alpha 3 (Hatchet)**, [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3). Public pre-release. The files stay published as an earlier image.
+- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The current download is Beta 3.1.
+- [x] **Beta 2 (Harrow).** In-place upgrade on the maintainer's test machines: an Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti. Both booted Plasma on Wayland. No public ISO, and no `v0.5.0-beta2` tag.
+- [x] **Beta 3 (Scythe)**, [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Previous stable beta, with a Full and a Lite ISO.
+- [x] **Beta 3.1**, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). Published as a pre-release for hardware testing on 5 December 2026, with a Full and a Lite ISO. Tested in QEMU only, and not tested on real hardware. The item list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt). The image summary and hardware checklist are in [BETA3.1.md](BETA3.1.md).
+- [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 ## Milestone 0 — Planning baseline
 
@@ -92,5 +103,91 @@ These are part of the spec. They land with the earliest milestone that can carry
 - [ ] Final Daybreak and Nightwatch artwork, plus the shared logo, in `branding/`
 - [ ] Release 1.0 named Axe. Later numbered releases take the next homestead-tool codename
 
+## ARM64 graphics (notes only)
+
+Beta 2 does not build an ARM image. When that work starts, the GPU stacks to plan for are:
+
+- Raspberry Pi: the Pi V3D driver.
+- Panfrost, Lima, and Freedreno in Mesa, for Mali and Adreno.
+- Qualcomm Snapdragon X Elite firmware.
+- NVIDIA Jetson and Orin, and the GB10 DGX Spark open kernel modules, plus CUDA for arm64.
+
 ## Explicitly later
 
+## Beta 3.1 list
+
+```text
+Cyberdeck OS Beta 3.1 list
+All items below apply to every ISO flavor (Lite and Full) unless noted.
+Full builds from packages/amd64/ci.list.chroot, Lite from lite.list.chroot. Add each
+package to both. Items marked "in Beta 3" are already in the Beta 3 Lite image, so 3.1
+only has to bring Full up to match (and fix what Beta 3 got wrong).
+
+From the Getac F110 G5 Lite test session
+- Nomad: install docker-cli with docker.io (trixie's docker.io has no `docker` command).
+- Nomad: install nginx when missing, disable the stock site, reset and restart
+  cyberdeck-nomad-gate and its auth service after the stack starts.
+- Project Nomad shortcut opens https://127.0.0.1:8443 (the TLS gate).
+- GTK window buttons: kde-config-gtk-style plus gtk-decoration-layout=icon:minimize,maximize,close
+  in /etc/gtk-3.0 and /etc/gtk-4.0 settings.ini.
+- kde-config-screenlocker (Screen Locking settings page).
+- Browser policy HttpAllowlist [127.0.0.1, localhost, [::1]] for Chrome, Brave and Chromium
+  so Nomad's http app links open.
+- Nomad: run the Supply Depot tile fix again after the admin answers and the services table
+  is seeded; Meshtastic Web tile on port 9445.
+- PipeWire audio stack: pipewire, pipewire-pulse, pipewire-alsa, wireplumber, plasma-pa,
+  alsa-utils, alsa-ucm-conf, firmware-sof-signed.
+- powerdevil and kscreen, plus the rest of the core Plasma audit below.
+- On-screen keyboard: maliit-keyboard, qtwayland5 (the Qt5 keyboard crash-loops on KWin
+  Wayland without it), hunspell-en-us, and kwinrc [Wayland] InputMethod=
+  /usr/share/applications/com.github.maliit.keyboard.desktop in the skel/default kwinrc.
+  Beta 3 Lite may lack qtwayland5 depending on build.
+- SDDM: sddm-theme-breeze and kde-config-sddm, a build check that
+  /usr/share/sddm/themes/breeze/Main.qml exists, and /var/lib/sddm owned by sddm:sddm
+  (install -d -o sddm -g sddm /var/lib/sddm /var/lib/sddm/.config at install, first boot,
+  image hook, and a tmpfiles.d entry).
+- SDDM theme.conf.user with the Cyberdeck wallpaper, and the lock screen on the same wallpaper.
+- Core Plasma audit (compared with plasma-desktop's Depends/Recommends in trixie).
+  Added: powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde
+  xdg-desktop-portal-gtk plasma-systemmonitor ksystemstats kio-extras kmenuedit upower
+  kwin-x11 kwrited ksshaskpass breeze-gtk-theme kio-fuse plasma-disks.
+  Debatable, not added: plasma-firewall, plasma-vault, plasma-welcome, plasma-thunderbolt,
+  kgamma, khelpcenter, kde-baseapps, libpam-fprintd, libpam-kwallet5,
+  plasma-browser-integration, fonts-noto, fonts-hack, ibus-data.
+- Full: check its manifest for every package above; ci.list.chroot does not name most of them.
+
+New for 3.1: button programming for tablets, keyboards and mice
+- input-remapper (GUI remapper for any keyboard, mouse or tablet button) with its service
+  enabled (input-remapper.service via the package; enable it in the image).
+- piper and ratbagd (gaming mice).
+- solaar (Logitech devices).
+- KDE Drawing Tablet settings page: kde-config-tablet (Plasma 6 tablet KCM) plus
+  xserver-xorg-input-wacom and libwacom-common.
+  All of these exist in trixie. (libratbag-tools does not; ratbagd is the package.)
+
+Shutdown and reboot hang (Lite with Nomad, all ISOs)
+- systemd-shutdown waits on "(python), (s6-svscan), (s6-svscan)", leftover Nomad container
+  processes, until Ctrl+Alt+Del is pressed.
+- Ship /etc/systemd/system.conf.d/10-cyberdeck-shutdown.conf with [Manager]
+  DefaultTimeoutStopSec=15s.
+- Do not `docker compose stop` Nomad at shutdown. The compose projects use
+  `restart: unless-stopped`. A manual stop marks the containers stopped, so
+  Nomad, Open WebUI, and the Nomad Ollama stay down after every reboot.
+  dockerd already stops running containers with their own stop timeouts.
+  Exempt docker.service and containerd.service from the 15s cap with
+  TimeoutStopSec=90 so MySQL and Qdrant can finish. Docker CE ships
+  docker.service with KillMode=process, not control-group, so stopping
+  the unit does not by itself kill container shims. dockerd is what
+  stops the containers during that 90 seconds.
+- Seen on the Getac and left alone, with no kernel parameters added: a correctable NVMe
+  PCIe RxErr at shutdown (harmless) and "watchdog did not stop".
+
+Other 3.1 work
+- Install Extras and Nomad page inside the installer.
+- Signed apt repository (apt-repo workflow). Not built for Beta 3.
+- Secure Boot key (MOK) step for VirtualBox in Install Extras.
+
+Getac-only, NOT in any build
+- The Getac P1 / three-dot hwdb key mapping.
+- The P1 lock script.
+```

@@ -1,0 +1,16 @@
+[Unit]
+Description=Show fingerprint and smartcard unlock only when that hardware exists
+After=systemd-udevd.service
+# Do not order this before the display manager. A stuck probe held SDDM
+# for the whole QEMU boot. The PAM files are still written at boot.
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Two pam-auth-update calls are each allowed 15 seconds plus a 2 second
+# kill wait. The lock-screen keys are written before those calls.
+TimeoutStartSec=45
+ExecStart=/usr/sbin/cyberdeck-lock-auth
+
+[Install]
+WantedBy=multi-user.target

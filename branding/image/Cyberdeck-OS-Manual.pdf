@@ -3,26 +3,26 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Count 6 /Kids [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R] >>
+<< /Type /Pages /Count 7 /Kids [11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R] >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 4 0 obj
-<< /Length 1871 >>
+<< /Length 2007 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-(Cyberdeck OS Beta 1 \(Plow\)) '
+(Cyberdeck OS Beta 3 \(Scythe\)) '
 (How-To guide) '
 () '
 (README.md) '
 () '
 (Cyberdeck OS How-To guide) '
 () '
-(Status: written for Beta 1 \(Plow\). The chapters below match this image. They are not a) '
+(Status: written for Beta 3 \(Scythe\). The chapters below match this image. They are not a) '
 (substitute for the specification.) '
 () '
 (This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.) '
@@ -50,42 +50,48 @@ BT
 () '
 (Installing) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (Download the ISO from GitHub Releases. Join the parts if the release split the file, check) '
 (SHA256, then write the USB. Secure Boot can stay on. The full walk-through is) '
 ([docs/INSTALL.md]\(../INSTALL.md\).) '
 () '
-(On the live desktop, open Install Cyberdeck OS. Erase disk replaces the disk with GPT, an) '
-(EFI system partition, and a Btrfs root. Install alongside needs a GPT disk with free) '
-(space. Manual partitioning is the advanced path. Calamares asks for the account password.) '
+(On the live desktop, open Install Cyberdeck OS. The installer first asks how to encrypt) '
+(the disk. Erase disk replaces the disk with GPT, an EFI system partition, a small) '
+(unencrypted /boot, and a Btrfs root. When encryption is on, the root is LUKS2. Install) '
+(alongside needs a GPT disk with free space. Manual partitioning is the advanced path.) '
+(Calamares asks for the account password. See [Disk encryption]\(encryption.md\).) '
 () '
-(The boot menu title is Cyberdeck OS Beta 1 \(Plow\). It lists the 7.3 backports kernel and) '
-(the Debian 13 6.12 kernel.) '
-() '
+(The boot menu title is Cyberdeck OS Beta 3 \(Scythe\). It lists the 7.3 backports kernel,) '
 ET
 endstream
 endobj
 5 0 obj
-<< /Length 2001 >>
+<< /Length 2375 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+(the Debian 13 6.12 kernel, and a Safe graphics line \(nomodeset, Plasma on X11\). An NVIDIA) '
+(card boots the 6.12 kernel, which is the one the packaged driver builds against. The) '
+(finish screen says to remove the USB drive, then restart.) '
+() '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
 (live-use.md) '
 () '
 (Live use) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
-(The live user is cyberdeck with password cyberdeck, and that account can use sudo without) '
-(a password. The installed account cannot. The live desktop shows Cyberdeck OS Manual and) '
-(Install Cyberdeck OS. Install Extras and Project Nomad Setup are on the installed desktop,) '
-(and in the menu during the live session. Nomad Setup does not auto-start on the live) '
-(desktop.) '
+(The live user is cyberdeck with password cyberdeck. The boot menu prints that password.) '
+(The account can use sudo without a password. SDDM shows Cyberdeck, not "Debian Live user",) '
+(and logs in by itself. On an NVIDIA GPU the session is Plasma on X11. Wayland stays in the) '
+(session menu. AMD and Intel stay on Wayland. The installed account cannot. The live) '
+(desktop shows Cyberdeck OS Manual and Install Cyberdeck OS. Install Extras and Project) '
+(Nomad Setup are on the installed desktop, and in the menu during the live session. Nomad) '
+(Setup does not auto-start on the live desktop.) '
 () '
 (The desktop uses Daybreak or Nightwatch from the clock. The manual icon is on the desktop.) '
 (The Conky HUD shows CPU, battery, and network when those devices exist. System sounds use) '
@@ -102,7 +108,7 @@ BT
 () '
 (Updates) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (unattended-upgrades installs Debian security and stable updates. It does not reboot the) '
 (machine for you. Backports stay available for the kernel, Mesa, and most firmware.) '
@@ -115,22 +121,22 @@ BT
 (their own signed repositories after Install Extras has added those repositories.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
-() '
-(repair-rollback.md) '
-() '
-(Repair and rollback) '
-() '
-(Status: written for Beta 1 \(Plow\).) '
 ET
 endstream
 endobj
 6 0 obj
-<< /Length 2042 >>
+<< /Length 2279 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
+() '
+(repair-rollback.md) '
+() '
+(Repair and rollback) '
+() '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (At the installed GRUB menu, the advanced or main list includes snapshot entries from) '
 (grub-btrfs after apt has taken a snapshot. Booting a snapshot returns the Btrfs root to) '
@@ -145,7 +151,7 @@ BT
 () '
 (Maintaining the OS and Nomad) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (Wi-Fi) '
 () '
@@ -162,10 +168,34 @@ BT
 () '
 (Clock and wallpaper) '
 () '
-(Daybreak \(light\) runs from 06:30 until 18:30 in the timezone the desktop is using.) '
-(Nightwatch is every other time. The switch runs at login, again within 15 seconds of a) '
-(clock or timezone change, and after the machine resumes. The choice is logged in) '
-(~/.local/share/cyberdeck-theme.log.) '
+(Auto day/night stays on while the color scheme and the global theme are light. Daybreak) '
+(runs from 06:30 until 18:30 in the timezone the desktop is using, with the BreezeLight) '
+(colors. Nightwatch is every other time, with the BreezeDark colors. GTK follows that) '
+(change: gtk-theme is Breeze or Breeze-Dark, color-scheme is default or prefer-dark, and) '
+(~/.config/gtk-3.0/settings.ini and gtk-4.0/settings.ini get the same theme name and) '
+(gtk-application-prefer-dark-theme. Apps that follow the system, including Electron, then) '
+(match the desktop.) '
+() '
+(Choosing a dark color scheme or a dark global theme turns auto day/night off. The colors) '
+(you picked stay as they are. The wallpaper is set to Nightwatch) '
+(\(/usr/share/wallpapers/cyberdeck/nightwatch.jpg\) once, and GTK is set to Breeze-Dark so) '
+ET
+endstream
+endobj
+7 0 obj
+<< /Length 2088 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
+(those apps do not remain on the light Breeze theme. Choosing a light scheme or a light) '
+(global theme turns auto day/night back on. The watcher reads ColorScheme and) '
+(LookAndFeelPackage in ~/.config/kdeglobals. It does not treat the BreezeDark scheme it) '
+(applied itself as a manual choice. This has not been tested on hardware.) '
+() '
+(The switch runs at login, again within 15 seconds of a clock, timezone, or theme change,) '
+(and after the machine resumes. The choice is logged in ~/.local/share/cyberdeck-theme.log.) '
 () '
 (9:00 America/Chicago is Daybreak. 21:00 America/Chicago is Nightwatch.) '
 () '
@@ -179,20 +209,19 @@ BT
 (The desktop icon Cyberdeck OS Manual opens the PDF in Okular. Okular is the default PDF) '
 (application.) '
 () '
-ET
-endstream
-endobj
-7 0 obj
-<< /Length 2078 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (Snapshots) '
 () '
 (Snapper keeps the 4 newest numbered snapshots \(NUMBER_LIMIT=4\), which is two pre/post) '
 (pairs from apt. Apt takes a snapshot before it changes packages.) '
+() '
+(NVIDIA driver) '
+() '
+(An installed system that still has Debian's 550 driver can move to the open 595.112.13) '
+(modules without a reinstall. The steps, the Wayland 2560x1440 desktop \(3840x2160 at 150%) '
+(when the panel has no 2560x1440 mode\), and the rollback that restores the X11 viewport) '
+(autostart are in [Install, section) '
+(7]\(../INSTALL.md#7-nvidia-driver-on-an-installed-system\). That driver update has not been) '
+(tested on hardware.) '
 () '
 (License) '
 () '
@@ -202,12 +231,22 @@ BT
 () '
 (Adding software) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (Debian packages install with apt. The host sources are Debian 13 \(main, contrib, non-free,) '
 (non-free-firmware\), updates, security, and backports. Do not add Ubuntu, Sid, or Testing.) '
 () '
 (These are already in the full image: the network tools \(nmap, zenmap, Wireshark, tcpdump,) '
+ET
+endstream
+endobj
+8 0 obj
+<< /Length 2295 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (and the rest of that set except Kismet\), qBittorrent, Tor Browser launcher, KeePassXC,) '
 (Syncthing, GParted, Okular, BleachBit, Remmina, FileZilla, Ark, 7-Zip, Xarchiver, KCalc,) '
 (Qalculate!, Galculator, the build tools, Git, Rust from Debian, Node, Go, the radio tools) '
@@ -231,28 +270,19 @@ BT
 () '
 (Other systems with Distrobox) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (The image includes Distrobox and Podman. Use them when a program is packaged for Ubuntu or) '
 (Arch.) '
 () '
 (distrobox create --name ubuntu --image ubuntu:24.04) '
-ET
-endstream
-endobj
-8 0 obj
-<< /Length 2502 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (distrobox enter ubuntu) '
 () '
-(Ollama has no apt repository. Project Nomad runs the ollama/ollama container on) '
-(127.0.0.1:11434. The first-boot installer pulls llama3.2:3b. Tags containing -text- are) '
-(base models and produce gibberish. Do not select them. DeepSeek R1 remains available if) '
-(you pull it yourself.) '
+(Ollama has no apt repository. The image installs it as a system service on 127.0.0.1:11434) '
+(only, which is the backend AIME uses. No model is downloaded until you ask. Project) '
+(Nomad's Open WebUI uses that same service. The first-boot installer can pull llama3.2:3b.) '
+(Tags containing -text- are base models and produce gibberish. Do not select them. DeepSeek) '
+(R1 remains available if you pull it yourself.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -260,11 +290,21 @@ BT
 () '
 (Drives and Project Nomad) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (Project Nomad Setup asks where /library lives, writes it to fstab by UUID, and orders) '
 (Docker after that mount. It then starts Nomad admin on port 8080 of this computer, with no) '
 (password. From another computer on the local network, use) '
+ET
+endstream
+endobj
+9 0 obj
+<< /Length 2734 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (https://&lt;this-computer&gt;:8443. Accept the certificate once and sign in with a) '
 (Cyberdeck administrator account. Open WebUI for people is https://127.0.0.1:3443 here and) '
 (https://&lt;this-computer&gt;:3443 on the LAN. The desktop icon opens the local address.) '
@@ -292,26 +332,17 @@ BT
 () '
 (Meshtastic) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
-(meshtasticd is installed from the Meshtastic repository configured for Debian 13. Its web) '
-ET
-endstream
-endobj
-9 0 obj
-<< /Length 1251 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
-(server listens on port 9443 with a self-signed certificate that is created the first time) '
-(the service starts. Open https://localhost:9443 and accept that certificate once. The TCP) '
-(API listens on port 4403. Both ports are reachable from this computer and from the local) '
-(network, and the firewall drops them from the public internet. The Supply Depot Meshtastic) '
-(Web container, if you install it, is on port 9445 so it does not take 9443. MeshCore Web) '
-(is not installed. The registry would not serve that image; Beta 2 will try again.) '
-(Vaultwarden is left out on purpose.) '
+(meshtasticd is installed from the Meshtastic repository configured for Debian 13. It) '
+(starts when a USB radio is plugged in, and it stays off \(it does not fail boot\) when no) '
+(radio is attached. Its web server listens on port 9443 with a self-signed certificate that) '
+(is created the first time the service starts. Open https://localhost:9443 and accept that) '
+(certificate once. The TCP API listens on port 4403. Both ports are reachable from this) '
+(computer and from the local network, and the firewall drops them from the public internet.) '
+(The Supply Depot Meshtastic Web container, if you install it, is on port 9445 so it does) '
+(not take 9443. MeshCore Web is not installed. The registry would not serve that image;) '
+(Beta 2 will try again. Vaultwarden is left out on purpose.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -319,9 +350,19 @@ BT
 () '
 (Ham and SDR tools) '
 () '
-(Status: written for Beta 1 \(Plow\).) '
+(Status: written for Beta 3 \(Scythe\).) '
 () '
 (The full image includes GQRX, WSJT-X, Fldigi, CHIRP, JS8Call, Pat, Dire Wolf, Xastir, and) '
+ET
+endstream
+endobj
+10 0 obj
+<< /Length 389 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (gpsd. FoxtrotGPS is not in Debian 13, so it is not installed. Map tiles you add yourself) '
 (belong under /library.) '
 () '
@@ -333,43 +374,48 @@ BT
 ET
 endstream
 endobj
-10 0 obj
+11 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-11 0 obj
+12 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-12 0 obj
+13 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-13 0 obj
+14 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-14 0 obj
+15 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-15 0 obj
+16 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 10 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
 xref
-0 16
+0 18
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000151 00000 n 
-0000000221 00000 n 
-0000002144 00000 n 
-0000004197 00000 n 
-0000006291 00000 n 
-0000008421 00000 n 
-0000010975 00000 n 
-0000012278 00000 n 
-0000012405 00000 n 
-0000012532 00000 n 
-0000012659 00000 n 
-0000012786 00000 n 
-0000012913 00000 n 
-trailer << /Size 16 /Root 1 0 R >>
+0000000158 00000 n 
+0000000228 00000 n 
+0000002287 00000 n 
+0000004714 00000 n 
+0000007045 00000 n 
+0000009185 00000 n 
+0000011532 00000 n 
+0000014318 00000 n 
+0000014759 00000 n 
+0000014886 00000 n 
+0000015013 00000 n 
+0000015140 00000 n 
+0000015267 00000 n 
+0000015394 00000 n 
+0000015521 00000 n 
+trailer << /Size 18 /Root 1 0 R >>
 startxref
-13040
+15649
 %%EOF

@@ -1,0 +1,12 @@
+[Unit]
+Description=Choose a Plasma session for this GPU
+Before=display-manager.service sddm.service
+After=systemd-modules-load.service
+ConditionPathExists=!/run/live/medium
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/cyberdeck-gpu
+
+[Install]
+WantedBy=multi-user.target

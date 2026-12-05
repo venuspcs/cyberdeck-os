@@ -5,7 +5,7 @@ title: "[Bug] "
 labels: bug
 ---
 
-<!-- Cyberdeck OS is planning / pre-alpha. There is no image yet. A bug today is a problem in the spec, the docs, or the repository structure. -->
+<!-- Cyberdeck OS is in public beta on AMD64. Beta 1 (Plow) is the current ISO. A bug can be in that image, the spec, the docs, or the repository. -->
 
 ## What happened
 

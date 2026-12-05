@@ -33,11 +33,68 @@ install -d -m 0755 /etc/cyberdeck
 install -m 0644 "$B/multiwan.conf" /etc/cyberdeck/multiwan.conf
 install -m 0644 "$B/99-cyberdeck-multiwan.conf" /etc/sysctl.d/99-cyberdeck-multiwan.conf
 install -m 0644 "$B/mt7921e.conf" /etc/modprobe.d/mt7921e.conf
+install -m 0644 "$B/cyberdeck-blacklist-nouveau.conf" /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf
+rm -f /etc/modprobe.d/cyberdeck-nvidia.conf /etc/modprobe.d/zz-cyberdeck-nvidia.conf
+install -d -m 0755 /etc/X11/xorg.conf.d /usr/share/xsessions /usr/share/wayland-sessions
+install -m 0644 "$B/xsessions/cyberdeck.desktop" /usr/share/xsessions/cyberdeck.desktop
+install -m 0644 "$B/xsessions/cyberdeck-safe.desktop" /usr/share/xsessions/cyberdeck-safe.desktop
+install -m 0644 "$B/wayland-sessions/cyberdeck-wayland.desktop" /usr/share/wayland-sessions/cyberdeck-wayland.desktop
+rm -f /etc/sudoers.d/cyberdeck-session /etc/sudoers.d/10-installer
 install -d -m 0755 /etc/xdg /etc/skel/.config /etc/cyberdeck
 install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
-install -m 0644 "$B/conky.conf" /etc/cyberdeck/conky.conf
+if [ -f "$B/ksmserverrc" ]; then
+	install -m 0644 "$B/ksmserverrc" /etc/xdg/ksmserverrc
+	install -m 0644 "$B/ksmserverrc" /etc/skel/.config/ksmserverrc
+	# Re-running cyberdeck-apply-image is the in-place path. A user
+	# ksmserverrc overrides /etc/xdg, so existing accounts get the
+	# same empty session or a restored login launches stale apps.
+	for home in /home/*; do
+		if [ ! -d "${home}" ]; then
+			continue
+		fi
+		install -d -m 0755 "${home}/.config"
+		install -m 0644 "$B/ksmserverrc" "${home}/.config/ksmserverrc"
+		owner=$(stat -c '%U' "${home}" 2>/dev/null || true)
+		if [ -n "${owner}" ] && [ "${owner}" != "UNKNOWN" ]; then
+			chown "${owner}:${owner}" "${home}/.config/ksmserverrc" || true
+		fi
+	done
+fi
+if [ -f "$B/cyberdeck-efi-label" ]; then
+	install -m 0755 "$B/cyberdeck-efi-label" /usr/local/sbin/cyberdeck-efi-label
+fi
+if [ -f "$B/world-monitor/cyberdeck-world-monitor" ]; then
+	install -m 0755 "$B/world-monitor/cyberdeck-world-monitor" /usr/bin/cyberdeck-world-monitor
+	install -m 0644 "$B/world-monitor/world-monitor.desktop" /usr/share/applications/world-monitor.desktop
+	install -D -m 0644 "$B/world-monitor/world-monitor.png" /usr/share/icons/hicolor/256x256/apps/world-monitor.png
+	if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+		gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+	fi
+fi
+if [ -f "$B/99cyberdeck-efi-label" ]; then
+	install -m 0644 "$B/99cyberdeck-efi-label" /etc/apt/apt.conf.d/99cyberdeck-efi-label
+fi
 install -m 0644 "$B/cyberdeck-lan-firewall.service" /etc/systemd/system/cyberdeck-lan-firewall.service
+install -m 0644 "$B/ollama.service" /etc/systemd/system/ollama.service
+install -m 0644 "$B/kwinrc" /etc/xdg/kwinrc
+install -m 0644 "$B/kwinrc" /etc/skel/.config/kwinrc
+install -d -m 0755 /usr/share/kwin/scripts
+rm -rf /usr/share/kwin/scripts/aime-hotkey-talk /usr/share/kwin/scripts/aime-hotkey-type
+cp -a "$B/kwin/aime-hotkey-talk" /usr/share/kwin/scripts/aime-hotkey-talk
+cp -a "$B/kwin/aime-hotkey-type" /usr/share/kwin/scripts/aime-hotkey-type
+if [ -f "$B/meshtasticd.service.d/cyberdeck.conf" ]; then
+	install -D -m 0644 "$B/meshtasticd.service.d/cyberdeck.conf" \
+		/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
+fi
+if [ -f "$B/clamav-freshclam.service.d/cyberdeck.conf" ]; then
+	install -D -m 0644 "$B/clamav-freshclam.service.d/cyberdeck.conf" \
+		/etc/systemd/system/clamav-freshclam.service.d/cyberdeck.conf
+fi
+if [ -f "$B/udev/80-cyberdeck-meshtastic.rules" ]; then
+	install -m 0644 "$B/udev/80-cyberdeck-meshtastic.rules" \
+		/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
+fi
 rm -f /etc/apt/sources.list.d/cyberdeck-backports.list \
 	/etc/apt/sources.list.d/backports.list \
 	/etc/apt/preferences.d/cyberdeck-kernel \
@@ -59,14 +116,23 @@ if [ -f /etc/lsb-release ] || dpkg -S /etc/lsb-release >/dev/null 2>&1; then
 	divert /etc/lsb-release || true
 fi
 install -m 0644 "$B/os-release" /usr/lib/os-release
+if [ -f /etc/cyberdeck/commit ]; then
+	sed -i "s/^BUILD_ID=.*/BUILD_ID=$(tr -cd '0-9a-f' < /etc/cyberdeck/commit)/" /usr/lib/os-release
+fi
 ln -sfn ../usr/lib/os-release /etc/os-release
 install -m 0644 "$B/issue" /etc/issue
 install -m 0644 "$B/issue.net" /etc/issue.net
+install -m 0644 "$B/motd" /etc/motd
 install -m 0644 "$B/lsb-release" /etc/lsb-release
 install -m 0644 "$B/kcm-about-distrorc" /etc/xdg/kcm-about-distrorc
 install -m 0644 "$B/grub-cyberdeck.cfg" /etc/default/grub.d/cyberdeck.cfg
 install -m 0644 "$B/52unattended-upgrades-cyberdeck" /etc/apt/apt.conf.d/52unattended-upgrades-cyberdeck
 install -m 0644 "$B/sddm-cyberdeck.conf" /etc/sddm.conf.d/cyberdeck.conf
+install -m 0644 "$B/cyberdeck-gpu.service" /etc/systemd/system/cyberdeck-gpu.service
+install -m 0644 "$B/cyberdeck-sddm-x11-fallback.service" /etc/systemd/system/cyberdeck-sddm-x11-fallback.service
+if [ -f "$B/40_cyberdeck_safe" ]; then
+	install -m 0755 "$B/40_cyberdeck_safe" /etc/grub.d/40_cyberdeck_safe
+fi
 install -m 0644 "$B/kscreenlockerrc" /etc/xdg/kscreenlockerrc
 install -m 0644 "$B/theme.conf" /etc/cyberdeck/theme.conf
 
@@ -78,7 +144,37 @@ if [ -f "$B/wallpapers/daybreak-2560x1600.jpg" ]; then
 	install -m 0644 "$B/wallpapers/daybreak-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
 	install -m 0644 "$B/wallpapers/nightwatch-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/nightwatch-2560x1600.jpg
 fi
-ln -sfn /usr/share/wallpapers/cyberdeck/daybreak.jpg /usr/share/images/desktop-base/desktop-background || true
+# Optional art. These paths are not the Daybreak, Nightwatch, GRUB, Plymouth, or SDDM defaults.
+if [ -d "$B/wallpapers/optional/site-background" ]; then
+	rm -rf /usr/share/wallpapers/cyberdeck-site-background
+	mkdir -p /usr/share/wallpapers/cyberdeck-site-background
+	cp -a "$B/wallpapers/optional/site-background/." /usr/share/wallpapers/cyberdeck-site-background/
+fi
+if [ -d "$B/wallpapers/optional/cyberdeck-os-banner" ]; then
+	rm -rf /usr/share/wallpapers/cyberdeck-os-banner
+	mkdir -p /usr/share/wallpapers/cyberdeck-os-banner
+	cp -a "$B/wallpapers/optional/cyberdeck-os-banner/." /usr/share/wallpapers/cyberdeck-os-banner/
+fi
+if [ -d "$B/grub/optional" ]; then
+	mkdir -p /usr/share/grub/themes/cyberdeck/optional
+	cp -a "$B/grub/optional/." /usr/share/grub/themes/cyberdeck/optional/
+fi
+if [ -d "$B/plymouth/cyberdeck-sitebg" ]; then
+	rm -rf /usr/share/plymouth/themes/cyberdeck-sitebg
+	mkdir -p /usr/share/plymouth/themes/cyberdeck-sitebg
+	cp -a "$B/plymouth/cyberdeck-sitebg/." /usr/share/plymouth/themes/cyberdeck-sitebg/
+fi
+if [ -d "$B/sddm/optional" ]; then
+	mkdir -p /usr/share/wallpapers/cyberdeck/optional
+	cp -a "$B/sddm/optional/." /usr/share/wallpapers/cyberdeck/optional/
+fi
+# Breeze login screen: Cyberdeck wallpaper instead of KDE's stock one.
+if [ -d /usr/share/sddm/themes/breeze ]; then
+	bg=/usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
+	[ -f "$bg" ] || bg=/usr/share/wallpapers/cyberdeck/daybreak.jpg
+	printf '[General]\nbackground=%s\ntype=image\n' "$bg" > /usr/share/sddm/themes/breeze/theme.conf.user
+fi
+rm -f /usr/share/images/desktop-base/desktop-background
 
 if [ -f /usr/share/sddm/themes/breeze/theme.conf ]; then
 	divert /usr/share/sddm/themes/breeze/theme.conf || true
@@ -94,8 +190,17 @@ fi
 install -m 0644 "$B/plymouth/cyberdeck.plymouth" /usr/share/plymouth/themes/cyberdeck/cyberdeck.plymouth
 install -m 0644 "$B/plymouth/cyberdeck.script" /usr/share/plymouth/themes/cyberdeck/cyberdeck.script
 install -m 0644 "$B/logo.png" /usr/share/plymouth/themes/cyberdeck/logo.png
+if [ -x /usr/sbin/cyberdeck-debrand ]; then
+	/usr/sbin/cyberdeck-debrand
+fi
 if [ "${1:-}" = "--packages" ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
 	plymouth-set-default-theme cyberdeck || true
+	# Show the splash immediately so the disk passphrase is not missed,
+	# and do not wait long for a DRM device that nouveau will not provide.
+	if [ -f /etc/plymouth/plymouthd.conf ] && ! grep -q '^ShowDelay=' /etc/plymouth/plymouthd.conf; then
+		sed -i '/^\[Daemon\]/a ShowDelay=0' /etc/plymouth/plymouthd.conf
+		sed -i '/^ShowDelay=0/a DeviceTimeout=8' /etc/plymouth/plymouthd.conf
+	fi
 	update-initramfs -u || true
 fi
 
@@ -113,8 +218,8 @@ if [ -f "$B/Cyberdeck-OS-Manual.pdf" ]; then
 	install -m 0755 "$B/desktop/Cyberdeck-OS-Manual.desktop" /etc/skel/Desktop/Cyberdeck-OS-Manual.desktop
 	install -m 0755 "$B/desktop/Install-Extras.desktop" /etc/skel/Desktop/Install-Extras.desktop
 	install -m 0755 "$B/desktop/Project-Nomad-Setup.desktop" /etc/skel/Desktop/Project-Nomad-Setup.desktop
-	install -m 0755 "$B/desktop/Open-WebUI.desktop" /usr/share/applications/cyberdeck-open-webui.desktop
-	install -m 0755 "$B/desktop/Open-WebUI.desktop" /etc/skel/Desktop/Open-WebUI.desktop
+	# Open WebUI is part of Project Nomad. cyberdeck-nomad-icons adds its
+	# menu and desktop icons once Nomad is installed.
 	install -m 0755 "$B/desktop/Install-System.desktop" /usr/share/applications/cyberdeck-install-system.desktop
 fi
 # AIME is not installed. The shortcut only opens the download page.
@@ -137,16 +242,8 @@ install -m 0644 "$B/powerdevilrc" /etc/skel/.config/powerdevilrc
 install -m 0644 "$B/powerdevilrc" /etc/xdg/powerdevilrc
 install -d -m 0755 /etc/xdg/plasma-workspace/env /usr/share/grub/themes/cyberdeck
 install -m 0755 "$B/plasma-workspace-env-sound.sh" /etc/xdg/plasma-workspace/env/cyberdeck-sound-theme.sh
-if [ -f /usr/share/desktop-base/kf5-settings/kdeglobals ]; then
-	if ! grep -q '^\[Sounds\]' /usr/share/desktop-base/kf5-settings/kdeglobals; then
-		printf '\n[Sounds]\nEnable=true\nTheme=ocean\n' >> /usr/share/desktop-base/kf5-settings/kdeglobals
-	fi
-fi
-for defaults in /usr/share/plasma/look-and-feel/*/contents/defaults; do
-	if [ -f "$defaults" ] && ! grep -q '\[kdeglobals\]\[Sounds\]' "$defaults"; then
-		printf '\n[kdeglobals][Sounds]\nTheme=ocean\nEnable=true\n' >> "$defaults"
-	fi
-done
+# Sounds and the global theme live in /etc/xdg/kdeglobals and
+# org.cyberdeck.desktop. Package files are not edited in place.
 if [ -f "$B/grub/theme.txt" ]; then
 	install -m 0644 "$B/grub/theme.txt" /usr/share/grub/themes/cyberdeck/theme.txt
 	install -m 0644 "$B/grub/background.png" /usr/share/grub/themes/cyberdeck/background.png
@@ -165,6 +262,56 @@ install -m 0644 "$B/cyberdeck-chrome.timer" /etc/systemd/system/cyberdeck-chrome
 install -m 0644 "$B/cyberdeck-extras.service" /etc/systemd/system/cyberdeck-extras.service
 install -m 0644 "$B/cyberdeck-extras.timer" /etc/systemd/system/cyberdeck-extras.timer
 
+# The keyring package owns cyberdeck.sources. Do not copy that file here.
+# A second copy makes apt stop and ask which conffile to keep.
+keyring_deb=$(find /usr/share/cyberdeck -maxdepth 1 -name 'cyberdeck-archive-keyring_*.deb' -print -quit || true)
+if [ -n "${keyring_deb}" ]; then
+	dpkg -i "${keyring_deb}"
+fi
+if [ -f "$B/systemd/10-cyberdeck-shutdown.conf" ]; then
+	install -D -m 0644 "$B/systemd/10-cyberdeck-shutdown.conf" \
+		/etc/systemd/system.conf.d/10-cyberdeck-shutdown.conf
+fi
+# compose stop marks unless-stopped containers as stopped, so Nomad stays
+# down after reboot. Remove that unit if an earlier image installed it.
+# dockerd stops the containers. docker and containerd get 90s to finish.
+systemctl disable cyberdeck-nomad-stop.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/cyberdeck-nomad-stop.service \
+	/etc/systemd/system/docker.service.wants/cyberdeck-nomad-stop.service \
+	/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-stop.service
+if [ -x /usr/libexec/cyberdeck/cyberdeck-nomad-stop ]; then
+	# Replace a script that still runs compose stop. The image copy is a no-op.
+	if grep -v '^[[:space:]]*#' /usr/libexec/cyberdeck/cyberdeck-nomad-stop | grep -E -q 'docker[[:space:]]+compose|docker-compose|compose[[:space:]]+stop'; then
+		printf '%s\n' '#!/bin/sh' 'echo "cyberdeck-nomad-stop: not stopping containers; dockerd owns shutdown" >&2' 'exit 0' \
+			> /usr/libexec/cyberdeck/cyberdeck-nomad-stop
+		chmod 755 /usr/libexec/cyberdeck/cyberdeck-nomad-stop
+	fi
+fi
+for drop in \
+	docker.service.d/cyberdeck-stop-timeout.conf \
+	containerd.service.d/cyberdeck-stop-timeout.conf
+do
+	if [ -f "$B/systemd/${drop}" ]; then
+		install -D -m 0644 "$B/systemd/${drop}" "/etc/systemd/system/${drop}"
+	fi
+done
+if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
+	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \
+		/etc/systemd/system/cyberdeck-iio-sensor-proxy.service
+fi
+if [ -f "$B/systemd/cyberdeck-lock-auth.service" ]; then
+	install -m 0644 "$B/systemd/cyberdeck-lock-auth.service" \
+		/etc/systemd/system/cyberdeck-lock-auth.service
+fi
+if [ -x /usr/sbin/cyberdeck-lock-auth ]; then
+	/usr/sbin/cyberdeck-lock-auth || true
+fi
+for unit in input-remapper.service cyberdeck-iio-sensor-proxy.service cyberdeck-lock-auth.service; do
+	if [ -e "/lib/systemd/system/${unit}" ] || [ -e "/etc/systemd/system/${unit}" ] || [ -e "/usr/lib/systemd/system/${unit}" ]; then
+		systemctl enable "${unit}" || true
+	fi
+done
+
 if [ "${1:-}" = "--packages" ]; then
 	profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)
 	apt-get update
@@ -176,9 +323,6 @@ if [ "${1:-}" = "--packages" ]; then
 		systemctl enable cyberdeck-lan-firewall.service || true
 	else
 	apt-get remove -y docker.io docker-cli docker-compose docker-buildx podman-docker 2>/dev/null || true
-	# The 550 NVIDIA driver does not build on kernel 7.3 and must not
-	# land on AMD or Intel machines. Install it later only if a GPU is present.
-	apt-get remove -y nvidia-driver nvidia-kernel-dkms nvidia-kernel-support 2>/dev/null || true
 	apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 	# containerd.io replaces Debian containerd. Put Podman back if that removal took it.
 	apt-get install -y podman distrobox crun
@@ -187,20 +331,239 @@ if [ "${1:-}" = "--packages" ]; then
 	# MT7922 firmware from trixie, not the backports snapshot.
 	# 1001 allows this to replace a newer backports package already installed.
 	apt-get install -y --allow-downgrades firmware-mediatek
-	# Debian 13 stock kernel as a GRUB fallback beside the backports kernel.
-	stock_pkg=$(apt-cache show linux-image-amd64 | awk '
-		$1 == "Version:" { ver = $2; next }
-		$1 == "Depends:" && ver ~ /^6\.12\./ { print $2; exit }
-	')
-	if [ -n "${stock_pkg}" ]; then
-		apt-get install -y "${stock_pkg}"
+	# 6.12 from trixie and trixie-security. Backports kernels are pinned
+	# to -1 so 7.3 is not installed. 550 does not build on 7.3.
+	apt-get purge -y 'linux-image-7.*' 'linux-headers-7.*' 'linux-kbuild-7.*' || true
+	apt-get install -y linux-image-amd64 linux-headers-amd64
+	if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
+		/usr/sbin/cyberdeck-kernel-boot-clean
 	fi
-	systemctl enable docker.service || true
+	# egl-wayland, the GBM backend (nvidia-drm_gbm.so), and the suspend
+	# units are what Plasma Wayland needs. Driver major >= 565 selects
+	# Wayland on the next boot. Older drivers stay on X11.
+	# Do not add the kernel modules to the initramfs.
+	if [ -x /usr/sbin/cyberdeck-nvidia-install ]; then
+		/usr/sbin/cyberdeck-nvidia-install
+	else
+		echo "cyberdeck-nvidia-install is missing." >&2
+		exit 1
+	fi
+	# Open modules install nvidia.ko. Debian 550 installed nvidia-current.ko.
+	ko=$(find /lib/modules -path '*6.12*' \( -name 'nvidia.ko' -o -name 'nvidia.ko.*' -o -name 'nvidia-current.ko' -o -name 'nvidia-current.ko.*' \) -print -quit)
+	if [ -z "${ko}" ]; then
+		echo "The NVIDIA kernel module is missing for the 6.12 kernel." >&2
+		exit 1
+	fi
+	echo "NVIDIA DKMS module: ${ko}"
+	if [ -x /usr/sbin/cyberdeck-nvidia-kernel-73 ]; then
+		/usr/sbin/cyberdeck-nvidia-kernel-73 || true
+	fi
+	# Every shipped initramfs needs the nouveau blacklist. 6.12 also
+	# needs the proprietary module that was just built.
+	update-initramfs -u -k all
+	kver612=$(printf '%s\n' "${ko}" | sed -n 's|.*/lib/modules/\([^/]*\)/.*|\1|p')
+	if [ -z "${kver612}" ] || [ ! -f "/boot/initrd.img-${kver612}" ]; then
+		echo "6.12 initrd is missing after update-initramfs." >&2
+		exit 1
+	fi
+	if lsinitramfs "/boot/initrd.img-${kver612}" | grep -E 'updates/dkms/nvidia\.ko|updates/dkms/nvidia-current\.ko' >/dev/null; then
+		echo "6.12 initrd contains an NVIDIA module. The working live USB does not." >&2
+		exit 1
+	fi
+	echo "6.12 initrd does not contain the NVIDIA module."
+	for kv in /lib/modules/*; do
+		[ -d "${kv}" ] || continue
+		if ! find "${kv}" \( -name 'nvidia.ko*' -o -name 'nvidia-current.ko*' \) | grep -q .; then
+			echo "Kernel ${kv} has no NVIDIA module." >&2
+			exit 1
+		fi
+	done
+	update-alternatives --auto glx || true
+	update-alternatives --auto nvidia || true
+	glx_status=$(update-alternatives --query glx 2>/dev/null | awk '/^Status:/ {print $2; exit}')
+	glx_value=$(update-alternatives --query glx 2>/dev/null | awk '/^Value:/ {print $2; exit}')
+	glvnd=$(find /usr/lib -name 'libGLX_nvidia.so.0' -print -quit)
+	drv=$(find /usr/lib/xorg -name 'nvidia_drv.so' -print -quit)
+	# Debian 550 registers a glx alternative at /usr/lib/nvidia.
+	# The 595 packages install GLVND libraries directly and have no alternative.
+	if [ "${glx_status}" = auto ] && [ "${glx_value}" = /usr/lib/nvidia ]; then
+		echo "glx alternative is auto -> /usr/lib/nvidia"
+	elif [ -n "${glvnd}" ] && [ -n "${drv}" ]; then
+		echo "GLVND NVIDIA libraries: ${glvnd} and ${drv}"
+	else
+		echo "glx alternative is ${glx_status:-missing} -> ${glx_value:-missing}, and GLVND files are missing" >&2
+		exit 1
+	fi
+	gbm_so=$(find /usr/lib \( -name 'nvidia-drm_gbm.so' -o -name 'libnvidia-egl-gbm.so.1' \) -print -quit)
+	if [ -z "${gbm_so}" ]; then
+		echo "The NVIDIA GBM library is not installed." >&2
+		exit 1
+	fi
+	gbm_dir=/usr/lib/x86_64-linux-gnu/gbm
+	if [ ! -e "${gbm_dir}/nvidia-drm_gbm.so" ] && [ "$(basename "${gbm_so}")" = nvidia-drm_gbm.so ]; then
+		mkdir -p "${gbm_dir}"
+		ln -s "${gbm_so}" "${gbm_dir}/nvidia-drm_gbm.so"
+	fi
+	if [ ! -e /usr/share/egl/egl_external_platform.d/10_nvidia_wayland.json ]; then
+		echo "libnvidia-egl-wayland1 did not install 10_nvidia_wayland.json." >&2
+		exit 1
+	fi
+	if [ ! -e /usr/share/egl/egl_external_platform.d/15_nvidia_gbm.json ]; then
+		echo "libnvidia-egl-gbm1 did not install 15_nvidia_gbm.json." >&2
+		exit 1
+	fi
+	for unit in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do
+		if [ ! -e "/usr/lib/systemd/system/${unit}" ] && [ ! -e "/lib/systemd/system/${unit}" ]; then
+			echo "${unit} is missing." >&2
+			exit 1
+		fi
+	done
+	echo "NVIDIA Wayland pieces: ${gbm_so}, egl-wayland, suspend units"
+	rm -f /etc/cyberdeck/uname.txt /etc/cyberdeck/kernel.txt \
+		/usr/share/initramfs-tools/hooks/cyberdeck-nvidia \
+		/etc/sudoers.d/cyberdeck-session
+	if [ -x /usr/sbin/cyberdeck-kernel-boot-clean ]; then
+		/usr/sbin/cyberdeck-kernel-boot-clean
+	fi
+	kernel73=$(cat /etc/cyberdeck/nvidia-kernel-73.txt 2>/dev/null || true)
+	case "${kernel73}" in
+		pass:*) ;;
+		*)
+			if [ -n "$(find /usr/src -maxdepth 1 -name 'linux-headers-7*' -print -quit 2>/dev/null)" ]; then
+				echo "7.x headers are installed and the 595 module did not build for them." >&2
+				exit 1
+			fi
+			;;
+	esac
+	if [ "${kernel73#pass:}" != "${kernel73}" ]; then
+		left=$(find /boot -maxdepth 1 \( -name 'vmlinuz-*' -o -name 'config-*' -o -name 'System.map-*' -o -name 'initrd.img-*' \) ! -name '*-6.12*' ! -name '*-7.*' -print)
+	else
+		left=$(find /boot -maxdepth 1 \( -name 'vmlinuz-*' -o -name 'config-*' -o -name 'System.map-*' -o -name 'initrd.img-*' \) ! -name '*-6.12*' -print)
+	fi
+	if [ -n "${left}" ]; then
+		echo "kernel files outside 6.12 remain in /boot:" >&2
+		printf '%s\n' "${left}" >&2
+		exit 1
+	fi
+	# Brave is the offline browser. One source file only: a second
+	# brave.sources with a different Signed-By breaks every apt run.
+	# shellcheck disable=SC1091
+	. /usr/lib/cyberdeck/apt-source.sh
+	cyberdeck_clear_duplicate_sources_list
+	if ! dpkg -s brave-browser >/dev/null 2>&1; then
+		cyberdeck_brave_apt_source
+		apt-get update
+		apt-get install -y brave-browser
+		cyberdeck_brave_apt_source
+	else
+		cyberdeck_brave_apt_source
+	fi
+	if [ -x /usr/bin/brave-browser ]; then
+		update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/brave-browser 200 || true
+		update-alternatives --set x-www-browser /usr/bin/brave-browser || true
+	fi
+	# The finish page is a compiled string. Replace it when the QML is on disk.
+	find /usr -name 'FinishedPage.qml' -o -name 'finished.qml' 2>/dev/null | while read -r qml; do
+		sed -i \
+			-e 's/All done\./Remove the USB drive, then restart./g' \
+			-e 's/The installation is complete\./Remove the USB drive, then restart./g' \
+			"${qml}" || true
+	done
+	# dockerd and the firewall oneshot were on the path to the desktop.
+	# The socket unit starts dockerd on the first client, after login.
+	if systemctl cat docker.socket >/dev/null 2>&1; then
+		systemctl disable docker.service || true
+		systemctl enable docker.socket || true
+	else
+		systemctl enable docker.service || true
+	fi
+	# No radio: do not start meshtasticd from multi-user.target.
+	systemctl disable meshtasticd.service || true
 	if command -v flatpak >/dev/null 2>&1; then
 		flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	fi
+	# Full image: AIME 1.0.6 from the aime-1.0.6 workflow. No sudoers entry.
+	# Lite keeps the download shortcut installed earlier.
+	aime_fp=$(find /usr/share/cyberdeck -maxdepth 1 -name '*.flatpak' -print -quit)
+	if [ "${profile}" = full ]; then
+	if [ -z "${aime_fp}" ] || [ ! -f /usr/share/cyberdeck/AIME-SHA256SUMS ]; then
+		echo "The AIME 1.0.6 Flatpak was not copied into the full image." >&2
+		exit 1
+	fi
+	( cd /usr/share/cyberdeck && sha256sum -c AIME-SHA256SUMS )
+	if [ -f /usr/share/cyberdeck/AIME-VERSION ] && ! grep -qx '1.0.6' /usr/share/cyberdeck/AIME-VERSION; then
+		echo "AIME bundle is not version 1.0.6." >&2
+		exit 1
+	fi
+	# flatpak info needs /proc/sys/kernel/random/boot_id, which the chroot
+	# does not have. The runtime tree is the check that works here.
+	runtime_dir=/var/lib/flatpak/runtime/org.freedesktop.Platform/x86_64/25.08
+	if [ ! -d "${runtime_dir}" ]; then
+		flatpak install -y --noninteractive --system flathub \
+			org.freedesktop.Platform/x86_64/25.08
+	fi
+	aime_log=$(mktemp)
+	if ! flatpak install -y --system --noninteractive "${aime_fp}" >"${aime_log}" 2>&1; then
+		cat "${aime_log}" >&2
+		# Only the Flathub redirect is retried, and only onto a runtime
+		# that is already on disk. Any other failure stops the build.
+		# The GL extension is installed from the existing remote first so
+		# --no-deps does not leave the app without it.
+		if grep -q 'Number of redirects hit maximum amount' "${aime_log}" \
+			&& [ -d "${runtime_dir}" ]; then
+			echo "Flathub redirected while loading the bundle runtime repo. Installing the app onto the runtime already present."
+			flatpak install -y --noninteractive --system flathub \
+				org.freedesktop.Platform.GL.default/x86_64/25.08
+			flatpak install -y --system --noninteractive --no-deps "${aime_fp}"
+		else
+			rm -f "${aime_log}"
+			exit 1
+		fi
+	fi
+	rm -f "${aime_log}"
+	# flatpak info needs /proc/sys/kernel/random/boot_id. The app tree
+	# is the check that works in the live-build chroot.
+	if [ ! -d /var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
+		echo "flatpak install did not deploy io.github.venuspcs.AIME." >&2
+		exit 1
+	fi
+	rm -f "${aime_fp}"
+	if [ -f /usr/share/cyberdeck/branding/flatpak-override ]; then
+		install -D -m 0644 /usr/share/cyberdeck/branding/flatpak-override \
+			/var/lib/flatpak/overrides/io.github.venuspcs.AIME
+	fi
+	fi
+	# Ollama on loopback only, so AIME has a backend. It is not given root.
+	apt-get install -y zstd
+	if ! id ollama >/dev/null 2>&1; then
+		useradd -r -s /bin/false -U -m -d /usr/share/ollama ollama
+	fi
+	if getent group render >/dev/null 2>&1; then
+		usermod -a -G render ollama || true
+	fi
+	if getent group video >/dev/null 2>&1; then
+		usermod -a -G video ollama || true
+	fi
+	ollama_ver=v0.40.19
+	ollama_sha=8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f
+	ollama_tar=$(mktemp)
+	curl -fsSL -o "${ollama_tar}" \
+		"https://github.com/ollama/ollama/releases/download/${ollama_ver}/ollama-linux-amd64.tar.zst"
+	echo "${ollama_sha}  ${ollama_tar}" | sha256sum -c -
+	rm -rf /usr/lib/ollama
+	zstd -d < "${ollama_tar}" | tar -xf - -C /usr
+	rm -f "${ollama_tar}"
+	if [ ! -x /usr/bin/ollama ]; then
+		echo "Ollama did not install /usr/bin/ollama." >&2
+		exit 1
+	fi
+	install -d -o ollama -g ollama /usr/share/ollama
+	systemctl enable ollama.service || true
 	systemctl enable cyberdeck-flatpak-update.timer || true
+	# Chrome is fetched the first time the machine is online. Extras stay manual.
 	systemctl enable cyberdeck-chrome.timer || true
+	systemctl enable cyberdeck-gpu.service || true
+	systemctl enable cyberdeck-sddm-x11-fallback.service || true
 	systemctl enable cyberdeck-extras.timer || true
 	systemctl enable unattended-upgrades.service || true
 	systemctl enable systemd-timesyncd.service || true

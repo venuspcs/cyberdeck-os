@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Default auto-rotate to Always when a touchscreen and accelerometer exist.
+
+KDE's default policy is InTabletMode. Devices without a tablet-mode switch,
+including the Getac F110 G5, never rotate under that policy. A later choice
+of Never or Always is left alone.
+"""
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+
+def has_touch():
+    flag = os.environ.get("CYBERDECK_AUTOROTATE_TOUCH")
+    if flag == "yes":
+        return True
+    if flag == "no":
+        return False
+    import subprocess
+
+    try:
+        out = subprocess.check_output(
+            ["udevadm", "info", "-e"], text=True, stderr=subprocess.DEVNULL
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    return "ID_INPUT_TOUCHSCREEN=1" in out
+
+
+def has_accel():
+    flag = os.environ.get("CYBERDECK_AUTOROTATE_ACCEL")
+    if flag == "yes":
+        return True
+    if flag == "no":
+        return False
+    root = Path("/sys/bus/iio/devices")
+    if not root.is_dir():
+        return False
+    for dev in root.iterdir():
+        name_path = dev / "name"
+        name = ""
+        if name_path.is_file():
+            try:
+                name = name_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                name = ""
+        if "accel" in name.lower():
+            return True
+        if any(dev.glob("in_accel_*")):
+            return True
+    return False
+
+
+def should_apply(touch, accel, stamped):
+    return bool(touch and accel and not stamped)
+
+
+def set_always(doc):
+    """Set autoRotation on KWin output records that are still at the default.
+
+    The third value is whether any output record was present.
+    """
+    changed = False
+    saw = False
+    if not isinstance(doc, list):
+        return doc, False, False
+    for block in doc:
+        if not isinstance(block, dict) or block.get("name") != "outputs":
+            continue
+        data = block.get("data")
+        if not isinstance(data, list):
+            continue
+        for output in data:
+            if not isinstance(output, dict):
+                continue
+            saw = True
+            current = output.get("autoRotation")
+            if current in (None, "InTabletMode"):
+                output["autoRotation"] = "Always"
+                changed = True
+    return doc, changed, saw
+
+
+def config_file():
+    override = os.environ.get("CYBERDECK_AUTOROTATE_CONFIG")
+    if override:
+        return Path(override)
+    if os.environ.get("CYBERDECK_AUTOROTATE_HOME"):
+        base = Path(os.environ["CYBERDECK_AUTOROTATE_HOME"]) / ".config"
+    else:
+        xdg = os.environ.get("XDG_CONFIG_HOME")
+        base = Path(xdg) if xdg else Path.home() / ".config"
+    return base / "kwinoutputconfig.json"
+
+
+def stamp_file():
+    override = os.environ.get("CYBERDECK_AUTOROTATE_STAMP")
+    if override:
+        return Path(override)
+    return config_file().parent / "cyberdeck-autorotate.stamp"
+
+
+def self_test():
+    doc = [
+        {
+            "name": "outputs",
+            "data": [
+                {"connectorName": "eDP-1", "autoRotation": "InTabletMode", "scale": 1},
+                {"connectorName": "HDMI-A-1", "autoRotation": "Never"},
+            ],
+        },
+        {"name": "setups", "data": [{"lidClosed": False}]},
+    ]
+    updated, changed, saw = set_always(doc)
+    assert changed and saw, updated
+    assert updated[0]["data"][0]["autoRotation"] == "Always"
+    assert updated[0]["data"][0]["scale"] == 1
+    assert updated[0]["data"][1]["autoRotation"] == "Never"
+    assert updated[1]["data"][0]["lidClosed"] is False
+    again, changed2, saw2 = set_always(updated)
+    assert changed2 is False and saw2
+    missing = [{"name": "outputs", "data": [{"connectorName": "eDP-1"}]}]
+    filled, changed3, saw3 = set_always(missing)
+    assert changed3 and saw3 and filled[0]["data"][0]["autoRotation"] == "Always"
+    empty, changed4, saw4 = set_always([{"name": "outputs", "data": []}])
+    assert changed4 is False and saw4 is False and empty[0]["data"] == []
+    assert should_apply(True, True, False)
+    assert not should_apply(True, False, False)
+    assert not should_apply(False, True, False)
+    assert not should_apply(True, True, True)
+    print("autorotate self-test passed")
+
+
+def apply_once():
+    stamp = stamp_file()
+    if stamp.exists():
+        print("autorotate already decided")
+        return
+    if not should_apply(has_touch(), has_accel(), False):
+        print("autorotate skipped: no touchscreen and accelerometer")
+        return
+    path = config_file()
+    for _ in range(8):
+        if path.is_file():
+            break
+        time.sleep(1)
+    if not path.is_file():
+        print("autorotate waiting for kwinoutputconfig.json")
+        return
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"autorotate could not read {path}: {exc}")
+        return
+    updated, changed, saw = set_always(doc)
+    if not saw:
+        print("autorotate found no output records")
+        return
+    if changed:
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(updated, indent=4) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+        print("autorotate set to Always")
+        # Plasma 6.3 reads this file when KWin starts. Ask it to reload.
+        # If it ignores that, the file is already in place for the next start.
+        import subprocess
+
+        subprocess.run(
+            ["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"],
+            check=False,
+        )
+    else:
+        print("autorotate left the existing policy")
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.write_text("applied\n", encoding="utf-8")
+
+
+def main():
+    if "--self-test" in sys.argv:
+        self_test()
+        return
+    apply_once()
+
+
+if __name__ == "__main__":
+    main()

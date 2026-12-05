@@ -2,6 +2,8 @@
 
 AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.8 is the current release of the app that lives in this repository under `packages/aime`. Version 1.0.7 is the previous public release. The release before that is 1.0.2. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
 
+What AIME is, which versions are public, and what is planned next: [Overview and roadmap](OVERVIEW.md).
+
 A job can write and edit a project, run tests, and show its work in the window. You pick the model. AIME plans which installed model fits the task and the free RAM or VRAM, and it does not download a model until you confirm. Optional JARVIS Mode adds a voice you can turn on, on-request screen description, and mouse or keyboard actions that each ask first. None of that starts on its own.
 
 The window talks to a user service on `127.0.0.1:8765`. The same port speaks a small OpenAI-compatible API for Open WebUI. Pairing with another AIME machine is off until you turn it on. AIME never gets root or sudo on its own host.

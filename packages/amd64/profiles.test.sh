@@ -9,7 +9,7 @@ full=$(cat "$here/full.list.chroot")
 boot=$(cat "$here/boot.list.chroot")
 cfg=$(cat "$root/build/amd64/auto/config")
 
-for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager iproute2 systemd-zram-generator calamares; do
+for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde plasma-systemmonitor maliit-keyboard iproute2 systemd-zram-generator calamares; do
 	printf '%s\n' "$lite" | grep -qx "$name"
 done
 if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|libreoffice|vlc|flatpak|podman)$'; then
@@ -36,4 +36,53 @@ printf '%s\n' "$cfg" | grep -q 'COMPRESSION=gzip'
 printf '%s\n' "$cfg" | grep -q 'nomodeset'
 grep -q bootia32.efi "$root/build/amd64/config/hooks/normal/0820-cyberdeck-boot-entries.hook.binary"
 grep -q 'not applied to ARM64' "$root/devices/README.md"
+if printf '%s\n' "$cfg" | grep -q 'cyberdeck-welcome-autostart.desktop'; then
+	echo 'Project Nomad must not auto-start its installer' >&2
+	exit 1
+fi
+grep -q 'cyberdeck-nomad-setup --force' "$root/branding/image/desktop/Project-Nomad-Setup.desktop"
+if grep -q 'Open-WebUI.desktop" /etc/skel' "$root/installer/cyberdeck-apply-image"; then
+	echo 'Open WebUI icon must wait for Project Nomad' >&2
+	exit 1
+fi
+grep -q 'cyberdeck-nomad-icons' "$root/firstboot/cyberdeck-nomad-setup"
+grep -q 'usr/share/cyberdeck/extras-catalog.txt' "$root/build/amd64/auto/config"
+grep -q -- '--separate-output' "$root/firstboot/cyberdeck-extras-gui"
+grep -q 'package}" = artex ] && state=on' "$root/firstboot/cyberdeck-extras-gui"
+grep -q "InputMethod=/usr/share/applications/com.github.maliit.keyboard.desktop" "$root/branding/image/kwinrc"
+grep -q "aime-hotkey-talkEnabled" "$root/branding/image/kwinrc"
+for pk in sddm-theme-breeze qtwayland5 hunspell-en-us; do printf "%s\n" "$lite" | grep -qx $pk; done
+grep -qx sddm-theme-breeze "$here/ci.list.chroot"
+grep -q "themes/breeze/Main.qml" "$root/build/amd64/config/hooks/normal/0600-cyberdeck-apply.hook.chroot"
+for f in firstboot/cyberdeck-gpu installer/cyberdeck-installed-fix build/amd64/config/hooks/normal/0600-cyberdeck-apply.hook.chroot; do grep -q "install -d -o sddm -g sddm /var/lib/sddm" "$root/$f"; done
+grep -q "cyberdeck-sddm.conf" "$root/build/amd64/auto/config"
+grep -q "theme.conf.user" "$root/installer/cyberdeck-apply-image"
+grep -q -- '--memtest memtest86+' "$root/build/amd64/auto/config"
+grep -q 'InputMethod=qtvirtualkeyboard' "$root/branding/image/sddm-cyberdeck.conf"
+grep -q 'Fingerprint=false' "$root/branding/image/kscreenlockerrc"
+grep -q 'dialout' "$root/installer/calamares/modules/users.conf"
+grep -q 'packagechooser' "$root/installer/calamares/settings.conf"
+grep -q 'default: artex' "$root/installer/calamares/modules/packagechooser.conf"
+grep -q 'For Testing Purposes Only' "$root/installer/calamares/modules/cyberdeckextras/main.py"
+grep -q 'cyberdeck-os-amd64-full.hybrid.iso.part-' "$root/.github/workflows/release.yml"
+grep -q 'cyberdeck-os-amd64-lite.hybrid.iso.part-' "$root/.github/workflows/release.yml"
+if grep -q 'cyberdeck-os-amd64-amd64.hybrid.iso.part' "$root/.github/workflows/release.yml"; then
+	echo 'release asset glob still uses the old amd64-amd64 name' >&2
+	exit 1
+fi
+if grep -q 'plymouth-set-default-theme cyberdeck-sitebg' "$root/installer/cyberdeck-apply-image"; then
+	echo 'optional Plymouth theme must not become the default' >&2
+	exit 1
+fi
+if grep -q 'branding/image/cyberdeck.sources' "$root/installer/cyberdeck-apply-image"; then
+	echo 'do not copy cyberdeck.sources over the keyring conffile' >&2
+	exit 1
+fi
+while read -r name; do
+	case "${name}" in
+		""|\#*) continue ;;
+	esac
+	printf '%s\n' "$lite" | grep -qx "$name"
+	printf '%s\n' "$(cat "$here/ci.list.chroot")" | grep -qx "$name"
+done < "$here/beta31.list"
 echo PASS amd64 profiles

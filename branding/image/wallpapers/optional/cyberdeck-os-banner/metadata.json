@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Cyberdeck OS"
+            }
+        ],
+        "Id": "cyberdeck-os-banner",
+        "License": "All rights reserved",
+        "Name": "Cyberdeck OS Banner (optional)"
+    }
+}

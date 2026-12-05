@@ -2,7 +2,7 @@
 
 Thank you for helping. Cyberdeck OS is free for anyone building a cyberdeck. The Cyberdeck OS maintainers run the project.
 
-**Status: planning / pre-alpha.** The repository holds the spec and empty directories. It does not build an image.
+**Status: public beta on AMD64.** Beta 1 (Plow) is the current downloadable ISO. Beta 3 (Scythe) is in progress. See the [README](README.md).
 
 By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 

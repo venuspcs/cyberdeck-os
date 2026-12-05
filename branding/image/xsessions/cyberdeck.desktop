@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=XSession
+Exec=/usr/bin/cyberdeck-plasma-session
+TryExec=/usr/bin/startplasma-x11
+DesktopNames=KDE
+Name=Plasma (X11)
+Comment=Cyberdeck Plasma on X11

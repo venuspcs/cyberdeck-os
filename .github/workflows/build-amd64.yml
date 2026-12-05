@@ -17,6 +17,7 @@ on:
     paths:
       - "build/amd64/**"
       - "packages/amd64/**"
+      - "packages/cyberdeck-archive-keyring/**"
       - "installer/**"
       - "firstboot/**"
       - "scripts/**"
@@ -41,6 +42,9 @@ jobs:
     needs: profiles
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: amd64-iso-${{ github.ref }}-${{ matrix.profile }}
       cancel-in-progress: false
@@ -68,6 +72,42 @@ jobs:
 
       - name: Check package lists
         run: bash packages/amd64/profiles.test.sh
+
+      - name: Personal-info check
+        run: node scripts/check-personal-info.mjs
+
+      - name: Debian branding source check
+        run: bash scripts/check-debian-branding.sh --source
+
+      - name: Calamares bootloader command check
+        run: |
+          python3 scripts/check-calamares-bootloader.py --self-test
+          python3 scripts/check-calamares-bootloader.py
+          python3 scripts/calamares-bootloader-module.py --self-test
+
+      - name: Desktop and installer script self-tests
+        run: |
+          firstboot/cyberdeck-conky-session --self-test
+          firstboot/cyberdeck-conky-session --single-instance-test
+          scripts/check-ksmserverrc.sh --self-test
+          scripts/check-ksmserverrc.sh
+          firstboot/cyberdeck-theme --self-test
+          firstboot/cyberdeck-autorotate --self-test
+          firstboot/cyberdeck-lock-auth --self-test
+          firstboot/cyberdeck-nomad-stop --self-test
+          firstboot/cyberdeck-shutdown.test.sh
+          firstboot/cyberdeck-installer-extras --self-test
+          firstboot/cyberdeck-extras-install --self-test
+          firstboot/cyberdeck-extras-gui --self-test
+          installer/cyberdeck-debrand --self-test
+
+      - name: Fetch the AIME 1.0.6 Flatpak for the full image
+        if: matrix.profile == 'full'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          chmod +x scripts/fetch-aime-flatpak.sh
+          scripts/fetch-aime-flatpak.sh
 
       - name: Build ISO
         env:

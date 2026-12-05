@@ -1,0 +1,51 @@
+#!/bin/sh
+# The 15s default stays. Docker and containerd are exempt so MySQL and
+# Qdrant can finish. The shutdown path must not `compose stop` Nomad.
+# A setup script may still stop a single service while it reconfigures.
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+root=$(CDPATH='' cd -- "${here}/.." && pwd)
+
+fail() {
+	echo "cyberdeck-shutdown: $*" >&2
+	exit 1
+}
+
+stop="${root}/firstboot/cyberdeck-nomad-stop"
+# Comments may name the command. Executable lines must not run it.
+if grep -v '^[[:space:]]*#' "${stop}" | grep -E -q 'docker[[:space:]]+compose|docker-compose|compose[[:space:]]+stop'; then
+	fail "nomad stop script still runs compose stop"
+fi
+
+unit="${root}/branding/image/systemd/cyberdeck-nomad-stop.service"
+if [ -f "${unit}" ]; then
+	fail "nomad stop unit is still shipped"
+fi
+
+apply="${root}/installer/cyberdeck-apply-image"
+if grep -q 'systemctl enable "${unit}"' "${apply}" && grep -q 'cyberdeck-nomad-stop.service' "${apply}"; then
+	# The enable loop must not name this unit. A disable line is required.
+	if grep -E -q 'for unit in .*cyberdeck-nomad-stop\.service' "${apply}"; then
+		fail "apply-image still enables the nomad stop unit"
+	fi
+fi
+grep -q 'systemctl disable cyberdeck-nomad-stop.service' "${apply}" || fail "apply-image does not disable the nomad stop unit"
+grep -q 'rm -f /etc/systemd/system/cyberdeck-nomad-stop.service' "${apply}" || fail "apply-image does not remove the nomad stop unit"
+
+default="${root}/branding/image/systemd/10-cyberdeck-shutdown.conf"
+grep -q 'DefaultTimeoutStopSec=15s' "${default}" || fail "15s default stop timeout is missing"
+
+for svc in docker containerd; do
+	drop="${root}/branding/image/systemd/${svc}.service.d/cyberdeck-stop-timeout.conf"
+	grep -q 'TimeoutStopSec=90s' "${drop}" || fail "${svc} is not exempted from the 15s cap"
+	grep -q "${svc}.service.d/cyberdeck-stop-timeout.conf" "${apply}" || fail "apply-image does not install the ${svc} stop timeout"
+done
+
+if grep -q 'Before=display-manager.service' "${root}/branding/image/systemd/cyberdeck-lock-auth.service"; then
+	fail "lock-auth is ordered before the display manager"
+fi
+if grep -q 'plymouth-quit.service' "${apply}"; then
+	fail "apply-image still replaces the vendor plymouth units"
+fi
+
+echo "cyberdeck-shutdown test passed"

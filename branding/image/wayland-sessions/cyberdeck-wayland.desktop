@@ -1,0 +1,7 @@
+[Desktop Entry]
+Exec=/usr/bin/cyberdeck-wayland-session
+TryExec=/usr/bin/startplasma-wayland
+DesktopNames=KDE
+Name=Plasma
+Comment=Cyberdeck Plasma on Wayland, with an X11 fallback
+Type=Application

@@ -4,9 +4,59 @@ Window.SetBackgroundBottomColor(0.04, 0.10, 0.14);
 logo.image = Image("logo.png");
 logo.sprite = Sprite(logo.image);
 logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
-logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 30);
+logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 80);
 
-title.image = Image.Text("Cyberdeck OS Beta 1 (Plow)", 1, 1, 1);
+title.image = Image.Text("Cyberdeck OS Beta 3.1", 1, 1, 1);
 title.sprite = Sprite(title.image);
 title.sprite.SetX(Window.GetWidth() / 2 - title.image.GetWidth() / 2);
-title.sprite.SetY(Window.GetHeight() / 2 + logo.image.GetHeight() / 2 - 10);
+title.sprite.SetY(Window.GetHeight() / 2 + logo.image.GetHeight() / 2 - 60);
+
+# cryptsetup asks Plymouth for the LUKS passphrase. Without these
+# callbacks the splash stays up and the prompt is invisible until Esc.
+prompt_sprite = Sprite();
+entry_sprite = Sprite();
+message_sprite = Sprite();
+prompt_sprite.SetZ(10000);
+entry_sprite.SetZ(10000);
+message_sprite.SetZ(10000);
+
+fun center_sprite(sprite, image, y) {
+	sprite.SetImage(image);
+	sprite.SetX(Window.GetWidth() / 2 - image.GetWidth() / 2);
+	sprite.SetY(y);
+}
+
+fun clear_prompt() {
+	blank = Image.Text("", 1, 1, 1);
+	prompt_sprite.SetImage(blank);
+	entry_sprite.SetImage(blank);
+}
+
+fun display_normal_callback() {
+	clear_prompt();
+}
+
+fun display_password_callback(prompt, bullets) {
+	if (!prompt) prompt = "Unlock the disk";
+	if (!bullets) bullets = "";
+	prompt_image = Image.Text(prompt, 1, 1, 1);
+	entry_image = Image.Text("Passphrase: " + bullets + "_", 1, 1, 1);
+	y = Window.GetHeight() / 2 + 70;
+	center_sprite(prompt_sprite, prompt_image, y);
+	center_sprite(entry_sprite, entry_image, y + prompt_image.GetHeight() + 16);
+}
+
+fun display_question_callback(prompt, entry) {
+	display_password_callback(prompt, entry);
+}
+
+fun message_callback(text) {
+	if (!text) return;
+	message_image = Image.Text(text, 0.85, 0.92, 0.96);
+	center_sprite(message_sprite, message_image, Window.GetHeight() - 72);
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
+Plymouth.SetMessageFunction(message_callback);

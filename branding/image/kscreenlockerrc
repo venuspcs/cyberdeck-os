@@ -1,3 +1,7 @@
+[Authenticators]
+Fingerprint=false
+Smartcard=false
+
 [Greeter]
 WallpaperPlugin=org.kde.image
 

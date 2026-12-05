@@ -1,0 +1,28 @@
+#!/bin/sh
+# SDDM X11 session. NVIDIA and Safe graphics start here.
+# Plasma on X11 runs first. If it exits, a terminal stays up so SDDM
+# does not bounce back to the greeter.
+log="${HOME}/cyberdeck-session.log"
+touch "$log" 2>/dev/null || log=/tmp/cyberdeck-session.log
+{
+	echo "==== $(date -Is) x11 uid=$(id -u) DISPLAY=${DISPLAY:-unset} ===="
+	echo "cmdline: $(cat /proc/cmdline 2>/dev/null)"
+} >>"$log" 2>/dev/null || true
+
+if command -v startplasma-x11 >/dev/null 2>&1; then
+	startplasma-x11 >>"$log" 2>&1
+	status=$?
+	if [ "$status" -eq 0 ]; then
+		exit 0
+	fi
+	echo "startplasma-x11 exited ${status}" >>"$log"
+else
+	echo "startplasma-x11 is not installed" >>"$log"
+fi
+
+echo "Opening a safe terminal." >>"$log"
+if command -v xterm >/dev/null 2>&1; then
+	exec xterm -geometry 140x40+40+40 -fa Monospace -fs 12 -e \
+		sh -c 'echo "Plasma did not start. The log is $HOME/cyberdeck-session.log"; echo; bash'
+fi
+exit 1

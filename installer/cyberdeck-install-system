@@ -12,6 +12,9 @@ if [ ! -d /run/live/medium ]; then
 fi
 cyberdeck_step "Starting Calamares"
 if /usr/bin/calamares-install-debian; then
+	if [ -x /usr/local/sbin/cyberdeck-efi-label ]; then
+		/usr/local/sbin/cyberdeck-efi-label --nvram || true
+	fi
 	cyberdeck_finish DONE "Calamares finished"
 else
 	cyberdeck_finish ERROR "Calamares exited with an error"

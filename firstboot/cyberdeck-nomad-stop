@@ -1,0 +1,15 @@
+#!/bin/sh
+# Retired. Do not run `docker compose stop` at shutdown.
+# Nomad's containers use restart policy unless-stopped. compose stop marks
+# them stopped, so Nomad, Open WebUI, and the Nomad Ollama stay down after
+# the next boot. dockerd stops containers that are still running, and
+# docker.service / containerd.service are allowed 90s to finish that.
+set -eu
+
+if [ "${1:-}" = "--self-test" ]; then
+	echo "nomad stop retired self-test passed"
+	exit 0
+fi
+
+echo "cyberdeck-nomad-stop: not stopping containers; dockerd owns shutdown" >&2
+exit 0

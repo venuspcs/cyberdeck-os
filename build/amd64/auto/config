@@ -24,6 +24,7 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/usr/bin \
 	config/includes.chroot_after_packages/usr/lib/live/config \
 	config/includes.chroot_after_packages/usr/lib/cyberdeck \
+	config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks \
 	config/includes.chroot_after_packages/usr/share/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/applications \
 	config/includes.chroot_after_packages/usr/libexec/cyberdeck \
@@ -58,6 +59,7 @@ mkdir -p config/package-lists \
 	config/hooks/normal
 
 printf '%s\n' "${PROFILE}" > config/includes.chroot_after_packages/etc/cyberdeck/profile
+git -C "${ROOT}" rev-parse --short HEAD > config/includes.chroot_after_packages/etc/cyberdeck/commit
 
 # Firmware, signed boot, and old GPU drivers. Every AMD64 profile.
 cp "${ROOT}/packages/amd64/boot.list.chroot" config/package-lists/boot.list.chroot
@@ -67,18 +69,31 @@ if [ "${PROFILE}" = "lite" ]; then
 else
 	cp "${ROOT}/packages/amd64/ci.list.chroot" config/package-lists/ci.list.chroot
 fi
-rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
+# The Open Build Service repo has to be in config/archives so live-build
+# refreshes apt before it installs package lists. The deb822 file below
+# stays in the image after live-build removes the archive list.
 rm -f config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
 rm -f config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
+rm -rf config/includes.chroot
 if [ "${PROFILE}" = "full" ]; then
+	mkdir -p config/archives \
+		config/includes.chroot_after_packages/usr/share/keyrings \
+		config/includes.chroot_after_packages/etc/apt/sources.list.d
+	install -m 0644 "${ROOT}/installer/meshtastic-obs.key" config/archives/meshtastic.key.chroot
+	printf '%s\n' 'deb http://download.opensuse.org/repositories/network:/Meshtastic:/beta/Debian_13/ ./' \
+		> config/archives/meshtastic.list.chroot
 	cp "${ROOT}/packages/amd64/full.list.chroot" config/package-lists/full.list.chroot
 	cp "${ROOT}/packages/amd64/alpha3.list.chroot" config/package-lists/alpha3.list.chroot
-	cp "${ROOT}/installer/meshtastic.list" config/archives/meshtastic.list.chroot
-	cp "${ROOT}/installer/meshtastic-obs.key" config/archives/meshtastic.key.chroot
-	mkdir -p config/includes.chroot_after_packages/etc/apt/trusted.gpg.d
-	cp "${ROOT}/installer/meshtastic.list" config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.list
-	cp "${ROOT}/installer/meshtastic-obs.key" config/includes.chroot_after_packages/etc/apt/trusted.gpg.d/meshtastic-obs.asc
+	# live-build rejects files in both includes.chroot and
+	# includes.chroot_after_packages. The signed source stays with the
+	# other image files, after packages are installed.
+	rm -rf config/includes.chroot
+	gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" \
+		> config/includes.chroot_after_packages/usr/share/keyrings/meshtastic-archive-keyring.gpg
+	cp "${ROOT}/installer/meshtastic.sources" \
+		config/includes.chroot_after_packages/etc/apt/sources.list.d/meshtastic.sources
 else
+	rm -f config/archives/meshtastic.list.chroot config/archives/meshtastic.key.chroot
 	rm -f config/package-lists/full.list.chroot config/package-lists/alpha3.list.chroot
 fi
 
@@ -88,6 +103,40 @@ cp "${ROOT}/installer/cyberdeck-autoinstall" config/includes.chroot_after_packag
 cp "${ROOT}/installer/cyberdeck-snapper-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-snapper-setup
 cp "${ROOT}/installer/cyberdeck-snap-pre" config/includes.chroot_after_packages/usr/sbin/cyberdeck-snap-pre
 cp "${ROOT}/installer/cyberdeck-nvidia-enable" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-enable
+cp "${ROOT}/installer/cyberdeck-apt-finalize" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apt-finalize
+install -m 0755 "${ROOT}/installer/cyberdeck-installed-fix" config/includes.chroot_after_packages/usr/sbin/cyberdeck-installed-fix
+install -m 0755 "${ROOT}/installer/cyberdeck-nvidia-xorg" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-xorg
+install -m 0755 "${ROOT}/installer/cyberdeck-sddm-x11-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-sddm-x11-fallback
+install -m 0755 "${ROOT}/installer/initramfs-hook-cyberdeck-nouveau" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nouveau
+install -m 0755 "${ROOT}/installer/initramfs-hook-zz-cyberdeck-nvidia-omit" config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/zz-cyberdeck-nvidia-omit
+rm -f config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks/cyberdeck-nvidia
+cp "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/sbin/cyberdeck-gpu
+install -m 0755 "${ROOT}/firstboot/cyberdeck-gpu-decide.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-gpu-decide.sh
+install -m 0755 "${ROOT}/packages/nvidia-update/lib.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/nvidia-update.sh
+install -m 0644 "${ROOT}/packages/nvidia-update/nvidia-driver.env" config/includes.chroot_after_packages/usr/lib/cyberdeck/nvidia-driver.env
+install -m 0644 "${ROOT}/packages/nvidia-update/cuda-archive-keyring.gpg" config/includes.chroot_after_packages/usr/share/cyberdeck/cuda-archive-keyring.gpg
+install -m 0755 "${ROOT}/installer/cyberdeck-nvidia-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-install
+install -m 0755 "${ROOT}/packages/nvidia-update/cyberdeck-nvidia-update" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-update
+install -m 0755 "${ROOT}/packages/nvidia-update/cyberdeck-display-scale" config/includes.chroot_after_packages/usr/bin/cyberdeck-display-scale
+install -m 0755 "${ROOT}/packages/nvidia-update/cyberdeck-nvidia-rollback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-rollback
+install -m 0755 "${ROOT}/firstboot/cyberdeck-gpu" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-gpu.new
+install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-plasma-session
+install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session
+install -m 0755 "${ROOT}/installer/cyberdeck-session-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-session-fallback
+install -m 0755 "${ROOT}/installer/cyberdeck-kernel-boot-clean" config/includes.chroot_after_packages/usr/sbin/cyberdeck-kernel-boot-clean
+install -m 0755 "${ROOT}/installer/cyberdeck-freshclam" config/includes.chroot_after_packages/usr/sbin/cyberdeck-freshclam
+install -m 0755 "${ROOT}/firstboot/cyberdeck-display-refresh" config/includes.chroot_after_packages/usr/bin/cyberdeck-display-refresh
+cp "${ROOT}/firstboot/cyberdeck-display-refresh.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-display-refresh.desktop
+cp "${ROOT}/firstboot/cyberdeck-apt-source.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/apt-source.sh
+mkdir -p config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d \
+	config/includes.chroot_after_packages/etc/systemd/system/clamav-freshclam.service.d \
+	config/includes.chroot_after_packages/etc/udev/rules.d
+cp "${ROOT}/branding/image/meshtasticd.service.d/cyberdeck.conf" \
+	config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
+cp "${ROOT}/branding/image/clamav-freshclam.service.d/cyberdeck.conf" \
+	config/includes.chroot_after_packages/etc/systemd/system/clamav-freshclam.service.d/cyberdeck.conf
+cp "${ROOT}/branding/image/udev/80-cyberdeck-meshtastic.rules" \
+	config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
 cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
@@ -118,7 +167,8 @@ install -m 0755 "${ROOT}/installer/calamares-install-debian" config/includes.chr
 cp "${ROOT}/installer/49-cyberdeck-calamares.rules" config/includes.chroot_after_packages/etc/polkit-1/rules.d/49-cyberdeck-calamares.rules
 cp "${ROOT}/firstboot/cyberdeck-welcome.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-welcome.desktop
 cp "${ROOT}/firstboot/cyberdeck-control-panel.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-control-panel.desktop
-cp "${ROOT}/firstboot/cyberdeck-welcome-autostart.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-welcome.desktop
+# Project Nomad no longer installs itself at first login. The desktop and menu Setup links stay.
+rm -f config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-welcome.desktop config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-nomad-setup.desktop
 cp "${ROOT}/installer/80cyberdeck-snapper" config/includes.chroot_after_packages/etc/apt/apt.conf.d/80cyberdeck-snapper
 cp "${ROOT}/installer/cyberdeck-backports.list" config/includes.chroot_after_packages/etc/apt/sources.list.d/cyberdeck-backports.list
 cp "${ROOT}/installer/cyberdeck-kernel.pref" config/includes.chroot_after_packages/etc/apt/preferences.d/cyberdeck-kernel
@@ -129,18 +179,94 @@ cp "${ROOT}/dashboard/TODO-dashboard.txt" config/includes.chroot_after_packages/
 rm -rf config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 cp -a "${ROOT}/branding/image/." config/includes.chroot_after_packages/usr/share/cyberdeck/branding/
+rm -f config/includes.chroot_after_packages/usr/share/cyberdeck/*.flatpak \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-VERSION \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SOURCE-SHA \
+	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-RUN-ID
+if [ "${PROFILE}" = full ]; then
+	aime_fp=$(find "${ROOT}/build/amd64/aime-flatpak" -maxdepth 1 -name '*.flatpak' -print -quit)
+	if [ -z "${aime_fp}" ]; then
+		echo "Full image needs the AIME 1.0.6 bundle. Run scripts/fetch-aime-flatpak.sh." >&2
+		exit 1
+	fi
+	install -m 0644 "${aime_fp}" "config/includes.chroot_after_packages/usr/share/cyberdeck/$(basename "${aime_fp}")"
+	install -m 0644 "${ROOT}/build/amd64/aime-flatpak/SHA256SUMS" \
+		config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS
+	if [ -f "${ROOT}/build/amd64/aime-flatpak/VERSION" ]; then
+		install -m 0644 "${ROOT}/build/amd64/aime-flatpak/VERSION" \
+			config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-VERSION
+	fi
+	if [ -f "${ROOT}/build/amd64/aime-flatpak/SOURCE-SHA" ]; then
+		install -m 0644 "${ROOT}/build/amd64/aime-flatpak/SOURCE-SHA" \
+			config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SOURCE-SHA
+	fi
+	if [ -f "${ROOT}/build/amd64/aime-flatpak/RUN-ID" ]; then
+		install -m 0644 "${ROOT}/build/amd64/aime-flatpak/RUN-ID" \
+			config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-RUN-ID
+	fi
+fi
 cp "${ROOT}/installer/cyberdeck-apply-image" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apply-image
+cp "${ROOT}/installer/cyberdeck-debrand" config/includes.chroot_after_packages/usr/sbin/cyberdeck-debrand
+cp "${ROOT}/installer/cyberdeck-nvidia-kernel-73" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-kernel-73
+cp "${ROOT}/firstboot/cyberdeck-conky-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-session
+cp "${ROOT}/firstboot/cyberdeck-meshtastic-tls" config/includes.chroot_after_packages/usr/sbin/cyberdeck-meshtastic-tls
+# Chrome, Brave and Chromium upgrade http to https. Allow plain http to this computer only.
+for pol in etc/opt/chrome etc/brave etc/chromium; do
+	mkdir -p "config/includes.chroot_after_packages/${pol}/policies/managed"
+	cp "${ROOT}/branding/image/browser-policies/cyberdeck-local-http.json" "config/includes.chroot_after_packages/${pol}/policies/managed/cyberdeck-local-http.json"
+done
+# Keep /var/lib/sddm owned by sddm at every boot, whatever created it.
+mkdir -p config/includes.chroot_after_packages/usr/lib/tmpfiles.d
+printf 'd /var/lib/sddm 0750 sddm sddm -\nd /var/lib/sddm/.config 0755 sddm sddm -\nZ /var/lib/sddm - sddm sddm -\n' > config/includes.chroot_after_packages/usr/lib/tmpfiles.d/cyberdeck-sddm.conf
+# System-wide GTK default so Chrome/Brave show minimize and maximize on Wayland.
+for gtkv in gtk-3.0 gtk-4.0; do
+	mkdir -p "config/includes.chroot_after_packages/etc/${gtkv}"
+	printf '[Settings]\ngtk-decoration-layout=icon:minimize,maximize,close\n' > "config/includes.chroot_after_packages/etc/${gtkv}/settings.ini"
+done
+cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-icons
+cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
+cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
+cp "${ROOT}/firstboot/cyberdeck-extras-gui" config/includes.chroot_after_packages/usr/bin/cyberdeck-extras-gui
+# Install Extras and its installer both read the catalog from here.
+mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
+install -m 0644 "${ROOT}/branding/image/extras-catalog.txt" config/includes.chroot_after_packages/usr/share/cyberdeck/extras-catalog.txt
+install -m 0755 "${ROOT}/firstboot/cyberdeck-extras-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras-install
+cp "${ROOT}/branding/image/org.cyberdeck.extras.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.extras.policy
+cp "${ROOT}/firstboot/cyberdeck-artex-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-install
+cp "${ROOT}/firstboot/cyberdeck-ai-tools" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ai-tools
+cp "${ROOT}/branding/image/org.cyberdeck.secureboot.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.secureboot.policy
+mkdir -p config/includes.chroot_after_packages/etc/systemd/system/vboxdrv.service.d
+cp "${ROOT}/branding/image/vboxdrv.service.d/cyberdeck.conf" config/includes.chroot_after_packages/etc/systemd/system/vboxdrv.service.d/cyberdeck.conf
 cp "${ROOT}/installer/cyberdeck-chrome-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-chrome-install
 cp "${ROOT}/firstboot/cyberdeck-theme" config/includes.chroot_after_packages/usr/bin/cyberdeck-theme
 cp "${ROOT}/firstboot/cyberdeck-theme-daemon" config/includes.chroot_after_packages/usr/bin/cyberdeck-theme-daemon
 cp "${ROOT}/firstboot/cyberdeck-extras" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras
 cp "${ROOT}/firstboot/cyberdeck-extras.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-extras.desktop
 cp "${ROOT}/firstboot/cyberdeck-conky.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-conky.desktop
+# System KDE default. A normal Conky window is saved at logout and restored
+# on top of the autostart HUD. excludeApps=conky stops that restore.
+cp "${ROOT}/branding/image/ksmserverrc" config/includes.chroot_after_packages/etc/xdg/ksmserverrc
 cp "${ROOT}/installer/cyberdeck-lan-firewall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lan-firewall
 cp "${ROOT}/firstboot/nomad-supply.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-supply.yml.in
 cp "${ROOT}/firstboot/cyberdeck-verbose.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/verbose.sh
 cp "${ROOT}/firstboot/cyberdeck-conky-toggle" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-toggle
 cp "${ROOT}/firstboot/cyberdeck-conky-toggle.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-conky-toggle.desktop
+cp "${ROOT}/firstboot/cyberdeck-autorotate" config/includes.chroot_after_packages/usr/bin/cyberdeck-autorotate
+cp "${ROOT}/firstboot/cyberdeck-autorotate.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-autorotate.desktop
+cp "${ROOT}/firstboot/cyberdeck-lock-auth" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lock-auth
+cp "${ROOT}/firstboot/cyberdeck-installer-extras" config/includes.chroot_after_packages/usr/bin/cyberdeck-installer-extras
+install -m 0755 "${ROOT}/firstboot/cyberdeck-nomad-stop" config/includes.chroot_after_packages/usr/libexec/cyberdeck/cyberdeck-nomad-stop
+cp "${ROOT}/firstboot/9990-cyberdeck-groups" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-groups
+mkdir -p config/includes.chroot_after_packages/etc/calamares/modules/cyberdeckextras
+cp "${ROOT}/installer/calamares/modules/cyberdeckextras/module.desc" \
+	config/includes.chroot_after_packages/etc/calamares/modules/cyberdeckextras/module.desc
+cp "${ROOT}/installer/calamares/modules/cyberdeckextras/main.py" \
+	config/includes.chroot_after_packages/etc/calamares/modules/cyberdeckextras/main.py
+debdir=$(mktemp -d)
+sh "${ROOT}/packages/cyberdeck-archive-keyring/build-deb.sh" "${debdir}"
+cp "${debdir}"/cyberdeck-archive-keyring_*.deb config/includes.chroot_after_packages/usr/share/cyberdeck/
+rm -rf "${debdir}"
 cp "${ROOT}/installer/cyberdeck-install-system" config/includes.chroot_after_packages/usr/bin/cyberdeck-install-system
 cp "${ROOT}/firstboot/cyberdeck-nomad-launch" config/includes.chroot_after_packages/usr/bin/cyberdeck-nomad-launch
 cp "${ROOT}/firstboot/cyberdeck-multiwan" config/includes.chroot_after_packages/usr/sbin/cyberdeck-multiwan
@@ -223,7 +349,7 @@ lb config noauto \
 	--bootloaders "syslinux grub-efi" \
 	--uefi-secure-boot enable \
 	--debian-installer none \
-	--memtest none \
+	--memtest memtest86+ \
 	--win32-loader false \
 	--checksums sha256 \
 	--apt-recommends "${APT_RECOMMENDS}" \
@@ -261,5 +387,35 @@ for cfg in config/bootloaders/isolinux/isolinux.cfg config/bootloaders/syslinux/
 	fi
 done
 find config/bootloaders -name stdmenu.cfg -print0 | xargs -0 -r sed -i 's/^menu vshift .*/menu vshift 16/'
+
+# live-build's 5020 hook runs after the image hook and forces
+# `update-alternatives --set glx /usr/lib/mesa-diverted`, which drops
+# every NVIDIA Xorg slave. Neutralize it, then put glx back on auto.
+for hook in 5020-update-glx-alternative.hook.chroot 5040-update-nvidia-alternative.hook.chroot; do
+	rm -f "config/hooks/normal/${hook}"
+	printf '%s\n' '#!/bin/sh' 'exit 0' > "config/hooks/normal/${hook}"
+	chmod 755 "config/hooks/normal/${hook}"
+done
+cat > config/hooks/normal/9100-cyberdeck-glx-auto.hook.chroot << 'EOF'
+#!/bin/sh
+set -eu
+if [ ! -e /usr/lib/nvidia/current ]; then
+	exit 0
+fi
+update-alternatives --auto glx || true
+update-alternatives --auto nvidia || true
+status=$(update-alternatives --query glx 2>/dev/null | awk '/^Status:/ {print $2; exit}')
+value=$(update-alternatives --query glx 2>/dev/null | awk '/^Value:/ {print $2; exit}')
+if [ "${status}" != auto ] || [ "${value}" != /usr/lib/nvidia ]; then
+	echo "glx alternative is ${status:-missing} -> ${value:-missing}, want auto -> /usr/lib/nvidia" >&2
+	exit 1
+fi
+if [ ! -e /usr/lib/xorg/modules/drivers/nvidia_drv.so ]; then
+	echo "nvidia_drv.so is missing after update-alternatives --auto glx" >&2
+	exit 1
+fi
+echo "glx alternative is auto -> /usr/lib/nvidia"
+EOF
+chmod 755 config/hooks/normal/9100-cyberdeck-glx-auto.hook.chroot
 
 echo "Cyberdeck OS live-build config ready (profile ${PROFILE})."

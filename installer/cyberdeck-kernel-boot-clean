@@ -1,0 +1,66 @@
+#!/bin/sh
+# Debian copies vmlinuz and config into /boot from the kernel postinst.
+# Those copies are not always in the package file list, so removing
+# linux-image-7.3 left them behind and GRUB kept offering 7.3 first.
+# Delete boot files and module trees whose linux-image package is not
+# installed. Never delete a version that is still installed.
+set -u
+
+if ! dpkg-query -W -f='${Status}' dpkg 2>/dev/null | grep -q 'install ok installed'; then
+	echo "cyberdeck-kernel-boot-clean: dpkg is not usable, leaving /boot alone" >&2
+	exit 0
+fi
+
+installed() {
+	ver="$1"
+	status=$(dpkg-query -W -f='${Status}' "linux-image-${ver}" 2>/dev/null || true)
+	[ "${status}" = "install ok installed" ]
+}
+
+clean_ver() {
+	ver="$1"
+	case "${ver}" in
+		''|'*'|'.'|'..'|'*'/*|*/*) return 0 ;;
+	esac
+	if installed "${ver}"; then
+		return 0
+	fi
+	rm -f \
+		"/boot/vmlinuz-${ver}" \
+		"/boot/config-${ver}" \
+		"/boot/System.map-${ver}" \
+		"/boot/initrd.img-${ver}" \
+		"/boot/.vmlinuz-${ver}.hmac"
+	rm -rf "/lib/modules/${ver}" "/usr/lib/modules/${ver}" "/usr/src/linux-headers-${ver}"
+	echo "cyberdeck-kernel-boot-clean: removed kernel ${ver} (linux-image-${ver} is not installed)"
+}
+
+seen=""
+consider() {
+	ver="$1"
+	case " ${seen} " in
+		*" ${ver} "*) return 0 ;;
+	esac
+	seen="${seen} ${ver}"
+	clean_ver "${ver}"
+}
+
+for f in /boot/vmlinuz-* /boot/config-* /boot/System.map-* /boot/initrd.img-* /lib/modules/*; do
+	[ -e "${f}" ] || continue
+	base=$(basename "${f}")
+	case "${base}" in
+		vmlinuz-*) ver=${base#vmlinuz-} ;;
+		config-*) ver=${base#config-} ;;
+		System.map-*) ver=${base#System.map-} ;;
+		initrd.img-*) ver=${base#initrd.img-} ;;
+		*) ver=${base} ;;
+	esac
+	consider "${ver}"
+done
+
+for link in /boot/vmlinuz /boot/initrd.img /boot/vmlinuz.old /boot/initrd.img.old; do
+	if [ -L "${link}" ] && [ ! -e "${link}" ]; then
+		rm -f "${link}"
+	fi
+done
+exit 0

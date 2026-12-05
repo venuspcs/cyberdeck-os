@@ -1,0 +1,124 @@
+#!/bin/sh
+# Install one Suggested Apps package, or every package in a category.
+# The desktop GUI calls this through pkexec. The extras.done timer still
+# runs /usr/sbin/cyberdeck-extras and is not changed here.
+set -eu
+
+catalog_default=/usr/share/cyberdeck/extras-catalog.txt
+
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	test -x "${root}/firstboot/cyberdeck-extras-install"
+	test -f "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q 'Cyberdeck OS: install the selected extra' "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q '/usr/sbin/cyberdeck-extras-install' "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q 'auth_admin' "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q 'cyberdeck-secureboot-sign' "${root}/firstboot/cyberdeck-extras-install"
+	if grep -q 'auth_admin_keep\|allow_any>yes\|NOPASSWD' "${root}/branding/image/org.cyberdeck.extras.policy"; then
+		echo "extras policy must ask for a password" >&2
+		exit 1
+	fi
+	echo "extras install self-test passed"
+	exit 0
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Install with pkexec so the prompt is named." >&2
+	exit 1
+fi
+
+ack=0
+targets=""
+for arg in "$@"; do
+	case "${arg}" in
+		--i-acknowledge) ack=1 ;;
+		*) targets="${targets} ${arg}" ;;
+	esac
+done
+if [ -z "${targets}" ]; then
+	echo "usage: cyberdeck-extras-install PACKAGE-or-CATEGORY" >&2
+	exit 2
+fi
+
+catalog=${CYBERDECK_EXTRAS_CATALOG:-${catalog_default}}
+if [ ! -f "${catalog}" ]; then
+	echo "Missing extras catalog ${catalog}" >&2
+	exit 1
+fi
+
+packages=""
+for target in ${targets}; do
+	found=0
+	while read -r category package; do
+		case "${category}" in
+			""|\#*) continue ;;
+		esac
+		if [ "${target}" = "${category}" ] || [ "${target}" = "${package}" ]; then
+			packages="${packages} ${package}"
+			found=1
+		fi
+	done < "${catalog}"
+	if [ "${found}" -ne 1 ]; then
+		echo "No catalog entry for ${target}" >&2
+		exit 1
+	fi
+done
+
+log=/var/log/cyberdeck-extras-install.log
+mkdir -p /var/log
+touch "${log}"
+chmod 644 "${log}" || true
+
+export DEBIAN_FRONTEND=noninteractive
+if [ -f /usr/lib/cyberdeck/apt-source.sh ]; then
+	# shellcheck disable=SC1091
+	. /usr/lib/cyberdeck/apt-source.sh
+fi
+
+apt-get update >> "${log}" 2>&1 || echo "apt-get update failed, trying anyway" | tee -a "${log}"
+failed=""
+for pkg in ${packages}; do
+	echo "install ${pkg}" | tee -a "${log}"
+	if ! (
+	set -e
+	case "${pkg}" in
+		nodejs)
+			/usr/sbin/cyberdeck-ai-tools --node
+			;;
+		ghidra)
+			/usr/sbin/cyberdeck-ai-tools --ghidra
+			;;
+		artex)
+			if [ "${ack}" -ne 1 ]; then
+				echo "Artex needs the testing warning acknowledged." | tee -a "${log}" >&2
+				exit 1
+			fi
+			/usr/sbin/cyberdeck-artex-install --i-acknowledge
+			;;
+		virtualbox-7.2)
+			if command -v cyberdeck_extra_apt_sources >/dev/null 2>&1; then
+				cyberdeck_extra_apt_sources
+			fi
+			apt-get update >> "${log}" 2>&1
+			apt-get install -y "${pkg}" >> "${log}" 2>&1 || exit 1
+			if [ -x /usr/sbin/cyberdeck-secureboot-sign ]; then
+				/usr/sbin/cyberdeck-secureboot-sign \
+					|| echo "VirtualBox module signing did not finish." | tee -a "${log}"
+			fi
+			;;
+		*)
+			apt-get install -y "${pkg}" >> "${log}" 2>&1
+			;;
+	esac
+	); then
+		echo "FAILED ${pkg} (details in ${log})" | tee -a "${log}"
+		failed="${failed} ${pkg}"
+		continue
+	fi
+	echo "installed ${pkg}" | tee -a "${log}"
+done
+if [ -n "${failed}" ]; then
+	echo "Some extras did not install:${failed}"
+	exit 1
+fi
+echo "All selected extras are installed."

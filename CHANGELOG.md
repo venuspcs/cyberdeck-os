@@ -1,6 +1,50 @@
 # Changelog
 
-Draft notes for the next image. Nothing here is a published GitHub Release until that image is tagged.
+Notes for published images and work toward the next one.
+
+## Beta 3.1 (v0.6.1-beta3.1)
+
+Published as the pre-release [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) on 5 December 2026 (America/Chicago). It is a Lite and a Full AMD64 image. It has been tested in QEMU only and has not been booted on real hardware. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta.
+
+
+### One Conky HUD at login
+
+The HUD window is a normal window, so KDE's session manager saved it at logout and opened it again at the next login, on top of the HUD started by the autostart entry. On the Rig that saved session listed both `~/.config/cyberdeck/conky.conf` and `/etc/cyberdeck/conky.conf`. Adding `conky` to `[General] excludeApps` in `ksmserverrc` left a single HUD. That setting is the system KDE default at `/etc/xdg/ksmserverrc`, installed with the Conky autostart files. Existing entries in `excludeApps` stay (`cyberdeck-conky-session` and `spectacle`).
+
+The session file is copied into the image with the Conky autostart files. Discover does not deliver it. An in-place machine gets it by running `cyberdeck-apply-image` again. A new install gets it from `cyberdeck-installed-fix`. An account's `~/.config/ksmserverrc` overrides `/etc/xdg/ksmserverrc` and keeps the extra HUD until that file is replaced. Both scripts replace it for each account under `/home`.
+
+The Conky switch starts `/usr/bin/cyberdeck-conky-session`, the same program the autostart entry runs. The static `/etc/cyberdeck/conky.conf` is no longer installed.
+
+### Image notes
+
+The image installs `cyberdeck-archive-keyring` (version 2026.12.05, including the apt pin). It does not write `cyberdeck.sources` itself. Publishing 2026.12.05 to the live apt repository needs the signing key.
+
+`cyberdeck-theme` changes only the lock-screen wallpaper keys. A lock timeout set by the user stays put.
+
+Also in this image, and untested on hardware: Maliit in the session, Qt Virtual Keyboard on the login screen, a 15-second shutdown timeout with 90 seconds for Docker and containerd, memtest86+, lm-sensors, auto-rotate when a touchscreen and accelerometer are present, button and tablet tools, and the microcontroller tools listed in [docs/BETA3.1.md](docs/BETA3.1.md). Nomad is not `compose stop`ped at shutdown. That would mark its `unless-stopped` containers, so Nomad, Open WebUI, and the Nomad Ollama would stay down after reboot. dockerd stops them. Arduino IDE 2, arduino-cli, PlatformIO, and ufbt are upstream builds installed during the image build. Flipper One's released host tool in Debian is `rockusb`. The on-device Flipper OS installer is not embedded.
+
+## Beta 3 (Scythe)
+
+Published as the pre-release [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), with a Full and a Lite ISO.
+
+### Calamares bootloader
+
+A test ISO failed at the graphical installer bootloader step because `installer/calamares/modules/bootloader.conf` set `grubInstall: true` (Calamares ran the command `True`) and omitted required command keys. After that file was corrected in the live session, a fresh UEFI Calamares install on a Getac F110 G5 (NVMe) completed and booted on 2 December 2026. That verified configuration is in the published v0.6.0-beta3 ISO. Do not treat a published ISO as hardware-verified until that exact image is installed on the same hardware.
+
+### Hardware
+
+- Getac F110 G5: fresh Calamares install, 2 December 2026, after the live-session bootloader correction. Capacitive touchscreen. Public ISO not posted at the time of the test.
+- In-place upgrades from Beta 2 (no wipe) booted the same day on an Asus Vivobook S16 and on an AMD64 desktop with an RTX 3060 Ti. The desktop ran Plasma Wayland on kernel 6.12 with the NVIDIA 550 driver. Those upgrades used a maintainer script, not a GitHub Release package.
+
+Still unconfirmed on hardware: 1440p and 4K scaling and refresh, a LUKS install on a real NVMe drive, and Meshtastic with a radio attached.
+
+### Also in the test branch
+
+- Debian logos, themes, and the login banner are replaced with Cyberdeck OS.
+- The full image can ship AIME 1.0.6 from the `aime-1.0.6` workflow. Lite keeps the download shortcut. AIME does not get root or sudo.
+- Kate is the default text editor. Conky reads the product name and the live network devices. World Monitor is in the menu.
+- Optional Artex, under Install Extras / Security, binds to loopback and uses only local Ollama.
+- An open NVIDIA 595 driver is in the test-image notes. There is no hardware result for 595. NVIDIA systems in these tests stayed on the 6.12 kernel and the 550 driver. A 7.3 kernel DKMS attempt was deferred.
 
 AIME 1.0.7 notes are in `packages/aime/CHANGELOG.md`. AIME is not part of the Cyberdeck OS image. The last public AIME release is 1.0.2. 1.0.7 is the next one, and it is a draft until it is published.
 

@@ -1,10 +1,12 @@
 # Install Cyberdeck OS
 
-Cyberdeck OS is a Debian 13 live system for 64-bit PCs (AMD64). The image file is one hybrid ISO, `cyberdeck-os-amd64-amd64.hybrid.iso`. It boots on UEFI and on legacy BIOS, and it can install to a disk with Calamares. The desktop icon is **Install Cyberdeck OS**.
+Cyberdeck OS is a Debian 13 live system for 64-bit PCs (AMD64). The image file is one hybrid ISO, `cyberdeck-os-amd64-lite.hybrid.iso`. It boots on UEFI and on legacy BIOS, and it can install to a disk with Calamares. The desktop icon is **Install Cyberdeck OS**.
 
-Beta 1 (Plow) is tag [`v0.4.0-beta1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Alpha 3 (Hatchet) remains at `v0.3.0-alpha3`. The ISO filename is still `cyberdeck-os-amd64-amd64.hybrid.iso`. GitHub Release files are limited to 2 GB, so the release splits the ISO into parts named `cyberdeck-os-amd64-amd64.hybrid.iso.part-aa`, `part-ab`, and `part-ac`. `SHA256SUMS` covers the joined ISO and each part.
+The current download is Beta 3.1, pre-release tag [`v0.6.1-beta3.1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). It has two images, **Full** (about 7.2 GB joined) and **Lite** (about 1.8 GB, one part). It has been tested in virtual machines only and has not been tested on real hardware. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Beta 1 (Plow) stays at `v0.4.0-beta1` and Alpha 3 (Hatchet) at `v0.3.0-alpha3`. The commands below use the Lite file names. For Full, replace `lite` with `full`; Full has four parts (`part-aa` to `part-ad`). Join steps are also in [releases/beta3.1.md](releases/beta3.1.md).
 
-This ISO is about 4.5 GB. Use a USB drive of **8 GB or larger**. Writing the USB erases that drive.
+GitHub Release files are limited to 2 GB, so Full is split into parts named `cyberdeck-os-amd64-full.hybrid.iso.part-aa` to `part-ad`. Lite is one part, `cyberdeck-os-amd64-lite.hybrid.iso.part-aa`, because it is under 1900M. `SHA256SUMS` covers each part and both joined ISOs. Check the parts you downloaded, then join them, then run `sha256sum -c --ignore-missing SHA256SUMS`.
+
+Use a USB drive of **16 GB or larger** for Full, and **4 GB or larger** for Lite. Writing the USB erases that drive.
 
 Tested it? [Tell us how it went](https://github.com/venuspcs/cyberdeck-os/issues/new?template=hardware_report.yml).
 
@@ -18,10 +20,11 @@ Apple Silicon Macs (M1 and later) cannot boot this image. An ARM64 image is plan
 4. [Boot the computer](#4-boot-the-computer)
 5. [Live session and installer](#5-live-session-and-installer)
 6. [Troubleshooting](#6-troubleshooting)
+7. [NVIDIA driver on an installed system](#7-nvidia-driver-on-an-installed-system)
 
 ## 1. Download and check the checksum
 
-You need the ISO and a file named `SHA256SUMS`. Unzip the download first (section 2). `SHA256SUMS` is inside that zip, next to the ISO. The checksum file is one line: the SHA256 hash, two spaces, then `cyberdeck-os-amd64-amd64.hybrid.iso`.
+You need the ISO and a file named `SHA256SUMS`. Unzip the download first (section 2). `SHA256SUMS` is inside that zip, next to the ISO. The checksum file is one line: the SHA256 hash, two spaces, then `cyberdeck-os-amd64-lite.hybrid.iso`.
 
 Check the hash before you write the USB. If it does not match, download again. Do not flash a file that failed the check.
 
@@ -29,21 +32,21 @@ Check the hash before you write the USB. If it does not match, download again. D
 
 Open [the Releases page](https://github.com/venuspcs/cyberdeck-os/releases).
 
-Alpha 3 is published there as a pre-release, tag `v0.3.0-alpha3`. Download every `part-*` file and `SHA256SUMS`. The build writes `cyberdeck-os-amd64-amd64.hybrid.iso`; the release splits that file because GitHub allows 2 GB per asset.
+Alpha 3 is published there as a pre-release, tag `v0.3.0-alpha3`. Download every `part-*` file and `SHA256SUMS`. The build writes `cyberdeck-os-amd64-lite.hybrid.iso`; the release splits that file because GitHub allows 2 GB per asset.
 
 Join the parts before you check the ISO hash or write the USB.
 
 Linux:
 
 ```sh
-cat cyberdeck-os-amd64-amd64.hybrid.iso.part-* > cyberdeck-os-amd64-amd64.hybrid.iso
-sha256sum -c SHA256SUMS
+cat cyberdeck-os-amd64-lite.hybrid.iso.part-* > cyberdeck-os-amd64-lite.hybrid.iso
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 Windows Command Prompt, in the folder that contains the parts:
 
 ```bat
-copy /b cyberdeck-os-amd64-amd64.hybrid.iso.part-aa+cyberdeck-os-amd64-amd64.hybrid.iso.part-ab cyberdeck-os-amd64-amd64.hybrid.iso
+copy /b cyberdeck-os-amd64-lite.hybrid.iso.part-aa+cyberdeck-os-amd64-lite.hybrid.iso.part-ab cyberdeck-os-amd64-lite.hybrid.iso
 ```
 
 Add further `+part-ac` names if the release has more than two parts. Then compare `Get-FileHash` with the ISO line in `SHA256SUMS`. Also check each part's own line in `SHA256SUMS` before joining if a download was interrupted.
@@ -58,7 +61,7 @@ The image is a GitHub Actions artifact. Artifacts are kept for **7 days**, then 
 
 GitHub saves that download as a zip, `cyberdeck-os-amd64-full.zip`. Inside it are:
 
-- `cyberdeck-os-amd64-amd64.hybrid.iso`
+- `cyberdeck-os-amd64-lite.hybrid.iso`
 - `SHA256SUMS`
 
 Those two files may sit in a folder (often `build/amd64`) inside the zip. Use the files with those names.
@@ -72,7 +75,7 @@ The ISO is a single file. The only archive around it is that artifact zip.
 Extract the zip first (see below), then open PowerShell in the folder that contains both files. The hash must match the first field in `SHA256SUMS`. Letter case does not matter.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso
+Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-lite.hybrid.iso
 Get-Content .\SHA256SUMS
 ```
 
@@ -80,7 +83,7 @@ Or let PowerShell compare them:
 
 ```powershell
 $expected = (Get-Content -Raw .\SHA256SUMS).Trim().Split(" ", [System.StringSplitOptions]::RemoveEmptyEntries)[0].ToLower()
-$actual = (Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-amd64.hybrid.iso).Hash.ToLower()
+$actual = (Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-lite.hybrid.iso).Hash.ToLower()
 if ($actual -eq $expected) { "MATCH" } else { "NOT A MATCH" }
 ```
 
@@ -97,7 +100,7 @@ shasum -a 256 -c SHA256SUMS
 You want a line ending in `OK`. To print the hash yourself:
 
 ```sh
-shasum -a 256 cyberdeck-os-amd64-amd64.hybrid.iso
+shasum -a 256 cyberdeck-os-amd64-lite.hybrid.iso
 ```
 
 Compare that hash with the hash in `SHA256SUMS`.
@@ -107,13 +110,13 @@ Compare that hash with the hash in `SHA256SUMS`.
 In the folder that contains both files:
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 A good file prints:
 
 ```text
-cyberdeck-os-amd64-amd64.hybrid.iso: OK
+cyberdeck-os-amd64-lite.hybrid.iso: OK
 ```
 
 ## 2. Unzip the download
@@ -146,7 +149,7 @@ If a later `` `<version>` `` release is split, that page lists the real part nam
 Windows Command Prompt, with the parts in one folder:
 
 ```bat
-copy /b <first-part>+<second-part>+<third-part> cyberdeck-os-amd64-amd64.hybrid.iso
+copy /b <first-part>+<second-part>+<third-part> cyberdeck-os-amd64-lite.hybrid.iso
 ```
 
 7-Zip on Windows, macOS, or Linux: put every part in the same folder, right-click the **first** part, and extract. Or:
@@ -158,7 +161,7 @@ copy /b <first-part>+<second-part>+<third-part> cyberdeck-os-amd64-amd64.hybrid.
 Linux and macOS can also concatenate parts that were split as raw pieces:
 
 ```sh
-cat <first-part> <second-part> <third-part> > cyberdeck-os-amd64-amd64.hybrid.iso
+cat <first-part> <second-part> <third-part> > cyberdeck-os-amd64-lite.hybrid.iso
 ```
 
 Then check `SHA256SUMS` against the joined ISO before you write the USB.
@@ -173,7 +176,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 
 1. Download Rufus from [rufus.ie](https://rufus.ie/) and start it.
 2. **Device:** your USB drive.
-3. **Boot selection:** `cyberdeck-os-amd64-amd64.hybrid.iso`.
+3. **Boot selection:** `cyberdeck-os-amd64-lite.hybrid.iso`.
 4. When Rufus asks how to write the image, choose **DD Image mode**.
 5. In DD Image mode, Rufus copies the hybrid image unchanged. The **Partition scheme** box does not change the result. That image already boots UEFI and legacy BIOS.
 6. If you stay in **ISO Image mode** instead, the partition scheme does matter: **GPT** for UEFI, **MBR** for legacy BIOS/CSM. Prefer DD Image mode for this ISO.
@@ -190,7 +193,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 
 1. Download Ventoy from [ventoy.net](https://www.ventoy.net/).
 2. Install Ventoy onto the USB. That step erases the drive. Install the UEFI option, the BIOS option, or both, to match the computers you boot.
-3. When the install finishes, copy `cyberdeck-os-amd64-amd64.hybrid.iso` onto the large Ventoy data partition, like any other file. You can copy other ISOs beside it.
+3. When the install finishes, copy `cyberdeck-os-amd64-lite.hybrid.iso` onto the large Ventoy data partition, like any other file. You can copy other ISOs beside it.
 4. Boot the USB and pick Cyberdeck OS from the Ventoy menu.
 
 ### Linux `dd`
@@ -212,7 +215,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 4. Write the whole disk (`sdb`), not a partition (`sdb1`). Replace `sdX` with the name you read from `lsblk`:
 
    ```sh
-   sudo dd if=cyberdeck-os-amd64-amd64.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
+   sudo dd if=cyberdeck-os-amd64-lite.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
    sudo sync
    ```
 
@@ -236,7 +239,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 4. Write to the raw device `rdiskN` (faster than `diskN`):
 
    ```sh
-   sudo dd if=cyberdeck-os-amd64-amd64.hybrid.iso of=/dev/rdiskN bs=4m
+   sudo dd if=cyberdeck-os-amd64-lite.hybrid.iso of=/dev/rdiskN bs=4m
    ```
 
 5. When `dd` finishes:
@@ -328,8 +331,8 @@ Booting the USB does not install anything. It starts a live desktop. Your intern
 
 **Back up first.** Copy personal files off the computer before you confirm the install. Erase disk deletes every partition on the drive you select. Install alongside keeps the other system and resizes its partition, and that resize can still leave the other system unable to boot. If Windows is encrypted, save the BitLocker recovery key before you start.
 
-1. At the menu titled **Cyberdeck OS Beta 1 (Plow)**, choose a **Live system** line. The current image lists two kernels on that menu: `Live system, kernel 7.3.4+deb13-amd64` and `Live system, kernel 6.12.118+deb13-amd64`. Either line is a valid start. The 6.12 line is the fallback when the newer kernel misbehaves (including some Wi-Fi chips). A later image may print different version numbers. Use the lines that menu shows.
-2. Wait for the desktop. The live session logs in by itself as the user `cyberdeck`, password `cyberdeck`, on KDE Plasma (Wayland). That account can use `sudo`. This password is only for the live session.
+1. At the menu titled **Cyberdeck OS Beta 2 (Harrow)**, choose a **Live system** line. The menu prints the live account: user `cyberdeck`, password `cyberdeck`. It lists the 7.3 kernel, the 6.12 kernel, and **Safe graphics**. On an NVIDIA card, use the 6.12 line. Safe graphics is the line that still reaches a desktop when the normal driver does not.
+2. Wait for the desktop. The live session logs in by itself as `cyberdeck`. The greeter name is Cyberdeck. On NVIDIA the session is Plasma on X11. On AMD and Intel it is Plasma on Wayland. That account can use `sudo`. This password is only for the live session.
 3. Open **Install Cyberdeck OS** on the desktop or in the application menu. That starts Calamares.
 4. Walk through Welcome, location, keyboard, partitions, and the user account for the **installed** system. Read the summary. The disk is written when you confirm.
 
@@ -339,7 +342,7 @@ The installed system has no separate root password. The account you create in Ca
 
 The partition screen offers **Erase disk**, **Install alongside**, and **Manual partitioning**.
 
-**Erase disk** deletes the selected drive and installs Cyberdeck OS. The layout is GPT: a 1 MB BIOS boot partition, a 512 MB EFI system partition, and one Btrfs root. Pick this when this computer will only run Cyberdeck OS, or when you have already copied your files off.
+**Erase disk** deletes the selected drive and installs Cyberdeck OS. The layout is GPT: a 1 MB BIOS boot partition that stays unencrypted, a 512 MB EFI system partition, an unencrypted `/boot`, and one Btrfs root. With encryption on, only the root is LUKS2. Pick this when this computer will only run Cyberdeck OS, or when you have already copied your files off. The finish screen says: remove the USB drive, then restart.
 
 **Install alongside** is the dual-boot choice. It keeps the other operating system and adds Cyberdeck OS on the same disk. A slider shows the two systems side by side. Drag it to choose how much space each one gets, then continue. Leave the other system enough room for its own files. The installer shrinks that system's partition to make the space.
 
@@ -427,6 +430,45 @@ The live desktop uses NetworkManager. Use the network icon in the panel.
 - If the router offers both WPA2 and WPA3, set this connection to WPA2 (`wpa-psk`). Forget the network once after that so the saved address is the stable one. The image turns scan MAC randomization off and uses a stable connection MAC. Mixed WPA2/WPA3 networks have failed after they associate when that is left on automatic.
 - Reboot and choose the Live system line for the Debian 13 kernel (`6.12.118+deb13-amd64` on the current image). That kernel is the fallback for Wi-Fi chips that misbehave on the newer one. This was reported on an Asus Vivobook S16 with an MT7922 (`mt7921e`).
 - Plug in Ethernet if you can. The installer does not need Wi-Fi.
+
+## 7. NVIDIA driver on an installed system
+
+Debian 13 (trixie) publishes `nvidia-driver` 550.163.01. That is the driver an already installed Beta 2 system has. Plasma on Wayland needs a newer one. This update does not reinstall the OS.
+
+The package installs NVIDIA's open kernel modules for the running kernel from NVIDIA's Debian 13 CUDA repository, branch **595.112.13**, pinned with `nvidia-driver-pinning-595`. The repository is `https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64/` and the apt line uses a `signed-by` keyring. Branch 620 is in that same repository and is not the pin. The result has not been tested on hardware.
+
+Download the `cyberdeck-nvidia-update` artifact from the build, then check it:
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+sudo apt-get install ./cyberdeck-nvidia-update_*_all.deb
+sudo cyberdeck-nvidia-update
+```
+
+`sudo` asks for your password. The tool does not install passwordless sudo. It logs to `/var/log/cyberdeck-nvidia-update.log`. It does not change the login session until you reboot. After reboot, a driver whose major version is 565 or newer selects Plasma (Wayland) unless you already picked a different session in the greeter, or you boot with `cyberdeck.session=x11`.
+
+A 4K HDMI panel whose EDID has no 2560x1440 mode cannot take an xrandr custom mode (the X server returns BadMatch). The X11 workaround is `nvidia-settings` GPU scaling, `ViewPortIn=2560x1440` inside `3840x2160`, from `~/.config/autostart/rig-1440-scaling.desktop`. That command does not work on Wayland. The updater leaves the saved command for X11 logins and, on Wayland, asks KWin for a listed 2560x1440 mode when the output has one. Otherwise it asks for 3840x2160 at 150% scale. 3840 divided by 1.5 is 2560, and 2160 divided by 1.5 is 1440, so the desktop is the same size. The X11 autostart does not run that `nvidia-settings` command under Wayland.
+
+The same command installs the theme watcher. Auto day/night stays on for a light theme and turns off when the color scheme or the global theme is dark. GTK is set to `Breeze` or `Breeze-Dark` with that change, including `gtk-application-prefer-dark-theme`, so Electron apps that follow the system do not stay light. A user autostart file `~/.config/autostart/cyberdeck-theme.desktop` with `Hidden=true` is removed so the watcher can run. A dark theme is still left alone.
+
+Reboot after the command finishes. If Secure Boot is on and no Machine Owner Key is enrolled, the updater stops before it changes packages, or it asks for a one-time MOK password in a terminal. Enroll that key on the blue screen. Skipping the screen can leave the display blank.
+
+To go back to Debian's 550 driver and the X11 session, including the original viewport autostart:
+
+```sh
+sudo cyberdeck-nvidia-rollback
+```
+
+Reboot after rollback. SDDM is not restarted for you.
+
+From the tarball instead of the deb:
+
+```sh
+tar -xzf cyberdeck-nvidia-update-*.tar.gz
+cd cyberdeck-nvidia-update-*
+sudo ./install.sh
+sudo cyberdeck-nvidia-update
+```
 
 ---
 

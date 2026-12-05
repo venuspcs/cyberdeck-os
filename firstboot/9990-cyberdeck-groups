@@ -1,0 +1,9 @@
+#!/bin/sh
+# Live user can use serial adapters and input-remapper without a reboot.
+set -eu
+user=${LIVE_USERNAME:-cyberdeck}
+if id "${user}" >/dev/null 2>&1; then
+	if ! usermod -aG dialout,input "${user}"; then
+		echo "could not add ${user} to dialout and input" >&2
+	fi
+fi

@@ -4,7 +4,10 @@ cyberdeck_verbose_begin() {
 	_cd_name="$1"
 	shift
 	LOG="/var/log/cyberdeck-${_cd_name}.log"
-	if [ ! -t 1 ]; then
+	# A system service has no display. Opening Konsole from there crashes
+	# Qt at login. Only a person who started this in a graphical session
+	# should get a window.
+	if [ ! -t 1 ] && [ -z "${INVOCATION_ID:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 		if command -v konsole >/dev/null 2>&1; then
 			exec konsole --hold -e "$0" "$@"
 		fi

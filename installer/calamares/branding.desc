@@ -9,9 +9,9 @@ windowPlacement: center
 strings:
     productName: "Cyberdeck OS"
     shortProductName: "Cyberdeck OS"
-    version: "Beta 1 (Plow)"
-    shortVersion: "beta1"
-    versionedName: "Cyberdeck OS Beta 1 (Plow)"
+    version: "Beta 3.1"
+    shortVersion: "beta3.1"
+    versionedName: "Cyberdeck OS Beta 3.1"
     shortVersionedName: "Cyberdeck OS"
     bootloaderEntryName: "Cyberdeck OS"
     productUrl: "https://github.com/venuspcs/cyberdeck-os"

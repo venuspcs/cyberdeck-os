@@ -49,9 +49,20 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             tag="${{ github.event.inputs.tag }}"
             title="${{ github.event.inputs.title }}"
+            case "${tag}" in
+              v0.6.1-beta3.1)
+                title='Cyberdeck OS Beta 3.1 (private test)'
+                ;;
+            esac
           else
             tag="${GITHUB_REF_NAME}"
             case "${tag}" in
+              v0.6.1-beta3.1)
+                title='Cyberdeck OS Beta 3.1 (private test)'
+                ;;
+              v0.6.0-beta3)
+                title='Cyberdeck OS Beta 3 (Scythe)'
+                ;;
               v0.4.0-beta1)
                 title='Cyberdeck OS Beta 1 (Plow)'
                 ;;
@@ -99,7 +110,15 @@ jobs:
             exit 0
           fi
           rm -rf iso-download
-          if gh run download "${run_id}" --name cyberdeck-os-amd64-full --dir iso-download; then
+          found=0
+          for name in cyberdeck-os-amd64-full cyberdeck-os-amd64-lite; do
+            if gh run download "${run_id}" --name "${name}" --dir "iso-download/${name}"; then
+              found=1
+            else
+              echo "Artifact ${name} was not in run ${run_id}."
+            fi
+          done
+          if [ "${found}" = 1 ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
             find iso-download -name '*.iso' -printf '%p\n'
           else
@@ -126,26 +145,39 @@ jobs:
         id: split
         run: |
           set -eu
-          if [ "${{ steps.download.outputs.found }}" = "true" ]; then
-            iso="$(find iso-download -type f -name '*.iso' | head -n 1)"
-          else
-            iso="$(find build/amd64 -maxdepth 1 -type f -name '*.iso' | head -n 1)"
-          fi
-          if [ -z "${iso}" ]; then
-            echo "No ISO to publish." >&2
-            exit 1
-          fi
           work="${RUNNER_TEMP}/cyberdeck-release"
           rm -rf "${work}"
           mkdir -p "${work}"
-          cp -a "${iso}" "${work}/cyberdeck-os-amd64-amd64.hybrid.iso"
-          cd "${work}"
-          split -b 1900M cyberdeck-os-amd64-amd64.hybrid.iso cyberdeck-os-amd64-amd64.hybrid.iso.part-
-          sha256sum cyberdeck-os-amd64-amd64.hybrid.iso cyberdeck-os-amd64-amd64.hybrid.iso.part-* | tee SHA256SUMS
-          # The whole ISO is over GitHub's 2 GB asset limit. The sums file still
-          # records it so a joined download can be checked.
-          rm -f cyberdeck-os-amd64-amd64.hybrid.iso
-          ls -lh
+          if [ "${{ steps.download.outputs.found }}" = "true" ]; then
+            mapfile -t isos < <(find iso-download -type f -name '*.iso' | sort)
+          else
+            mapfile -t isos < <(find build/amd64 -maxdepth 1 -type f -name '*.iso' | sort)
+          fi
+          if [ "${#isos[@]}" -eq 0 ]; then
+            echo "No ISO to publish." >&2
+            exit 1
+          fi
+          sums=""
+          for iso in "${isos[@]}"; do
+            base=$(basename "${iso}")
+            case "${base}" in
+              *lite*) name=cyberdeck-os-amd64-lite.hybrid.iso ;;
+              *) name=cyberdeck-os-amd64-full.hybrid.iso ;;
+            esac
+            cp -a "${iso}" "${work}/${name}"
+            (
+              cd "${work}"
+              split -b 1900M "${name}" "${name}.part-"
+            )
+            sums="${sums} ${name} ${name}.part-*"
+          done
+          (
+            cd "${work}"
+            # shellcheck disable=SC2086
+            sha256sum ${sums} | tee SHA256SUMS
+            rm -f cyberdeck-os-amd64-full.hybrid.iso cyberdeck-os-amd64-lite.hybrid.iso
+            ls -lh
+          )
           echo "dir=${work}" >> "$GITHUB_OUTPUT"
 
       - name: Create the tag on this commit
@@ -181,15 +213,33 @@ jobs:
         run: |
           set -eu
           cd "${DIR}"
-          assets=(cyberdeck-os-amd64-amd64.hybrid.iso.part-* SHA256SUMS)
+          shopt -s nullglob
+          full=(cyberdeck-os-amd64-full.hybrid.iso.part-*)
+          lite=(cyberdeck-os-amd64-lite.hybrid.iso.part-*)
+          if [ "${#full[@]}" -eq 0 ] || [ "${#lite[@]}" -eq 0 ]; then
+            echo "Need both Full and Lite ISO parts." >&2
+            ls -l >&2
+            exit 1
+          fi
+          assets=("${full[@]}" "${lite[@]}" SHA256SUMS)
+          notes="${GITHUB_WORKSPACE}/RELEASE.md"
+          draft=()
+          if [ "${TAG}" = "v0.6.1-beta3.1" ]; then
+            notes="${GITHUB_WORKSPACE}/docs/releases/beta3.1.md"
+            draft=(--draft)
+          fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" --prerelease --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
+            gh release edit "${TAG}" "${draft[@]}" --prerelease --title "${TITLE}" --notes-file "${notes}"
             gh release upload "${TAG}" "${assets[@]}" --clobber
           else
-            gh release create "${TAG}" "${assets[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${GITHUB_WORKSPACE}/RELEASE.md"
+            gh release create "${TAG}" "${assets[@]}" "${draft[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${notes}"
           fi
           rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
-          gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=true
+          if [ "${TAG}" = "v0.6.1-beta3.1" ]; then
+            echo "Leaving ${TAG} as a draft so it is not a public release."
+          else
+            gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=true
+          fi
           gh release view "${TAG}" --json url,isDraft,isPrerelease,tagName --jq '{url:.url,draft:.isDraft,prerelease:.isPrerelease,tag:.tagName}'
 
   aime:

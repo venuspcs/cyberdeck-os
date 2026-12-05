@@ -1,0 +1,6 @@
+# Meshtastic's published Debian 13 repository (Open Build Service).
+# signed-by replaces the old trusted.gpg drop-in.
+Types: deb
+URIs: http://download.opensuse.org/repositories/network:/Meshtastic:/beta/Debian_13/
+Suites: ./
+Signed-By: /usr/share/keyrings/meshtastic-archive-keyring.gpg

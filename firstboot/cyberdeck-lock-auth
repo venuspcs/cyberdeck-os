@@ -1,0 +1,258 @@
+#!/bin/sh
+# Fingerprint and smartcard prompts stay off unless that hardware is present.
+# KScreenLocker asks PAM for kde-fingerprint and kde-smartcard. If those
+# service files are missing, PAM uses the "other" service and the lock
+# screen shows the hints anyway.
+set -eu
+
+render() {
+	kind=$1
+	enabled=$2
+	case "${kind}" in
+		fingerprint)
+			if [ "${enabled}" = yes ]; then
+				cat <<'EOF'
+# Cyberdeck OS. A fingerprint reader is present.
+auth requisite pam_nologin.so
+auth required pam_fprintd.so
+EOF
+			else
+				cat <<'EOF'
+# Cyberdeck OS. No fingerprint reader. Deny immediately so PAM does not
+# fall back to the "other" service and the lock screen stays on password.
+auth requisite pam_deny.so
+EOF
+			fi
+			;;
+		smartcard)
+			if [ "${enabled}" = yes ]; then
+				cat <<'EOF'
+# Cyberdeck OS. A smartcard reader is present.
+auth requisite pam_nologin.so
+auth required pam_pkcs11.so wait_for_card
+EOF
+			else
+				cat <<'EOF'
+# Cyberdeck OS. No smartcard reader. Deny immediately so the lock screen
+# does not show a smartcard hint.
+auth requisite pam_deny.so
+EOF
+			fi
+			;;
+		*)
+			echo "unknown authenticator ${kind}" >&2
+			exit 2
+			;;
+	esac
+}
+
+fingerprint_present() {
+	case "${CYBERDECK_LOCK_FINGERPRINT:-auto}" in
+		yes) return 0 ;;
+		no) return 1 ;;
+	esac
+	# Sysfs only. fprintd-list starts a daemon and can sit forever when no
+	# reader exists, which kept the display manager from starting.
+	if [ -d /sys/class/fprint ] && ls /sys/class/fprint 2>/dev/null | grep -q .; then
+		return 0
+	fi
+	return 1
+}
+
+smartcard_present() {
+	case "${CYBERDECK_LOCK_SMARTCARD:-auto}" in
+		yes) return 0 ;;
+		no) return 1 ;;
+	esac
+	for node in /sys/bus/usb/devices/*/bInterfaceClass; do
+		[ -f "${node}" ] || continue
+		class=$(cat "${node}" 2>/dev/null || true)
+		# USB class 0x0b is a smart card reader.
+		if [ "${class}" = "0b" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Write the two authenticator keys in place. kwriteconfig6 can wait on a
+# session bus that does not exist yet, and this program runs before the
+# display manager.
+write_authenticator_keys() {
+	file=$1
+	fp_value=$2
+	sc_value=$3
+	python3 - "$file" "$fp_value" "$sc_value" <<'PY'
+import sys
+path, fp, sc = sys.argv[1:]
+wanted = (("Fingerprint", fp), ("Smartcard", sc))
+try:
+    lines = open(path, encoding="utf-8").read().splitlines()
+except FileNotFoundError:
+    lines = []
+out = []
+section = ""
+seen = set()
+
+def flush_missing():
+    for key, value in wanted:
+        if key not in seen:
+            out.append("%s=%s" % (key, value))
+            seen.add(key)
+
+for line in lines:
+    stripped = line.strip()
+    if stripped.startswith("[") and stripped.endswith("]"):
+        if section == "Authenticators":
+            flush_missing()
+        section = "" if "][" in stripped else stripped[1:-1]
+        out.append(line)
+        continue
+    if section == "Authenticators" and "=" in stripped:
+        key = stripped.split("=", 1)[0]
+        for name, value in wanted:
+            if key == name:
+                out.append("%s=%s" % (name, value))
+                seen.add(name)
+                break
+        else:
+            out.append(line)
+        continue
+    out.append(line)
+if section == "Authenticators":
+    flush_missing()
+elif len(seen) < len(wanted):
+    if out and out[-1] != "":
+        out.append("")
+    out.append("[Authenticators]")
+    flush_missing()
+text = "\n".join(out)
+if not text.endswith("\n"):
+    text += "\n"
+open(path, "w", encoding="utf-8").write(text)
+PY
+}
+
+authenticator_value() {
+	file=$1
+	key=$2
+	awk -v key="${key}" '
+		/^\[/ { section = ($0 == "[Authenticators]") }
+		section && index($0, key "=") == 1 {
+			print substr($0, length(key) + 2)
+			found = 1
+			exit
+		}
+		END { if (!found) exit 1 }
+	' "${file}"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	fp=$(render fingerprint no)
+	sc=$(render smartcard no)
+	printf '%s\n' "${fp}" | grep -q pam_deny.so
+	printf '%s\n' "${sc}" | grep -q pam_deny.so
+	if printf '%s\n' "${fp}" | grep -q pam_fprintd.so; then
+		echo "fingerprint deny file still loads fprintd" >&2
+		exit 1
+	fi
+	if printf '%s\n' "${sc}" | grep -q pam_pkcs11.so; then
+		echo "smartcard deny file still loads pkcs11" >&2
+		exit 1
+	fi
+	printf '%s\n' "$(render fingerprint yes)" | grep -q pam_fprintd.so
+	printf '%s\n' "$(render smartcard yes)" | grep -q pam_pkcs11.so
+	sample=$(mktemp)
+	cat > "${sample}" <<'EOF'
+[Daemon]
+Timeout=15
+
+[Authenticators]
+Fingerprint=false
+Smartcard=false
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=/tmp/keep.jpg
+FillMode=2
+EOF
+	write_authenticator_keys "${sample}" true true
+	got_fp=$(authenticator_value "${sample}" Fingerprint)
+	got_sc=$(authenticator_value "${sample}" Smartcard)
+	if [ "${got_fp}" != true ] || [ "${got_sc}" != true ]; then
+		echo "authenticator keys were not written" >&2
+		exit 1
+	fi
+	grep -q '^Timeout=15$' "${sample}"
+	grep -q '^Image=/tmp/keep.jpg$' "${sample}"
+	grep -q '^FillMode=2$' "${sample}"
+	rm -f "${sample}"
+	echo "lock auth self-test passed"
+	exit 0
+fi
+
+if [ "${1:-}" = "--render" ]; then
+	render "${2:?kind}" "${3:?yes-or-no}"
+	exit 0
+fi
+
+fp=no
+sc=no
+if fingerprint_present; then
+	fp=yes
+fi
+if smartcard_present; then
+	sc=yes
+fi
+install -d -m 0755 /etc/pam.d
+render fingerprint "${fp}" > /etc/pam.d/kde-fingerprint
+render smartcard "${sc}" > /etc/pam.d/kde-smartcard
+chmod 0644 /etc/pam.d/kde-fingerprint /etc/pam.d/kde-smartcard
+
+# Write the lock-screen keys before pam-auth-update. Each of those calls
+# is allowed 15 seconds, and the unit's start timeout must not expire
+# while the keys are still the image default.
+fp_value=false
+sc_value=false
+if [ "${fp}" = yes ]; then
+	fp_value=true
+fi
+if [ "${sc}" = yes ]; then
+	sc_value=true
+fi
+lock_rc=0
+lock_file=/etc/xdg/kscreenlockerrc
+if [ ! -f "${lock_file}" ]; then
+	echo "lock screen config is missing" >&2
+	lock_rc=1
+elif ! write_authenticator_keys "${lock_file}" "${fp_value}" "${sc_value}"; then
+	echo "could not write lock-screen authenticator keys" >&2
+	lock_rc=1
+fi
+got_fp=$(authenticator_value "${lock_file}" Fingerprint 2>/dev/null || printf '%s' unset)
+got_sc=$(authenticator_value "${lock_file}" Smartcard 2>/dev/null || printf '%s' unset)
+echo "lock auth fingerprint=${fp} smartcard=${sc} file_fingerprint=${got_fp} file_smartcard=${got_sc}"
+if [ "${got_fp}" != "${fp_value}" ] || [ "${got_sc}" != "${sc_value}" ]; then
+	lock_rc=1
+fi
+
+run_bounded() {
+	if command -v timeout >/dev/null 2>&1; then
+		DEBIAN_FRONTEND=noninteractive timeout -k 2 15 "$@"
+	else
+		DEBIAN_FRONTEND=noninteractive "$@"
+	fi
+}
+
+if command -v pam-auth-update >/dev/null 2>&1; then
+	if [ "${fp}" = yes ]; then
+		run_bounded pam-auth-update --enable fprintd --package || echo "could not enable the fprintd PAM profile" >&2
+	else
+		run_bounded pam-auth-update --disable fprintd --package || echo "could not disable the fprintd PAM profile" >&2
+	fi
+	if [ "${sc}" = yes ]; then
+		run_bounded pam-auth-update --enable pkcs11 --package || echo "could not enable the pkcs11 PAM profile" >&2
+	else
+		run_bounded pam-auth-update --disable pkcs11 --package || echo "could not disable the pkcs11 PAM profile" >&2
+	fi
+fi
+exit "${lock_rc}"

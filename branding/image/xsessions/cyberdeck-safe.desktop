@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=XSession
+Exec=xterm -geometry 140x40+40+40 -fa Monospace -fs 12
+DesktopNames=KDE
+Name=Safe terminal
+Comment=A terminal if Plasma does not start

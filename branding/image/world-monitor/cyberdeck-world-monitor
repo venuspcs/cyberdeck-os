@@ -1,0 +1,7 @@
+#!/bin/sh
+# Opens World Monitor as an app window in whatever Chromium-based browser is installed, else the default browser.
+URL="${1:-https://www.worldmonitor.app/}"
+for b in google-chrome google-chrome-stable chromium chromium-browser brave-browser; do
+  command -v "$b" >/dev/null 2>&1 && exec "$b" --app="$URL" --class=WorldMonitor
+done
+exec xdg-open "$URL"

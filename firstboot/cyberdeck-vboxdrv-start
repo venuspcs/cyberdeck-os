@@ -1,0 +1,15 @@
+#!/bin/sh
+# Start VirtualBox modules. With Secure Boot on and no machine signature,
+# exit 0 so the unit is not failed. The user signs them from the helper.
+set -u
+if mokutil --sb-state 2>/dev/null | grep -q 'SecureBoot enabled'; then
+	if [ ! -f /var/lib/cyberdeck/vbox-signed ]; then
+		echo "Secure Boot is on. VirtualBox modules are not signed yet."
+		echo "Open Set up VirtualBox for Secure Boot, then reboot."
+		exit 0
+	fi
+fi
+if [ -x /usr/lib/virtualbox/vboxdrv.sh ]; then
+	exec /usr/lib/virtualbox/vboxdrv.sh start
+fi
+exit 0

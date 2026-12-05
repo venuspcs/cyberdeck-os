@@ -1,0 +1,189 @@
+#!/bin/sh
+# Optional Artex install. AGPL. Loopback only. The model URL is local Ollama.
+# No AIME privileges and no sudoers rule.
+set -eu
+ack=/var/lib/cyberdeck/artex-ack
+warning='For Testing Purposes Only - use only on your own hardware and network'
+bind_addr=127.0.0.1:8787
+llm_url=http://127.0.0.1:11434/v1
+
+write_env() {
+	dest=$1
+	bind=$2
+	llm=$3
+	case "${bind}" in
+		127.0.0.1:8787) ;;
+		*)
+			echo "Refusing to bind Artex on ${bind}." >&2
+			return 1
+			;;
+	esac
+	case "${llm}" in
+		http://127.0.0.1:11434|http://127.0.0.1:11434/*) ;;
+		*)
+			echo "Refusing an Artex model URL that is not local Ollama." >&2
+			return 1
+			;;
+	esac
+	umask 077
+	cat > "${dest}" <<EOF
+ARTEX_BIND_ADDR=${bind}
+ARTEX_LLM_PROVIDER=ollama
+ARTEX_LLM_BASE_URL=${llm}
+ARTEX_LLM_PRIVATE_ENDPOINTS=127.0.0.1
+POSTGRES_PASSWORD=${pgpass}
+ARTEX_RUNNER_TOKEN=${token}
+EOF
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	grep -q 'For Testing Purposes Only' "$0"
+	grep -q '127.0.0.1:8787' "$0"
+	grep -q '127.0.0.1:11434' "$0"
+	grep -q 'AGPL' "$0"
+	grep -q 'No AIME privileges' "$0"
+	if grep -v 'must not add a sudoers rule' "$0" | grep -q 'NOPASSWD\|/etc/sudoers'; then
+		echo "artex must not add a sudoers rule" >&2
+		exit 1
+	fi
+	tmp=$(mktemp -d)
+	pgpass=test-pg
+	token=test-token
+	write_env "${tmp}/env" "127.0.0.1:8787" "http://127.0.0.1:11434/v1"
+	grep -q 'ARTEX_BIND_ADDR=127.0.0.1:8787' "${tmp}/env"
+	if write_env "${tmp}/bad" "0.0.0.0:8787" "http://127.0.0.1:11434/v1"; then
+		echo "artex accepted a public bind" >&2
+		exit 1
+	fi
+	rm -rf "${tmp}"
+	echo "artex installer self-test passed"
+	exit 0
+fi
+
+echo "${warning}"
+if [ "${1:-}" != "--i-acknowledge" ]; then
+	echo "Re-run with --i-acknowledge after you have read that warning." >&2
+	exit 1
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Install with pkexec. Artex itself is not given root." >&2
+	exit 1
+fi
+
+# Lite has neither git nor a container engine. Add git and podman when missing.
+need=""
+command -v git >/dev/null 2>&1 || need="${need} git"
+if ! { command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; } \
+	&& ! { command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; }; then
+	need="${need} podman podman-compose"
+fi
+if [ -n "${need}" ]; then
+	apt-get update
+	# shellcheck disable=SC2086
+	apt-get install -y ${need}
+fi
+
+mkdir -p /var/lib/cyberdeck
+printf '%s\n' acknowledged > "${ack}"
+dest=/opt/artex
+rm -rf "${dest}"
+git clone --depth 1 https://github.com/BaaRai/ARTEX.git "${dest}"
+if ! grep -q 'AGPL' "${dest}/LICENSE"; then
+	echo "Upstream LICENSE is not AGPL. Not installing." >&2
+	rm -rf "${dest}"
+	exit 1
+fi
+install -d /usr/share/doc/artex
+cp "${dest}/LICENSE" /usr/share/doc/artex/LICENSE
+printf '%s\n' 'Source: https://github.com/BaaRai/ARTEX' 'License: AGPL-3.0' "${warning}" > /usr/share/doc/artex/NOTICE
+pgpass=$(openssl rand -hex 24)
+token=$(openssl rand -hex 24)
+write_env "${dest}/.env" "${bind_addr}" "${llm_url}"
+chmod 600 "${dest}/.env"
+cat > /usr/lib/systemd/system/cyberdeck-artex.service <<EOF
+[Unit]
+Description=Artex local testing service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/artex
+ExecStart=/usr/sbin/cyberdeck-artex-start
+ExecStop=/usr/sbin/cyberdeck-artex-start --stop
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /usr/sbin/cyberdeck-artex-start <<EOF
+#!/bin/sh
+set -eu
+warning='${warning}'
+echo "\${warning}"
+if [ "\${1:-}" = --stop ]; then
+	if command -v podman >/dev/null 2>&1; then
+		podman compose -f /opt/artex/docker-compose.yml down || true
+	elif command -v docker >/dev/null 2>&1; then
+		docker compose -f /opt/artex/docker-compose.yml down || true
+	fi
+	exit 0
+fi
+if ! grep -q '^ARTEX_BIND_ADDR=127.0.0.1:8787$' /opt/artex/.env; then
+	echo "Artex is not bound to 127.0.0.1:8787." >&2
+	exit 1
+fi
+if ! grep -q '^ARTEX_LLM_BASE_URL=http://127.0.0.1:11434' /opt/artex/.env; then
+	echo "Artex is not pointed at local Ollama." >&2
+	exit 1
+fi
+cd /opt/artex
+if command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
+	podman compose -f docker-compose.yml up -d
+elif command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+	docker compose -f docker-compose.yml up -d
+else
+	echo "podman compose or docker compose is required. Artex was not started." >&2
+	exit 1
+fi
+if ss -ltn | awk '{ print \$4 }' | grep -q '0.0.0.0:8787\|\\[::\\]:8787'; then
+	echo "Artex published 8787 beyond loopback. Stopping it." >&2
+	if command -v podman >/dev/null 2>&1; then
+		podman compose -f docker-compose.yml down || true
+	else
+		docker compose -f docker-compose.yml down || true
+	fi
+	exit 1
+fi
+EOF
+chmod 755 /usr/sbin/cyberdeck-artex-start
+cat > /usr/bin/cyberdeck-artex-open <<EOF
+#!/bin/sh
+set -eu
+echo '${warning}'
+if [ ! -f ${ack} ]; then
+	echo "Artex is not installed, or the warning was not acknowledged." >&2
+	exit 1
+fi
+if command -v kdialog >/dev/null 2>&1; then
+	kdialog --msgbox '${warning}' --title 'Artex' || true
+fi
+exec xdg-open http://127.0.0.1:8787
+EOF
+chmod 755 /usr/bin/cyberdeck-artex-open
+cat > /usr/share/applications/cyberdeck-artex.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Artex
+Comment=${warning}
+Exec=/usr/bin/cyberdeck-artex-open
+Icon=security-high
+Terminal=false
+Categories=System;
+EOF
+printf '%s\n' "${warning}" > /usr/share/doc/artex/TESTING-ONLY.txt
+echo "No AIME privileges were granted."
+echo "Bind Artex to ${bind_addr} and point its model at ${llm_url}."
+systemctl enable cyberdeck-artex.service
+systemctl start cyberdeck-artex.service

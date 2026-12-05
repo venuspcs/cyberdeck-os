@@ -1,0 +1,78 @@
+name: Cyberdeck apt repo
+
+# Builds the signed apt repository and pushes it to the gh-pages branch
+# under apt/. GitHub Pages serves that branch at
+# https://venuspcs.github.io/cyberdeck-os/apt
+# The private key is the CYBERDECK_APT_SIGNING_KEY secret. Without it the
+# job only builds and checks the packages and publishes nothing.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "packages/cyberdeck-archive-keyring/**"
+      - "packages/cyberdeck-nas/**"
+      - "packages/nvidia-update/**"
+      - "scripts/apt-repo.sh"
+      - "scripts/apt-repo-verify.sh"
+      - "docs/apt-repo.md"
+      - ".github/workflows/apt-repo.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apt-repo
+  cancel-in-progress: false
+
+jobs:
+  repo:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y apt-utils gnupg xz-utils
+      - name: Build and sign
+        id: build
+        env:
+          CYBERDECK_APT_SIGNING_KEY: ${{ secrets.CYBERDECK_APT_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -z "${CYBERDECK_APT_SIGNING_KEY}" ]; then
+            echo "CYBERDECK_APT_SIGNING_KEY is not set. Building packages only; nothing is published."
+            for b in packages/cyberdeck-archive-keyring packages/cyberdeck-nas; do sh "$b/build-deb.sh" "$RUNNER_TEMP/debs"; done
+            sh packages/nvidia-update/build-deb.sh "$RUNNER_TEMP/nvidia" >/dev/null
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sh scripts/apt-repo.sh "$RUNNER_TEMP/site"
+          sh scripts/apt-repo-verify.sh "$RUNNER_TEMP/site/apt"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Push to gh-pages
+        if: steps.build.outputs.publish == 'true' && github.ref == 'refs/heads/main'
+        run: |
+          set -eu
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          pages="$RUNNER_TEMP/pages"
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git clone --depth 1 --branch gh-pages "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$pages"
+          else
+            git init -b gh-pages "$pages"
+            git -C "$pages" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          rm -rf "$pages/apt"
+          cp -a "$RUNNER_TEMP/site/apt" "$pages/apt"
+          touch "$pages/.nojekyll"
+          git -C "$pages" add -A
+          if git -C "$pages" diff --cached --quiet; then
+            echo "gh-pages is already current."
+            exit 0
+          fi
+          git -C "$pages" commit -m "apt: publish from ${GITHUB_SHA}"
+          git -C "$pages" push origin gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
