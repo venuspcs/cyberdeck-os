@@ -92,6 +92,17 @@ class SearchThread(QThread):
             self.done.emit(self.gen, {}, str(exc)[:300])
 
 
+class CatalogThread(QThread):
+    done = pyqtSignal(object, str)
+
+    def run(self):
+        try:
+            from .sources import collect_third_party
+            self.done.emit(collect_third_party(True), '')
+        except Exception as exc:
+            self.done.emit([], str(exc)[:300])
+
+
 class InstallThread(QThread):
     line = pyqtSignal(str)
     finished_ok = pyqtSignal(object)
@@ -207,7 +218,14 @@ class LocalAiPage(QWidget):
         self.tool_show_installed = QCheckBox('Show installed')
         self.tool_show_installed.setChecked(False)
         self.tool_show_installed.toggled.connect(lambda _on: self._paint_tools())
+        from .sources import third_party_enabled
+        self.third_party = QCheckBox('Check 3rd Party Sources')
+        self.third_party.setChecked(third_party_enabled())
+        self.third_party.toggled.connect(self._third_party_toggled)
         cv.addWidget(self.tool_show_installed)
+        cv.addWidget(self.third_party)
+        self._extra_tools = []
+        self._catalog_thread = None
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(['Install', 'Tool', 'What it does', 'Size', 'License', 'This machine'])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -223,7 +241,7 @@ class LocalAiPage(QWidget):
         self.b_refresh = QPushButton('Refresh hardware')
         self.b_license = QPushButton('Read license of selected row')
         self.b_install = QPushButton('Install ticked tools…')
-        self.b_refresh.clicked.connect(self.refresh)
+        self.b_refresh.clicked.connect(self._refresh_clicked)
         self.b_license.clicked.connect(self.show_selected_license)
         self.b_install.clicked.connect(self.install_ticked)
         row.addWidget(self.b_refresh)
@@ -321,6 +339,8 @@ class LocalAiPage(QWidget):
         except Exception as e:
             self._say('Could not copy the old host folder: ' + str(e)[:200])
         self.refresh()
+        if self.third_party.isChecked():
+            QTimer.singleShot(0, self._search_third_party)
         QTimer.singleShot(0, self._resume_storage)
         # Apply badges again once the page is on screen. The first pass can run
         # before the window is shown; this one uses the same installed.json and Ollama list.
@@ -459,6 +479,97 @@ class LocalAiPage(QWidget):
             if hasattr(win, 'poll'):
                 win.poll()
 
+    def _refresh_clicked(self):
+        self.refresh()
+        if self.third_party.isChecked():
+            self._search_third_party()
+
+    def _third_party_toggled(self, on):
+        from .sources import read_cache, save_third_party
+        save_third_party(bool(on))
+        if not on:
+            self._extra_tools = []
+            self.refresh()
+            return
+        self._extra_tools = read_cache()
+        self.refresh()
+        self._search_third_party()
+
+    def _search_third_party(self):
+        if not self.third_party.isChecked():
+            return
+        if self._catalog_thread and self._catalog_thread.isRunning():
+            return
+        worker = CatalogThread()
+        self._catalog_thread = worker
+        worker.done.connect(self._catalog_ready)
+        worker.start()
+
+    def _catalog_ready(self, tools, err):
+        if not self.third_party.isChecked():
+            return
+        if err:
+            self._say(err)
+        if tools:
+            self._extra_tools = tools
+            self.refresh()
+
+    def _review_mcp(self, tool):
+        d = QDialog(self)
+        d.setWindowTitle('Review ' + tool['name'])
+        d.setMinimumWidth(520)
+        v = QVBoxLayout(d)
+        note = QLabel(tool.get('license_text') or tool.get('summary') or '')
+        note.setWordWrap(True)
+        v.addWidget(note)
+        if tool.get('remote'):
+            net = QLabel('uses the internet')
+            net.setStyleSheet('font-weight: bold;')
+            v.addWidget(net)
+        command = ' '.join(tool.get('argv') or []) or (tool.get('remote') or 'no local command')
+        body = QPlainTextEdit(command)
+        body.setReadOnly(True)
+        body.setMaximumHeight(80)
+        v.addWidget(body)
+        fields = {}
+        for key in tool.get('keys') or []:
+            v.addWidget(QLabel(key.get('name') or 'key'))
+            edit = QLineEdit()
+            edit.setEchoMode(QLineEdit.EchoMode.Password)
+            edit.setPlaceholderText(key.get('description') or '')
+            v.addWidget(edit)
+            fields[key.get('name') or 'key'] = edit
+        buttons = QHBoxLayout()
+        yes = QPushButton('Add this server')
+        no = QPushButton('Skip')
+        yes.clicked.connect(d.accept)
+        no.clicked.connect(d.reject)
+        buttons.addWidget(yes)
+        buttons.addWidget(no)
+        v.addLayout(buttons)
+        if d.exec() != QDialog.DialogCode.Accepted:
+            return False
+        tool['reviewed'] = True
+        tool['mcp_entry'] = {
+            'name': tool.get('name'),
+            'argv': list(tool.get('argv') or []),
+            'env': {name: box.text() for name, box in fields.items() if box.text()},
+            'remote': tool.get('remote') or '',
+        }
+        return True
+
+    def _review_flatpak(self, tool):
+        from .sources import flatpak_install_argv
+        try:
+            argv = flatpak_install_argv(tool.get('flatpak_id'))
+        except ValueError as exc:
+            self._say(str(exc))
+            return False
+        if QMessageBox.question(self, 'AIME', 'Install with this command?\n\n' + ' '.join(argv)) != QMessageBox.StandardButton.Yes:
+            return False
+        tool['reviewed'] = True
+        return True
+
     def refresh(self):
         try:
             self.hw = probe()
@@ -475,10 +586,17 @@ class LocalAiPage(QWidget):
         from . import storage
         free = self._storage_free()
         ranked = []
-        for tool in offerings(self.hw):
+        catalog = list(offerings(self.hw))
+        if self.third_party.isChecked():
+            catalog.extend(self._extra_tools or [])
+        for tool in catalog:
             mark = mark_tool(tool, state, models=models)
             ranked.append((tool, mark))
-        ranked.sort(key=lambda pair: ({'absent': 0, 'update': 1, 'installed': 2}.get(pair[1]['state'], 0), pair[0]['name'].lower()))
+        ranked.sort(key=lambda pair: (
+            {'Recommended': 0, 'MCP Registry': 1, 'Flathub': 2}.get(pair[0].get('source') or 'Recommended', 9),
+            {'absent': 0, 'update': 1, 'installed': 2}.get(pair[1]['state'], 0),
+            pair[0]['name'].lower(),
+        ))
         self._ranked = ranked
         self._tool_free = free
         self._all_tools = [tool for tool, _mark in ranked]
@@ -631,7 +749,7 @@ class LocalAiPage(QWidget):
             lay.addWidget(chk)
         lay.addStretch(1)
         self.table.setCellWidget(i, 0, wrap)
-        name = tool['name']
+        name = (tool.get('source') or 'Recommended') + ' — ' + tool['name']
         if already(tool['id']) and mark['state'] == 'absent':
             name += '  (recorded install is missing)'
         if mark['text']:
@@ -705,6 +823,23 @@ class LocalAiPage(QWidget):
             self._say('Nothing to install: no ticked tool was accepted.')
             return
         accepted = self._ensure_voicebox_engine(accepted)
+        if not accepted:
+            self._say('Nothing to install.')
+            return
+        confirmed = []
+        by_id = {tool['id']: tool for tool in self._all_tools}
+        for tid in accepted:
+            tool = by_id.get(tid)
+            if not tool:
+                continue
+            if tool.get('kind') == 'mcp' and not self._review_mcp(tool):
+                self._say('Skipped ' + tool['name'] + ' (command not reviewed).')
+                continue
+            if tool.get('kind') == 'flatpak' and not self._review_flatpak(tool):
+                self._say('Skipped ' + tool['name'] + ' (install not confirmed).')
+                continue
+            confirmed.append(tid)
+        accepted = confirmed
         if not accepted:
             self._say('Nothing to install.')
             return

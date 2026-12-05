@@ -214,6 +214,7 @@ def offerings(hw):
         status, reason = fit(hw, **t.get('fit', {}))
         item['fit_status'] = status
         item['fit_reason'] = reason
+        item['source'] = 'Recommended'
         item.pop('fit', None)
         if item['id'] == 'voicebox-chatterbox':
             variant = voicebox_variant(hw)

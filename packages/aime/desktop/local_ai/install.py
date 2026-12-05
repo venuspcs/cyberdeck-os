@@ -424,7 +424,8 @@ def append_install_log(line):
         pass
 
 def _log(cb, msg):
-    text = str(msg)
+    from .sources import redact
+    text = redact(str(msg))
     append_install_log(text)
     if cb:
         cb(text)
@@ -1017,7 +1018,42 @@ def install_one(tool, *, license_accepted, log=None, model_for_cline=None, priv=
         return _install_cline(tool, log, model=model_for_cline)
     if kind == 'piper-voice':
         return _install_piper(log)
+    if kind == 'mcp':
+        return _install_mcp(tool, log)
+    if kind == 'flatpak':
+        return _install_flatpak(tool, log)
     raise RuntimeError(f'unknown tool kind: {kind}')
+
+
+def _install_mcp(tool, log=None):
+    from .sources import add_mcp_server
+    if not tool.get('reviewed'):
+        raise RuntimeError('Review the command before adding this MCP server.')
+    entry = tool.get('mcp_entry') or {
+        'name': tool.get('name'),
+        'argv': tool.get('argv') or [],
+        'env': {},
+        'remote': tool.get('remote') or '',
+    }
+    note = add_mcp_server(entry)
+    _log(log, note)
+    return {'name': tool.get('name'), 'remote': bool(entry.get('remote'))}
+
+
+def _install_flatpak(tool, log=None, run=None):
+    from .sources import flatpak_install_argv
+    if not tool.get('reviewed'):
+        raise RuntimeError('Confirm the flatpak command before installing.')
+    argv = flatpak_install_argv(tool.get('flatpak_id'))
+    _log(log, ' '.join(argv))
+    if run is None:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=3600)
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or 'flatpak install failed').strip().splitlines()
+            raise RuntimeError(detail[-1] if detail else 'flatpak install failed')
+    else:
+        run(argv)
+    return {'flatpak_id': tool.get('flatpak_id')}
 
 def install_selected(tools, selected_ids, accepted_ids, log=None, model_for_cline=None, priv=None, helper=None):
     """Install only ids the user selected and accepted. One tool failing does not stop the rest."""

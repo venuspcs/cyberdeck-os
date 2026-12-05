@@ -345,5 +345,47 @@ try:
 finally:
     inst._install_piper = real_piper
 
+from local_ai import sources
+calls = []
+def refuse_fetch(url):
+    calls.append(url)
+    raise AssertionError('network ' + url)
+ok(sources.collect_third_party(False, refuse_fetch) == [] and calls == [], 'Check 3rd Party Sources off makes no network call')
+mcp = sources.parse_mcp({'servers': [{'server': {
+    'name': 'io.github.example/files',
+    'description': 'Read local files',
+    'version': '1.2.3',
+    'repository': {'url': 'https://github.com/example/files'},
+    'packages': [{'registryType': 'npm', 'identifier': '@example/files', 'version': '1.2.3',
+                  'environmentVariables': [{'name': 'FILES_API_KEY', 'description': 'token'}]}],
+}}]})
+ok(mcp and mcp[0]['source'] == 'MCP Registry' and mcp[0]['argv'] == ['npx', '-y', '@example/files'], 'an MCP registry row shows the npm command')
+ok(mcp[0]['keys'][0]['name'] == 'FILES_API_KEY', 'the MCP row names the key it needs')
+remote = sources.parse_mcp({'servers': [{'server': {'name': 'hosted', 'description': 'web', 'remotes': [{'url': 'https://example.test/mcp'}]}}]})
+ok('uses the internet' in remote[0]['fit_reason'], 'a hosted MCP server is labeled uses the internet')
+flat = sources.parse_flathub({'hits': [{'app_id': 'org.example.App', 'name': 'App', 'summary': 'An app', 'project_license': 'GPL-3.0-or-later'}]})
+ok(flat[0]['source'] == 'Flathub' and flat[0]['license'] == 'GPL-3.0-or-later', 'Flathub shows the license from its metadata')
+ok(sources.flatpak_install_argv('org.example.App') == ['flatpak', 'install', '--user', '-y', 'flathub', 'org.example.App'], 'Flathub install is the user flatpak command')
+mixed = sources.sort_with_recommended([
+    {'name': 'B', 'source': 'Flathub'},
+    {'name': 'A', 'source': 'Recommended'},
+    {'name': 'C', 'source': 'MCP Registry'},
+])
+ok([t['source'] for t in mixed] == ['Recommended', 'MCP Registry', 'Flathub'], 'Recommended stays above the other catalogs')
+secret = 'FILES_API_KEY=super-secret-value'
+ok('super-secret-value' not in sources.redact(secret) and '***' in sources.redact(secret), 'an API key is not stored in a log line')
+cfg_path = os.path.join(td, 'mcp-config.json')
+note = sources.add_mcp_server({'name': 'files', 'argv': ['npx', '-y', '@example/files'], 'env': {'FILES_API_KEY': 'super-secret-value'}, 'remote': ''}, cfg_path)
+ok('super-secret-value' not in note, 'the install note does not contain the API key')
+saved = json.load(open(cfg_path))
+ok(saved['mcp']['servers'][0]['env']['FILES_API_KEY'] == 'super-secret-value', 'the reviewed key is saved in the MCP config, not the log')
+try:
+    sources.install = None
+    mcp_tool = dict(mcp[0])
+    done = inst.install_selected([mcp_tool], [mcp_tool['id']], [mcp_tool['id']], log=lambda _m: None)
+    ok(mcp_tool['id'] not in done, 'an MCP server is not added until the command is reviewed')
+except RuntimeError:
+    ok(False, 'an unreviewed MCP server should be reported, not raised out of the batch')
+
 print('PASS local_ai' if not fails else 'FAIL local_ai')
 sys.exit(1 if fails else 0)

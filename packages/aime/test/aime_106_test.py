@@ -121,6 +121,7 @@ ok(page.installed_box.title() == 'Installed Models', 'Installed Models is labele
 ok(not hasattr(page, 'b_find'), 'the Tools section has no Find models button')
 ok([page.b_refresh.text(), page.b_license.text(), page.b_install.text()] == ['Refresh hardware', 'Read license of selected row', 'Install ticked tools…'], 'the Tools row is refresh, license, and install')
 ok(page.b_model_search.text() == 'Search', 'model search stays on the model database')
+ok(page.third_party.text() == 'Check 3rd Party Sources' and page.third_party.isChecked() is False, 'third-party catalogs are off until the user ticks the box')
 ok(page.tools_box.title() == 'Installed Tools', 'Installed Tools is labeled')
 ok(page.database_box.title() == 'Model database', 'Model database is labeled')
 from PyQt6.QtWidgets import QGroupBox
