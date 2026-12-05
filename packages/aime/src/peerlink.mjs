@@ -70,10 +70,10 @@ export function peerFailureKind(err) {
   const code = String(err?.code || '')
   const msg = String(err?.message || '')
   const blob = `${code} ${msg}`
-  if (['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT'].includes(code)) return 'unreachable'
+  if (['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET'].includes(code)) return 'unreachable'
+  if (/socket hang up/i.test(msg)) return 'unreachable'
   if (/peer timeout|^timeout/i.test(msg) && !/ssl|tls|handshake/i.test(msg)) return 'unreachable'
   if (code.startsWith('ERR_SSL') || /handshake|ssl|tls|psk|eproto|wrong version|bad record|decryption failed|alert /i.test(blob)) return 'mismatch'
-  if (code === 'ECONNRESET') return 'mismatch'
   return 'unreachable'
 }
 
