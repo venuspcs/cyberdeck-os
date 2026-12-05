@@ -684,6 +684,31 @@ def voicebox_compose_files(variant):
     return files
 
 
+def voicebox_run_devices(variant, engine='podman'):
+    """Container device arguments for the Voicebox run script. CPU passes none."""
+    kind = str(variant or 'cpu')
+    if kind == 'cuda':
+        if str(engine or '').lower() == 'docker':
+            return ['--gpus', 'all']
+        return ['--device', 'nvidia.com/gpu=all']
+    if kind == 'rocm':
+        return ['--device', '/dev/kfd', '--device', '/dev/dri', '--group-add', 'video']
+    return []
+
+
+def voicebox_run_script(bin_path, variant, engine='podman', volume=''):
+    """The loopback run script for one GPU variant. Nothing is started here."""
+    devices = ' '.join(voicebox_run_devices(variant, engine))
+    device_bit = (devices + ' ') if devices else ''
+    vol = f'-v {_sh_quote(volume)}:/data -e HF_HOME=/data/hf ' if volume else ''
+    return (
+        '#!/bin/sh\nset -eu\n'
+        f'bin={_sh_quote(bin_path)}\n'
+        '# Voicebox / Chatterbox on loopback only. No WAN/LAN bind.\n'
+        f'exec "$bin" run --rm --name aime-voicebox {device_bit}-p 127.0.0.1:17493:17493 {vol}localhost/voicebox-server:latest "$@"\n'
+    )
+
+
 def voicebox_compose_argv(compose, files):
     argv = list(compose)
     for name in files:
@@ -788,15 +813,7 @@ def _install_voicebox(tool, log=None, priv=None, helper=None):
     except Exception:
         volume = ''
     script = os.path.join(tools_dir(), 'run-voicebox.sh')
-    vol = f'-v {_sh_quote(volume)}:/data -e HF_HOME=/data/hf ' if volume else ''
-    devices = ' '.join(voicebox_run_devices(variant))
-    device_bit = (devices + ' ') if devices else ''
-    body = (
-        '#!/bin/sh\nset -eu\n'
-        f'bin={_sh_quote(engine["bin"])}\n'
-        '# Voicebox / Chatterbox on loopback only. No WAN/LAN bind.\n'
-        f'exec "$bin" run --rm --name aime-voicebox {device_bit}-p 127.0.0.1:17493:17493 {vol}localhost/voicebox-server:latest "$@"\n'
-    )
+    body = voicebox_run_script(engine['bin'], variant, engine.get('engine') or 'podman', volume)
     with open(script, 'w') as f:
         f.write(body)
     os.chmod(script, 0o700)
@@ -947,20 +964,25 @@ def _install_cline(tool, log=None, model=None, editor=None):
     settings_path = _write_editor_settings(os.path.join(cfg_root, 'settings.json'), model, log)
     return {'extension': ext, 'model': model, 'base': 'http://127.0.0.1:11434', 'settings': settings_path}
 
-def _install_piper(log=None):
-    # Reuse AIME's existing per-user Piper downloader when available.
-    try:
+def _piper_voice_ready(vdeps):
+    voices = vdeps.installed_voices() if hasattr(vdeps, 'installed_voices') else []
+    want = getattr(vdeps, 'DEFAULT_VOICE', '')
+    return bool(want) and want in voices
+
+
+def _install_piper(log=None, vdeps=None):
+    """Download the English Piper voice. Installed only when the files are on disk."""
+    if vdeps is None:
         from jarvis.voice import deps as vdeps
-        st = vdeps.status() if hasattr(vdeps, 'status') else {}
-        if hasattr(vdeps, 'install_missing'):
-            vdeps.install_missing(log=lambda m: _log(log, m))
-            return {'via': 'jarvis.voice.deps'}
-        if hasattr(vdeps, 'ensure'):
-            vdeps.ensure(log=lambda m: _log(log, m))
-            return {'via': 'jarvis.voice.deps'}
-    except Exception as e:
-        _log(log, f'Piper helper not used ({e}). Voice can still be installed from JARVIS settings.')
-    return {'via': 'settings', 'note': 'Turn on Voice in AIME settings to finish the Piper download.'}
+    if not hasattr(vdeps, 'plan') or not hasattr(vdeps, 'install'):
+        raise RuntimeError('Piper English voice could not be installed: the voice helper has no installer.')
+    voice = getattr(vdeps, 'DEFAULT_VOICE', None)
+    steps = vdeps.plan(voice=voice)
+    if steps:
+        vdeps.install(steps, log=lambda m: _log(log, m))
+    if not _piper_voice_ready(vdeps):
+        raise RuntimeError('Piper English voice was not saved on disk.')
+    return {'via': 'jarvis.voice.deps', 'voice': voice}
 
 def _install_yue2_weights(log=None):
     # Weights are large and license-gated. After the user accepted CC BY-NC, we leave a marker
@@ -1027,6 +1049,10 @@ def install_selected(tools, selected_ids, accepted_ids, log=None, model_for_clin
             msg = str(e).strip().splitlines()[0] if str(e).strip() else e.__class__.__name__
             failed.append(tid)
             _log(log, f'Result: {tool["name"]}: not installed: {msg}')
+            continue
+        if not isinstance(info, dict) or info.get('installed') is False:
+            failed.append(tid)
+            _log(log, f'Result: {tool["name"]}: not installed')
             continue
         rec = {'id': tid, 'name': tool['name'], 'kind': tool['kind'], **(info or {})}
         ver = (tool.get('artifact') or {}).get('version')

@@ -281,5 +281,69 @@ inst.append_install_log('hello install')
 ok(os.path.isfile(logp) and 'hello install' in open(logp).read(), 'install progress is also written to the log file')
 ok(logp.endswith(os.path.join('aime', 'logs', 'install.log')), 'the log lives under aime/logs/install.log')
 
+# Voicebox run script for every variant. CPU has no device flags.
+script_dir = os.path.join(td, 'voicebox-scripts')
+os.makedirs(script_dir, exist_ok=True)
+for variant, engine, needle in (
+    ('cuda', 'podman', '--device nvidia.com/gpu=all'),
+    ('cuda', 'docker', '--gpus all'),
+    ('rocm', 'podman', '--device /dev/kfd --device /dev/dri --group-add video'),
+    ('cpu', 'podman', ''),
+):
+    body = inst.voicebox_run_script('/usr/bin/' + engine, variant, engine)
+    path = os.path.join(script_dir, f'{engine}-{variant}.sh')
+    open(path, 'w').write(body)
+    os.chmod(path, 0o700)
+    ok('127.0.0.1:17493:17493' in body, f'{engine} {variant} script stays on loopback')
+    if needle:
+        ok(needle in body, f'{engine} {variant} script has the device args')
+    else:
+        ok('--gpus' not in body and '--device' not in body, 'CPU script has no device flags')
+ok(inst.voicebox_run_devices('cuda', 'podman') == ['--device', 'nvidia.com/gpu=all'], 'Podman CUDA uses the CDI device')
+ok(callable(inst.voicebox_run_devices), 'voicebox_run_devices exists')
+
+class FakeVoice:
+    DEFAULT_VOICE = 'en_US-lessac-medium'
+    def __init__(self):
+        self.calls = []
+        self.on_disk = []
+    def plan(self, voice=None):
+        self.calls.append(('plan', voice))
+        return [{'id': 'voice:' + (voice or self.DEFAULT_VOICE), 'text': 'Piper voice', 'mb': 63}]
+    def install(self, steps, log=None):
+        self.calls.append(('install', [s['id'] for s in steps]))
+        if log:
+            log('downloaded voice')
+        self.on_disk.append(self.DEFAULT_VOICE)
+    def installed_voices(self):
+        return list(self.on_disk)
+
+fake_voice = FakeVoice()
+piper = next(t for t in tools if t['id'] == 'piper-default-voice')
+real_piper = inst._install_piper
+def piper_with_files(log=None, vdeps=None):
+    return real_piper(log, fake_voice)
+inst._install_piper = piper_with_files
+try:
+    notes = []
+    done = inst.install_selected(tools, ['piper-default-voice'], ['piper-default-voice'], log=notes.append)
+    ok('piper-default-voice' in done, 'Piper is marked installed only after the voice helper saves it')
+    ok(fake_voice.calls[0] == ('plan', fake_voice.DEFAULT_VOICE), 'Piper asks the voice helper for the English voice plan')
+    ok(fake_voice.calls[1][0] == 'install', 'Piper calls install with that plan')
+finally:
+    inst._install_piper = real_piper
+
+class EmptyVoice(FakeVoice):
+    def install(self, steps, log=None):
+        self.calls.append(('install', [s['id'] for s in steps]))
+inst._install_piper = lambda log=None, vdeps=None: real_piper(log, EmptyVoice())
+try:
+    notes = []
+    done = inst.install_selected(tools, ['piper-default-voice'], ['piper-default-voice'], log=notes.append)
+    ok('piper-default-voice' not in done, 'Piper is not marked installed when the voice file is missing')
+    ok(any('not installed' in n for n in notes), 'the missing Piper voice is reported as not installed')
+finally:
+    inst._install_piper = real_piper
+
 print('PASS local_ai' if not fails else 'FAIL local_ai')
 sys.exit(1 if fails else 0)
