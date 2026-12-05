@@ -11,7 +11,7 @@ After=systemd-udevd.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/bin/udevadm trigger --subsystem-match=iio --action=change
-ExecStart=/bin/systemctl start --no-block iio-sensor-proxy.service
+ExecStart=-/bin/systemctl start --no-block iio-sensor-proxy.service
 
 [Install]
 WantedBy=multi-user.target

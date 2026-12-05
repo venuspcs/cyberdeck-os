@@ -14,7 +14,7 @@ Both the Lite and Full AMD64 ISOs:
 - `lm-sensors` is installed. GRUB waits 15 seconds and then boots the default entry. `memtest86+` is a boot entry.
 - `cyberdeck-archive-keyring` 2026.12.05 is installed from the package, including the apt pin. The image does not write `cyberdeck.sources`.
 - Shutdown stops waiting after 15 seconds. `docker.service` and `containerd.service` are exempt and get 90 seconds, so MySQL and Qdrant can finish. The image does not `docker compose stop` Nomad: that marks `unless-stopped` containers, and they then stay down after reboot. dockerd stops containers that are still running.
-- The splash units no longer wait on Plymouth. Debian's wait unit has no timeout, and `plymouth quit` can sit forever even with its 20 second cap. Both are part of multi-user, so a splash that never answers holds the login screen. The image asks Plymouth to quit in the background and continues.
+- The lock-screen hardware probe is not ordered before the display manager. Ordering it there held SDDM for the whole boot in QEMU.
 - `cyberdeck-theme` changes only the lock-screen wallpaper keys, so a custom lock timeout stays.
 - `iio-sensor-proxy` is installed and started at boot. On a device with a touchscreen and an accelerometer, auto-rotate defaults to Always once per user. KDE's "only in tablet mode" default is left in place when those sensors are absent, and a later Never or Always choice is kept.
 - Button and tablet tools: input-remapper, piper, ratbagd, solaar, and the KDE drawing-tablet page.

@@ -40,15 +40,11 @@ for svc in docker containerd; do
 	grep -q "${svc}.service.d/cyberdeck-stop-timeout.conf" "${apply}" || fail "apply-image does not install the ${svc} stop timeout"
 done
 
-quit_unit="${root}/branding/image/systemd/plymouth-quit.service"
-grep -q 'plymouth quit >/dev/null 2>&1 & exit 0' "${quit_unit}" || fail "plymouth-quit still waits for plymouth"
-grep -q '/usr/lib/systemd/system/plymouth-quit.service' "${apply}" || fail "apply-image does not overwrite the vendor plymouth-quit unit"
-wait_unit="${root}/branding/image/systemd/plymouth-quit-wait.service"
-grep -q 'ExecStart=/bin/true' "${wait_unit}" || fail "plymouth-quit-wait still runs plymouth --wait"
-if grep -v '^[[:space:]]*#' "${wait_unit}" | grep -q 'plymouth --wait'; then
-	fail "plymouth-quit-wait still runs plymouth --wait"
+if grep -q 'Before=display-manager.service' "${root}/branding/image/systemd/cyberdeck-lock-auth.service"; then
+	fail "lock-auth is ordered before the display manager"
 fi
-grep -q '/usr/lib/systemd/system/plymouth-quit-wait.service' "${apply}" || fail "apply-image does not overwrite the vendor plymouth-quit-wait unit"
-grep -q 'multi-user.target.wants/plymouth-quit-wait.service' "${apply}" || fail "apply-image does not drop the plymouth-quit-wait wants link"
+if grep -q 'plymouth-quit.service' "${apply}"; then
+	fail "apply-image still replaces the vendor plymouth units"
+fi
 
 echo "cyberdeck-shutdown test passed"

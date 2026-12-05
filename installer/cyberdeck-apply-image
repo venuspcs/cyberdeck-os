@@ -289,37 +289,12 @@ if [ -x /usr/libexec/cyberdeck/cyberdeck-nomad-stop ]; then
 fi
 for drop in \
 	docker.service.d/cyberdeck-stop-timeout.conf \
-	containerd.service.d/cyberdeck-stop-timeout.conf \
-	plymouth-quit.service.d/cyberdeck-timeout.conf
+	containerd.service.d/cyberdeck-stop-timeout.conf
 do
 	if [ -f "$B/systemd/${drop}" ]; then
 		install -D -m 0644 "$B/systemd/${drop}" "/etc/systemd/system/${drop}"
 	fi
 done
-# The package wants symlink points at the vendor unit file. A copy in /etc
-# is not what that symlink loads. Overwrite the vendor unit and drop the
-# wants link. TimeoutSec=0 would otherwise hold multi-user.target forever.
-if [ -f "$B/systemd/plymouth-quit-wait.service" ]; then
-	install -m 0644 "$B/systemd/plymouth-quit-wait.service" \
-		/etc/systemd/system/plymouth-quit-wait.service
-	if [ -d /usr/lib/systemd/system ]; then
-		install -m 0644 "$B/systemd/plymouth-quit-wait.service" \
-			/usr/lib/systemd/system/plymouth-quit-wait.service
-	fi
-	rm -f /usr/lib/systemd/system/multi-user.target.wants/plymouth-quit-wait.service \
-		/etc/systemd/system/multi-user.target.wants/plymouth-quit-wait.service \
-		/etc/systemd/system/plymouth-quit-wait.service.d/cyberdeck-timeout.conf
-fi
-# Same path problem as the wait unit: the wants symlink loads the vendor
-# file, and `plymouth quit` there does not return.
-if [ -f "$B/systemd/plymouth-quit.service" ]; then
-	install -m 0644 "$B/systemd/plymouth-quit.service" \
-		/etc/systemd/system/plymouth-quit.service
-	if [ -d /usr/lib/systemd/system ]; then
-		install -m 0644 "$B/systemd/plymouth-quit.service" \
-			/usr/lib/systemd/system/plymouth-quit.service
-	fi
-fi
 if [ -f "$B/systemd/cyberdeck-iio-sensor-proxy.service" ]; then
 	install -m 0644 "$B/systemd/cyberdeck-iio-sensor-proxy.service" \
 		/etc/systemd/system/cyberdeck-iio-sensor-proxy.service

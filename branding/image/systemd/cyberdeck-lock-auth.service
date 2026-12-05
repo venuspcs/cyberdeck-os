@@ -1,12 +1,12 @@
 [Unit]
 Description=Show fingerprint and smartcard unlock only when that hardware exists
 After=systemd-udevd.service
-Before=display-manager.service
+# Do not order this before the display manager. A stuck probe held SDDM
+# for the whole QEMU boot. The PAM files are still written at boot.
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# A hung probe must not hold the display manager. The script itself returns.
 TimeoutStartSec=25
 ExecStart=/usr/sbin/cyberdeck-lock-auth
 
