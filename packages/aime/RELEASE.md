@@ -1,19 +1,10 @@
-AIME 1.0.9. Peers stay listed when a check misses, Local AI is easier to scan, and chat on Auto answers without a hidden thinking pause.
+AIME 1.0.10. The in-app updater can install a new bundle from inside the Flatpak, and Check 3rd Party Sources searches in the background with a visible status line.
 
 ## What changed
 
-- Test and Save check a peer address in the background. The window stays usable and says Testing until the check finishes.
-- A network scan only lists other machines. It does not mark them connected, and it does not warn about a shared name or a moved address. Those happen only after a successful pairing check. A scan ignores this computer's own addresses.
-- One missed check keeps a peer for 30 seconds. A wrong pairing code, or the same name as this computer, still removes it at once.
-- A dropped connection is Not answering, so you can still save the address after you confirm. It is not treated as a wrong pairing code.
-- The model database hides models that are already installed. Show installed lists them with the checkbox off. The count matches the rows on screen.
-- Local AI shows Installed Models, the model database, Installed Tools, then Tools. Installed tools stay in Installed Tools unless Show installed is on.
-- You can drag column edges in those tables. The widths are remembered. Double-click a divider to fit that column.
-- The Tools section no longer has a Find models button. Model search stays on the model database.
-- Check 3rd Party Sources is off until you tick it. Only then does AIME search the MCP Registry and Flathub. Recommended tools stay first. Nothing installs until you review the command, and API keys are not written to the install log.
-- Voicebox and Chatterbox write a run script for NVIDIA, AMD, or CPU. Piper English voice is marked installed only after the voice files are on disk.
-- Chat on Auto uses a small model that does not spend the reply on hidden thinking, and it stays loaded. If a reply is only thinking, or the model fails, the window names the model and the reason.
-- "do it", "please do", and "go ahead" approve a job that is waiting, or start the build the last reply offered. A build request writes its job file right away.
+- About → Download and install runs Flatpak on the host, so it works from inside the AIME Flatpak. The bundle path is one the host can open. After a successful install or rollback, AIME tells you to restart.
+- Ticking Check 3rd Party Sources immediately searches the MCP Registry and Flathub in the background and refreshes the Tools table. A status line says when it is searching, what it found, or why it failed.
+- A Search 3rd party sources button sits next to Refresh hardware. It is off while the box is off. Unticking hides the 3rd-party rows. Recommended tools stay first.
 
 ## Install
 
@@ -24,7 +15,7 @@ AIME 1.0.9. Peers stay listed when a check misses, Local AI is easier to scan, a
 4. Install it: `flatpak install --user @BUNDLE@`
 5. Open **AIME** from your app menu, or run `flatpak run io.github.venuspcs.AIME`.
 
-## Upgrade from 1.0.8
+## Upgrade from 1.0.9
 
 Chat, memory, and jobs stay on this computer.
 
@@ -32,7 +23,9 @@ Chat, memory, and jobs stay on this computer.
 
 `flatpak install --user @BUNDLE@`
 
-Open AIME. The About tab shows 1.0.9.
+Open AIME. The About tab shows 1.0.10.
+
+If About → Download and install failed on 1.0.9 with a missing `flatpak` command, install this bundle from a terminal the same way, or wait for this build and use Check for updates from a copy that already has the fix.
 
 Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
 

@@ -1202,7 +1202,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.9' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.0.10' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -1213,7 +1213,7 @@ class Main(QMainWindow):
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
         from update_ui import UpdatePanel
-        self.update_panel = UpdatePanel('1.0.9', w)
+        self.update_panel = UpdatePanel('1.0.10', w)
         v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')

@@ -221,6 +221,50 @@ def stage_bundle(directory, new_path):
     return current, previous if os.path.isfile(previous) else ''
 
 
+def in_flatpak():
+    return os.environ.get('AIME_FLATPAK') == '1' or os.path.exists('/.flatpak-info')
+
+
+def host_visible_path(path):
+    """Host path for a file written under the Flatpak xdg dirs (/var/data, /var/config, /var/cache)."""
+    if not isinstance(path, str) or not path:
+        return path
+    host_base = os.path.join(os.path.expanduser('~'), '.var', 'app', APP_ID)
+    for sandbox, sub in (('/var/data', 'data'), ('/var/config', 'config'), ('/var/cache', 'cache')):
+        if path == sandbox:
+            return os.path.join(host_base, sub)
+        if path.startswith(sandbox + '/'):
+            return os.path.join(host_base, sub, path[len(sandbox) + 1:])
+    return path
+
+
+def strip_flatpak_spawn(argv):
+    """Drop a leading flatpak-spawn --host prefix, including --env and -- flags."""
+    argv = list(argv or [])
+    if not argv or os.path.basename(str(argv[0])) != 'flatpak-spawn':
+        return argv
+    rest = argv[1:]
+    while rest:
+        part = rest[0]
+        if part == '--':
+            rest = rest[1:]
+            break
+        if part == '--host' or part == '--watch-bus' or str(part).startswith('--env='):
+            rest = rest[1:]
+            continue
+        break
+    return rest
+
+
+def host_flatpak_argv(argv):
+    """Run a user-level flatpak command on the host when AIME is in the sandbox."""
+    argv = strip_flatpak_spawn(argv)
+    if in_flatpak():
+        argv = [host_visible_path(part) for part in argv]
+        return ['/usr/bin/flatpak-spawn', '--host', *argv]
+    return argv
+
+
 def flatpak_bundle_argv(bundle_path):
     return ['flatpak', 'install', '--user', '--noninteractive', bundle_path]
 
@@ -230,6 +274,7 @@ def flatpak_remote_argv(remote):
 
 
 def command_is_user_level(argv):
+    argv = strip_flatpak_spawn(argv)
     text = ' '.join(argv)
     lowered = [part.lower() for part in argv]
     if any(part in ('sudo', 'pkexec', 'su', 'doas') for part in lowered):

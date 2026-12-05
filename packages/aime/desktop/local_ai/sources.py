@@ -200,15 +200,21 @@ def search_catalogs(fetch=None):
     return tools
 
 
-def collect_third_party(enabled, fetch=None, cache_file=None):
-    """No network unless the user turned third-party sources on. A failed search keeps the last cache."""
+def collect_third_party_checked(enabled, fetch=None, cache_file=None):
+    """Return (tools, error). No network unless enabled. A failed search keeps the last cache and names the error."""
     if not enabled:
-        return []
+        return [], ''
     try:
         tools = search_catalogs(fetch)
-    except Exception:
-        return read_cache(cache_file)
+    except Exception as exc:
+        return read_cache(cache_file), str(exc)[:300]
     write_cache(tools, cache_file)
+    return tools, ''
+
+
+def collect_third_party(enabled, fetch=None, cache_file=None):
+    """No network unless the user turned third-party sources on. A failed search keeps the last cache."""
+    tools, _err = collect_third_party_checked(enabled, fetch=fetch, cache_file=cache_file)
     return tools
 
 
