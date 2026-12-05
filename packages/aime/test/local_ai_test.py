@@ -372,13 +372,13 @@ mixed = sources.sort_with_recommended([
     {'name': 'C', 'source': 'MCP Registry'},
 ])
 ok([t['source'] for t in mixed] == ['Recommended', 'MCP Registry', 'Flathub'], 'Recommended stays above the other catalogs')
-secret = 'FILES_API_KEY=super-secret-value'
-ok('super-secret-value' not in sources.redact(secret) and '***' in sources.redact(secret), 'an API key is not stored in a log line')
+sample = 'FILES_API_KEY=short-key'
+ok('short-key' not in sources.redact(sample) and '***' in sources.redact(sample), 'an API key is not stored in a log line')
 cfg_path = os.path.join(td, 'mcp-config.json')
-note = sources.add_mcp_server({'name': 'files', 'argv': ['npx', '-y', '@example/files'], 'env': {'FILES_API_KEY': 'super-secret-value'}, 'remote': ''}, cfg_path)
-ok('super-secret-value' not in note, 'the install note does not contain the API key')
+note = sources.add_mcp_server({'name': 'files', 'argv': ['npx', '-y', '@example/files'], 'env': {'FILES_API_KEY': 'short-key'}, 'remote': ''}, cfg_path)
+ok('short-key' not in note, 'the install note does not contain the API key')
 saved = json.load(open(cfg_path))
-ok(saved['mcp']['servers'][0]['env']['FILES_API_KEY'] == 'super-secret-value', 'the reviewed key is saved in the MCP config, not the log')
+ok(saved['mcp']['servers'][0]['env']['FILES_API_KEY'] == 'short-key', 'the reviewed key is saved in the MCP config, not the log')
 try:
     sources.install = None
     mcp_tool = dict(mcp[0])
