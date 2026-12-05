@@ -45,10 +45,39 @@ export function writeDefaultTable(models) {
 }
 
 export function paramsB(m) {
-  const fromDetail = parseFloat(String(m.params || '').replace(/[^\d.]/g, ''))
+  const unit = text => {
+    const tagged = String(text || '').match(/(\d+(?:\.\d+)?)\s*([mMbB])\b/)
+    if (!tagged) return 0
+    const n = parseFloat(tagged[1])
+    return /m/i.test(tagged[2]) ? n / 1000 : n
+  }
+  const fromDetail = unit(m.params)
   if (fromDetail) return fromDetail
-  const n = m.model.match(/(\d+(?:\.\d+)?)\s*b\b/i); if (n) return parseFloat(n[1])
+  const bare = parseFloat(String(m.params || '').replace(/[^\d.]/g, ''))
+  if (bare) return bare
+  const named = unit(m.model)
+  if (named) return named
   return m.size ? Math.max(0.5, m.size / 0.6e9) : 7     // ~0.6 GB per billion params at Q4
+}
+
+const inflight = new Map()
+export function modelKey(name) {
+  return String(name || '').replace(/:latest$/i, '')
+}
+export function beginGeneration(name) {
+  const key = modelKey(name)
+  if (!key) return key
+  inflight.set(key, (inflight.get(key) || 0) + 1)
+  return key
+}
+export function endGeneration(name) {
+  const key = modelKey(name)
+  const left = (inflight.get(key) || 1) - 1
+  if (left <= 0) inflight.delete(key)
+  else inflight.set(key, left)
+}
+export function generationInFlight(name) {
+  return (inflight.get(modelKey(name)) || 0) > 0
 }
 
 export function profile(m) {
@@ -253,9 +282,17 @@ export async function releaseModel(ollamaBase, name) {
     await fetch(ollamaBase + '/api/generate', { method: 'POST', body: JSON.stringify({ model: name, keep_alive: 0 }), signal: AbortSignal.timeout(5000) })
   } catch { /* the request is already gone */ }
 }
-export async function unloadOthers(ollamaBase, keep) {
+export async function unloadOthers(ollamaBase, keep, { timeoutMs = 0, sleep } = {}) {
+  const pause = sleep || (ms => new Promise(r => setTimeout(r, ms)))
+  const deadline = Date.now() + Math.max(0, timeoutMs || 0)
+  let loaded = await loadedModels(ollamaBase)
+  while (loaded.some(m => modelKey(m.name) !== modelKey(keep) && generationInFlight(m.name)) && Date.now() < deadline) {
+    await pause(20)
+    loaded = await loadedModels(ollamaBase)
+  }
   const out = []
-  for (const m of await loadedModels(ollamaBase)) if (m.name !== keep) {
+  for (const m of loaded) {
+    if (modelKey(m.name) === modelKey(keep) || generationInFlight(m.name)) continue
     try { await fetch(ollamaBase + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }), signal: AbortSignal.timeout(5000) }); out.push(m.name) } catch { /* ignore */ }
   }
   return out
@@ -325,9 +362,23 @@ export function choose(cands, cls, rc = {}, { preferNot = [], minStrength = 0 } 
   if (!ok.length) return { pick: null, skipped, reason: 'no installed model fits in free memory' }
   const eff = c => c.strength + (c.remote ? 0 : local)
   let pick, why
-  if (cls.type === 'chat') {                                   // fast and small: smallest decent chat model
-    const pool = ok.filter(c => c.caps.chat && c.strength >= 1.2 && c.strength >= minStrength)
-    pick = (pool.length ? pool : ok).sort((a, b) => a.paramsB - b.paramsB || b.strength - a.strength)[0]
+  if (cls.type === 'chat') {                                   // fast and small, and not a reasoning model
+    const floor = Math.max(1.2, minStrength || 0)
+    const quiet = c => c.caps.chat && !c.caps.reason
+    const bySize = list => list.sort((a, b) => a.paramsB - b.paramsB || b.strength - a.strength)
+    const pool = ok.filter(c => quiet(c) && c.strength >= floor)
+    pick = pool.length ? bySize(pool)[0] : null
+    if (!pick) {
+      for (const name of ['llama3.2:3b', 'llama3.1:8b']) {
+        pick = ok.find(c => c.model === name && !c.caps.reason)
+        if (pick) break
+      }
+    }
+    if (!pick) {
+      const any = ok.filter(quiet)
+      pick = any.length ? bySize(any)[0] : null
+    }
+    if (!pick) return { pick: null, skipped, reason: 'no non-reasoning chat model is installed', stronger: [], ranked: ok }
     why = 'conversation → fast small chat model'
   } else {
     const pool = ok.filter(c => c.caps.tools && c.strength >= minStrength); const base = pool.length ? pool : ok

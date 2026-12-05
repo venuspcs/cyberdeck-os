@@ -3,7 +3,7 @@ import { isConversational, CHAT_SYSTEM, requestedTests, missingRequestedTests } 
 import { pairingAcceptable, pairingProblem, newPairingSecret } from '../src/pairing.mjs'
 import { normalizeToolArguments } from '../src/toolfix.mjs'
 import { Router, resolveProvider, isAgentModel } from '../src/router.mjs'
-import { goRequest, chooseGoModel, dedupeChain, chatPrefix, tidySummary, summaryWithSteps, formatJobLog, statusRequest } from '../src/jobtext.mjs'
+import { goRequest, chooseGoModel, dedupeChain, chatPrefix, tidySummary, summaryWithSteps, formatJobLog, statusRequest, taskFromOffer } from '../src/jobtext.mjs'
 import { isListedProject } from '../src/guard.mjs'
 import { rowsFromCatalog, pullAllowed } from '../src/discover.mjs'
 
@@ -28,6 +28,16 @@ assert.equal(swapped.model.provider, 'ollama')
 assert.equal(swapped.chain[0].model, 'qwen3:14b')
 assert.equal(goRequest('go qwen3:14b').model, 'qwen3:14b')
 assert.equal(goRequest('go ahead').model, '')
+assert.equal(goRequest('do it').go, true)
+assert.equal(goRequest('please do').go, true)
+assert.equal(goRequest('please do it').go, true)
+const offer = taskFromOffer([
+  { role: 'user', content: 'build a notes app in python' },
+  { role: 'assistant', content: "I'll build that for you." },
+  { role: 'user', content: 'do it' },
+], 'do it')
+assert.equal(offer, 'build a notes app in python')
+assert.equal(taskFromOffer([{ role: 'assistant', content: 'Hello there.' }, { role: 'user', content: 'do it' }], 'do it'), '')
 
 const providers = { ollama: { kind: 'ollama', baseURL: 'http://127.0.0.1:9/v1' } }
 const router = new Router({ providers, defaultModel: { provider: 'auto', model: 'auto' } }, { get() { return null } })

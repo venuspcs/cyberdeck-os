@@ -5,8 +5,8 @@ Security policy: this app runs as your user and never as root. The only privileg
 you explicitly approved, through an interactive pkexec prompt. By default the password is asked every time and nothing is cached.
 An opt-in Settings switch can remember the password in RAM only, with a timer, and only for AIME install/update/repair via the
 allowlisted helper. Chat, the coding agent, and agent root dialogs never use a remembered password."""
-import atexit, json, os, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
-from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name, apply_still_delta, go_message, model_from_choice, pairing_label, busy_count
+import atexit, json, os, re, shlex, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, urllib.error
+from idle_poll import poll_fingerprint, poll_interval_ms, poll_is_active, model_name, apply_still_delta, apply_chat_delta, finish_chat_text, read_chat_delta, go_message, model_from_choice, pairing_label, busy_count
 from peerstatus import address_rejected, lockout_message, move_prompt, peer_target_error, probe_message, same_name_warning, save_anyway_prompt
 from promptgate import allow_prompt, append_audit, note_root_requests, purpose_for_helper, purpose_for_request
 from PyQt6.QtCore import QEvent, QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
@@ -81,15 +81,25 @@ def bg(fn, cb=None):
 
 class ChatStream(QThread):
     delta = pyqtSignal(str)
+    thought = pyqtSignal(str)
     finished_ok = pyqtSignal(str)
 
-    def __init__(self, model, text, voice=False):
-        super().__init__(); self.model, self.text, self.voice = model, text, voice
+    def __init__(self, model, text, voice=False, history=None):
+        super().__init__()
+        self.model, self.text, self.voice = model, text, voice
+        self.history = history or []
+        self.shown_model = ''
+        self.saw_content = False
+        self.saw_thinking = False
+        self.reason = ''
 
     def run(self):
         err = ''
         try:
-            body = json.dumps({'model': self.model, 'stream': True, 'messages': [{'role': 'user', 'content': self.text}], **({'aime_voice': True} if self.voice else {})}).encode()
+            messages = list(self.history)
+            if not messages or messages[-1].get('role') != 'user' or messages[-1].get('content') != self.text:
+                messages.append({'role': 'user', 'content': self.text})
+            body = json.dumps({'model': self.model, 'stream': True, 'messages': messages, **({'aime_voice': True} if self.voice else {})}).encode()
             req = urllib.request.Request(API + '/v1/chat/completions', data=body, headers=api_headers())
             with urllib.request.urlopen(req, timeout=120) as r:
                 for raw in r:
@@ -97,11 +107,34 @@ class ChatStream(QThread):
                     if not line.startswith('data:'): continue
                     data = line[5:].strip()
                     if data == '[DONE]': break
-                    try: d = json.loads(data)['choices'][0]['delta'].get('content')
+                    try: event = json.loads(data)
                     except Exception: continue
-                    if d: self.delta.emit(d)
+                    kind, piece, model = read_chat_delta(event)
+                    if model and not str(model).startswith('aime-agent'):
+                        self.shown_model = str(model).split('/')[-1]
+                    if kind == 'thinking' and piece:
+                        self.saw_thinking = True
+                        label = (self.shown_model + ': thinking…') if self.shown_model else 'thinking…'
+                        self.thought.emit(label)
+                    elif kind == 'content' and piece:
+                        self.saw_content = True
+                        if not self.shown_model:
+                            found = re.search(r'\*\*([^*]+)\*\*', piece)
+                            if found: self.shown_model = found.group(1).split('/')[-1]
+                        self.delta.emit(piece)
+        except urllib.error.HTTPError as e:
+            self.reason = f'HTTP {e.code}'
+            err = self.reason
+        except TimeoutError:
+            self.reason = 'timed out'
+            err = self.reason
         except Exception as e:
-            err = str(e)
+            msg = str(e)
+            low = msg.lower()
+            if 'timed out' in low or 'timeout' in low: self.reason = 'timed out'
+            elif 'cancel' in low: self.reason = 'cancelled'
+            else: self.reason = msg or 'the stream ended with no answer'
+            err = self.reason
         self.finished_ok.emit(err)
 
 
@@ -508,18 +541,27 @@ class Main(QMainWindow):
         if show_user:
             self._conversation = True
             self.turns.append(self._turn('user', text))
+        history = [{'role': t['role'], 'content': t['text']} for t in self.turns if t.get('text', '').strip() and t.get('role') in ('user', 'assistant')]
         turn = self._turn('assistant', ''); self.turns.append(turn)
-        s = ChatStream(f'aime-agent/{self.project()}', text, voice); self.streams.append(s)
+        s = ChatStream(f'aime-agent/{self.project()}', text, voice, history); self.streams.append(s)
         if self.jv: self.jv.feed_user(text, voice) if show_user else self.jv.new_turn(voice)
         def on_delta(d):
-            turn['text'] = apply_still_delta(turn['text'], d); self.render()
+            if d and '⏳ still working' in d:
+                turn['text'] = apply_still_delta(turn['text'], d)
+            else:
+                turn['text'] = apply_chat_delta(turn['text'], d)
+            self.render()
             if self.jv: self.jv.feed_ai(turn['text'])
+        def on_thought(d):
+            turn['text'] = apply_chat_delta(turn['text'], d, thinking=True); self.render()
         def on_done(err):
-            if err: turn['text'] += f'\n\n⚠️ connection problem: {err}'
+            if s.saw_content and err:
+                turn['text'] += f'\n\n⚠️ connection problem: {err}'
+            elif not s.saw_content:
+                turn['text'] = finish_chat_text(turn['text'], s.shown_model, s.reason or err, s.saw_content, s.saw_thinking)
             if self.jv: self.jv._last_text = turn['text']; self.jv.end_turn()
-            if not turn['text'].strip(): turn['text'] = '_(no reply)_'
             self.render(); self.save(); self.streams.remove(s) if s in self.streams else None
-        s.delta.connect(on_delta); s.finished_ok.connect(on_done); s.start(); self.render()
+        s.delta.connect(on_delta); s.thought.connect(on_thought); s.finished_ok.connect(on_done); s.start(); self.render()
 
     def _turn(self, role, text):
         return {'role': role, 'text': text, 'at': time.time()}

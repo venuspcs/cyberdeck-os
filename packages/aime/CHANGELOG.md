@@ -2,6 +2,7 @@
 
 ## 1.0.9
 
+- Chat on Auto uses a small model that does not hide a long thinking step, and it stays loaded. A reply that is only thinking, or that fails, names the model and the reason. "do it", "please do", and "go ahead" start a job that is waiting, or the build the last reply offered. A build request writes its job file right away. An 800M model is counted as 0.8B.
 - Test and Save on the Add peer dialog, and Test on a saved peer, check the address in the background. The window stays usable. The buttons are off and the page says Testing until the check finishes.
 - The Tools section no longer has a Find models button. Model search stays in the Model database section.
 - Local AI shows Installed Models, then the model database, then Installed Tools, then Tools. Tools that are already installed stay in Installed Tools unless Show installed is on.

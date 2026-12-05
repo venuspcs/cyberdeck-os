@@ -79,6 +79,51 @@ def apply_still_delta(text, delta):
     return (text or '') + (delta or '')
 
 
+def read_chat_delta(event):
+    """Ollama puts hidden reasoning in delta.reasoning and the answer in delta.content."""
+    if not isinstance(event, dict):
+        return ('', '', '')
+    choice = (event.get('choices') or [{}])[0] or {}
+    delta = choice.get('delta') or {}
+    content = delta.get('content') or ''
+    reasoning = delta.get('reasoning') or delta.get('thinking') or ''
+    model = event.get('model') or ''
+    if content:
+        return ('content', content, model)
+    if reasoning:
+        return ('thinking', reasoning, model)
+    return ('', '', model)
+
+
+def apply_chat_delta(text, delta, thinking=False):
+    """A thinking note is replaced. The answer replaces that note instead of sitting under it."""
+    import re
+    if thinking:
+        line = (delta or 'thinking…').strip() or 'thinking…'
+        if 'thinking…' not in line:
+            line = line + ' thinking…'
+        body = text or ''
+        if 'thinking…' in body:
+            return re.sub(r'(?m)^.*thinking….*$', line, body, count=1)
+        return line
+    body = re.sub(r'(?m)^.*thinking….*\n?', '', text or '')
+    return body + (delta or '')
+
+
+def finish_chat_text(text, model='', reason='', saw_content=False, saw_thinking=False):
+    """An empty stream names the model and why. It never says there was no reply."""
+    import re
+    name = (model or 'the model').strip() or 'the model'
+    if saw_content:
+        body = re.sub(r'(?m)^.*thinking….*\n?', '', text or '')
+        if body.strip():
+            return body
+    why = (reason or '').strip()
+    if not why:
+        why = 'thinking only' if saw_thinking else 'the stream ended with no answer'
+    return f'{name}: {why}'
+
+
 def model_name(model):
     """A job model may be {provider, model} or a plain string left by an older write."""
     provider, name = model_parts(model)

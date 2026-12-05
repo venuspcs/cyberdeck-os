@@ -18,7 +18,7 @@ import { buildId } from './buildid.mjs'
 import { loadSessionToken, bearerMatches, tokenEquals, cookieValue, newJobToken } from './apitoken.mjs'
 import { appendAudit, splitRootRequests } from './rootqueue.mjs'
 import { pairingAcceptable, pairingProblem, newPairingSecret } from './pairing.mjs'
-import { goRequest, statusRequest, chooseGoModel, dedupeChain, chatPrefix, summaryWithSteps, tidySummary, formatJobLog, jobLogName, LIGHT_PEER_TIMEOUT_MS, activeJobReport } from './jobtext.mjs'
+import { goRequest, statusRequest, chooseGoModel, dedupeChain, chatPrefix, summaryWithSteps, tidySummary, formatJobLog, jobLogName, LIGHT_PEER_TIMEOUT_MS, activeJobReport, taskFromOffer, wantsNewProject } from './jobtext.mjs'
 import { discoverResult, parseHfModels, readHfCache, writeHfCache, pullAllowed, formatPullLine, removalPlan } from './discover.mjs'
 import { formatLocal } from './localtime.mjs'
 import { readMemoryNotes, withMemory } from './memory.mjs'
@@ -194,13 +194,14 @@ function failJob(job, text) {
   job.result = text || job.result || 'The job failed before it recorded a result.'
   emit(job, { type: 'error', text: job.result })
   writeJobLog(job)
+  saveJob(job)
   return job
 }
 
 
 // ---------- auto routing helpers ----------
 async function prepareLocal(m) {        // unload whatever else is loaded, return the model id to use for agent runs
-  if (m.provider === 'ollama') { const un = await M.unloadOthers(ollamaBase(), m.model); return { unloaded: un } }
+  if (m.provider === 'ollama') { const un = await M.unloadOthers(ollamaBase(), m.model, { timeoutMs: 15000 }); return { unloaded: un } }
   if (m.provider.startsWith('peer:')) { const peer = peers.get(m.provider.slice(5)); if (peer) try { await peerFetch(cfg, peer.url + '/api/unload', { method: 'POST', body: { keep: m.model } }) } catch {} }
   return { unloaded: [] }
 }
@@ -411,6 +412,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
   const excluded = excludeMatcher(excl)
   const job = { id: randomUUID(), project: name, task, model: project.model, node: cfg.nodeName, status: 'pending', events: [], started: Date.now(), exclude: excl, clientId: clientId || null, steps: Array.isArray(steps) ? steps : null, assignment: assignment || '', readOnly: readOnlyJob(name, readOnly) }
   jobs.set(job.id, job)
+  saveJob(job)
   let routed = null
   if (project.auto && !explicit) routed = await routeFor(task, false, excluded)
   const target = routed && ['auto', 'local'].includes(project.runOn) ? null : pickNode(project)
@@ -748,6 +750,15 @@ async function agentCompletion(b, res) {
     else decide(waiting, decision)
     return followJob(waiting, b, res, true, true)
   }
+  if (!waiting && goRequest(t1)) {
+    const offered = taskFromOffer(b.messages, t1)
+    if (offered) {
+      const projectName = wantsNewProject(offered) || wantsNewProject(t1) ? offered.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || name : name
+      const started = await startJob({ project: projectName, task: offered })
+      if (!started || started.status === 'error' || started.status === 'cancelled') return replyText(b, res, started?.result || 'The job did not start.')
+      return followJob(started, b, res, false)
+    }
+  }
   const exM = t1.length <= 80 && t1.match(/^\/?(?:exclude|without|skip|don'?t use|do not use)\s+(.+?)\s*[.!]*$/i)
   const exNames = exM ? exM[1].split(/\s*(?:,|\band\b|\s)\s*/i).filter(Boolean) : []
   if (exM && exNames.length && exNames.every(n => /^[\w.:\/-]+$/.test(n))) {
@@ -788,8 +799,10 @@ async function agentCompletion(b, res) {
     }
     const { aime_voice, ...rest } = b
     const notes = readMemoryNotes()
+    const chatOpts = { keepAlive: '15m', think: false }
+    if (!proj.auto && M.profile({ model: m.model }).caps.reason) delete chatOpts.think
     if (voice) {
-      try { return await router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(voiceSystem(), notes) }, ...history.slice(-6)], tools: undefined }, res, {}) }
+      try { return await router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(voiceSystem(), notes) }, ...history.slice(-6)], tools: undefined }, res, chatOpts) }
       catch (e) {
         console.error('voice: model request failed:', e?.message || e)
         if (!res.headersSent) return replyText(b, res, 'I heard you, but the model did not answer. Ollama is not reachable.')
@@ -797,7 +810,7 @@ async function agentCompletion(b, res) {
       }
     }
     const shown = chatPrefix(prefix)
-    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(CHAT_SYSTEM, notes) }, ...history], tools: undefined }, res, shown ? { prefix: '*' + shown.replace(/\n/g, '*  \n*') + '*' } : {})
+    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(CHAT_SYSTEM, notes) }, ...history], tools: undefined }, res, { ...chatOpts, ...(shown ? { prefix: '*' + shown.replace(/\n/g, '*  \n*') + '*' } : {}) })
   }
   let job
   if (sm) {                                            // reattach to a running or finished job
@@ -825,7 +838,8 @@ async function followJob(job, b, res, reattached, quiet = false) {
       res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' })
       res.socket?.setNoDelay(true); res.flushHeaders?.(); res.write(': stream open\n\n')
       const stateLabel = job.awaiting ? 'waiting for you' : (job.status === 'pending' ? 'starting' : job.status)
-      chunk(`*AIME job ${id8} on ${job.node} (${job.model.provider}/${job.model.model})${reattached ? ` - ${stateLabel}` : ''}*  \n`)
+      const lead = !reattached && job.status !== 'error' && job.status !== 'cancelled' ? `Starting job ${id8} in ${job.project}. ` : ''
+      chunk(`*${lead}AIME job ${id8} on ${job.node} (${job.model?.provider || ''}/${job.model?.model || ''})${reattached ? ` - ${stateLabel}` : ''}*  \n`)
       const ctx = {}; job.subs ||= new Set()
       sub = ev => { const l = progressLine(ev, ctx); if (l) say(l) }
       const past = quiet ? [] : reattached && !job.awaiting ? job.events.slice(-8) : job.events
