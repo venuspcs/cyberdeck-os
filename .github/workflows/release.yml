@@ -159,8 +159,7 @@ jobs:
           fi
           sums=""
           for iso in "${isos[@]}"; do
-            base=$(basename "${iso}")
-            case "${base}" in
+            case "${iso}" in
               *lite*) name=cyberdeck-os-amd64-lite.hybrid.iso ;;
               *) name=cyberdeck-os-amd64-full.hybrid.iso ;;
             esac
