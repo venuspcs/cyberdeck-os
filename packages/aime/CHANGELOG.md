@@ -3,6 +3,7 @@
 ## 1.0.9
 
 - Test and Save on the Add peer dialog, and Test on a saved peer, check the address in the background. The window stays usable. The buttons are off and the page says Testing until the check finishes.
+- One missed check does not remove a peer. It stays for 30 seconds after it was last seen. A wrong pairing code, or the same name as this computer, still removes it at once.
 - A network scan only lists other machines. It does not mark them connected, and it does not warn that two machines share a name or that a machine moved. Those happen only after a successful pairing check. A scan ignores this computer's own addresses, so scanning alone never says both machines have the same name.
 - A computer that fails the pairing handshake too many times is blocked for 10 minutes, then it can try again. A successful handshake clears that block. Typing the pairing code again clears every block. The Peers page names the address and how many minutes are left.
 - Add peer checks the address before it saves. This computer's own addresses, loopback, addresses that are not on the local network, and bad ports are refused. AIME then tries the address and says whether it connected, whether nothing answered, or whether the pairing code does not match. An address that does not answer can still be saved, after you confirm.

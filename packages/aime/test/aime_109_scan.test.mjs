@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { discoveryOwnAddresses, scanResponse } = await import('../src/peerscan.mjs')
-const { Peers } = await import('../src/peers.mjs')
+const { Peers, judgeProbe } = await import('../src/peers.mjs')
 
 const dot = (...parts) => parts.join('.')
 const mine = dot(192, 168, 4, 20)
@@ -43,5 +43,25 @@ const server = fs.readFileSync(path.join(ROOT, 'src', 'server.mjs'), 'utf8')
 const scan = server.slice(server.indexOf("p === '/api/peers/scan'"))
 assert.equal(scan.includes('noteIdentity'), false)
 assert.match(scan, /scanResponse\(/)
+
+const saved = 'https://' + other + ':8766'
+const peerCfg = { nodeName: 'Rig', apiKey: 'ab'.repeat(32), peers: { allow: [saved], names: { [saved]: 'Desk' } } }
+const live = new Peers(peerCfg)
+const seenAt = 5_000_000
+live.map.set(saved, { name: 'Desk', url: saved, seen: seenAt, verified: true })
+const missed = judgeProbe({ nodeName: 'Rig', names: peerCfg.peers.names, url: saved, errorKind: 'unreachable' })
+live.recordProbe(saved, missed, null)
+assert.equal(live.map.has(saved), true)
+assert.equal(live.list(seenAt + 29000).length, 1)
+assert.equal(live.list(seenAt + 30000).length, 0)
+assert.equal(live.map.has(saved), false)
+live.map.set(saved, { name: 'Desk', url: saved, seen: seenAt, verified: true })
+const wrong = judgeProbe({ nodeName: 'Rig', names: peerCfg.peers.names, url: saved, errorKind: 'mismatch' })
+live.recordProbe(saved, wrong, null)
+assert.equal(live.map.has(saved), false)
+live.map.set(saved, { name: 'Rig', url: saved, seen: seenAt, verified: true })
+const named = judgeProbe({ nodeName: 'Rig', names: peerCfg.peers.names, url: saved, info: { name: 'Rig' } })
+live.recordProbe(saved, named, { name: 'Rig' })
+assert.equal(live.map.has(saved), false)
 
 console.log('PASS aime scan is not a handshake')

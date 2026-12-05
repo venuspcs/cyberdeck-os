@@ -49,9 +49,9 @@ export function judgeProbe({ nodeName, names, url, info, errorKind }) {
 
 export class Peers {
   constructor(cfg) { this.cfg = cfg; this.map = new Map(); this.outcomes = new Map(); this.moves = new Map(); this.sameName = null }
-  list() {
-    const now = Date.now()
-    return [...this.map.values()].filter(p => p.verified && now - p.seen < 30000 && peerAllowed(this.cfg, p.url))
+  list(now = Date.now()) {
+    for (const [origin, p] of [...this.map]) if (!p || now - p.seen >= 30000) this.map.delete(origin)
+    return [...this.map.values()].filter(p => p.verified && peerAllowed(this.cfg, p.url))
   }
   get(name) {
     const hits = this.list().filter(p => p.name === name)
@@ -92,8 +92,17 @@ export class Peers {
     const judged = judgeProbe({
       nodeName: this.cfg.nodeName, names: this.cfg.peers?.names || {}, url: origin, info, errorKind
     })
+    this.recordProbe(origin, judged, info)
+  }
+  // One missed probe keeps the last good sighting for 30 seconds.
+  // A code mismatch or the same machine name drops it at once.
+  recordProbe(origin, judged, info) {
     this._keepJudgement(origin, judged)
-    if (!judged.keep) { this.map.delete(origin); return }
+    if (!judged.keep) {
+      if (judged.status === 'mismatch' || judged.sameName) this.map.delete(origin)
+      return
+    }
+    if (!info?.name) return
     for (const p of this.map.values()) if (p.url !== origin && p.name === info.name && Date.now() - p.seen < 30000) return
     this.map.set(origin, {
       name: info.name, url: origin, models: Array.isArray(info.models) ? info.models : [],
