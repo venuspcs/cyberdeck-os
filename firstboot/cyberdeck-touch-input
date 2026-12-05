@@ -8,6 +8,7 @@ system and once on the installed system's first boot.
 """
 
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -34,6 +35,54 @@ def parse_devices(text):
         if "touchscreen" in lowered or "touch screen" in lowered:
             touch = True
     return touch, keyboard
+
+
+def parse_udev(text):
+    """True when any udev input device has ID_INPUT_TOUCHSCREEN=1."""
+    for block in text.split("\n\n"):
+        for line in block.splitlines():
+            if line.strip() == "E: ID_INPUT_TOUCHSCREEN=1":
+                return True
+    return False
+
+
+def udev_text():
+    override = os.environ.get("CYBERDECK_UDEV_DB")
+    if override:
+        try:
+            return Path(override).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+    try:
+        result = subprocess.run(
+            ["udevadm", "info", "--export-db"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout or ""
+
+
+def detect():
+    touch, keyboard = parse_devices(device_text())
+    # Many touchscreens are named only by vendor (ELAN9008, ILITEK, Wacom
+    # HID ... Finger). udev's input_id marks them ID_INPUT_TOUCHSCREEN.
+    if not touch and parse_udev(udev_text()):
+        touch = True
+    return touch, keyboard
+
+
+def calibration_lines(output):
+    """The xinput commands xinput_calibrator printed, nothing else."""
+    lines = []
+    for line in (output or "").splitlines():
+        line = line.strip()
+        if line.startswith("xinput ") and ";" not in line and "|" not in line and "&" not in line and "`" not in line and "$(" not in line:
+            lines.append(line)
+    return lines
 
 
 def enable_keyboard(touch, keyboard):
@@ -66,12 +115,45 @@ def live_session():
     return "boot=live" in cmdline or Path("/run/live").exists()
 
 
+def state_dir():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(Path.home(), ".local", "state")
+    return Path(base) / "cyberdeck"
+
+
 def stamp_path():
     override = os.environ.get("CYBERDECK_TOUCH_STAMP")
     if override:
         return Path(override)
+    # The autostart runs as the desktop user, who cannot write /var/lib.
     name = "touch-calibrated.live" if live_session() else "touch-calibrated.installed"
-    return Path("/var/lib/cyberdeck") / name
+    return state_dir() / name
+
+
+def saved_calibration():
+    override = os.environ.get("CYBERDECK_TOUCH_SAVED")
+    if override:
+        return Path(override)
+    return state_dir() / "touch-calibration.xinput"
+
+
+def apply_saved(path):
+    try:
+        lines = calibration_lines(path.read_text(encoding="utf-8"))
+    except OSError:
+        return 0
+    applied = 0
+    for line in lines:
+        if os.environ.get("CYBERDECK_TOUCH_DRY") == "1":
+            print("RUN " + line)
+            applied += 1
+            continue
+        try:
+            result = subprocess.run(shlex.split(line), check=False, timeout=10)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0:
+            applied += 1
+    return applied
 
 
 def self_test():
@@ -117,6 +199,50 @@ H: Handlers=kbd event2
     touch4, keyboard4 = parse_devices(screen_and_video)
     assert touch4 and not keyboard4
     assert enable_keyboard(touch4, keyboard4)
+    udev = """P: /devices/platform/AMDI0010:00/i2c-0/i2c-ELAN9008:00/0018:04F3:2C1C.0001/input/input5
+E: ID_INPUT=1
+E: ID_INPUT_TOUCHSCREEN=1
+
+P: /devices/LNXSYSTM:00/LNXPWRBN:00/input/input2
+E: ID_INPUT=1
+E: ID_INPUT_KEY=1
+"""
+    assert parse_udev(udev)
+    assert not parse_udev("E: ID_INPUT_KEY=1\n")
+    sample_out = """Calibrating standard Xorg driver "ELAN9008:00 04F3:2C1C"
+xinput set-int-prop "ELAN9008:00 04F3:2C1C" "Evdev Axis Calibration" 32 30 4060 25 4070
+xinput set-int-prop "x" "y" 8 1; rm -rf /
+echo hi
+"""
+    got = calibration_lines(sample_out)
+    assert got == ['xinput set-int-prop "ELAN9008:00 04F3:2C1C" "Evdev Axis Calibration" 32 30 4060 25 4070'], got
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["CYBERDECK_TOUCH_DRY"] = "1"
+        os.environ["XDG_STATE_HOME"] = tmp
+        os.environ.pop("CYBERDECK_TOUCH_STAMP", None)
+        os.environ.pop("CYBERDECK_TOUCH_SAVED", None)
+        assert str(stamp_path()).startswith(tmp)
+        saved = Path(tmp) / "saved"
+        saved.write_text(sample_out, encoding="utf-8")
+        assert apply_saved(saved) == 1
+        # A failed or closed calibrator writes no stamp.
+        fake = Path(tmp) / "fake-calibrator"
+        fake.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        fake.chmod(0o755)
+        devs = Path(tmp) / "devices"
+        devs.write_text(only_touch, encoding="utf-8")
+        os.environ["CYBERDECK_INPUT_DEVICES"] = str(devs)
+        os.environ["CYBERDECK_TOUCH_TOOL"] = str(fake)
+        os.environ["CYBERDECK_TOUCH_SAVED"] = str(Path(tmp) / "none")
+        os.environ["DISPLAY"] = ":99"
+        os.environ["CYBERDECK_TOUCH_MODE"] = "installed"
+        apply()
+        assert not stamp_path().exists()
+        fake.write_text("#!/bin/sh\n" + "echo 'xinput set-int-prop \"T\" \"Evdev Axis Calibration\" 32 1 2 3 4'\n", encoding="utf-8")
+        apply()
+        assert stamp_path().exists()
+        assert (Path(tmp) / "none").exists()
     assert calibrate(True)
     assert not calibrate(False)
     assert not enable_keyboard(False, False)
@@ -125,7 +251,7 @@ H: Handlers=kbd event2
 
 
 def apply():
-    touch, keyboard = parse_devices(device_text())
+    touch, keyboard = detect()
     if enable_keyboard(touch, keyboard) and os.environ.get("CYBERDECK_TOUCH_DRY") != "1":
         if Path("/usr/bin/kwriteconfig6").is_file():
             subprocess.run(
@@ -147,23 +273,37 @@ def apply():
     if not calibrate(touch):
         print("touch calibration skipped: no touchscreen")
         return
+    saved = saved_calibration()
+    if saved.exists():
+        print("touch calibration re-applied: %d setting(s)" % apply_saved(saved))
     stamp = stamp_path()
     if stamp.exists():
         print("touch calibration already ran")
         return
-    tool = "/usr/bin/xinput_calibrator"
-    ran = False
-    if os.environ.get("DISPLAY") and Path(tool).is_file() and os.environ.get("CYBERDECK_TOUCH_DRY") != "1":
-        result = subprocess.run([tool], check=False)
-        ran = result.returncode == 0
-        print("touch calibration exit %s" % result.returncode)
-    else:
-        print("touch calibration tool is not available")
+    tool = os.environ.get("CYBERDECK_TOUCH_TOOL", "/usr/bin/xinput_calibrator")
+    if not (os.environ.get("DISPLAY") and Path(tool).is_file()):
+        print("touch calibration tool is not available; will try again next login")
+        return
+    result = subprocess.run(
+        [tool, "--output-type", "xinput"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print("touch calibration exit %s" % result.returncode)
+    lines = calibration_lines(result.stdout)
+    if result.returncode != 0 or not lines:
+        # Closed or failed: no stamp, so the next login asks again.
+        print("touch calibration not saved; will try again next login")
+        return
     try:
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print("touch calibration applied: %d setting(s)" % apply_saved(saved))
         stamp.parent.mkdir(parents=True, exist_ok=True)
-        stamp.write_text("ran\n" if ran else "skipped\n", encoding="utf-8")
+        stamp.write_text("ran\n", encoding="utf-8")
     except OSError as exc:
-        print("touch calibration stamp was not written: %s" % exc)
+        print("touch calibration was not saved: %s" % exc)
 
 
 def main():
