@@ -392,6 +392,21 @@ PY
 		echo "Gamer page must not preselect anything" >&2
 		exit 1
 	fi
+	node=$(install_pkg nodejs)
+	printf '%s\n' "${node}" | grep -q '/usr/sbin/cyberdeck-ai-tools --node'
+	if grep -q 'id: ghidra' "${root}/installer/calamares/modules/packagechooser@aitools.conf"; then
+		echo "Ghidra is still an Install Extras row, not an installer AI Tools row" >&2
+		exit 1
+	fi
+	if ! grep -q 'id: nodejs' "${root}/installer/calamares/modules/packagechooser@aitools.conf"; then
+		echo "AI Tools page does not offer nodejs" >&2
+		exit 1
+	fi
+	if install_pkg winapps >/dev/null 2>"${tmp}/winapps.err"; then
+		echo "WinApps installed without a pinned source" >&2
+		exit 1
+	fi
+	grep -q 'refusing winapps' "${tmp}/winapps.err"
 	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
 	rm -rf "${tmp}"
 	echo "extras install self-test passed"

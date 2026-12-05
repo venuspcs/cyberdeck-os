@@ -18,6 +18,7 @@ WARNING = "For Testing Purposes Only - use only on your own hardware and network
 # instance id, which this tree already uses for packagechooser_packagechooser.
 SECTION_KEYS = [
     "packagechooser_gamer",
+    "packagechooser_aitools",
 ]
 
 

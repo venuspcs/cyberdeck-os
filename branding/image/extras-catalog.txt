@@ -12,7 +12,7 @@ Graphics	krita	krita	existing	krita			https://krita.org	Drawing and painting
 Video	kdenlive	kdenlive	existing	kdenlive			https://kdenlive.org	Video editor			
 Audio	audacity	audacity	existing	audacity			https://www.audacityteam.org	Audio editor			
 Ham	gqrx-sdr	gqrx-sdr	existing	gqrx-sdr			https://www.gqrx.dk	Software radio receiver			
-AI	nodejs	nodejs	existing	nodejs			https://nodejs.org	Node.js 24, DeepSeek Harness, and REA			
+AI	nodejs	nodejs	existing	nodejs			https://nodejs.org	Node.js 24, DeepSeek Harness, and REA			aitools
 AI	ghidra	ghidra	existing	ghidra			https://ghidra-sre.org	Reverse-engineering suite			
 Security	artex	artex_(testing_only)	existing	artex				Testing only. The warning must be accepted.			
 Utility	virtualbox-7.2	virtualbox-7.2	existing	virtualbox-7.2			https://www.virtualbox.org	Virtual machines			
@@ -24,3 +24,4 @@ Gamer	cartridges	Cartridges	flatpak	page.kramo.Cartridges	Large download		https:
 Gamer	itch	itch app	flatpak	io.itch.itch	Large download		https://itch.io/app	The itch.io app.			gamer
 Gamer	windows-launchers	Windows game launchers (via Lutris)	flatpak	net.lutris.Lutris	Large download		https://lutris.net	Installs Lutris and a shortcut to the Battle.net, EA app, Ubisoft Connect, and Rockstar pages.			gamer
 Gamer	epic-launcher	Epic Games Store	disabled	https://launcher.epicgames.com/	96 MB		https://launcher.epicgames.com/	Coming when Epic publishes a stable package. The preview deb has no pinned checksum.		planned	gamer
+AI	winapps	WinApps	disabled				https://github.com/winapps-org/winapps	Planned. Docker compose and the WinApps client need pinned checksums, a Windows licence, and KVM. Not selectable.		planned	aitools
