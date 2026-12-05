@@ -926,8 +926,13 @@ class Main(QMainWindow):
             line = QWidget(); h = QHBoxLayout(line); h.setContentsMargins(0, 0, 0, 0)
             status = peer.get('status') or 'Not answering'
             lab = QLabel(f"{peer.get('name') or 'unnamed'}  {peer.get('url')}  {status}"); lab.setWordWrap(True); h.addWidget(lab, 1)
-            for text, fn in (('Test', lambda p=peer: self.test_peer(p)), ('Edit', lambda p=peer: self.peer_dialog(p)), ('Remove', lambda p=peer: self.remove_peer(p))):
-                b = QPushButton(text); b.clicked.connect(fn); h.addWidget(b)
+            for text, fn in (('Test', None), ('Edit', lambda p=peer: self.peer_dialog(p)), ('Remove', lambda p=peer: self.remove_peer(p))):
+                b = QPushButton(text)
+                if text == 'Test':
+                    b.clicked.connect(lambda _=False, p=peer, btn=b: self.test_peer(p, btn))
+                else:
+                    b.clicked.connect(fn)
+                h.addWidget(b)
             self.peer_rows.addWidget(line)
         self._peer_sig = (
             tuple((p.get('url'), p.get('name'), p.get('status')) for p in saved if isinstance(p, dict)),
@@ -1031,13 +1036,6 @@ class Main(QMainWindow):
         for b in (test, save, cancel): buttons.addWidget(b)
         f.addRow(buttons)
         out = {'ok': False}
-        def probe():
-            return self._probe_address(addr.text().strip(), code.text().strip())
-        def do_test():
-            res = probe()
-            if res.get('ok') and res.get('name') and not name.text().strip(): name.setText(res['name'])
-            box = QMessageBox.information if res.get('ok') else QMessageBox.warning
-            box(d, 'AIME', probe_message(res))
         def commit():
             body = {'add': {'url': addr.text().strip(), 'name': name.text().strip()}}
             if code.text().strip(): body['apiKey'] = code.text().strip()
@@ -1047,19 +1045,26 @@ class Main(QMainWindow):
             except Exception as e:
                 QMessageBox.warning(d, 'AIME', str(e)[:300]); return False
             out['ok'] = True; d.accept(); return True
+        def do_test():
+            def show(res):
+                if res.get('ok') and res.get('name') and not name.text().strip(): name.setText(res['name'])
+                box = QMessageBox.information if res.get('ok') else QMessageBox.warning
+                box(d, 'AIME', probe_message(res))
+            self._probe_later(addr.text().strip(), code.text().strip(), show, (test, save), hint)
         def do_save():
-            res = probe()
-            text = probe_message(res)
-            if res.get('reason') == 'mismatch':
-                QMessageBox.warning(d, 'AIME', text); return
-            if not res.get('ok') and (res.get('reason') == 'rejected' or address_rejected(text)):
-                QMessageBox.warning(d, 'AIME', text); return
-            if res.get('ok'):
-                if res.get('name') and not name.text().strip(): name.setText(res['name'])
-                QMessageBox.information(d, 'AIME', probe_message(res))
-                commit(); return
-            if QMessageBox.question(d, 'AIME', save_anyway_prompt(text)) != QMessageBox.StandardButton.Yes: return
-            commit()
+            def finish(res):
+                text = probe_message(res)
+                if res.get('reason') == 'mismatch':
+                    QMessageBox.warning(d, 'AIME', text); return
+                if not res.get('ok') and (res.get('reason') == 'rejected' or address_rejected(text)):
+                    QMessageBox.warning(d, 'AIME', text); return
+                if res.get('ok'):
+                    if res.get('name') and not name.text().strip(): name.setText(res['name'])
+                    QMessageBox.information(d, 'AIME', probe_message(res))
+                    commit(); return
+                if QMessageBox.question(d, 'AIME', save_anyway_prompt(text)) != QMessageBox.StandardButton.Yes: return
+                commit()
+            self._probe_later(addr.text().strip(), code.text().strip(), finish, (test, save), hint)
         test.clicked.connect(do_test); save.clicked.connect(do_save); cancel.clicked.connect(d.reject)
         if d.exec() and out['ok']: self.refresh_peers()
 
@@ -1077,10 +1082,40 @@ class Main(QMainWindow):
             return {'ok': False, 'reason': reason, 'message': text, 'error': text}
         return res if isinstance(res, dict) else {'ok': False, 'reason': 'unreachable', 'message': ''}
 
-    def test_peer(self, peer):
-        res = self._probe_address(peer.get('url') or '')
-        box = QMessageBox.information if res.get('ok') else QMessageBox.warning
-        box(self, 'AIME', probe_message(res))
+    def _probe_later(self, url, code, on_result, buttons=(), hint=None):
+        """POST /api/peers/test off the window thread. Buttons stay off until it returns."""
+        for b in buttons:
+            b.setEnabled(False)
+        previous = hint.text() if hint is not None else ''
+        if hint is not None:
+            hint.setText('Testing...')
+        self.statusBar().showMessage('Testing...')
+        def done(res, err):
+            self.statusBar().clearMessage()
+            for b in buttons:
+                try: b.setEnabled(True)
+                except RuntimeError: pass
+            if hint is not None:
+                try: hint.setText(previous)
+                except RuntimeError: pass
+            if err or not isinstance(res, dict):
+                text = str(err)[:300] if err else 'Nothing answered at that address (is AIME open there, and is port 8766 allowed?)'
+                res = {'ok': False, 'reason': 'unreachable', 'message': text, 'error': text}
+            on_result(res)
+        bg(lambda: self._probe_address(url, code), done)
+
+    def test_peer(self, peer, button=None):
+        buttons = (button,) if button is not None else ()
+        if button is not None:
+            button.setText('Testing...')
+        def show(res):
+            if button is not None:
+                try: button.setText('Test')
+                except RuntimeError: pass
+            box = QMessageBox.information if res.get('ok') else QMessageBox.warning
+            box(self, 'AIME', probe_message(res))
+            self.refresh_peers()
+        self._probe_later(peer.get('url') or '', '', show, buttons)
 
     def remove_peer(self, peer):
         if QMessageBox.question(self, 'AIME', f"Remove {peer.get('name') or peer.get('url')}?") != QMessageBox.StandardButton.Yes: return

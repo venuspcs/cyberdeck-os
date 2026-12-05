@@ -33,6 +33,7 @@ ok(peerstatus.lockout_message(mine, 3) == 'Too many failed tries from %s. Try ag
 ok(peerstatus.move_prompt('Desk', lan(192, 168, 1, 175)) == 'Desk moved to %s. Update?' % lan(192, 168, 1, 175), 'move question')
 ok(peerstatus.same_name_warning('Rig') == 'Both machines are named Rig. Rename one in Settings.', 'same-name warning')
 ok('Save this address anyway?' in peerstatus.save_anyway_prompt('Nothing answered'), 'an unreachable peer is saved only after confirm')
+ok('def _probe_later' in gui and "hint.setText('Testing...')" in gui and 'bg(lambda: self._probe_address' in gui, 'Test and Save probe on a background thread and say Testing')
 ok('save_anyway_prompt' in gui, 'the add dialog asks before saving an unreachable peer')
 ok("peer.get('status') or 'Not answering'" in gui, 'each saved peer shows a status')
 ok("'Test'" in gui and "'Remove'" in gui, 'each saved peer has Test and Remove')

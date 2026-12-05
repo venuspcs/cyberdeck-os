@@ -2,6 +2,7 @@
 
 ## 1.0.9
 
+- Test and Save on the Add peer dialog, and Test on a saved peer, check the address in the background. The window stays usable. The buttons are off and the page says Testing until the check finishes.
 - A computer that fails the pairing handshake too many times is blocked for 10 minutes, then it can try again. A successful handshake clears that block. Typing the pairing code again clears every block. The Peers page names the address and how many minutes are left.
 - Add peer checks the address before it saves. This computer's own addresses, loopback, addresses that are not on the local network, and bad ports are refused. AIME then tries the address and says whether it connected, whether nothing answered, or whether the pairing code does not match. An address that does not answer can still be saved, after you confirm.
 - Each saved peer shows Connected, Not answering, Code mismatch, or Locked out. Each one has Test and Remove.
