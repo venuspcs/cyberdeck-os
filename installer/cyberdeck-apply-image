@@ -43,6 +43,13 @@ rm -f /etc/sudoers.d/cyberdeck-session /etc/sudoers.d/10-installer
 install -d -m 0755 /etc/xdg /etc/skel/.config /etc/cyberdeck
 install -m 0644 "$B/mimeapps.list" /etc/xdg/mimeapps.list
 install -m 0644 "$B/mimeapps.list" /etc/skel/.config/mimeapps.list
+# Software Update: Automatically, Daily, apply system updates immediately.
+if [ -f "$B/PlasmaDiscoverUpdates" ]; then
+	install -m 0644 "$B/PlasmaDiscoverUpdates" /etc/xdg/PlasmaDiscoverUpdates
+fi
+if [ -f "$B/discoverrc" ]; then
+	install -m 0644 "$B/discoverrc" /etc/xdg/discoverrc
+fi
 if [ -f "$B/ksmserverrc" ]; then
 	install -m 0644 "$B/ksmserverrc" /etc/xdg/ksmserverrc
 	install -m 0644 "$B/ksmserverrc" /etc/skel/.config/ksmserverrc
