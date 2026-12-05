@@ -1,6 +1,6 @@
 # Cyberdeck OS Beta 3.1
 
-Private test build. The tag is `v0.6.1-beta3.1`. The GitHub release stays a **draft**. It is not a public download. The public download is still [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3).
+Published as a **pre-release** for hardware testing, tag [`v0.6.1-beta3.1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1), on 5 December 2026 (America/Chicago). It has been tested in QEMU only. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta.
 
 Nothing in this image has been tested on real hardware. QEMU is not a substitute. Do not treat a boot, a driver, touch, sound, rotation, or shutdown result as confirmed until the machines below have been tried.
 
@@ -49,7 +49,7 @@ New installs get updates from `https://venuspcs.github.io/cyberdeck-os/apt` thro
 
 ## Hardware test checklist
 
-Try the draft ISO, not an older public image. Mark each line pass or fail. None of these are claimed to work yet.
+Try the Beta 3.1 ISO, not an older image. Mark each line pass or fail. None of these are claimed to work on real hardware yet.
 
 ### Getac F110 G5 (tablet)
 

@@ -1,8 +1,11 @@
 # Changelog
 
-Draft notes for the next image. Nothing here is a published GitHub Release until that image is tagged.
+Notes for published images and work toward the next one.
 
-## Beta 3.1
+## Beta 3.1 (v0.6.1-beta3.1)
+
+Published as the pre-release [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) on 5 December 2026 (America/Chicago). It is a Lite and a Full AMD64 image. It has been tested in QEMU only and has not been booted on real hardware. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta.
+
 
 ### One Conky HUD at login
 
@@ -12,9 +15,7 @@ The session file is copied into the image with the Conky autostart files. Discov
 
 The Conky switch starts `/usr/bin/cyberdeck-conky-session`, the same program the autostart entry runs. The static `/etc/cyberdeck/conky.conf` is no longer installed.
 
-### Private test image
-
-Beta 3.1 is a Lite and a Full AMD64 image for hardware testing. The planned tag is `v0.6.1-beta3.1`, and that release stays a draft. It has not been booted on real hardware. The public download is still Beta 3 (Scythe).
+### Image notes
 
 The image installs `cyberdeck-archive-keyring` (version 2026.12.05, including the apt pin). It does not write `cyberdeck.sources` itself. Publishing 2026.12.05 to the live apt repository needs the signing key.
 

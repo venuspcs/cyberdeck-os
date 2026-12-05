@@ -2,11 +2,11 @@
 
 Cyberdeck OS is a Debian 13 live system for 64-bit PCs (AMD64). The image file is one hybrid ISO, `cyberdeck-os-amd64-lite.hybrid.iso`. It boots on UEFI and on legacy BIOS, and it can install to a disk with Calamares. The desktop icon is **Install Cyberdeck OS**.
 
-The current public download is Beta 3 (Scythe), pre-release tag [`v0.6.0-beta3`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). It has two images, **Full** (about 7.4 GB) and **Lite** (about 1.7 GB). Beta 1 (Plow) stays at `v0.4.0-beta1` and Alpha 3 (Hatchet) at `v0.3.0-alpha3`. The commands below use the Lite file names. For Full, replace `lite` with `full`; Full has four parts (`part-aa` to `part-ad`).
+The current download is Beta 3.1, pre-release tag [`v0.6.1-beta3.1`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). It has two images, **Full** (about 7.2 GB joined) and **Lite** (about 1.8 GB, one part). It has been tested in virtual machines only and has not been tested on real hardware. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Beta 1 (Plow) stays at `v0.4.0-beta1` and Alpha 3 (Hatchet) at `v0.3.0-alpha3`. The commands below use the Lite file names. For Full, replace `lite` with `full`; Full has four parts (`part-aa` to `part-ad`). Join steps are also in [releases/beta3.1.md](releases/beta3.1.md).
 
-GitHub Release files are limited to 2 GB, so Full is split into parts named `cyberdeck-os-amd64-full.hybrid.iso.part-aa` to `part-ad`. Lite is one part, `cyberdeck-os-amd64-lite.hybrid.iso.part-aa`, which is the whole ISO. `SHA256SUMS` covers each part. Check the parts you downloaded, then join them.
+GitHub Release files are limited to 2 GB, so Full is split into parts named `cyberdeck-os-amd64-full.hybrid.iso.part-aa` to `part-ad`. Lite is one part, `cyberdeck-os-amd64-lite.hybrid.iso.part-aa`, because it is under 1900M. `SHA256SUMS` covers each part and both joined ISOs. Check the parts you downloaded, then join them, then run `sha256sum -c --ignore-missing SHA256SUMS`.
 
-This ISO is about 4.5 GB. Use a USB drive of **8 GB or larger**. Writing the USB erases that drive.
+Use a USB drive of **16 GB or larger** for Full, and **4 GB or larger** for Lite. Writing the USB erases that drive.
 
 Tested it? [Tell us how it went](https://github.com/venuspcs/cyberdeck-os/issues/new?template=hardware_report.yml).
 
