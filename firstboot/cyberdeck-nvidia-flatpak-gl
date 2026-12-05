@@ -30,7 +30,7 @@ read_version_text() {
 
 is_game() {
 	case "$1" in
-		steam|heroic|lutris|bottles|cartridges|itch|windows-launchers) return 0 ;;
+		steam|heroic|lutris|bottles|cartridges|itch|windows-launchers|wine-compat) return 0 ;;
 	esac
 	return 1
 }

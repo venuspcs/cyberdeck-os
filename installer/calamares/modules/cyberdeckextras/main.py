@@ -19,6 +19,7 @@ WARNING = "For Testing Purposes Only - use only on your own hardware and network
 SECTION_KEYS = [
     "packagechooser_gamer",
     "packagechooser_aitools",
+    "packagechooser_windows",
 ]
 
 

@@ -180,7 +180,7 @@ install_pkg() {
 			;;
 	esac
 	case "${pkg}" in
-		steam|heroic|lutris|bottles|cartridges|itch|windows-launchers)
+		steam|heroic|lutris|bottles|cartridges|itch|windows-launchers|wine-compat)
 			note_nvidia_gl "${pkg}"
 			;;
 	esac
@@ -407,6 +407,17 @@ PY
 		exit 1
 	fi
 	grep -q 'refusing winapps' "${tmp}/winapps.err"
+	wine=$(install_pkg wine-compat)
+	printf '%s\n' "${wine}" | grep -q 'flathub com.usebottles.bottles'
+	if grep -q 'id: win11-theme' "${root}/installer/calamares/modules/packagechooser@windows.conf"; then
+		echo "Windows 11 look-alike row is selectable" >&2
+		exit 1
+	fi
+	if install_pkg win11-theme >/dev/null 2>"${tmp}/win11.err"; then
+		echo "Windows 11 look-alike installed" >&2
+		exit 1
+	fi
+	grep -q 'refusing win11-theme' "${tmp}/win11.err"
 	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
 	rm -rf "${tmp}"
 	echo "extras install self-test passed"
