@@ -287,6 +287,7 @@ cp "${ROOT}/firstboot/cyberdeck-nomad.pam" config/includes.chroot_after_packages
 cp "${ROOT}/firstboot/access-cyberdeck-nomad.conf" config/includes.chroot_after_packages/etc/security/access-cyberdeck-nomad.conf
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-auth.service
+cp "${ROOT}/firstboot/cyberdeck-nomad-gate-keygen.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-keygen.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.service
 cp "${ROOT}/firstboot/cyberdeck-nomad-bind.path" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.path
 cp "${ROOT}/firstboot/cyberdeck-nomad-gate.filter" config/includes.chroot_after_packages/etc/fail2ban/filter.d/cyberdeck-nomad-gate.conf
@@ -298,6 +299,7 @@ ln -sfn ../cyberdeck-nomad-bind.path config/includes.chroot_after_packages/etc/s
 ln -sfn ../cyberdeck-nomad-bind.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.service
 ln -sfn ../cyberdeck-nomad-gate.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-gate.service
 ln -sfn ../cyberdeck-nomad-gate-auth.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-auth.service
+ln -sfn ../cyberdeck-nomad-gate-keygen.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-keygen.service
 cp "${ROOT}/firstboot/90-cyberdeck-multiwan" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/90-cyberdeck-multiwan
 cp "${ROOT}/firstboot/95-cyberdeck-docker-egress" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/95-cyberdeck-docker-egress
 mkdir -p config/includes.chroot_after_packages/etc/docker

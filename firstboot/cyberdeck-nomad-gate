@@ -10,6 +10,20 @@ if [ ! -f "$AUTH_BIN" ]; then
 	AUTH_BIN="$(cd "$(dirname "$0")" && pwd)/nomad-gate-auth.py"
 fi
 
+keygen() {
+	dir=${CYBERDECK_GATE_DIR:-/etc/cyberdeck/nomad-gate}
+	mkdir -p "${dir}"
+	key="${dir}/session.key"
+	if [ -s "${key}" ]; then
+		return 0
+	fi
+	old_umask=$(umask)
+	umask 077
+	openssl rand -out "${key}" 32
+	umask "${old_umask}"
+	chmod 600 "${key}"
+}
+
 prepare() {
 	mkdir -p /etc/cyberdeck/nomad-gate /var/log
 	if ! getent group cyberdeck-admin >/dev/null 2>&1; then
@@ -22,13 +36,7 @@ prepare() {
 			-subj "/CN=cyberdeck-nomad" >/dev/null 2>&1
 		chmod 600 /etc/cyberdeck/nomad-gate/key.pem
 	fi
-	if [ ! -s /etc/cyberdeck/nomad-gate/session.key ]; then
-		old_umask=$(umask)
-		umask 077
-		openssl rand -out /etc/cyberdeck/nomad-gate/session.key 32
-		umask "$old_umask"
-		chmod 600 /etc/cyberdeck/nomad-gate/session.key
-	fi
+	keygen
 	# www-data in the shadow group can read every password hash. The root
 	# helper checks passwords, so the nginx worker does not need that group.
 	if id -nG www-data 2>/dev/null | tr ' ' '\n' | grep -qx shadow; then
@@ -120,7 +128,26 @@ status_cmd() {
 	fi
 }
 
+if [ "${1:-}" = "--self-test" ]; then
+	tmp=$(mktemp -d)
+	CYBERDECK_GATE_DIR="${tmp}" keygen
+	mode=$(stat -c %a "${tmp}/session.key")
+	[ "${mode}" = "600" ]
+	size=$(wc -c < "${tmp}/session.key")
+	[ "${size}" = "32" ]
+	sum1=$(sha256sum "${tmp}/session.key")
+	CYBERDECK_GATE_DIR="${tmp}" keygen
+	sum2=$(sha256sum "${tmp}/session.key")
+	[ "${sum1}" = "${sum2}" ]
+	rm -rf "${tmp}"
+	grep -q 'cyberdeck-nomad-gate-keygen.service' "$(dirname "$0")/cyberdeck-nomad-gate-auth.service"
+	grep -q 'cyberdeck-nomad-gate-keygen.service' "$(dirname "$0")/cyberdeck-nomad-gate.service"
+	echo "nomad gate keygen self-test passed"
+	exit 0
+fi
+
 case "${1:-status}" in
+	keygen) keygen ;;
 	prepare) prepare ;;
 	apply-bind) apply_bind ;;
 	status) status_cmd ;;
