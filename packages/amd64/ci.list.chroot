@@ -90,6 +90,7 @@ python3-tk
 inotify-tools
 ocean-sound-theme
 oxygen-sounds
+xinput-calibrator
 sound-theme-freedesktop
 power-profiles-daemon
 iputils-ping

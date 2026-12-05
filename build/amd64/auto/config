@@ -264,6 +264,8 @@ cp "${ROOT}/firstboot/cyberdeck-conky-toggle" config/includes.chroot_after_packa
 cp "${ROOT}/firstboot/cyberdeck-conky-toggle.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-conky-toggle.desktop
 cp "${ROOT}/firstboot/cyberdeck-autorotate" config/includes.chroot_after_packages/usr/bin/cyberdeck-autorotate
 cp "${ROOT}/firstboot/cyberdeck-autorotate.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-autorotate.desktop
+cp "${ROOT}/firstboot/cyberdeck-touch-input" config/includes.chroot_after_packages/usr/bin/cyberdeck-touch-input
+cp "${ROOT}/firstboot/cyberdeck-touch-input.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-touch-input.desktop
 cp "${ROOT}/firstboot/cyberdeck-lock-auth" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lock-auth
 cp "${ROOT}/firstboot/cyberdeck-installer-extras" config/includes.chroot_after_packages/usr/bin/cyberdeck-installer-extras
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nomad-stop" config/includes.chroot_after_packages/usr/libexec/cyberdeck/cyberdeck-nomad-stop

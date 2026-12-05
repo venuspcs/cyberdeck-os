@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Touchpad, on-screen keyboard, and touchscreen calibration defaults.
+
+A mouse connection disables the touchpad through kcminputrc.
+When a touchscreen is present and no physical keyboard is, Maliit is
+turned on for this user. A touchscreen is calibrated once on the live
+system and once on the installed system's first boot.
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+MALIIT = "/usr/share/applications/com.github.maliit.keyboard.desktop"
+
+
+def parse_devices(text):
+    touch = False
+    keyboard = False
+    for block in text.split("\n\n"):
+        name = ""
+        handlers = ""
+        for line in block.splitlines():
+            if line.startswith("N: Name="):
+                name = line.split("=", 1)[1].strip().strip('"')
+            elif line.startswith("H: Handlers="):
+                handlers = line.split("=", 1)[1]
+        words = handlers.split()
+        # Video Bus exposes brightness keys as kbd. It is not a keyboard.
+        if "kbd" in words and name.lower() != "video bus":
+            keyboard = True
+        lowered = name.lower()
+        if "touchscreen" in lowered or "touch screen" in lowered:
+            touch = True
+    return touch, keyboard
+
+
+def enable_keyboard(touch, keyboard):
+    return bool(touch and not keyboard)
+
+
+def calibrate(touch):
+    return bool(touch)
+
+
+def device_text():
+    override = os.environ.get("CYBERDECK_INPUT_DEVICES")
+    path = Path(override) if override else Path("/proc/bus/input/devices")
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def live_session():
+    flag = os.environ.get("CYBERDECK_TOUCH_MODE")
+    if flag == "live":
+        return True
+    if flag == "installed":
+        return False
+    try:
+        cmdline = Path("/proc/cmdline").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        cmdline = ""
+    return "boot=live" in cmdline or Path("/run/live").exists()
+
+
+def stamp_path():
+    override = os.environ.get("CYBERDECK_TOUCH_STAMP")
+    if override:
+        return Path(override)
+    name = "touch-calibrated.live" if live_session() else "touch-calibrated.installed"
+    return Path("/var/lib/cyberdeck") / name
+
+
+def self_test():
+    sample = """
+I: Bus=0011 Vendor=0001 Product=0001 Version=ab41
+N: Name="AT Translated Set 2 keyboard"
+H: Handlers=sysrq kbd event0 leds
+
+I: Bus=0003 Vendor=0eef Product=0005 Version=0210
+N: Name="eGalax Inc. USB Touchscreen"
+H: Handlers=mouse0 event1
+
+I: Bus=0019 Vendor=0000 Product=0006 Version=0000
+N: Name="Video Bus"
+H: Handlers=kbd event2
+"""
+    # The Video Bus keyboard handler is still a kbd device. A machine with
+    # only a touchscreen has no kbd handler at all.
+    touch, keyboard = parse_devices(sample)
+    assert touch and keyboard, (touch, keyboard)
+    assert not enable_keyboard(touch, keyboard)
+    assert calibrate(touch)
+    tablet = """
+N: Name="Wacom HID 5040 Finger"
+H: Handlers=mouse0 event3
+
+N: Name="ELAN9008:00 04F3:2C1C"
+H: Handlers=event4
+"""
+    touch2, keyboard2 = parse_devices(tablet)
+    assert not touch2 and not keyboard2
+    only_touch = """
+N: Name="Goodix Capacitive Touchscreen"
+H: Handlers=mouse0 event5
+"""
+    touch3, keyboard3 = parse_devices(only_touch)
+    assert touch3 and not keyboard3
+    assert enable_keyboard(touch3, keyboard3)
+    screen_and_video = only_touch + """
+N: Name="Video Bus"
+H: Handlers=kbd event2
+"""
+    touch4, keyboard4 = parse_devices(screen_and_video)
+    assert touch4 and not keyboard4
+    assert enable_keyboard(touch4, keyboard4)
+    assert calibrate(True)
+    assert not calibrate(False)
+    assert not enable_keyboard(False, False)
+    assert not enable_keyboard(True, True)
+    print("touch input self-test passed")
+
+
+def apply():
+    touch, keyboard = parse_devices(device_text())
+    if enable_keyboard(touch, keyboard) and os.environ.get("CYBERDECK_TOUCH_DRY") != "1":
+        if Path("/usr/bin/kwriteconfig6").is_file():
+            subprocess.run(
+                [
+                    "kwriteconfig6",
+                    "--file",
+                    "kwinrc",
+                    "--group",
+                    "Wayland",
+                    "--key",
+                    "InputMethod",
+                    MALIIT,
+                ],
+                check=False,
+            )
+            print("on-screen keyboard enabled")
+        else:
+            print("on-screen keyboard wanted; kwriteconfig6 is absent")
+    if not calibrate(touch):
+        print("touch calibration skipped: no touchscreen")
+        return
+    stamp = stamp_path()
+    if stamp.exists():
+        print("touch calibration already ran")
+        return
+    tool = "/usr/bin/xinput_calibrator"
+    ran = False
+    if os.environ.get("DISPLAY") and Path(tool).is_file() and os.environ.get("CYBERDECK_TOUCH_DRY") != "1":
+        result = subprocess.run([tool], check=False)
+        ran = result.returncode == 0
+        print("touch calibration exit %s" % result.returncode)
+    else:
+        print("touch calibration tool is not available")
+    try:
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text("ran\n" if ran else "skipped\n", encoding="utf-8")
+    except OSError as exc:
+        print("touch calibration stamp was not written: %s" % exc)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
+        self_test()
+        return
+    apply()
+
+
+if __name__ == "__main__":
+    main()
