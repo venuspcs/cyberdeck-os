@@ -24,18 +24,18 @@ class FlatpakUpdaterTests(unittest.TestCase):
         bundle = '/var/data/aime/updates/current.flatpak'
         raw = _bundle_argv(bundle)
         self.assertTrue(updatecheck.command_is_user_level(raw))
-        with mock.patch.dict(os.environ, {'AIME_FLATPAK': '1', 'HOME': '/home/alice'}):
+        with mock.patch.dict(os.environ, {'AIME_FLATPAK': '1', 'HOME': '/home/user'}):
             wrapped = updatecheck.host_flatpak_argv(raw)
         self.assertEqual(wrapped[:3], ['/usr/bin/flatpak-spawn', '--host', 'flatpak'])
         self.assertEqual(
             wrapped[-1],
-            '/home/alice/.var/app/io.github.venuspcs.AIME/data/aime/updates/current.flatpak',
+            '/home/user/.var/app/io.github.venuspcs.AIME/data/aime/updates/current.flatpak',
         )
         self.assertTrue(updatecheck.command_is_user_level(wrapped))
 
     def test_already_host_path_kept_as_is(self):
-        host_bundle = '/home/alice/.var/app/io.github.venuspcs.AIME/data/aime/updates/current.flatpak'
-        with mock.patch.dict(os.environ, {'AIME_FLATPAK': '1', 'HOME': '/home/alice'}):
+        host_bundle = '/home/user/.var/app/io.github.venuspcs.AIME/data/aime/updates/current.flatpak'
+        with mock.patch.dict(os.environ, {'AIME_FLATPAK': '1', 'HOME': '/home/user'}):
             wrapped = updatecheck.host_flatpak_argv(_bundle_argv(host_bundle))
         self.assertEqual(wrapped[-1], host_bundle)
 
