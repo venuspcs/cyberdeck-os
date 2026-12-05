@@ -1,6 +1,7 @@
 #!/bin/sh
 # The 15s default stays. Docker and containerd are exempt so MySQL and
-# Qdrant can finish. Nothing in the image may `compose stop` Nomad.
+# Qdrant can finish. The shutdown path must not `compose stop` Nomad.
+# A setup script may still stop a single service while it reconfigures.
 set -eu
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 root=$(CDPATH='' cd -- "${here}/.." && pwd)

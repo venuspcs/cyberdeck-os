@@ -7,7 +7,9 @@ After=systemd-udevd.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-TimeoutStartSec=25
+# Two pam-auth-update calls are each allowed 15 seconds plus a 2 second
+# kill wait. The lock-screen keys are written before those calls.
+TimeoutStartSec=45
 ExecStart=/usr/sbin/cyberdeck-lock-auth
 
 [Install]

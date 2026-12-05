@@ -175,8 +175,10 @@ Shutdown and reboot hang (Lite with Nomad, all ISOs)
   Nomad, Open WebUI, and the Nomad Ollama stay down after every reboot.
   dockerd already stops running containers with their own stop timeouts.
   Exempt docker.service and containerd.service from the 15s cap with
-  TimeoutStopSec=90 so MySQL and Qdrant can finish. Leave docker.service
-  KillMode at the default control-group.
+  TimeoutStopSec=90 so MySQL and Qdrant can finish. Docker CE ships
+  docker.service with KillMode=process, not control-group, so stopping
+  the unit does not by itself kill container shims. dockerd is what
+  stops the containers during that 90 seconds.
 - Seen on the Getac and left alone, with no kernel parameters added: a correctable NVMe
   PCIe RxErr at shutdown (harmless) and "watchdog did not stop".
 
