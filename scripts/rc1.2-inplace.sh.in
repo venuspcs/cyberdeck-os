@@ -12,11 +12,12 @@
 #   1. Checks this is a Cyberdeck OS rc1 / rc1.1 install (Debian 13, amd64).
 #   2. Relabels the system rc1.2. Originals are kept in /var/backups/cyberdeck-rc1.2/.
 #   3. Installs the RC1.2 fixed Install Extras scripts and the hardware check tool
-#      (originals backed up).
+#      (originals backed up), and the Conky HUD scripts.
 #   4. One-time repair of what broke Install Extras on RC1.1: removes the stale
 #      file:/run/live/medium apt source, creates /usr/share/man/man1..8, makes apt wait for
-#      the dpkg lock, installs desktop-file-utils, then runs `dpkg --configure -a` and
-#      `apt-get -f install`.
+#      the dpkg lock, installs desktop-file-utils, installs conky-all if /usr/bin/conky is
+#      missing (Lite RC1.1 shipped the HUD scripts without the package), then runs
+#      `dpkg --configure -a` and `apt-get -f install`.
 #   5. Hardware check (the same tool new installs use): detects GPU, CPU, laptop, Wi-Fi/
 #      Bluetooth, touchscreen; installs the matching microcode, only the firmware that
 #      hardware needs, the NVIDIA driver and a prime-run helper where relevant; and picks
@@ -210,6 +211,8 @@ install_file usr/sbin/cyberdeck-hwcheck 0755
 install_file usr/share/cyberdeck/nvidia-kernel-policy 0644
 install_file etc/systemd/system/cyberdeck-hwcheck.service 0644
 install_file etc/apt/apt.conf.d/90cyberdeck-lock-timeout 0644
+install_file usr/bin/cyberdeck-conky-session 0755
+install_file usr/bin/cyberdeck-conky-toggle 0755
 if [ "${DRY}" = 0 ]; then
 	systemctl daemon-reload 2>/dev/null || true
 	systemctl enable cyberdeck-hwcheck.service >/dev/null 2>&1 || true
@@ -221,6 +224,7 @@ if [ "${DRY}" = 1 ]; then
 	plan "remove any file:/run/live/medium apt source"
 	plan "create /usr/share/man/man1..8"
 	plan "install desktop-file-utils if update-desktop-database is missing"
+	plan "install conky-all if /usr/bin/conky is missing"
 	plan "dpkg --configure -a ; apt-get -f install"
 else
 	# shellcheck disable=SC1091
@@ -228,6 +232,13 @@ else
 	cyberdeck_apt_prepare | sed 's/^/  - /'
 	apt-get update 2>&1 | tail -n 3 | sed 's/^/    /' || true
 	cyberdeck_ensure_desktop_file_utils 2>&1 | sed 's/^/  - /'
+	if [ -x /usr/bin/conky ]; then
+		note "conky is already installed"
+	elif apt-get install -y conky-all; then
+		note "installed conky-all"
+	else
+		warn "conky-all did not install; the status HUD will stay off until it is installed"
+	fi
 	cyberdeck_apt_finish 2>&1 | tail -n 6 | sed 's/^/    /'
 	if dpkg --audit | grep -q .; then warn "dpkg still reports problems:"; dpkg --audit | sed 's/^/    /'; else note "dpkg state is clean"; fi
 fi

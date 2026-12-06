@@ -103,6 +103,7 @@ sddm-theme-breeze
 
 # Release Candidate 1, every ISO. Full uses this list.
 lm-sensors
+conky-all
 memtest86+
 iio-sensor-proxy
 input-remapper

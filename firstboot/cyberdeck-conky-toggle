@@ -1,13 +1,58 @@
 #!/bin/sh
 # Turn the Conky HUD on or off and remember that for the next login.
 set -u
+conky_bin=${CYBERDECK_CONKY:-/usr/bin/conky}
+
+conky_missing_notice() {
+	msg="Conky is not installed, so the status HUD cannot start. Install the conky-all package, or run the RC1.2 upgrade."
+	echo "cyberdeck-conky-toggle: ${msg}" >&2
+	if command -v notify-send >/dev/null 2>&1; then
+		notify-send -a "Cyberdeck OS" "Conky HUD" "${msg}" || true
+	elif command -v kdialog >/dev/null 2>&1; then
+		kdialog --title "Cyberdeck OS" --passivepopup "${msg}" 10 || true
+	fi
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	grep -q 'conky_missing_notice' "$0"
+	grep -q 'CYBERDECK_CONKY' "$0"
+	tmp=$(mktemp -d)
+	trap 'rm -rf "${tmp}"' EXIT
+	printf '%s\n' '#!/bin/sh' "printf '%s\\n' \"\$*\" > \"${tmp}/notice\"" > "${tmp}/notify-send"
+	chmod +x "${tmp}/notify-send"
+	here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+	out=$(HOME="${tmp}/home" PATH="${tmp}:/usr/bin:/bin" CYBERDECK_CONKY="${tmp}/no-conky" "${here}/$(basename "$0")" 2>&1) && {
+		echo "missing conky should fail" >&2
+		exit 1
+	}
+	printf '%s\n' "${out}" | grep -q 'Conky HUD on' && {
+		echo "toggle reported on while conky is missing" >&2
+		exit 1
+	}
+	printf '%s\n' "${out}" | grep -q 'not installed' || {
+		echo "toggle did not explain that conky is missing" >&2
+		exit 1
+	}
+	grep -q 'not installed' "${tmp}/notice" || {
+		echo "toggle did not show a desktop notification" >&2
+		exit 1
+	}
+	echo "conky toggle self-test passed"
+	exit 0
+fi
+
+if [ ! -x "${conky_bin}" ]; then
+	conky_missing_notice
+	exit 1
+fi
+
 auto="${HOME}/.config/autostart/cyberdeck-conky.desktop"
 mkdir -p "${HOME}/.config/autostart"
 if [ ! -f "$auto" ]; then
 	cp /etc/xdg/autostart/cyberdeck-conky.desktop "$auto" 2>/dev/null || true
 fi
-if pgrep -x conky >/dev/null 2>&1; then
-	pkill -x conky || true
+if pgrep -u "$(id -u)" -x conky >/dev/null 2>&1; then
+	pkill -u "$(id -u)" -x conky || true
 	if [ -f "$auto" ]; then
 		sed -i 's/^X-GNOME-Autostart-enabled=.*/X-GNOME-Autostart-enabled=false/' "$auto" || true
 		grep -q '^X-GNOME-Autostart-enabled=' "$auto" || printf '%s\n' 'X-GNOME-Autostart-enabled=false' >> "$auto"
@@ -18,5 +63,15 @@ else
 		sed -i 's/^X-GNOME-Autostart-enabled=.*/X-GNOME-Autostart-enabled=true/' "$auto" || true
 	fi
 	/usr/bin/cyberdeck-conky-session >/dev/null 2>&1 &
-	echo "Conky HUD on"
+	i=0
+	while [ "${i}" -lt 20 ]; do
+		if pgrep -u "$(id -u)" -x conky >/dev/null 2>&1; then
+			echo "Conky HUD on"
+			exit 0
+		fi
+		i=$((i + 1))
+		sleep 0.1
+	done
+	echo "Conky HUD did not start" >&2
+	exit 1
 fi

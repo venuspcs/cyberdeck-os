@@ -100,6 +100,7 @@ jobs:
           firstboot/cyberdeck-conky-sensors --self-test
           firstboot/cyberdeck-conky-session --self-test
           firstboot/cyberdeck-conky-session --single-instance-test
+          firstboot/cyberdeck-conky-toggle --self-test
           scripts/check-ksmserverrc.sh --self-test
           scripts/check-ksmserverrc.sh
           scripts/check-kglobalshortcutsrc.sh --self-test
@@ -157,8 +158,11 @@ jobs:
             sudo rm -rf "${work}"
             exit 0
           fi
+          # Lite used to ship the Conky HUD scripts without the conky package.
+          sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" usr/bin/conky >/dev/null 2>&1 || true
           sudo rm -f "${work}/fs.squashfs"
           ls "${work}/root/etc/calamares/modules"
+          test -x "${work}/root/usr/bin/conky" || { echo "this image is missing /usr/bin/conky (Lite and Full must ship conky-all)"; exit 1; }
           scripts/check-calamares-instances.sh "${work}/root"
           scripts/check-calamares-no-extras.sh "${work}/root"
           # RC1.2 hardware check: the tool and policy ship, the live image carries 6.12 only.

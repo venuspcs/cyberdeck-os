@@ -97,6 +97,7 @@ hunspell-en-us
 
 # Release Candidate 1, every ISO.
 lm-sensors
+conky-all
 memtest86+
 iio-sensor-proxy
 input-remapper

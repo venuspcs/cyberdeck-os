@@ -5,6 +5,27 @@
 # hwmon and drm devices by name so the index can change between boots.
 set -eu
 
+# CYBERDECK_CONKY lets a test point at a missing (or fake) binary.
+conky_bin=${CYBERDECK_CONKY:-/usr/bin/conky}
+
+conky_missing_notice() {
+	msg="Conky is not installed, so the status HUD cannot start. Install the conky-all package, or run the RC1.2 upgrade."
+	echo "cyberdeck-conky-session: ${msg}" >&2
+	if command -v notify-send >/dev/null 2>&1; then
+		notify-send -a "Cyberdeck OS" "Conky HUD" "${msg}" || true
+	elif command -v kdialog >/dev/null 2>&1; then
+		kdialog --title "Cyberdeck OS" --passivepopup "${msg}" 10 || true
+	fi
+}
+
+ensure_conky() {
+	if [ -x "${conky_bin}" ]; then
+		return 0
+	fi
+	conky_missing_notice
+	return 1
+}
+
 if [ "${1:-}" = "--single-instance-test" ]; then
 	tmp=$(mktemp -d)
 	trap 'kill "${fake_pid:-}" 2>/dev/null || true; rm -rf "${tmp}"' EXIT
@@ -171,6 +192,20 @@ if [ "${1:-}" = "--print" ] || [ "${1:-}" = "--self-test" ]; then
 		else
 			grep -q 'Temp ${acpitemp}' "${out}" || fail=1
 		fi
+		# Missing binary: explain it and show a desktop notification; do not exec.
+		ntmp=$(mktemp -d)
+		printf '%s\n' '#!/bin/sh' "printf '%s\\n' \"\$*\" > \"${ntmp}/notice\"" > "${ntmp}/notify-send"
+		chmod +x "${ntmp}/notify-send"
+		conky_bin="${ntmp}/no-conky"
+		if PATH="${ntmp}:$PATH" ensure_conky; then
+			echo "conky session self-test: missing binary was treated as present" >&2
+			fail=1
+		fi
+		if ! grep -q 'not installed' "${ntmp}/notice" 2>/dev/null; then
+			echo "conky session self-test: no desktop notification" >&2
+			fail=1
+		fi
+		rm -rf "${ntmp}"
 		if [ "${fail}" -ne 0 ]; then
 			echo "conky session self-test failed" >&2
 			exit 1
@@ -185,4 +220,7 @@ if command -v pgrep >/dev/null 2>&1 && pgrep -u "$(id -u)" -x conky >/dev/null 2
 	echo "cyberdeck-conky-session: already running" >&2
 	exit 0
 fi
-exec /usr/bin/conky -c "${out}"
+if ! ensure_conky; then
+	exit 1
+fi
+exec "${conky_bin}" -c "${out}"

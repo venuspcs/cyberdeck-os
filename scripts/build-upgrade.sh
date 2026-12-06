@@ -15,6 +15,8 @@ put firstboot/cyberdeck-artex-install usr/sbin/cyberdeck-artex-install 0755
 put installer/cyberdeck-hwcheck usr/sbin/cyberdeck-hwcheck 0755
 put installer/nvidia-kernel-policy usr/share/cyberdeck/nvidia-kernel-policy 0644
 put branding/image/cyberdeck-hwcheck.service etc/systemd/system/cyberdeck-hwcheck.service 0644
+put firstboot/cyberdeck-conky-session usr/bin/cyberdeck-conky-session 0755
+put firstboot/cyberdeck-conky-toggle usr/bin/cyberdeck-conky-toggle 0755
 mkdir -p "${stage}/etc/apt/apt.conf.d"
 printf '%s\n' 'DPkg::Lock::Timeout "600";' > "${stage}/etc/apt/apt.conf.d/90cyberdeck-lock-timeout"
 cp "${ROOT}/scripts/rc1.2-inplace.sh.in" "${out}/rc1.2-inplace.sh"
