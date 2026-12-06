@@ -8,26 +8,6 @@ ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}/build/amd64"
 
 export CYBERDECK_PROFILE="${PROFILE}"
-aime_dir="${ROOT}/build/amd64/aime-flatpak"
-if [ "${PROFILE}" = full ]; then
-	if [ ! -f "${aime_dir}/SHA256SUMS" ] || ! find "${aime_dir}" -maxdepth 1 -name '*.flatpak' | grep -q .; then
-		echo "The published AIME Flatpak is not in ${aime_dir}. Run scripts/fetch-aime-flatpak.sh." >&2
-		exit 1
-	fi
-	( cd "${aime_dir}" && sha256sum -c SHA256SUMS )
-	if [ ! -s "${aime_dir}/VERSION" ]; then
-		echo "AIME bundle has no VERSION file." >&2
-		exit 1
-	fi
-	aime_ver=$(tr -d '[:space:]' < "${aime_dir}/VERSION")
-	case "${aime_ver}" in
-		[0-9]*.[0-9]*.[0-9]*) ;;
-		*)
-			echo "AIME bundle version ${aime_ver} is not a release version." >&2
-			exit 1
-			;;
-	esac
-fi
 chmod +x auto/config auto/build auto/clean config/hooks/normal/*.hook.chroot config/hooks/normal/*.hook.binary
 
 ./auto/config
@@ -69,14 +49,6 @@ if ! grep -F -q 'Cyberdeck OS Beta 3.2' chroot/usr/lib/os-release; then
 fi
 if grep -q '^deb ' chroot/etc/apt/sources.list; then
 	echo "sources.list still has deb lines." >&2
-	exit 1
-fi
-if [ "${PROFILE}" = full ] && [ ! -d chroot/var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
-	echo "The published AIME Flatpak is not installed system-wide." >&2
-	exit 1
-fi
-if [ "${PROFILE}" != full ] && [ -d chroot/var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
-	echo "Lite and ci images keep the AIME download shortcut." >&2
 	exit 1
 fi
 if [ "${PROFILE}" != lite ]; then

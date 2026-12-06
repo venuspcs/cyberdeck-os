@@ -495,65 +495,8 @@ if [ "${1:-}" = "--packages" ]; then
 	if command -v flatpak >/dev/null 2>&1; then
 		flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	fi
-	# Full image: the published AIME release. No sudoers entry.
-	# Lite keeps the download shortcut installed earlier.
-	aime_fp=$(find /usr/share/cyberdeck -maxdepth 1 -type f -name '*.flatpak' -print -quit)
-	if [ "${profile}" = full ]; then
-	if [ -z "${aime_fp}" ] || [ ! -f /usr/share/cyberdeck/AIME-SHA256SUMS ]; then
-		echo "The published AIME Flatpak was not copied into the full image." >&2
-		exit 1
-	fi
-	( cd /usr/share/cyberdeck && sha256sum -c AIME-SHA256SUMS )
-	if [ ! -s /usr/share/cyberdeck/AIME-VERSION ]; then
-		echo "AIME bundle has no version file." >&2
-		exit 1
-	fi
-	aime_ver=$(tr -d '[:space:]' < /usr/share/cyberdeck/AIME-VERSION)
-	case "${aime_ver}" in
-		[0-9]*.[0-9]*.[0-9]*) ;;
-		*)
-			echo "AIME bundle version ${aime_ver} is not a release version." >&2
-			exit 1
-			;;
-	esac
-	# flatpak info needs /proc/sys/kernel/random/boot_id, which the chroot
-	# does not have. The runtime tree is the check that works here.
-	runtime_dir=/var/lib/flatpak/runtime/org.freedesktop.Platform/x86_64/25.08
-	if [ ! -d "${runtime_dir}" ]; then
-		flatpak install -y --noninteractive --system flathub \
-			org.freedesktop.Platform/x86_64/25.08
-	fi
-	aime_log=$(mktemp)
-	if ! flatpak install -y --system --noninteractive "${aime_fp}" >"${aime_log}" 2>&1; then
-		cat "${aime_log}" >&2
-		# Only the Flathub redirect is retried, and only onto a runtime
-		# that is already on disk. Any other failure stops the build.
-		# The GL extension is installed from the existing remote first so
-		# --no-deps does not leave the app without it.
-		if grep -q 'Number of redirects hit maximum amount' "${aime_log}" \
-			&& [ -d "${runtime_dir}" ]; then
-			echo "Flathub redirected while loading the bundle runtime repo. Installing the app onto the runtime already present."
-			flatpak install -y --noninteractive --system flathub \
-				org.freedesktop.Platform.GL.default/x86_64/25.08
-			flatpak install -y --system --noninteractive --no-deps "${aime_fp}"
-		else
-			rm -f "${aime_log}"
-			exit 1
-		fi
-	fi
-	rm -f "${aime_log}"
-	# flatpak info needs /proc/sys/kernel/random/boot_id. The app tree
-	# is the check that works in the live-build chroot.
-	if [ ! -d /var/lib/flatpak/app/io.github.venuspcs.AIME ]; then
-		echo "flatpak install did not deploy io.github.venuspcs.AIME." >&2
-		exit 1
-	fi
-	rm -f "${aime_fp}"
-	if [ -f /usr/share/cyberdeck/branding/flatpak-override ]; then
-		install -D -m 0644 /usr/share/cyberdeck/branding/flatpak-override \
-			/var/lib/flatpak/overrides/io.github.venuspcs.AIME
-	fi
-	fi
+	# AIME is not shipped in the ISO. It is an Install Extras option that
+	# downloads and verifies the newest published AIME release on demand.
 	# Ollama on loopback only, so AIME has a backend. It is not given root.
 	apt-get install -y zstd
 	if ! id ollama >/dev/null 2>&1; then

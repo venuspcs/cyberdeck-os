@@ -106,20 +106,19 @@ check "$ROOT/firstboot/cyberdeck-extras" "apt-get update failed"
 check "$ROOT/firstboot/cyberdeck-extras" "/opt/Grok Bot/chrome-sandbox"
 check "$ROOT/firstboot/cyberdeck-extras" "chmod 4755"
 check "$ROOT/firstboot/cyberdeck-extras" "appimage.bak"
-check "$ROOT/scripts/fetch-aime-flatpak.sh" "isLatest"
-check "$ROOT/.github/workflows/build-amd64.yml" "fetch-aime-flatpak.sh"
-check "$ROOT/installer/cyberdeck-apply-image" "flatpak install -y --system"
-check "$ROOT/installer/cyberdeck-apply-image" "io.github.venuspcs.AIME"
 check "$ROOT/branding/image/kwinrc" "aime-hotkey-talkEnabled=true"
+check "$ROOT/branding/image/extras-catalog.txt" "aime-flatpak"
+check "$ROOT/firstboot/cyberdeck-extras-install" "install_aime"
+if grep -q "The published AIME Flatpak was not copied" "$ROOT/installer/cyberdeck-apply-image"; then
+	echo "AIME must not be bundled in the ISO" >&2
+	fail=1
+fi
 check "$ROOT/branding/image/kwin/aime-hotkey-talk/contents/code/main.js" "toggleListen"
 check "$ROOT/branding/image/kwin/aime-hotkey-type/contents/code/main.js" "showTextBox"
 check "$ROOT/branding/image/ollama.service" "OLLAMA_HOST=127.0.0.1:11434"
 check "$ROOT/packages/amd64/ci.list.chroot" "qdbus-qt6"
 if grep -Rns 'NOPASSWD' "$ROOT/installer" "$ROOT/branding" "$ROOT/firstboot" 2>/dev/null | grep -qi 'aime'; then
 	echo "AIME must not have passwordless root" >&2
-	fail=1
-fi
-if ! "$ROOT/scripts/fetch-aime-flatpak.sh" --self-test; then
 	fail=1
 fi
 check "$ROOT/firstboot/cyberdeck-extras" "cyberdeck_extra_apt_sources"
