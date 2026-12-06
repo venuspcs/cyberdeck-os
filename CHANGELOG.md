@@ -12,6 +12,7 @@ Rebrands the image to Release Candidate 1 (os-release, lsb-release, GRUB, Plymou
 - Conky shows CPU and GPU temperature, GPU usage and VRAM.
 - AIME is no longer preinstalled. It is an Install Extras option that downloads and verifies the newest published AIME release.
 - New Cyberdeck Toolkit Install Extras option (repair, hardware-testing and security tools), not preinstalled.
+- Install Extras bug fixes from the Cyberdeck (Beta 3.2): per-user installs now resolve the desktop user name (the old `runuser -u "#1000"` failed for Steam, Heroic, Lutris, Bottles, Cartridges, itch, Windows launchers, Wine/Bottles, CHIRP-next and balenaEtcher); `cyberdeck-secureboot-sign` creates `/etc/dkms/sign-kernel-objects.d` before writing its config; and Artex, the Node.js tools and Ghidra now retry network downloads with a timeout and a clear retry-later message.
 
 Other agreed AMD64 roadmap items are tracked in the RC1 README and the open RC1 pull requests.
 
