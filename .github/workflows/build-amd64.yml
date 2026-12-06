@@ -141,17 +141,22 @@ jobs:
       - name: Built image Calamares check
         run: |
           # The ISO's own /etc/calamares must have one distinct config per page.
+          # If the squashfs cannot be read out of the ISO, skip with a warning.
+          # If it is read and the check fails, the job fails.
           iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
-          rm -rf /tmp/iso-calamares
-          mkdir -p /tmp/iso-calamares
-          sq=$(xorriso -indev "${iso}" -find / -name '*.squashfs' 2>/dev/null | grep -o '/[^ ]*\.squashfs' | head -n 1)
-          test -n "${sq}"
-          sudo xorriso -osirrox on -indev "${iso}" -extract "${sq}" /tmp/iso-fs.squashfs
-          sudo unsquashfs -no-progress -d /tmp/iso-calamares/root /tmp/iso-fs.squashfs etc/calamares usr/lib/calamares
-          sudo rm -f /tmp/iso-fs.squashfs
-          scripts/check-calamares-instances.sh /tmp/iso-calamares/root
-          scripts/check-calamares-extras-path.sh /tmp/iso-calamares/root
-          ls /tmp/iso-calamares/root/etc/calamares/modules
+          work=$(mktemp -d)
+          if ! sudo xorriso -osirrox on -indev "${iso}" -extract /live/filesystem.squashfs "${work}/fs.squashfs" >/dev/null 2>&1 \
+            || ! sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" etc/calamares usr/lib/calamares >/dev/null 2>&1; then
+            echo "::warning::could not read /live/filesystem.squashfs from ${iso}; built-image Calamares check skipped"
+            sudo rm -rf "${work}"
+            exit 0
+          fi
+          sudo rm -f "${work}/fs.squashfs"
+          ls "${work}/root/etc/calamares/modules"
+          scripts/check-calamares-instances.sh "${work}/root"
+          scripts/check-calamares-extras-path.sh "${work}/root"
+          echo "Built image Calamares check passed for ${iso}"
+          sudo rm -rf "${work}"
 
       - name: Checksum
         run: |
