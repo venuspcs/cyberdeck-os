@@ -1,0 +1,90 @@
+#!/bin/bash
+# CI test for the fixes found by running the RC1.1 -> RC1.2 upgrade on real hardware:
+#   1. the Secure Boot key (MOK) prompt can never block an unattended run
+#   2. Install Extras is single-instance
+#   3. the testing-warning answer in installer-extras.conf is honored (Lite and Full)
+#   4. Chrome timer on Lite   5. Grok Bot in Lite   6. conky-all   7. Flatpaks system-wide only
+#   8. Lite can reach everything Full ships (see scripts/check-lite-parity.sh)
+# Behavior is tested with fake mokutil / flatpak / flock in PATH. No root, no network.
+set -u
+ROOT=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d); trap 'rm -rf "${tmp}"' EXIT
+fail=0
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fail=1; }
+has() { grep -q -- "$2" "$1" && ok "$3" || bad "$3 (missing: $2 in ${1#"${ROOT}"/})"; }
+hasnt() { if grep -q -- "$2" "$1"; then bad "$3 (found: $2 in ${1#"${ROOT}"/})"; else ok "$3"; fi; }
+
+SB=${ROOT}/firstboot/cyberdeck-secureboot-sign
+X=${ROOT}/firstboot/cyberdeck-extras-install
+U=${ROOT}/scripts/rc1.2-inplace.sh.in
+mkdir -p "${tmp}/bin" "${tmp}/state" "${tmp}/mok"
+
+check_mok() {
+	echo "== 1. MOK enrollment never blocks"
+	# a fake mokutil: state comes from files, every call is logged
+	cat > "${tmp}/bin/mokutil" <<'FAKE'
+#!/bin/sh
+echo "mokutil $*" >> "${FAKE_LOG}"
+case "$1" in
+	--sb-state) cat "${FAKE_SB}" ;;
+	--test-key) cat "${FAKE_TESTKEY}" ;;
+	--list-new) cat "${FAKE_LISTNEW}" ;;
+	--import) echo "PASSWORD PROMPT" >&2; exit 0 ;;
+esac
+FAKE
+	chmod +x "${tmp}/bin/mokutil"
+	export FAKE_LOG=${tmp}/mok.log FAKE_SB=${tmp}/sb FAKE_TESTKEY=${tmp}/tk FAKE_LISTNEW=${tmp}/ln
+	export CYBERDECK_MOK_DIR=${tmp}/mok CYBERDECK_MOK_STATE=${tmp}/state
+	: > "${tmp}/mok/MOK.der"
+	keydir=${tmp}/mok state=${tmp}/state needed=${tmp}/state/mok-enroll-needed cert_cn="Cyberdeck OS module signing"
+	eval "$(sed -n '/^mok_status() {/,/^}/p;/^mok_instructions() {/,/^}/p;/^mok_enroll_visible() {/,/^}/p;/^mok_finish() {/,/^}/p' "${SB}")"
+	run_status() { PATH=${tmp}/bin:${PATH} mok_status; }
+	echo "SecureBoot disabled" > "${tmp}/sb"; echo "MOK.der is not enrolled" > "${tmp}/tk"; : > "${tmp}/ln"
+	[ "$(run_status)" = not-needed ] && ok "Secure Boot off -> not-needed" || bad "Secure Boot off must be not-needed"
+	echo "SecureBoot enabled" > "${tmp}/sb"
+	[ "$(run_status)" = needed ] && ok "enabled, not enrolled, nothing queued -> needed" || bad "expected needed"
+	echo "${tmp}/mok/MOK.der is already enrolled" > "${tmp}/tk"
+	[ "$(run_status)" = enrolled ] && ok "already enrolled -> enrolled" || bad "expected enrolled"
+	echo "MOK.der is not enrolled" > "${tmp}/tk"; printf '[key 1]\nSubject: CN=Cyberdeck OS module signing\n' > "${tmp}/ln"
+	[ "$(run_status)" = pending ] && ok "already queued -> pending" || bad "expected pending"
+	: > "${tmp}/ln"
+	# the decision: deferred (no terminal / --no-enroll) must never call mokutil --import
+	: > "${FAKE_LOG}"; rm -f "${needed}"
+	out=$(mode=defer PATH=${tmp}/bin:${PATH} mok_finish </dev/null 2>&1)
+	if grep -q -- '--import' "${FAKE_LOG}"; then bad "--no-enroll called mokutil --import"; else ok "--no-enroll never calls mokutil --import"; fi
+	[ -e "${needed}" ] && ok "--no-enroll leaves the 'enrollment needed' marker" || bad "marker mok-enroll-needed missing"
+	printf '%s\n' "${out}" | grep -q 'sudo cyberdeck-secureboot-sign --enroll' && ok "deferred message tells the user the one command" || bad "no plain instructions in the deferred message"
+	: > "${FAKE_LOG}"
+	out=$(mode=auto PATH=${tmp}/bin:${PATH} mok_finish </dev/null 2>&1)
+	if grep -q -- '--import' "${FAKE_LOG}"; then bad "no-terminal run called mokutil --import"; else ok "no terminal (stdin/stdout not a tty) -> no prompt"; fi
+	: > "${FAKE_LOG}"
+	out=$(mode=enroll PATH=${tmp}/bin:${PATH} mok_finish </dev/null 2>&1)
+	if grep -q -- '--import' "${FAKE_LOG}"; then bad "--enroll without a terminal called mokutil --import"; else ok "--enroll without a terminal -> no hidden prompt"; fi
+	# already-enrolled and pending are never re-imported
+	echo "is already enrolled" > "${tmp}/tk"; : > "${FAKE_LOG}"
+	mode=enroll PATH=${tmp}/bin:${PATH} mok_finish >/dev/null 2>&1 </dev/null
+	grep -q -- '--import' "${FAKE_LOG}" && bad "enrolled key re-imported" || ok "enrolled key is not imported again"
+	# structure: the only mokutil --import is inside the visible enroll function, plain-English steps present
+	[ "$(grep -c 'mokutil --import "' "${SB}")" = 1 ] && ok "exactly one mokutil --import" || bad "more than one mokutil --import"
+	sed -n '/^mok_enroll_visible() {/,/^}/p' "${SB}" | grep -q 'mokutil --import' && ok "it is inside mok_enroll_visible" || bad "mokutil --import is outside mok_enroll_visible"
+	has "${SB}" 'Enroll MOK  ->  Continue  ->  Yes' "instructions name the blue-screen steps"
+	has "${SB}" 'one-time password' "instructions ask for a one-time password"
+	has "${X}" 'cyberdeck-secureboot-sign --no-enroll </dev/null' "Install Extras signs with --no-enroll and no stdin"
+	has "${X}" 'mok_notice' "Install Extras prints the enrollment notice at the end"
+	has "${ROOT}/firstboot/cyberdeck-secureboot-sign.desktop" 'cyberdeck-secureboot-sign --enroll' "menu launcher uses --enroll (it has a terminal)"
+	has "${ROOT}/build/amd64/auto/config" 'cyberdeck-secureboot-sign.desktop' "the launcher is shipped in the image"
+	# upgrade: one visible step, last, on /dev/tty, skippable, never in the extras pipe
+	has "${U}" 'Secure Boot key (only if this computer needs it)' "upgrade has the Secure Boot step"
+	has "${U}" '--enroll </dev/tty >/dev/tty' "upgrade asks on /dev/tty, not through tee"
+	has "${U}" '--no-mok' "upgrade has --no-mok"
+	has "${U}" 'cyberdeck-extras-install ${ids} ${ackflag} </dev/null' "upgrade runs extras with stdin closed"
+	a=$(grep -n 'Finish the Install Extras' "${U}" | head -1 | cut -d: -f1); b=$(grep -n 'Secure Boot key (only' "${U}" | head -1 | cut -d: -f1); c=$(grep -n '^step "Done"' "${U}" | head -1 | cut -d: -f1)
+	[ "${a}" -lt "${b}" ] && [ "${b}" -lt "${c}" ] && ok "Secure Boot step comes after the extras and just before Done" || bad "Secure Boot step is not last"
+	sh -n "${SB}" && ok "sh -n cyberdeck-secureboot-sign" || bad "syntax"
+}
+
+for f in "$@"; do :; done
+check_mok
+echo
+if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

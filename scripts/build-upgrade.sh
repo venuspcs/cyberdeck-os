@@ -11,6 +11,8 @@ put firstboot/cyberdeck-apt-repair.sh usr/lib/cyberdeck/apt-repair.sh 0644
 put firstboot/cyberdeck-extras-install usr/sbin/cyberdeck-extras-install 0755
 put firstboot/cyberdeck-extras usr/sbin/cyberdeck-extras 0755
 put firstboot/cyberdeck-ai-tools usr/sbin/cyberdeck-ai-tools 0755
+put firstboot/cyberdeck-secureboot-sign usr/sbin/cyberdeck-secureboot-sign 0755
+put firstboot/cyberdeck-secureboot-sign.desktop usr/share/applications/cyberdeck-secureboot-sign.desktop 0644
 put firstboot/cyberdeck-artex-install usr/sbin/cyberdeck-artex-install 0755
 put installer/cyberdeck-hwcheck usr/sbin/cyberdeck-hwcheck 0755
 put installer/nvidia-kernel-policy usr/share/cyberdeck/nvidia-kernel-policy 0644

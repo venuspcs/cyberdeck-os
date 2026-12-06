@@ -194,11 +194,14 @@ install_existing() {
 				apt-get update >> "${log}" 2>&1 || true
 			fi
 			run_cmd apt-get install -y "${pkg}"
+			# --no-enroll: this runs inside a captured subshell, so a password prompt would be
+			# invisible and the install would wait forever. Enrollment is a separate, visible
+			# step (see the notice printed when the install finishes).
 			if [ -x /usr/sbin/cyberdeck-secureboot-sign ]; then
 				if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
-					run_cmd /usr/sbin/cyberdeck-secureboot-sign
+					run_cmd /usr/sbin/cyberdeck-secureboot-sign --no-enroll
 				else
-					/usr/sbin/cyberdeck-secureboot-sign \
+					/usr/sbin/cyberdeck-secureboot-sign --no-enroll </dev/null \
 						|| echo "VirtualBox module signing did not finish." | tee -a "${log}"
 				fi
 			fi
@@ -784,8 +787,18 @@ if [ "${need_apt}" -eq 1 ] && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(i
 	# Finish half-configured packages and fix dependencies left by any failed install.
 	cyberdeck_apt_finish >> "${log}" 2>&1
 fi
+mok_notice() {
+	[ -e "${CYBERDECK_MOK_STATE:-/var/lib/cyberdeck}/mok-enroll-needed" ] || return 0
+	[ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] || return 0
+	echo
+	echo "One more step for VirtualBox: this computer has Secure Boot on, so you need to approve its driver key once."
+	echo "Open \"Set up VirtualBox for Secure Boot\" in the menu (it explains each click), or run in a terminal:"
+	echo "  sudo cyberdeck-secureboot-sign --enroll"
+}
 if [ -n "${failed}" ]; then
 	echo "Some extras did not install:${failed}"
+	mok_notice
 	exit 1
 fi
 echo "All selected extras are installed."
+mok_notice

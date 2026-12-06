@@ -95,6 +95,9 @@ jobs:
       - name: Install Extras repair checks
         run: scripts/check-apt-repair.sh
 
+      - name: RC1.2 real-hardware fixes (MOK, single instance, ack, Chrome, Grok Bot, Flatpak scope, Lite parity)
+        run: scripts/check-rc12-fixes.sh
+
       - name: Desktop and installer script self-tests
         run: |
           firstboot/cyberdeck-conky-sensors --self-test

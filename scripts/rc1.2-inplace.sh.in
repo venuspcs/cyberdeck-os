@@ -5,6 +5,7 @@
 #   sudo bash rc1.2-inplace.sh              run the upgrade
 #   bash rc1.2-inplace.sh --dry-run         show the plan for this machine, change nothing (no root)
 #   sudo bash rc1.2-inplace.sh --no-kernel  everything except the kernel change
+#   sudo bash rc1.2-inplace.sh --no-mok     do not ask about the Secure Boot key at the end
 #   sudo bash rc1.2-inplace.sh --rollback   undo the kernel change and put the old files back
 #   bash rc1.2-inplace.sh --help
 #
@@ -40,13 +41,14 @@ LOG=/var/log/cyberdeck-rc1.2-upgrade.log
 PIN=/etc/apt/preferences.d/00-cyberdeck-kernel-backports
 STATE=/var/lib/cyberdeck
 
-DRY=0; ROLLBACK=0; NOKERNEL=0
+DRY=0; ROLLBACK=0; NOKERNEL=0; NOMOK=0
 for arg in "$@"; do
 	case "${arg}" in
 		--dry-run|-n) DRY=1 ;;
 		--rollback) ROLLBACK=1 ;;
 		--no-kernel) NOKERNEL=1 ;;
-		--help|-h) sed -n '2,33p' "$0"; exit 0 ;;
+		--no-mok) NOMOK=1 ;;
+		--help|-h) sed -n '2,36p' "$0"; exit 0 ;;
 		*) echo "Unknown option: ${arg} (see --help)" >&2; exit 2 ;;
 	esac
 done
@@ -207,6 +209,8 @@ install_file usr/sbin/cyberdeck-extras-install 0755
 install_file usr/sbin/cyberdeck-extras 0755
 install_file usr/sbin/cyberdeck-ai-tools 0755
 install_file usr/sbin/cyberdeck-artex-install 0755
+install_file usr/sbin/cyberdeck-secureboot-sign 0755
+install_file usr/share/applications/cyberdeck-secureboot-sign.desktop 0644
 install_file usr/sbin/cyberdeck-hwcheck 0755
 install_file usr/share/cyberdeck/nvidia-kernel-policy 0644
 install_file etc/systemd/system/cyberdeck-hwcheck.service 0644
@@ -282,7 +286,7 @@ else
 	ackflag=""
 	[ -e "${STATE}/artex-ack" ] && ackflag="--i-acknowledge"
 	# shellcheck disable=SC2086
-	out=$(CYBERDECK_EXTRAS_SCOPE=system /usr/sbin/cyberdeck-extras-install ${ids} ${ackflag} 2>&1); rc=$?
+	out=$(CYBERDECK_EXTRAS_SCOPE=system /usr/sbin/cyberdeck-extras-install ${ids} ${ackflag} </dev/null 2>&1); rc=$?
 	printf '%s\n' "${out}" | tail -n 25 | sed 's/^/    /'
 	still=$(printf '%s\n' "${out}" | sed -n 's/^Some extras did not install: *//p' | tail -n1)
 	if [ "${rc}" = 0 ]; then
@@ -298,9 +302,48 @@ else
 	fi
 fi
 
+# ---------------------------------------------------------------- Secure Boot key
+# VirtualBox (and NVIDIA modules) are signed with a key made on this computer. With Secure
+# Boot on, that key must be enrolled once. mokutil asks for a one-time password, so this is
+# the ONE interactive moment of the upgrade: last, on its own, and written to the terminal
+# (never inside a pipe, where the prompt used to be invisible and the upgrade hung).
+step "Secure Boot key (only if this computer needs it)"
+SB=/usr/sbin/cyberdeck-secureboot-sign
+MOK_TODO=""
+if [ "${DRY}" = 1 ]; then
+	plan "check whether a Secure Boot signing key is waiting to be enrolled (asks for a one-time password only then)"
+elif [ ! -x "${SB}" ] || [ ! -f /var/lib/cyberdeck/mok/MOK.der ]; then
+	note "no VirtualBox/NVIDIA signing key on this computer; nothing to enroll"
+else
+	mst=$("${SB}" --status 2>/dev/null || echo needed)
+	case "${mst}" in
+		not-needed) note "Secure Boot is off here; nothing to enroll" ;;
+		enrolled) note "the signing key is already enrolled" ;;
+		pending) note "the key is already queued; just restart and use the blue MokManager screen"; MOK_TODO=pending ;;
+		*)
+			if [ "${NOMOK}" = 1 ]; then
+				note "skipped (--no-mok)"; MOK_TODO=later
+			elif ! ( : </dev/tty ) 2>/dev/null; then
+				note "no terminal is attached, so the password question was not asked"; MOK_TODO=later
+			else
+				note "asking now (about one minute). Follow the steps on screen."
+				if timeout --foreground 900 "${SB}" --enroll </dev/tty >/dev/tty 2>&1; then
+					MOK_TODO=pending
+				else
+					warn "the key was not queued (no password entered, or it timed out)"; MOK_TODO=later
+				fi
+			fi
+			;;
+	esac
+fi
+
 step "Done"
 echo "  RC1.2 upgrade finished. Log: ${LOG}"
 echo "  Reboot to use the new kernel (if one was installed). The GRUB menu keeps the 6.12 entry as the fallback."
 echo "  To undo the kernel change:  sudo bash $0 --rollback"
+case "${MOK_TODO:-}" in
+	pending) echo "  Secure Boot: after the restart a blue screen appears. Choose Enroll MOK, Continue, Yes, type the one-time password, Reboot." ;;
+	later) echo "  Secure Boot (only matters for VirtualBox): to finish later run  sudo cyberdeck-secureboot-sign --enroll" ;;
+esac
 exit 0
 __CYBERDECK_PAYLOAD__

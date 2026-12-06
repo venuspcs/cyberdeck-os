@@ -207,6 +207,7 @@ for gtkv in gtk-3.0 gtk-4.0; do
 done
 cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-icons
 cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
+install -D -m 0644 "${ROOT}/firstboot/cyberdeck-secureboot-sign.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-secureboot-sign.desktop
 cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
 cp "${ROOT}/firstboot/cyberdeck-extras-gui" config/includes.chroot_after_packages/usr/bin/cyberdeck-extras-gui
 # Install Extras and its installer both read the catalog from here.
