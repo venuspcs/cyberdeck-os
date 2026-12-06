@@ -18,9 +18,13 @@ cyberdeck_chrome_apt_source
 # update does not wait for it, so try a few times before giving up.
 updated=0
 for _try in 1 2 3 4 5 6 7 8 9 10; do
-	if apt-get update; then updated=1; break; fi
+	if apt-get update 2> /tmp/.chrome-apt.$$; then updated=1; cat /tmp/.chrome-apt.$$ >&2; break; fi
+	cat /tmp/.chrome-apt.$$ >&2
+	# only a held lock is worth waiting for; any other failure will not fix itself in 30 seconds
+	grep -q 'Could not get lock' /tmp/.chrome-apt.$$ || break
 	sleep 30
 done
+rm -f /tmp/.chrome-apt.$$
 if [ "${updated}" = 0 ]; then
 	echo "cyberdeck-chrome-install: apt-get update failed" >&2
 	exit 1
