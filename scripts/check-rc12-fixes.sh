@@ -84,7 +84,29 @@ FAKE
 	sh -n "${SB}" && ok "sh -n cyberdeck-secureboot-sign" || bad "syntax"
 }
 
-for f in "$@"; do :; done
+check_lock() {
+	echo "== 2. Install Extras is single-instance"
+	command -v flock >/dev/null 2>&1 || { echo "skip flock not installed"; return 0; }
+	export CYBERDECK_EXTRAS_LOCK=${tmp}/extras.lock
+	unset CYBERDECK_EXTRAS_LOCK_HELD
+	eval "$(sed -n '/^acquire_extras_lock() {/,/^}/p' "${X}")"
+	# run A takes the lock and holds it; run B (another process) must not get it
+	( acquire_extras_lock && echo A-has-lock > "${tmp}/a" && sleep 6 ) &
+	apid=$!
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [ -e "${tmp}/a" ] && break; sleep 0.3; done
+	( CYBERDECK_EXTRAS_LOCK_WAIT=1 acquire_extras_lock >/dev/null 2>&1 ) && bad "a second instance got the lock while the first held it" || ok "second instance waits, then gives up (exit 1, nothing changed)"
+	# a nested call inside the holder (inherited marker) must not wait on itself
+	( acquire_extras_lock >/dev/null 2>&1 && ( CYBERDECK_EXTRAS_LOCK_WAIT=1 acquire_extras_lock >/dev/null 2>&1 ) ) \
+		&& ok "a nested call inside the same run does not deadlock" || bad "nested call blocked on its own lock"
+	kill "${apid}" 2>/dev/null; wait "${apid}" 2>/dev/null
+	( CYBERDECK_EXTRAS_LOCK_WAIT=1 acquire_extras_lock >/dev/null 2>&1 ) && ok "lock is free again after the first run ends" || bad "lock stuck after the holder exited"
+	has "${X}" 'acquire_extras_lock || exit 75' "the lock is taken before any install work, for every run"
+	hasnt "${X}" 'continuing" | tee' "no 'continue anyway' after a lock timeout"
+	# the 'second process' seen under ps was the \$( ( ... ) ) subshell, not a re-exec: assert there is no exec of itself
+	if grep -nE 'exec .*(cyberdeck-extras-install|\$0)|pkexec .*cyberdeck-extras-install' "${X}" | grep -v '^[0-9]*:\s*#' | grep -q .; then bad "the installer re-executes itself"; else ok "the installer never re-executes itself"; fi
+}
+
 check_mok
+check_lock
 echo
 if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

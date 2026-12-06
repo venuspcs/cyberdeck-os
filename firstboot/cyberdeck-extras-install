@@ -488,6 +488,25 @@ install_windows_launcher_shortcut() {
 	fi
 }
 
+# Single-instance lock. Returns 1 when another run kept the lock for the whole wait.
+acquire_extras_lock() {
+	if [ -n "${CYBERDECK_EXTRAS_LOCK_HELD:-}" ] && [ -d "/proc/${CYBERDECK_EXTRAS_LOCK_HELD}" ]; then
+		return 0
+	fi
+	command -v flock >/dev/null 2>&1 || return 0
+	exec 9> "${CYBERDECK_EXTRAS_LOCK:-/run/cyberdeck-extras.lock}" || return 0
+	if ! flock -n 9; then
+		echo "Another Install Extras is already running. Waiting for it to finish (up to $(( ${CYBERDECK_EXTRAS_LOCK_WAIT:-900} / 60 )) minutes)..."
+		if ! flock -w "${CYBERDECK_EXTRAS_LOCK_WAIT:-900}" 9; then
+			echo "Another Install Extras is still running. Nothing was changed. Try again when it has finished." >&2
+			return 1
+		fi
+	fi
+	CYBERDECK_EXTRAS_LOCK_HELD=$$
+	export CYBERDECK_EXTRAS_LOCK_HELD
+	return 0
+}
+
 pkg_needs_root() {
 	pkg=$1
 	method=$(cyberdeck_catalog_field "${pkg}" method || true)
@@ -749,6 +768,12 @@ if [ -f /usr/lib/cyberdeck/apt-source.sh ]; then
 	. /usr/lib/cyberdeck/apt-source.sh
 fi
 
+# One Install Extras at a time (the first-boot service, the GUI and the in-place upgrade used to
+# collide). The lock covers the whole run, not just apt. Subshells and child processes inherit
+# the open lock and the marker below, so a nested call in the same run never waits on itself.
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+	acquire_extras_lock || exit 75
+fi
 need_apt=0
 for pkg in ${packages}; do
 	if pkg_needs_root "${pkg}"; then
@@ -756,11 +781,6 @@ for pkg in ${packages}; do
 	fi
 done
 if [ "${need_apt}" -eq 1 ] && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -eq 0 ]; then
-	# One extras installer at a time (the first-boot service and the GUI used to collide).
-	if command -v flock >/dev/null 2>&1; then
-		exec 9> "${CYBERDECK_EXTRAS_LOCK:-/run/cyberdeck-extras.lock}"
-		flock -w 900 9 || echo "another extras install is still running; continuing" | tee -a "${log}"
-	fi
 	{
 		cyberdeck_apt_prepare
 		cyberdeck_ensure_desktop_file_utils
