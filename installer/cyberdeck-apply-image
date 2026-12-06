@@ -86,6 +86,8 @@ install -m 0644 "$B/cyberdeck-lan-firewall.service" /etc/systemd/system/cyberdec
 install -m 0644 "$B/ollama.service" /etc/systemd/system/ollama.service
 install -m 0644 "$B/kwinrc" /etc/xdg/kwinrc
 install -m 0644 "$B/kwinrc" /etc/skel/.config/kwinrc
+install -m 0644 "$B/kglobalshortcutsrc" /etc/xdg/kglobalshortcutsrc
+install -m 0644 "$B/kglobalshortcutsrc" /etc/skel/.config/kglobalshortcutsrc
 install -d -m 0755 /usr/share/kwin/scripts
 rm -rf /usr/share/kwin/scripts/aime-hotkey-talk /usr/share/kwin/scripts/aime-hotkey-type
 cp -a "$B/kwin/aime-hotkey-talk" /usr/share/kwin/scripts/aime-hotkey-talk

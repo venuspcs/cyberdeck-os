@@ -1,0 +1,8 @@
+# Cyberdeck OS frees Ctrl+F1-F4 so applications can use them. Windows users
+# expect Ctrl+F4 to close a browser tab. Virtual-desktop switching stays on
+# Meta+Ctrl+Left and Meta+Ctrl+Right, which KWin already binds by default.
+[kwin]
+Switch to Desktop 1=none,none,Switch to Desktop 1
+Switch to Desktop 2=none,none,Switch to Desktop 2
+Switch to Desktop 3=none,none,Switch to Desktop 3
+Switch to Desktop 4=none,none,Switch to Desktop 4
