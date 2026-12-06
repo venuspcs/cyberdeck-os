@@ -168,9 +168,71 @@ check_base_apps() {
 	done
 }
 
+check_flatpak() {
+	echo "== 7. Flatpaks: system-wide only, skip if present, upgrade removes the --user duplicate"
+	mkdir -p "${tmp}/fbin" "${tmp}/home/richard" "${tmp}/fp"
+	: > "${tmp}/fp/system"; : > "${tmp}/fp/user"
+	cat > "${tmp}/fbin/flatpak" <<'FAKE'
+#!/bin/sh
+# fake flatpak: installed apps are lines in $FP/system and $FP/user
+scope=${2#--}; app=
+for a in "$@"; do app=$a; done
+case "$1" in
+	info) grep -qx "${app}" "${FP}/${scope}" ;;
+	uninstall) sed -i "/^${app}\$/d" "${FP}/user" ;;
+	*) exit 0 ;;
+esac
+FAKE
+	cat > "${tmp}/fbin/runuser" <<'FAKE'
+#!/bin/sh
+shift 3   # -u USER --
+exec "$@"
+FAKE
+	chmod +x "${tmp}/fbin/flatpak" "${tmp}/fbin/runuser"
+	export FP=${tmp}/fp
+	# --- extras installer: presence check in either scope
+	id() { echo 1000; }
+	have_flatpak() { return 0; }
+	eval "$(sed -n '/^flatpak_info_in() {/,/^}/p;/^flatpak_present() {/,/^}/p' "${X}")"
+	: > "${FP}/system"; : > "${FP}/user"
+	PATH=${tmp}/fbin:${PATH} flatpak_present com.example.A >/dev/null && bad "absent app reported present" || ok "absent in both scopes -> install"
+	echo com.example.A > "${FP}/system"
+	[ "$(PATH=${tmp}/fbin:${PATH} flatpak_present com.example.A)" = system ] && ok "present system-wide -> skipped" || bad "system copy not detected"
+	: > "${FP}/system"; echo com.example.A > "${FP}/user"
+	[ "$(PATH=${tmp}/fbin:${PATH} flatpak_present com.example.A)" = user ] && ok "present only for the user -> skipped (not installed a second time)" || bad "user copy not detected"
+	unset -f id have_flatpak
+	# --- no --user anywhere in an install, whatever scope the caller asks for
+	hasnt "${X}" 'flatpak install -y --noninteractive --user' "install_flatpak has no --user install"
+	hasnt "${X}" 'install -y --user --noninteractive' "AIME has no --user install"
+	hasnt "${X}" '^flatpak_as_user()' "the user-scope helper is gone"
+	run_extras $'ack=no\n' steam >/dev/null; has "${tmp}/extras.log" 'installed steam' "steam dry run (scope user requested) still installs system-wide"
+	out=$(PATH=${tmp}/bin:${PATH} CYBERDECK_EXTRAS_SCOPE=user CYBERDECK_EXTRAS_DRY_RUN=1 CYBERDECK_EXTRAS_LOG=${tmp}/x.log CYBERDECK_EXTRAS_CATALOG=${ROOT}/branding/image/extras-catalog.txt CYBERDECK_HAVE_FLATPAK=1 "${X}" --self-test 2>&1 | tail -1)
+	[ "${out}" = "extras install self-test passed" ] && ok "extras-install --self-test passes" || bad "extras-install --self-test: ${out}"
+	# --- upgrade: remove the --user copy only when the system copy exists, only cataloged ids
+	has "${U}" 'flatpak uninstall --user -y --noninteractive' "upgrade removes user duplicates"
+	hasnt "${U}" 'delete-data' "upgrade keeps app data (~/.var/app)"
+	PAYDIR=${tmp}/pay; mkdir -p "${PAYDIR}/usr/share/cyberdeck"; cp "${ROOT}/branding/image/extras-catalog.txt" "${PAYDIR}/usr/share/cyberdeck/"
+	printf 'richard:x:1000:1000::%s/home/richard:/bin/bash\nroot:x:0:0::/root:/bin/bash\n' "${tmp}" > "${tmp}/passwd"
+	export CYBERDECK_PASSWD=${tmp}/passwd
+	DRY=0
+	eval "$(sed -n '/^extras_flatpak_ids() {/,/^}/p;/^dedupe_flatpaks() {/,/^}/p' "${U}")"
+	ids=$(extras_flatpak_ids)
+	printf '%s\n' "${ids}" | grep -qx com.valvesoftware.Steam && printf '%s\n' "${ids}" | grep -qx io.github.venuspcs.AIME && ok "cataloged Flatpak ids are read from the catalog (incl. AIME)" || bad "catalog ids: ${ids}"
+	printf '%s\n' "${ids}" | grep -q '[/ ]' && bad "a non-flatpak source leaked into the id list" || ok "no URLs / apt names in the id list"
+	printf 'com.valvesoftware.Steam\norg.gimp.GIMP\n' > "${FP}/system"
+	printf 'com.valvesoftware.Steam\norg.gimp.GIMP\ncom.usebottles.bottles\n' > "${FP}/user"
+	out=$(PATH=${tmp}/fbin:${PATH} dedupe_flatpaks)
+	printf '%s\n' "${out}" | grep -q 'duplicate com.valvesoftware.Steam' && ok "Steam: --user duplicate removed (system copy exists)" || bad "Steam duplicate not removed: ${out}"
+	grep -qx com.valvesoftware.Steam "${FP}/user" && bad "Steam still in the user scope" || ok "Steam is gone from the user scope"
+	grep -qx com.valvesoftware.Steam "${FP}/system" && ok "the system copy is untouched" || bad "system copy removed"
+	grep -qx org.gimp.GIMP "${FP}/user" && ok "a non-cataloged app (GIMP) is left alone" || bad "GIMP user copy removed but it is not a cataloged extras app"
+	grep -qx com.usebottles.bottles "${FP}/user" && ok "a user-only cataloged app (no system copy) is kept" || bad "user-only Bottles was removed"
+}
+
 check_mok
 check_lock
 check_ack
 check_base_apps
+check_flatpak
 echo
 if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

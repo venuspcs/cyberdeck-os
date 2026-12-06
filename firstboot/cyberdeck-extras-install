@@ -2,8 +2,8 @@
 # Install one Suggested Apps package, or every package in a category.
 # The desktop GUI calls this through pkexec. The extras.done timer still
 # runs /usr/sbin/cyberdeck-extras and is not changed here.
-# Flatpak uses --system when CYBERDECK_EXTRAS_SCOPE=system (first boot)
-# and --user when the scope is user (Install Extras). Apt stays root.
+# Flatpaks are always installed system-wide (one copy for every user). An app that is
+# already installed in either scope is skipped. CYBERDECK_EXTRAS_SCOPE is ignored.
 set -eu
 
 catalog_default=/usr/share/cyberdeck/extras-catalog.txt
@@ -76,22 +76,34 @@ run_as_desktop_user() {
 	run_cmd runuser -u "${_n}" -- "$@"
 }
 
-flatpak_as_user() {
-	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
-	if [ "${scope}" = system ] || [ "$(id -u)" -ne 0 ]; then
-		run_cmd "$@"
+# Is this Flatpak app installed in one scope? $1 system|user, $2 app id. For user, root asks
+# the desktop user's own installation (not root's).
+flatpak_info_in() {
+	if [ "$1" = system ]; then
+		flatpak info --system "$2" >/dev/null 2>&1
 		return
 	fi
-	uid=${PKEXEC_UID:-${SUDO_UID:-}}
-	if [ -z "${uid}" ]; then
-		echo "flatpak --user needs the desktop user (PKEXEC_UID)" >&2
-		return 1
+	if [ "$(id -u)" -ne 0 ]; then
+		flatpak info --user "$2" >/dev/null 2>&1
+		return
 	fi
-	if ! command -v runuser >/dev/null 2>&1 && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ]; then
-		echo "runuser is required to install a user Flatpak from pkexec" >&2
-		return 1
-	fi
-	run_as_desktop_user "${uid}" "$@"
+	_uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	[ -n "${_uid}" ] && command -v runuser >/dev/null 2>&1 || return 1
+	_n=$(getent passwd "${_uid}" 2>/dev/null | cut -d: -f1)
+	[ -n "${_n}" ] || return 1
+	runuser -u "${_n}" -- flatpak info --user "$2" >/dev/null 2>&1
+}
+
+# Prints the scope that has the app and returns 0, or returns 1 when it is in neither.
+flatpak_present() {
+	have_flatpak || return 1
+	for _sc in system user; do
+		if flatpak_info_in "${_sc}" "$1"; then
+			printf '%s\n' "${_sc}"
+			return 0
+		fi
+	done
+	return 1
 }
 
 install_requires() {
@@ -152,21 +164,15 @@ flatpak_install_ok() {
 install_flatpak() {
 	app=$1
 	ensure_flatpak
-	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
-	case "${scope}" in
-		system) flag=--system ;;
-		*) flag=--user ;;
-	esac
-	if [ "${scope}" = system ]; then
-		run_cmd flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-		flatpak_install_ok run_cmd flatpak install -y --noninteractive --system flathub "${app}"
-	else
-		flatpak_as_user flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-		flatpak_install_ok flatpak_as_user flatpak install -y --noninteractive --user flathub "${app}"
+	if have_scope=$(flatpak_present "${app}"); then
+		echo "note: ${app} is already installed (${have_scope}), nothing to do"
+		return 0
 	fi
-	# flag is recorded so a dry run shows which scope was requested.
+	run_cmd flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+	flatpak_install_ok run_cmd flatpak install -y --noninteractive --system flathub "${app}"
+	# the scope is printed so a dry run shows it
 	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
-		printf 'SCOPE %s\n' "${flag}"
+		printf 'SCOPE --system\n'
 	fi
 }
 
@@ -315,7 +321,7 @@ install_aime() {
 	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
 		printf 'RUN curl https://api.github.com/repos/%s/releases\n' "${AIME_REPO}"
 		printf 'RUN sha256sum -c SHA256SUMS\n'
-		printf 'RUN flatpak install AIME (scope %s)\n' "${CYBERDECK_EXTRAS_SCOPE:-user}"
+		printf 'RUN flatpak install AIME (scope system)\n' 
 		return 0
 	fi
 	api="https://api.github.com/repos/${AIME_REPO}/releases?per_page=40"
@@ -352,17 +358,8 @@ install_aime() {
 	fi
 	echo "checksum verified for AIME ${tag}"
 	ensure_flatpak
-	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
-	case "${scope}" in
-		system)
-			flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
-			flatpak_install_ok flatpak install -y --system --noninteractive "${work}/${base}"
-			;;
-		*)
-			flatpak_as_user flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
-			flatpak_install_ok flatpak_as_user flatpak install -y --user --noninteractive "${work}/${base}"
-			;;
-	esac
+	flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+	flatpak_install_ok flatpak install -y --system --noninteractive "${work}/${base}"
 	rm -rf "${work}"
 }
 
@@ -459,7 +456,7 @@ install_windows_launcher_shortcut() {
 		echo "Windows launcher shortcut files are missing" >&2
 		return 1
 	fi
-	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
+	scope=system
 	if [ "${scope}" = system ]; then
 		install -d -m 0755 /usr/share/applications /usr/share/cyberdeck /usr/bin
 		install -m 0644 "${desktop}" /usr/share/applications/cyberdeck-windows-launchers.desktop
@@ -626,9 +623,14 @@ PY
 	fp=$(install_pkg demofp)
 	printf '%s\n' "${fp}" | grep -q 'flatpak install -y --noninteractive --system flathub org.example.Demo'
 	printf '%s\n' "${fp}" | grep -q 'https://dl.flathub.org/repo/flathub.flatpakrepo'
+	# a user-scope request is ignored: Flatpaks are system-wide only
 	export CYBERDECK_EXTRAS_SCOPE=user
 	userfp=$(install_pkg demofp)
-	printf '%s\n' "${userfp}" | grep -q 'flatpak install -y --noninteractive --user flathub org.example.Demo'
+	printf '%s\n' "${userfp}" | grep -q 'flatpak install -y --noninteractive --system flathub org.example.Demo'
+	if printf '%s\n' "${userfp}" | grep -q -- '--user'; then
+		echo "a Flatpak was installed with --user" >&2
+		exit 1
+	fi
 	aptout=$(install_pkg demoapt)
 	printf '%s\n' "${aptout}" | grep -q 'apt-get install -y hello-pkg other-pkg'
 	if install_pkg later >/dev/null 2>"${tmp}/later.err"; then

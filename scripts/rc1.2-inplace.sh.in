@@ -319,6 +319,38 @@ else
 	fi
 fi
 
+# ---------------------------------------------------------------- flatpak duplicates
+# RC1.1 installed many Flatpaks twice: system-wide (first boot) and again with --user (Install
+# Extras). From RC1.2 extras are system-wide only. Remove the --user copy of a cataloged
+# extras app when the system copy exists. Settings and saves (~/.var/app) are kept, and apps
+# that are only installed for the user are left alone.
+extras_flatpak_ids() {
+	for c in "${PAYDIR}/usr/share/cyberdeck/extras-catalog.txt" /usr/share/cyberdeck/extras-catalog.txt; do
+		[ -f "${c}" ] && awk -F'\t' '$4 == "flatpak" || $4 == "aime-flatpak" { print $5 }' "${c}"
+	done | awk 'NF && $0 !~ /[ \/]/' | sort -u
+}
+dedupe_flatpaks() { # prints one line per removed duplicate
+	command -v flatpak >/dev/null 2>&1 || return 0
+	ids=$(extras_flatpak_ids)
+	awk -F: '$3 >= 1000 && $3 < 65534 && $6 != "" { print $1 " " $6 }' "${CYBERDECK_PASSWD:-/etc/passwd}" | while read -r u h; do
+		[ -d "${h}" ] || continue
+		for id in ${ids}; do
+			flatpak info --system "${id}" >/dev/null 2>&1 || continue
+			runuser -u "${u}" -- env HOME="${h}" flatpak info --user "${id}" >/dev/null 2>&1 || continue
+			if [ "${DRY}" = 1 ]; then echo "would remove ${u}'s duplicate ${id}"; continue; fi
+			if runuser -u "${u}" -- env HOME="${h}" flatpak uninstall --user -y --noninteractive "${id}" >/dev/null 2>&1; then
+				echo "removed ${u}'s duplicate ${id} (the system copy is kept)"
+			else
+				echo "could not remove ${u}'s duplicate ${id}"
+			fi
+		done
+	done
+}
+step "Remove duplicate user Flatpaks (keep the system copy)"
+if [ "${DRY}" = 1 ]; then plan "remove --user copies of extras Flatpaks that also exist system-wide"; fi
+dups=$(dedupe_flatpaks 2>/dev/null)
+if [ -n "${dups}" ]; then printf '%s\n' "${dups}" | sed 's/^/  - /'; else note "no duplicate Flatpaks"; fi
+
 # ---------------------------------------------------------------- base apps
 # Lite is a smaller download, not a smaller feature set. RC1.1 Lite never enabled the Chrome
 # timer and its package list had no Grok Bot, so both were missing.
