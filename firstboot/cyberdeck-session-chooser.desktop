@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Session Chooser
+Comment=Lock, log out, or open Task Manager
+Exec=/usr/bin/cyberdeck-session-chooser
+Icon=system-lock-screen
+StartupNotify=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-Shortcuts=Ctrl+Alt+Del
+X-KDE-StartupNotify=false

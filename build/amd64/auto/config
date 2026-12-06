@@ -27,6 +27,7 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/usr/share/initramfs-tools/hooks \
 	config/includes.chroot_after_packages/usr/share/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/applications \
+	config/includes.chroot_after_packages/usr/share/kglobalaccel \
 	config/includes.chroot_after_packages/usr/libexec/cyberdeck \
 	config/includes.chroot_after_packages/usr/share/polkit-1/actions \
 	config/includes.chroot_after_packages/etc/skel/Desktop \
@@ -264,6 +265,11 @@ cp "${ROOT}/branding/image/ksmserverrc" config/includes.chroot_after_packages/et
 mkdir -p config/includes.chroot_after_packages/etc/skel/.config
 cp "${ROOT}/branding/image/kglobalshortcutsrc" config/includes.chroot_after_packages/etc/xdg/kglobalshortcutsrc
 cp "${ROOT}/branding/image/kglobalshortcutsrc" config/includes.chroot_after_packages/etc/skel/.config/kglobalshortcutsrc
+# Ctrl+Alt+Del chooser: Lock, Log out, or Task Manager.
+install -m 0755 "${ROOT}/firstboot/cyberdeck-session-chooser" config/includes.chroot_after_packages/usr/bin/cyberdeck-session-chooser
+cp "${ROOT}/firstboot/cyberdeck-session-chooser.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-session-chooser.desktop
+mkdir -p config/includes.chroot_after_packages/usr/share/kglobalaccel
+cp "${ROOT}/firstboot/cyberdeck-session-chooser.desktop" config/includes.chroot_after_packages/usr/share/kglobalaccel/cyberdeck-session-chooser.desktop
 cp "${ROOT}/branding/image/PlasmaDiscoverUpdates" config/includes.chroot_after_packages/etc/xdg/PlasmaDiscoverUpdates
 cp "${ROOT}/branding/image/discoverrc" config/includes.chroot_after_packages/etc/xdg/discoverrc
 cp "${ROOT}/installer/cyberdeck-lan-firewall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lan-firewall

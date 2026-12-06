@@ -1,0 +1,74 @@
+#!/bin/sh
+# Ctrl+Alt+Del chooser for Windows users: Lock, Log out, or Task Manager.
+# Log out opens the Plasma logout prompt so shutdown and reboot stay one
+# click behind it. If kdialog is missing, the Plasma logout screen is
+# shown instead.
+set -eu
+
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	script="${root}/firstboot/cyberdeck-session-chooser"
+	desktop="${root}/firstboot/cyberdeck-session-chooser.desktop"
+	sh -n "${script}"
+	for token in 'lock_session()' 'prompt_logout()' 'open_task_manager()' 'kdialog' 'plasma-systemmonitor' 'promptLogout' 'promptAll'; do
+		grep -F -q "${token}" "${script}"
+	done
+	grep -q '^Exec=/usr/bin/cyberdeck-session-chooser$' "${desktop}"
+	grep -q '^X-KDE-Shortcuts=Ctrl+Alt+Del$' "${desktop}"
+	echo "cyberdeck-session-chooser self-test passed"
+	exit 0
+fi
+
+lock_session() {
+	if command -v qdbus6 >/dev/null 2>&1 && qdbus6 org.freedesktop.ScreenSaver /ScreenSaver Lock; then
+		return 0
+	fi
+	if command -v loginctl >/dev/null 2>&1; then
+		loginctl lock-session
+		return 0
+	fi
+	echo "could not lock the session" >&2
+	return 1
+}
+
+prompt_logout() {
+	if command -v qdbus6 >/dev/null 2>&1 && qdbus6 org.kde.LogoutPrompt /LogoutPrompt promptLogout; then
+		return 0
+	fi
+	echo "could not open the logout prompt" >&2
+	return 1
+}
+
+open_task_manager() {
+	if command -v plasma-systemmonitor >/dev/null 2>&1; then
+		exec plasma-systemmonitor
+	fi
+	echo "plasma-systemmonitor is not installed" >&2
+	return 1
+}
+
+open_plasma_logout_screen() {
+	if command -v qdbus6 >/dev/null 2>&1 && qdbus6 org.kde.LogoutPrompt /LogoutPrompt promptAll; then
+		return 0
+	fi
+	echo "could not open the Plasma logout screen" >&2
+	return 1
+}
+
+if ! command -v kdialog >/dev/null 2>&1; then
+	echo "kdialog is not installed; opening the Plasma logout screen" >&2
+	open_plasma_logout_screen
+	exit
+fi
+
+choice=$(kdialog --title "Cyberdeck OS" --menu "What do you want to do?" \
+	lock "Lock" \
+	logout "Log out" \
+	taskmgr "Task Manager") || exit 0
+
+case "${choice}" in
+	lock) lock_session ;;
+	logout) prompt_logout ;;
+	taskmgr) open_task_manager ;;
+	*) exit 0 ;;
+esac

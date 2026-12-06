@@ -1,8 +1,37 @@
-# Cyberdeck OS frees Ctrl+F1-F4 so applications can use them. Windows users
-# expect Ctrl+F4 to close a browser tab. Virtual-desktop switching stays on
-# Meta+Ctrl+Left and Meta+Ctrl+Right, which KWin already binds by default.
+# Cyberdeck OS keyboard defaults for Windows users.
+# Ctrl+F1-F4 stay unbound so apps can use them (Ctrl+F4 closes a browser
+# tab). Virtual-desktop switching stays on Meta+Ctrl+Left/Right.
+# Meta+Space is left alone so AIME talk keeps it.
 [kwin]
 Switch to Desktop 1=none,none,Switch to Desktop 1
 Switch to Desktop 2=none,none,Switch to Desktop 2
 Switch to Desktop 3=none,none,Switch to Desktop 3
 Switch to Desktop 4=none,none,Switch to Desktop 4
+
+# Ctrl+Alt+Del opens the Cyberdeck chooser (Lock, Log out, Task Manager)
+# instead of only the Plasma logout screen.
+[ksmserver]
+Log Out=none,Ctrl+Alt+Del,Show Logout Screen
+
+[cyberdeck-session-chooser.desktop]
+_launch=Ctrl+Alt+Del,Ctrl+Alt+Del,Session Chooser
+
+# Meta+R and Meta+S open KRunner (Run / Search). Keep Alt+Space, Alt+F2,
+# and the Search key.
+[org.kde.krunner.desktop]
+_launch=Alt+Space\tAlt+F2\tSearch\tMeta+R\tMeta+S,Alt+Space\tAlt+F2\tSearch,KRunner
+
+# Spectacle kept Meta+R as a region-recording shortcut. Move that to
+# Meta+Shift+R only, which Spectacle already used as well.
+[org.kde.spectacle.desktop]
+RecordRegion=Meta+Shift+R,Meta+Shift+R,Record Rectangular Region
+
+# Meta+S was "Stop Current Activity". Unbind it so Search can use Meta+S.
+[plasmashell]
+stop current activity=none,Meta+S,Stop Current Activity
+
+[org.kde.plasma-systemmonitor.desktop]
+_launch=Ctrl+Shift+Esc\tMeta+Esc,Meta+Esc,System Monitor
+
+[systemsettings.desktop]
+_launch=Meta+I\tTools,Tools,System Settings
