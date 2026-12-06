@@ -1,5 +1,7 @@
 [Unit]
 Description=Cyberdeck password check for the Nomad gate
+Requires=cyberdeck-nomad-gate-keygen.service
+After=cyberdeck-nomad-gate-keygen.service
 Before=cyberdeck-nomad-gate.service
 PartOf=cyberdeck-nomad-gate.service
 

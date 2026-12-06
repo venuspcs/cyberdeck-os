@@ -1,6 +1,6 @@
 # Cyberdeck OS specification
 
-**Status: public beta on AMD64.** The current download is Beta 3.1, `v0.6.1-beta3.1`, a pre-release tested in virtual machines only. Beta 3 (Scythe), `v0.6.0-beta3`, stays available as the previous stable beta. See the [README](../README.md), [ROADMAP](ROADMAP.md), and [BETA3.1.md](BETA3.1.md).
+**Status: public beta on AMD64.** The version in this tree is Beta 3.2, `v0.6.2-beta3.2`, tested in virtual machines only and not published yet. The published pre-release is Beta 3.1, `v0.6.1-beta3.1`. Beta 3 (Scythe), `v0.6.0-beta3`, stays available as the previous stable beta. See the [README](../README.md), [ROADMAP](ROADMAP.md), and [BETA3.1.md](BETA3.1.md).
 
 The product requirements in this document are the locked baseline for the first images. The implementer notes at the end list build choices that are still open. Those notes do not replace the requirements above them. The AMD64 live-build configuration lives under `build/amd64/`. Other architectures are still only reserved directories.
 

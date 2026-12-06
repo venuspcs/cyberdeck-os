@@ -3,7 +3,145 @@
 # Plasma runs on Wayland. Calamares needs root, and Qt refuses a Wayland
 # socket whose runtime directory is owned by another user, so the window
 # is drawn on Xwayland instead. The live user has passwordless sudo.
+#
+# The desktop file and Install System both start here. Ask for a network
+# first. Install offline is still allowed.
 set -u
+
+online() {
+	if command -v nmcli >/dev/null 2>&1; then
+		state=$(nmcli networking connectivity 2>/dev/null || true)
+		case "${state}" in
+			full) return 0 ;;
+		esac
+	fi
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsS --max-time 8 -o /dev/null http://deb.debian.org/debian/ && return 0
+	fi
+	return 1
+}
+
+open_wifi() {
+	if command -v kcmshell6 >/dev/null 2>&1; then
+		kcmshell6 kcm_networkmanagement
+		return 0
+	fi
+	if command -v nm-connection-editor >/dev/null 2>&1; then
+		nm-connection-editor
+		return 0
+	fi
+	echo "No Wi-Fi settings program was found." >&2
+	return 1
+}
+
+# Returns 0 when the install should continue (online, or the user chose
+# Install offline). The three buttons are Open Wi-Fi settings, Retry,
+# and Install offline.
+wait_for_install_network() {
+	while ! online; do
+		if ! command -v kdialog >/dev/null 2>&1; then
+			echo "Offline, and kdialog is not available. Continuing the install." >&2
+			return 0
+		fi
+		kdialog --title "Install Cyberdeck OS" \
+			--yes-label "Open Wi-Fi settings" \
+			--no-label "Retry" \
+			--cancel-label "Install offline" \
+			--yesnocancel "Connect to Wi-Fi first."
+		case "$?" in
+			0) open_wifi || true ;;
+			1) ;;
+			*) return 0 ;;
+		esac
+	done
+	return 0
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	tmp=$(mktemp -d)
+	mkdir -p "${tmp}/bin"
+	cat > "${tmp}/bin/nmcli" <<'EOF'
+#!/bin/sh
+printf '%s\n' "${NMCLI_STATE:-none}"
+EOF
+	cat > "${tmp}/bin/curl" <<'EOF'
+#!/bin/sh
+exit "${CURL_RC:-1}"
+EOF
+	cat > "${tmp}/bin/kdialog" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "${KDIALOG_LOG}"
+exit "${KDIALOG_RC:-2}"
+EOF
+	cat > "${tmp}/bin/kcmshell6" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "${WIFI_LOG}"
+EOF
+	chmod 755 "${tmp}/bin/"*
+	export PATH="${tmp}/bin:${PATH}"
+	export KDIALOG_LOG="${tmp}/kdialog.log"
+	export WIFI_LOG="${tmp}/wifi.log"
+	# Online via nmcli: no dialog.
+	if ! NMCLI_STATE=full KDIALOG_RC=2 wait_for_install_network; then
+		echo "online nmcli did not continue" >&2
+		exit 1
+	fi
+	if [ -s "${KDIALOG_LOG}" ]; then
+		echo "the Wi-Fi prompt appeared while nmcli reported full" >&2
+		exit 1
+	fi
+	# nmcli is quiet, curl reaches Debian: no dialog.
+	: > "${KDIALOG_LOG}"
+	if ! NMCLI_STATE=none CURL_RC=0 wait_for_install_network; then
+		echo "online curl did not continue" >&2
+		exit 1
+	fi
+	if [ -s "${KDIALOG_LOG}" ]; then
+		echo "the Wi-Fi prompt appeared while deb.debian.org answered" >&2
+		exit 1
+	fi
+	# Offline, Install offline.
+	: > "${KDIALOG_LOG}"
+	if ! NMCLI_STATE=none CURL_RC=1 KDIALOG_RC=2 wait_for_install_network; then
+		echo "Install offline did not continue" >&2
+		exit 1
+	fi
+	log=$(cat "${KDIALOG_LOG}")
+	printf '%s\n' "${log}" | grep -q 'Connect to Wi-Fi first.'
+	printf '%s\n' "${log}" | grep -q 'Open Wi-Fi settings'
+	printf '%s\n' "${log}" | grep -q 'Retry'
+	printf '%s\n' "${log}" | grep -q 'Install offline'
+	# Offline, Open Wi-Fi settings, then the next check is online.
+	cat > "${tmp}/bin/nmcli" <<'EOF'
+#!/bin/sh
+n=${NMCLI_COUNT_FILE}
+count=0
+if [ -f "${n}" ]; then
+	count=$(cat "${n}")
+fi
+count=$((count + 1))
+printf '%s\n' "${count}" > "${n}"
+if [ "${count}" -ge 2 ]; then
+	printf '%s\n' full
+else
+	printf '%s\n' none
+fi
+EOF
+	chmod 755 "${tmp}/bin/nmcli"
+	export NMCLI_COUNT_FILE="${tmp}/nmcli.count"
+	: > "${KDIALOG_LOG}"
+	: > "${WIFI_LOG}"
+	if ! CURL_RC=1 KDIALOG_RC=0 wait_for_install_network; then
+		echo "Open Wi-Fi settings did not continue" >&2
+		exit 1
+	fi
+	grep -q 'kcm_networkmanagement' "${WIFI_LOG}"
+	rm -rf "${tmp}"
+	echo "installer network check passed"
+	exit 0
+fi
+
+wait_for_install_network
 
 if [ -f /etc/fstab ]; then
 	sudo -n mv /etc/fstab /etc/fstab.orig.calamares || true

@@ -87,3 +87,25 @@ cyberdeck_session_plan() {
 	fi
 	return 0
 }
+
+# cyberdeck_nouveau_plan FLAG NVIDIA SECUREBOOT LOADED
+#   FLAG        1 when the kernel command line has cyberdeck.nouveau=1
+#   NVIDIA      1 when an NVIDIA display device is present
+#   SECUREBOOT  1 when the firmware reports Secure Boot enabled
+#   LOADED      1 when the proprietary NVIDIA module is loaded
+# Sets plan_nouveau. Use nouveau when the boot entry asks for it, or when
+# Secure Boot is on and the proprietary module did not load (unsigned or
+# not enrolled). Never leave an NVIDIA machine with no driver.
+cyberdeck_nouveau_plan() {
+	flag=${1:-0}
+	nvidia=${2:-0}
+	secureboot=${3:-0}
+	loaded=${4:-1}
+	plan_nouveau=0
+	if [ "${flag}" = 1 ]; then
+		plan_nouveau=1
+	elif [ "${nvidia}" = 1 ] && [ "${secureboot}" = 1 ] && [ "${loaded}" != 1 ]; then
+		plan_nouveau=1
+	fi
+	return 0
+}

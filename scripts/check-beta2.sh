@@ -9,8 +9,8 @@ check() {
 		fail=1
 	fi
 }
-check "$ROOT/branding/image/os-release" "Cyberdeck OS Beta 3.1"
-check "$ROOT/branding/image/issue" "Cyberdeck OS Beta 3.1"
+check "$ROOT/branding/image/os-release" "Cyberdeck OS Beta 3.2"
+check "$ROOT/branding/image/issue" "Cyberdeck OS Beta 3.2"
 check "$ROOT/branding/image/plymouth/cyberdeck.script" "SetDisplayPasswordFunction"
 if grep -q 'password cyberdeck' "$ROOT/branding/image/issue" "$ROOT/branding/image/issue.net" "$ROOT/branding/image/motd"; then
 	echo "installed banner still mentions the live password" >&2
@@ -106,7 +106,7 @@ check "$ROOT/firstboot/cyberdeck-extras" "apt-get update failed"
 check "$ROOT/firstboot/cyberdeck-extras" "/opt/Grok Bot/chrome-sandbox"
 check "$ROOT/firstboot/cyberdeck-extras" "chmod 4755"
 check "$ROOT/firstboot/cyberdeck-extras" "appimage.bak"
-check "$ROOT/scripts/fetch-aime-flatpak.sh" "aime-1.0.6"
+check "$ROOT/scripts/fetch-aime-flatpak.sh" "isLatest"
 check "$ROOT/.github/workflows/build-amd64.yml" "fetch-aime-flatpak.sh"
 check "$ROOT/installer/cyberdeck-apply-image" "flatpak install -y --system"
 check "$ROOT/installer/cyberdeck-apply-image" "io.github.venuspcs.AIME"
@@ -151,6 +151,9 @@ if grep -q '/etc/apt/sources.list.d/brave.sources' "$ROOT/firstboot/cyberdeck-ex
 	fail=1
 fi
 if ! "$ROOT/firstboot/cyberdeck-display-refresh" --self-test; then
+	fail=1
+fi
+if ! "$ROOT/scripts/check-installer-pages.sh"; then
 	fail=1
 fi
 if ! "$ROOT/scripts/test-nvidia-session.sh"; then

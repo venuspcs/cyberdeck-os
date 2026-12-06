@@ -1,0 +1,58 @@
+#!/bin/sh
+# The live menu's nouveau line sets cyberdeck.nouveau=1.
+# A modprobe.d blacklist is not undone by the kernel command line,
+# so this runs before the display manager and comments that file out.
+set -u
+
+conf=${CYBERDECK_NOUVEAU_CONF:-/etc/modprobe.d/cyberdeck-blacklist-nouveau.conf}
+cmdline=${CYBERDECK_CMDLINE:-/proc/cmdline}
+modprobe_bin=${CYBERDECK_MODPROBE:-modprobe}
+entry=${CYBERDECK_NOUVEAU_ENTRY:-/etc/modprobe.d/cyberdeck-nouveau-entry.conf}
+
+if [ "${1:-}" = --self-test ]; then
+	tmp=$(mktemp -d)
+	printf '%s\n' 'blacklist nouveau' 'options nouveau modeset=0' > "${tmp}/bl.conf"
+	printf '%s\n' 'quiet' > "${tmp}/cmdline"
+	CYBERDECK_NOUVEAU_CONF="${tmp}/bl.conf" CYBERDECK_CMDLINE="${tmp}/cmdline" "$0"
+	grep -q '^blacklist nouveau$' "${tmp}/bl.conf"
+	printf '%s\n' 'boot cyberdeck.nouveau=1' > "${tmp}/cmdline"
+	CYBERDECK_NOUVEAU_CONF="${tmp}/bl.conf" \
+		CYBERDECK_CMDLINE="${tmp}/cmdline" \
+		CYBERDECK_NOUVEAU_ENTRY="${tmp}/entry.conf" \
+		CYBERDECK_MODPROBE=true \
+		"$0"
+	grep -q '^# blacklist nouveau$' "${tmp}/bl.conf"
+	grep -q '^# options nouveau modeset=0$' "${tmp}/bl.conf"
+	grep -q '^blacklist nvidia$' "${tmp}/entry.conf"
+	grep -q '^options nouveau modeset=1$' "${tmp}/entry.conf"
+	hook=${CYBERDECK_BOOTMENU_HOOK:-$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)/build/amd64/config/hooks/normal/0800-cyberdeck-bootmenu.hook.binary}
+	grep -q 'Live (nouveau, Secure Boot)' "${hook}"
+	grep -q 'set default=0' "${hook}"
+	if grep 'nouveau.modeset=1 cyberdeck.nouveau=1' "${hook}" | grep -q 'module_blacklist=nouveau'; then
+		echo "nouveau menu line still blacklists nouveau" >&2
+		exit 1
+	fi
+	rm -rf "${tmp}"
+	echo "nouveau entry self-test passed"
+	exit 0
+fi
+
+grep -q 'cyberdeck.nouveau=1' "${cmdline}" || exit 0
+if [ -f "${conf}" ]; then
+	sed -i \
+		-e 's/^blacklist nouveau$/# blacklist nouveau/' \
+		-e 's/^options nouveau modeset=0$/# options nouveau modeset=0/' \
+		"${conf}"
+fi
+cat > "${entry}" <<'EOF'
+blacklist nvidia
+blacklist nvidia_drm
+blacklist nvidia_modeset
+blacklist nvidia_uvm
+options nouveau modeset=1
+EOF
+"${modprobe_bin}" -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null || true
+if ! "${modprobe_bin}" nouveau; then
+	echo "nouveau did not bind" >&2
+fi
+exit 0

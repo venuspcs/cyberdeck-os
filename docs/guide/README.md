@@ -1,6 +1,6 @@
 # Cyberdeck OS How-To guide
 
-**Status: written for Beta 3 (Scythe).** The chapters below match this image. They are not a substitute for the specification.
+**Status: written for Beta 3.2.** The chapters below match this image. They are not a substitute for the specification.
 
 This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.
 
@@ -20,3 +20,4 @@ The behavior the guide describes is specified in [../SPEC.md](../SPEC.md).
 8. [Drives and Project Nomad](drives.md)
 9. [Meshtastic](meshtastic.md)
 10. [Ham and SDR tools](ham-tools.md)
+11. [Phone Link](phone-link.md)

@@ -81,6 +81,11 @@ one() {
 	i=0
 	while [ "${i}" -lt 240 ]; do
 		# systemd colors the unit name, so the words are not adjacent.
+		if [ "${mode}" = secure ] && grep -a -q -e 'Secure Boot Violation' -e 'Invalid signature' "${log}"; then
+			echo "Secure Boot rejected the bootloader signature" >&2
+			kill "${pid}" 2>/dev/null || true
+			break
+		fi
 		if grep -a -q -e CYBERDECK-LIVE-READY -e 'sddm\.service' "${log}"; then
 			ready=0
 			kill "${pid}" 2>/dev/null || true

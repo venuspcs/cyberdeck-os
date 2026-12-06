@@ -1,6 +1,6 @@
 # Live use
 
-**Status: written for Beta 3 (Scythe).**
+**Status: written for Beta 3.2.**
 
 The live user is `cyberdeck` with password `cyberdeck`. The boot menu prints that password. The account can use sudo without a password. SDDM shows Cyberdeck, not "Debian Live user", and logs in by itself. On an NVIDIA GPU the session is Plasma on X11. Wayland stays in the session menu. AMD and Intel stay on Wayland. The installed account cannot. The live desktop shows **Cyberdeck OS Manual** and **Install Cyberdeck OS**. Install Extras and Project Nomad Setup are on the installed desktop, and in the menu during the live session. Nomad Setup does not auto-start on the live desktop.
 

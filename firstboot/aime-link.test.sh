@@ -13,6 +13,41 @@ if printf '%s\n' "$desktop" | grep -q 'releases?q=aime'; then
 	exit 1
 fi
 grep -q '/usr/share/cyberdeck/aime-url' "$here/cyberdeck-aime-open"
+grep -q 'flatpak run io.github.venuspcs.AIME' "$here/cyberdeck-aime-open"
+tmp=$(mktemp -d)
+mkdir -p "${tmp}/bin"
+printf '%s\n' 'https://github.com/venuspcs/cyberdeck-os/releases?q=aime' > "${tmp}/aime-url"
+cat > "${tmp}/bin/flatpak" <<'EOF'
+#!/bin/sh
+case "$1" in
+	info)
+		if [ "${FLATPAK_INSTALLED:-}" = 1 ]; then
+			exit 0
+		fi
+		exit 1
+		;;
+	run)
+		printf '%s\n' "$*" > "${AIME_OPEN_LOG}"
+		exit 0
+		;;
+esac
+exit 1
+EOF
+cat > "${tmp}/bin/xdg-open" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" > "${AIME_OPEN_LOG}"
+exit 0
+EOF
+chmod 755 "${tmp}/bin/"*
+export PATH="${tmp}/bin:${PATH}"
+export AIME_OPEN_LOG="${tmp}/opened"
+export CYBERDECK_AIME_URL_FILE="${tmp}/aime-url"
+FLATPAK_INSTALLED=1 "$here/cyberdeck-aime-open"
+grep -qx 'run io.github.venuspcs.AIME' "${AIME_OPEN_LOG}"
+: > "${AIME_OPEN_LOG}"
+FLATPAK_INSTALLED=0 "$here/cyberdeck-aime-open"
+grep -qx 'https://github.com/venuspcs/cyberdeck-os/releases?q=aime' "${AIME_OPEN_LOG}"
+rm -rf "${tmp}"
 config=$(cat "$root/build/amd64/auto/config")
 printf '%s\n' "$config" | grep -q 'firstboot/aime-url'
 printf '%s\n' "$config" | grep -q 'AIME-Offline-AI-Agent.desktop'

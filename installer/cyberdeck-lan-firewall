@@ -14,6 +14,34 @@ reset_ufw() {
 	done
 }
 
+phone_link_installed() {
+	case "${CYBERDECK_PHONE_LINK:-}" in
+		0) return 1 ;;
+		1) return 0 ;;
+	esac
+	dpkg-query -W -f '${Status}' kdeconnect 2>/dev/null | grep -q 'install ok installed'
+}
+
+allow_phone_link() {
+	command -v ufw >/dev/null 2>&1 || return 0
+	# Only when Phone Link (KDE Connect) is installed. No listener, no hole.
+	phone_link_installed || return 0
+	# KDE Connect. Private ranges only. Nothing on the public internet.
+	for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10 fc00::/7; do
+		ufw allow from "$net" to any port 1714:1764 proto tcp comment "cyberdeck-lan" >/dev/null 2>&1 || true
+		ufw allow from "$net" to any port 1714:1764 proto udp comment "cyberdeck-lan" >/dev/null 2>&1 || true
+	done
+}
+
+allow_aime_pairing() {
+	command -v ufw >/dev/null 2>&1 || return 0
+	# AIME peer ports. Private ranges only. Nothing on the public internet.
+	for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+		ufw allow from "$net" to any port 8766 proto tcp comment "cyberdeck-lan" >/dev/null 2>&1 || true
+		ufw allow from "$net" to any port 8767 proto udp comment "cyberdeck-lan" >/dev/null 2>&1 || true
+	done
+}
+
 allow_ufw() {
 	command -v ufw >/dev/null 2>&1 || return 0
 	for net in 192.168.0.0/16 10.0.0.0/8; do
@@ -65,8 +93,39 @@ lock_webui() {
 		ip6tables -I OUTPUT -d ::1/128 -p tcp --dport 3000 -j CYBERDECK-WEBUI6
 }
 
+# Called by cyberdeck-extras-install after Phone Link is installed, so the
+# rule exists without waiting for the next boot. Adds only these rules.
+if [ "${1:-}" = "--phone-link" ]; then
+	allow_phone_link
+	exit 0
+fi
+
+if [ "${1:-}" = "--self-test" ]; then
+	grep -q 'port 8766 proto tcp' "$0"
+	grep -q 'port 8767 proto udp' "$0"
+	grep -q '10.0.0.0/8' "$0"
+	grep -q '172.16.0.0/12' "$0"
+	grep -q '192.168.0.0/16' "$0"
+	grep -q 'port 1714:1764 proto tcp' "$0"
+	grep -q 'port 1714:1764 proto udp' "$0"
+	if grep -E -q 'ufw allow( to any)? (8766|8767)|ufw allow from any .*876[67]' "$0"; then
+		echo "AIME pairing ports must not be open to the public internet" >&2
+		exit 1
+	fi
+	# Allow lines name a private range. A public allow would not.
+	if grep '1714:1764' "$0" | grep -v 'from "$net"' | grep -v 'grep '; then
+		echo "KDE Connect ports must not be open to the public internet" >&2
+		exit 1
+	fi
+	grep -q 'phone_link_installed || return 0' "$0"
+	echo "lan firewall self-test passed"
+	exit 0
+fi
+
 reset_ufw
 allow_ufw
+allow_aime_pairing
+allow_phone_link
 lock_webui
 apply_family iptables CYBERDECK-LAN \
 	127.0.0.0/8 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12

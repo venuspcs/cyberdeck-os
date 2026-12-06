@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Artex
+Comment=For Testing Purposes Only - use only on your own hardware and network
+Exec=/usr/bin/cyberdeck-artex-open
+Icon=security-high
+Terminal=false
+Categories=System;

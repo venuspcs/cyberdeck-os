@@ -6,4 +6,5 @@ ConditionPathExists=!/var/lib/cyberdeck/extras.done
 
 [Service]
 Type=oneshot
+TimeoutStartSec=infinity
 ExecStart=/usr/sbin/cyberdeck-extras
