@@ -154,7 +154,11 @@ check_base_apps() {
 		grep -qx "${pkg}" "${ROOT}/packages/amd64/lite.list.chroot" && bad "${pkg} must not be in the Lite base" || ok "${pkg} is not in the Lite base"
 	done
 	# upgrade
-	has "${U}" 'systemctl enable --now cyberdeck-chrome.timer' "upgrade enables and starts the Chrome timer"
+	has "${U}" 'systemctl enable cyberdeck-chrome.timer' "upgrade enables the Chrome timer"
+	has "${U}" 'systemctl start cyberdeck-chrome.timer' "upgrade starts the Chrome timer after its own installs (no apt lock fight)"
+	has "${U}" 'apt-get install -y gnupg' "upgrade installs gpg before fetching the Grok Bot key"
+	grep -qx gnupg "${ROOT}/packages/amd64/lite.list.chroot" && ok "gnupg is in the Lite package list (Grok Bot key needs gpg --dearmor)" || bad "gnupg missing from Lite"
+	has "${ROOT}/installer/cyberdeck-chrome-install" '_try in 1 2 3' "Chrome installer retries apt-get update when another apt holds the lock"
 	has "${U}" 'cyberdeck-chrome-install' "upgrade installs Chrome now if it is missing"
 	has "${U}" 'apt-get install -y grok-bot' "upgrade installs grok-bot if missing"
 	has "${U}" 'cyberdeck_grok_bot_apt_source' "upgrade uses the Grok Bot apt source function"

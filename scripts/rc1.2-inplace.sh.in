@@ -27,7 +27,16 @@
 #      installed now (NVIDIA, VirtualBox) must build on 7.3 or the 7.3 kernel is removed
 #      again. Debian's signed kernel only. Never reboots.
 #   6. Re-runs the Install Extras that failed on RC1.1 (from /var/lib/cyberdeck/extras-pending
-#      and the extras install log) and clears extras-pending when they are all in.
+#      and the extras install log) and clears extras-pending when they are all in. The testing
+#      warning answer (ack=yes) and Artex (artex=yes) are read from installer-extras.conf on
+#      both editions. An installed AIME is refreshed to the newest release.
+#   7. Artex repair (only if Artex is installed): fixes ARTEX_BIND_ADDR, ships the new start
+#      script and service, installs Docker + compose + buildx and Ollama, restarts Artex.
+#   8. Removes --user copies of extras Flatpaks that also exist system-wide (data is kept).
+#   9. Base apps: enables the Chrome timer and installs Chrome and Grok Bot if missing.
+#  10. Secure Boot key: the one interactive moment, last, on the terminal (skip: --no-mok).
+#  The catalog Install Extras reads now also lists every app Full has (nothing is installed
+#  for that). Never reboots.
 #
 # It does NOT touch the Calamares installer (new installs only), partitions, LUKS, your
 # files, shim or the GRUB boot loader packages.
@@ -48,7 +57,7 @@ for arg in "$@"; do
 		--rollback) ROLLBACK=1 ;;
 		--no-kernel) NOKERNEL=1 ;;
 		--no-mok) NOMOK=1 ;;
-		--help|-h) sed -n '2,36p' "$0"; exit 0 ;;
+		--help|-h) sed -n '2,42p' "$0"; exit 0 ;;
 		*) echo "Unknown option: ${arg} (see --help)" >&2; exit 2 ;;
 	esac
 done
@@ -413,11 +422,9 @@ elif ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
 	warn "no network: Chrome will install by itself when the machine is online (timer is on); Grok Bot was not installed: run this upgrade again online"
 else
 	systemctl daemon-reload 2>/dev/null || true
-	if systemctl enable --now cyberdeck-chrome.timer >/dev/null 2>&1; then
-		note "Chrome timer is on: $(systemctl list-timers cyberdeck-chrome.timer --no-legend 2>/dev/null | wc -l) timer listed"
-	else
-		warn "could not enable cyberdeck-chrome.timer"
-	fi
+	# Enable now, start the timer AFTER the installs below: starting it fires the Chrome service
+	# at once (its boot delay has long passed) and that would hold the apt lock against us.
+	systemctl enable cyberdeck-chrome.timer >/dev/null 2>&1 || warn "could not enable cyberdeck-chrome.timer"
 	if [ -x /usr/bin/google-chrome-stable ]; then
 		note "Google Chrome is already installed"
 	else
@@ -431,6 +438,7 @@ else
 		note "installing Grok Bot"
 		# shellcheck disable=SC1091
 		. /usr/lib/cyberdeck/apt-source.sh
+		command -v gpg >/dev/null 2>&1 || apt-get install -y gnupg 2>&1 | tail -n 1 | sed 's/^/    /'
 		if cyberdeck_grok_bot_apt_source && apt-get update >/dev/null 2>&1 && apt-get install -y grok-bot 2>&1 | tail -n 3 | sed 's/^/    /' && installed_pkg grok-bot; then
 			note "installed grok-bot"
 		else
@@ -439,6 +447,11 @@ else
 	fi
 	if [ -f "/opt/Grok Bot/chrome-sandbox" ]; then
 		chown root:root "/opt/Grok Bot/chrome-sandbox"; chmod 4755 "/opt/Grok Bot/chrome-sandbox"
+	fi
+	if systemctl start cyberdeck-chrome.timer >/dev/null 2>&1; then
+		note "Chrome timer is on and running: $(systemctl list-timers cyberdeck-chrome.timer --no-legend 2>/dev/null | wc -l) timer listed"
+	else
+		warn "could not start cyberdeck-chrome.timer"
 	fi
 fi
 
