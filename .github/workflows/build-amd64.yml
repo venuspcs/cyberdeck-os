@@ -92,6 +92,8 @@ jobs:
           firstboot/cyberdeck-conky-session --single-instance-test
           scripts/check-ksmserverrc.sh --self-test
           scripts/check-ksmserverrc.sh
+          scripts/check-kglobalshortcutsrc.sh --self-test
+          scripts/check-kglobalshortcutsrc.sh
           firstboot/cyberdeck-theme --self-test
           firstboot/cyberdeck-autorotate --self-test
           firstboot/cyberdeck-touch-input --self-test
