@@ -88,3 +88,21 @@ else
 fi
 
 rm -f /etc/cyberdeck/kernel.txt /etc/cyberdeck/uname.txt
+
+# Third-party license file. A single list of every installed package and
+# its copyright file, for the legal pass. Informational only.
+mkdir -p /usr/share/doc/cyberdeck-os
+{
+	echo "Cyberdeck OS third-party licenses"
+	echo "Generated at image build. One entry per installed package; the full"
+	echo "license text for each is in /usr/share/doc/<package>/copyright."
+	echo
+	dpkg-query -W -f='${Package}\t${Version}\n' 2>/dev/null | sort | while IFS="$(printf '\t')" read -r pkg ver; do
+		cp="/usr/share/doc/${pkg}/copyright"
+		if [ -f "${cp}" ]; then
+			echo "${pkg} ${ver} -> ${cp}"
+		else
+			echo "${pkg} ${ver} -> (no copyright file retained)"
+		fi
+	done
+} > /usr/share/doc/cyberdeck-os/THIRD-PARTY-LICENSES.txt
