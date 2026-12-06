@@ -1,0 +1,291 @@
+#!/bin/bash
+# Cyberdeck OS RC1.1 -> RC1.2 in-place upgrade (private test build).
+# Real hardware: UNTESTED.
+#
+#   sudo bash rc1.2-inplace.sh              run the upgrade
+#   bash rc1.2-inplace.sh --dry-run         show the plan for this machine, change nothing (no root)
+#   sudo bash rc1.2-inplace.sh --no-kernel  everything except the kernel change
+#   sudo bash rc1.2-inplace.sh --rollback   undo the kernel change and put the old files back
+#   bash rc1.2-inplace.sh --help
+#
+# What it does, in order (safe to run again; log: /var/log/cyberdeck-rc1.2-upgrade.log):
+#   1. Checks this is a Cyberdeck OS rc1 / rc1.1 install (Debian 13, amd64).
+#   2. Relabels the system rc1.2. Originals are kept in /var/backups/cyberdeck-rc1.2/.
+#   3. Installs the RC1.2 fixed Install Extras scripts and the hardware check tool
+#      (originals backed up).
+#   4. One-time repair of what broke Install Extras on RC1.1: removes the stale
+#      file:/run/live/medium apt source, creates /usr/share/man/man1..8, makes apt wait for
+#      the dpkg lock, installs desktop-file-utils, then runs `dpkg --configure -a` and
+#      `apt-get -f install`.
+#   5. Hardware check (the same tool new installs use): detects GPU, CPU, laptop, Wi-Fi/
+#      Bluetooth, touchscreen; installs the matching microcode, only the firmware that
+#      hardware needs, the NVIDIA driver and a prime-run helper where relevant; and picks
+#      the kernel: the Debian 13 backports 7.3.x kernel as default unless this machine
+#      cannot run it, with 6.12 kept as the GRUB fallback. Safety gate: every DKMS module
+#      installed now (NVIDIA, VirtualBox) must build on 7.3 or the 7.3 kernel is removed
+#      again. Debian's signed kernel only. Never reboots.
+#   6. Re-runs the Install Extras that failed on RC1.1 (from /var/lib/cyberdeck/extras-pending
+#      and the extras install log) and clears extras-pending when they are all in.
+#
+# It does NOT touch the Calamares installer (new installs only), partitions, LUKS, your
+# files, shim or the GRUB boot loader packages.
+set -u
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+NEW_VERSION_ID=rc1.2
+BACKUP=/var/backups/cyberdeck-rc1.2
+LOG=/var/log/cyberdeck-rc1.2-upgrade.log
+PIN=/etc/apt/preferences.d/00-cyberdeck-kernel-backports
+STATE=/var/lib/cyberdeck
+
+DRY=0; ROLLBACK=0; NOKERNEL=0
+for arg in "$@"; do
+	case "${arg}" in
+		--dry-run|-n) DRY=1 ;;
+		--rollback) ROLLBACK=1 ;;
+		--no-kernel) NOKERNEL=1 ;;
+		--help|-h) sed -n '2,33p' "$0"; exit 0 ;;
+		*) echo "Unknown option: ${arg} (see --help)" >&2; exit 2 ;;
+	esac
+done
+
+if [ "${DRY}" = 0 ] && [ "$(id -u)" -ne 0 ]; then
+	echo "Run this with sudo:   sudo bash $0" >&2
+	echo "Or preview it:        bash $0 --dry-run" >&2
+	exit 1
+fi
+if [ "${DRY}" = 0 ]; then
+	mkdir -p "$(dirname "${LOG}")"
+	exec > >(tee -a "${LOG}") 2>&1
+	chmod 0644 "${LOG}" 2>/dev/null || true
+fi
+
+STEPNO=0
+step() { STEPNO=$((STEPNO + 1)); echo; echo "==== Step ${STEPNO}: $* ===="; }
+note() { echo "  - $*"; }
+warn() { echo "  ! $*"; }
+plan() { echo "  would: $*"; }
+die() { echo; echo "STOPPED: $*" >&2; echo "Nothing was left half-done unless the text above says so. Log: ${LOG}" >&2; exit 1; }
+installed_pkg() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]; }
+installed_kernels() {
+	dpkg-query -W -f='${Package} ${Status}\n' 'linux-image-[0-9]*' 2>/dev/null \
+		| awk '$NF == "installed" && $2 == "install" { sub(/^linux-image-/, "", $1); print $1 }' | sort -V -r
+}
+
+# ---------------------------------------------------------------- payload
+# The fixed RC1.2 files travel inside this script (tar.gz, base64, after the marker line).
+PAYDIR=$(mktemp -d)
+trap 'rm -rf "${PAYDIR}"' EXIT
+extract_payload() {
+	sed -n '/^__CYBERDECK_PAYLOAD__$/,$p' "$0" | sed '1d' | base64 -d | tar -xzf - -C "${PAYDIR}" \
+		|| die "the payload inside this script is damaged (re-download it and check the sha256)."
+}
+extract_payload
+HW=${PAYDIR}/usr/sbin/cyberdeck-hwcheck
+
+echo "Cyberdeck OS RC1.2 in-place upgrade on $(hostname), $(date)"
+[ "${DRY}" = 1 ] && echo "DRY RUN: nothing will be changed."
+echo "Running kernel: $(uname -r)    Real hardware: UNTESTED"
+
+# ---------------------------------------------------------------- rollback
+if [ "${ROLLBACK}" = 1 ]; then
+	step "Undo the kernel change"
+	running=$(uname -r)
+	case "${running}" in
+		7.*|*bpo*) die "you are running ${running}. Reboot into the 6.12 entry in the GRUB menu first, then run --rollback." ;;
+	esac
+	for k in $(installed_kernels); do
+		case "${k}" in
+			6.12.*) ;;
+			*) note "removing kernel ${k}"
+			   apt-get purge -y "linux-image-${k}" "linux-headers-${k}" "linux-binary-${k}" "linux-modules-${k}" "linux-base-${k}" 2>&1 | tail -n 2 ;;
+		esac
+	done
+	rm -f "${PIN}" "${STATE}/hwcheck-pending"
+	for m in linux-image-amd64 linux-headers-amd64; do
+		if dpkg-query -W -f='${Version}' "${m}" 2>/dev/null | grep -q bpo; then
+			apt-get install -y --allow-downgrades "${m}" 2>&1 | tail -n 2
+		fi
+	done
+	/usr/sbin/cyberdeck-kernel-boot-clean 2>/dev/null || true
+	update-grub 2>&1 | tail -n 3
+	echo; echo "Kernel rolled back to 6.12. Other changes (labels, Install Extras fixes) were kept; originals of replaced files are in ${BACKUP}/files."
+	exit 0
+fi
+
+# ---------------------------------------------------------------- checks
+step "Check this machine is Cyberdeck OS rc1 / rc1.1"
+[ -f /etc/os-release ] || die "no /etc/os-release"
+OSID=$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"')
+VID=$(sed -n 's/^VERSION_ID=//p' /etc/os-release | tr -d '"')
+CODENAME=$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release | tr -d '"')
+echo "  ID=${OSID} VERSION_ID=${VID} codename=${CODENAME} arch=$(dpkg --print-architecture)"
+[ "${OSID}" = cyberdeck ] || die "this is not Cyberdeck OS (ID=${OSID})."
+[ "$(dpkg --print-architecture)" = amd64 ] || die "this upgrade is for amd64 only."
+[ "${CODENAME}" = trixie ] || die "this is not a Debian 13 (trixie) base."
+case "${VID}" in
+	rc1) note "rc1 / rc1.1 install (RC1.1 images still label themselves rc1). Expected starting point." ;;
+	rc1.2) note "already labeled rc1.2. This run applies whatever is still missing." ;;
+	*) die "VERSION_ID is '${VID}'. This upgrade is for RC1.1 (labeled rc1). Stopping." ;;
+esac
+boot_free=$(df -Pm /boot | awk 'NR==2 { print $4 }')
+root_free=$(df -Pm / | awk 'NR==2 { print $4 }')
+echo "  free space: /boot ${boot_free} MB, / ${root_free} MB"
+if [ "${DRY}" = 0 ]; then
+	[ "${boot_free}" -ge 250 ] || die "/boot has ${boot_free} MB free; need 250 MB."
+	[ "${root_free}" -ge 2000 ] || die "/ has ${root_free} MB free; need 2000 MB."
+	waited=0
+	while fuser /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock >/dev/null 2>&1; do
+		[ "${waited}" -ge 600 ] && die "another package program kept the apt/dpkg lock for 10 minutes. Close Discover/apt and try again."
+		[ "${waited}" = 0 ] && note "another package program is running; waiting for it (up to 10 minutes)"
+		sleep 5; waited=$((waited + 5))
+	done
+fi
+if command -v mokutil >/dev/null 2>&1; then echo "  Secure Boot: $(mokutil --sb-state 2>&1 | head -n1)"; fi
+echo "  installed kernels: $(echo $(installed_kernels))"
+
+# ---------------------------------------------------------------- 1 labels
+step "Relabel the system as Release Candidate 1.2"
+relabel() {
+	f=$1
+	[ -f "${f}" ] || return 0
+	real=$(readlink -f "${f}")
+	[ -f "${real}" ] || return 0
+	tmp=$(mktemp)
+	sed -e 's/Release Candidate 1\([^.0-9]\|$\)/Release Candidate 1.2\1/g' \
+	    -e 's/^VERSION_ID=rc1$/VERSION_ID=rc1.2/' \
+	    -e 's/^VARIANT_ID=rc1$/VARIANT_ID=rc1.2/' \
+	    -e 's/^BUILD_ID=rc1$/BUILD_ID=rc1.2/' \
+	    -e 's/^DISTRIB_RELEASE=rc1$/DISTRIB_RELEASE=rc1.2/' \
+	    -e 's/\bRC1\([^.0-9A-Za-z]\|$\)/RC1.2\1/g' \
+	    "${real}" > "${tmp}"
+	if cmp -s "${tmp}" "${real}"; then rm -f "${tmp}"; return 0; fi
+	if [ "${DRY}" = 1 ]; then plan "relabel ${real}"; rm -f "${tmp}"; return 0; fi
+	dest="${BACKUP}/files${real}"
+	if [ ! -e "${dest}" ]; then mkdir -p "$(dirname "${dest}")"; cp -a "${real}" "${dest}"; fi
+	cat "${tmp}" > "${real}"; rm -f "${tmp}"
+	note "relabeled ${real}"
+}
+for f in /usr/lib/os-release /etc/lsb-release /etc/issue /etc/issue.net /etc/motd \
+	/etc/xdg/kcm-about-distrorc /etc/xdg/plasma-welcomerc \
+	/usr/share/plymouth/themes/cyberdeck/cyberdeck.plymouth /usr/share/plymouth/themes/cyberdeck/cyberdeck.script \
+	/usr/share/grub/themes/cyberdeck/theme.txt /usr/share/grub/themes/cyberdeck/optional/theme.txt \
+	/etc/calamares/branding/cyberdeck/branding.desc /etc/calamares/branding/cyberdeck/show.qml; do
+	relabel "${f}"
+done
+if [ "${DRY}" = 0 ] && [ -d /etc/cyberdeck ]; then
+	cat > /etc/cyberdeck/version <<VEOF
+CYBERDECK_VERSION="Release Candidate 1.2"
+CYBERDECK_VERSION_ID=rc1.2
+CYBERDECK_BUILD=rc1.2-inplace
+CYBERDECK_UPGRADED_FROM=${VID}
+CYBERDECK_UPGRADED_AT="$(date -Is)"
+VEOF
+	chmod 0644 /etc/cyberdeck/version
+fi
+[ "${DRY}" = 1 ] || echo "  now: $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '"')"
+
+# ---------------------------------------------------------------- 2 files
+step "Install the RC1.2 Install Extras fixes and the hardware check"
+install_file() {
+	rel=$1; mode=$2
+	src=${PAYDIR}/${rel}; dest=/${rel}
+	if [ -f "${dest}" ] && cmp -s "${src}" "${dest}"; then note "${dest}: already RC1.2"; return 0; fi
+	if [ "${DRY}" = 1 ]; then plan "install ${dest}"; return 0; fi
+	if [ -f "${dest}" ] && [ ! -e "${BACKUP}/files${dest}" ]; then mkdir -p "$(dirname "${BACKUP}/files${dest}")"; cp -a "${dest}" "${BACKUP}/files${dest}"; fi
+	install -D -m "${mode}" "${src}" "${dest}"
+	note "installed ${dest}"
+}
+install_file usr/lib/cyberdeck/apt-repair.sh 0644
+install_file usr/sbin/cyberdeck-extras-install 0755
+install_file usr/sbin/cyberdeck-extras 0755
+install_file usr/sbin/cyberdeck-ai-tools 0755
+install_file usr/sbin/cyberdeck-artex-install 0755
+install_file usr/sbin/cyberdeck-hwcheck 0755
+install_file usr/share/cyberdeck/nvidia-kernel-policy 0644
+install_file etc/systemd/system/cyberdeck-hwcheck.service 0644
+install_file etc/apt/apt.conf.d/90cyberdeck-lock-timeout 0644
+if [ "${DRY}" = 0 ]; then
+	systemctl daemon-reload 2>/dev/null || true
+	systemctl enable cyberdeck-hwcheck.service >/dev/null 2>&1 || true
+fi
+
+# ---------------------------------------------------------------- 3 repair
+step "One-time repair for Install Extras (apt sources, man pages, dpkg state)"
+if [ "${DRY}" = 1 ]; then
+	plan "remove any file:/run/live/medium apt source"
+	plan "create /usr/share/man/man1..8"
+	plan "install desktop-file-utils if update-desktop-database is missing"
+	plan "dpkg --configure -a ; apt-get -f install"
+else
+	# shellcheck disable=SC1091
+	. "${PAYDIR}/usr/lib/cyberdeck/apt-repair.sh"
+	cyberdeck_apt_prepare | sed 's/^/  - /'
+	apt-get update 2>&1 | tail -n 3 | sed 's/^/    /' || true
+	cyberdeck_ensure_desktop_file_utils 2>&1 | sed 's/^/  - /'
+	cyberdeck_apt_finish 2>&1 | tail -n 6 | sed 's/^/    /'
+	if dpkg --audit | grep -q .; then warn "dpkg still reports problems:"; dpkg --audit | sed 's/^/    /'; else note "dpkg state is clean"; fi
+fi
+
+# ---------------------------------------------------------------- 4 hardware
+step "Hardware check (GPU, CPU, firmware, kernel)"
+if [ "${DRY}" = 1 ]; then
+	echo "  what this machine looks like and what would be chosen:"
+	"${HW}" --detect | sed 's/^/    /'
+	"${HW}" --plan | sed 's/^/    /'
+	note "the kernel part only runs on a real run, with the DKMS safety gate"
+else
+	hwargs=""
+	[ "${NOKERNEL}" = 1 ] && hwargs="--no-kernel"
+	# shellcheck disable=SC2086
+	/usr/sbin/cyberdeck-hwcheck ${hwargs} 2>&1 | sed 's/^/    /'
+	[ "${PIPESTATUS[0]}" = 0 ] || warn "the hardware check stopped with an error; see /var/log/cyberdeck-hwcheck.log. Nothing else was affected."
+	echo "  summary: $(cat /etc/cyberdeck/hwcheck-summary.txt 2>/dev/null)"
+	echo "  full log: /var/log/cyberdeck-hwcheck.log"
+fi
+
+# ---------------------------------------------------------------- 5 extras
+step "Finish the Install Extras that failed on RC1.1"
+EXTRAS_LOG=/var/log/cyberdeck-extras-install.log
+PENDING=${STATE}/extras-pending
+ids=""
+[ -s "${PENDING}" ] && ids=$(tr ',\n' '  ' < "${PENDING}" | awk '{$1=$1; print}')
+if [ -z "${ids}" ] && [ -f "${EXTRAS_LOG}" ]; then
+	# FAILED entries with no later "installed <name>"
+	ids=$(awk '/^FAILED [A-Za-z0-9_.+-]+:/ { n=$2; sub(":", "", n); failed[n]=NR } /^installed / { ok[$2]=NR }
+		END { for (n in failed) if (!(n in ok) || ok[n] < failed[n]) print n }' "${EXTRAS_LOG}" | sort | tr '\n' ' ')
+fi
+if [ -z "${ids}" ]; then
+	note "no failed or pending extras found"
+elif [ "${DRY}" = 1 ]; then
+	plan "install again: ${ids}"
+elif ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
+	warn "no network: the extras (${ids}) stay pending; the extras timer or Install Extras will finish them"
+else
+	note "installing: ${ids}"
+	ackflag=""
+	[ -e "${STATE}/artex-ack" ] && ackflag="--i-acknowledge"
+	# shellcheck disable=SC2086
+	out=$(CYBERDECK_EXTRAS_SCOPE=system /usr/sbin/cyberdeck-extras-install ${ids} ${ackflag} 2>&1); rc=$?
+	printf '%s\n' "${out}" | tail -n 25 | sed 's/^/    /'
+	still=$(printf '%s\n' "${out}" | sed -n 's/^Some extras did not install: *//p' | tail -n1)
+	if [ "${rc}" = 0 ]; then
+		rm -f "${PENDING}"
+		note "all extras are installed; extras-pending cleared"
+	else
+		if [ -n "${still}" ]; then
+			printf '%s\n' ${still} > "${PENDING}"
+			warn "still not installed: ${still} (left in extras-pending; details in ${EXTRAS_LOG})"
+		else
+			warn "the extras installer stopped early; extras-pending was left as it was (details in ${EXTRAS_LOG})"
+		fi
+	fi
+fi
+
+step "Done"
+echo "  RC1.2 upgrade finished. Log: ${LOG}"
+echo "  Reboot to use the new kernel (if one was installed). The GRUB menu keeps the 6.12 entry as the fallback."
+echo "  To undo the kernel change:  sudo bash $0 --rollback"
+exit 0
+__CYBERDECK_PAYLOAD__

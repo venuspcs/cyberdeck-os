@@ -1,0 +1,25 @@
+#!/bin/bash
+# Build the RC1.1 -> RC1.2 in-place upgrade: one script with the fixed files inside.
+# Usage: scripts/build-upgrade.sh <outdir>   -> <outdir>/rc1.2-inplace.sh and its .sha256
+set -eu
+ROOT=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+out=${1:?usage: build-upgrade.sh <outdir>}
+mkdir -p "${out}"
+stage=$(mktemp -d); trap 'rm -rf "${stage}"' EXIT
+put() { install -D -m "$3" "${ROOT}/$1" "${stage}/$2"; }
+put firstboot/cyberdeck-apt-repair.sh usr/lib/cyberdeck/apt-repair.sh 0644
+put firstboot/cyberdeck-extras-install usr/sbin/cyberdeck-extras-install 0755
+put firstboot/cyberdeck-extras usr/sbin/cyberdeck-extras 0755
+put firstboot/cyberdeck-ai-tools usr/sbin/cyberdeck-ai-tools 0755
+put firstboot/cyberdeck-artex-install usr/sbin/cyberdeck-artex-install 0755
+put installer/cyberdeck-hwcheck usr/sbin/cyberdeck-hwcheck 0755
+put installer/nvidia-kernel-policy usr/share/cyberdeck/nvidia-kernel-policy 0644
+put branding/image/cyberdeck-hwcheck.service etc/systemd/system/cyberdeck-hwcheck.service 0644
+mkdir -p "${stage}/etc/apt/apt.conf.d"
+printf '%s\n' 'DPkg::Lock::Timeout "600";' > "${stage}/etc/apt/apt.conf.d/90cyberdeck-lock-timeout"
+cp "${ROOT}/scripts/rc1.2-inplace.sh.in" "${out}/rc1.2-inplace.sh"
+tar --sort=name --mtime='2026-01-01 00:00Z' --owner=0 --group=0 --numeric-owner -C "${stage}" -czf - . | base64 -w 76 >> "${out}/rc1.2-inplace.sh"
+chmod 0755 "${out}/rc1.2-inplace.sh"
+( cd "${out}" && sha256sum rc1.2-inplace.sh > rc1.2-inplace.sh.sha256 )
+bash -n "${out}/rc1.2-inplace.sh"
+echo "built ${out}/rc1.2-inplace.sh"; cat "${out}/rc1.2-inplace.sh.sha256"

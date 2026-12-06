@@ -37,6 +37,19 @@ expect hybrid intel "${nvkernel}" yes yes nvidia-driver intel-microcode firmware
 expect nvidia-old intel 6.12 yes no nvidia-driver
 expect unknown intel 6.12 no no
 expect empty unknown 6.12 no no '!nvidia-driver' '!intel-microcode' '!amd64-microcode'
+# the apply path (dry run, no root needed) must run clean for every fixture: no shell errors,
+# the plan's packages are named, and a missing network or tool never fails --install-time.
+for f in nvidia-only amd-only intel-only hybrid nvidia-old unknown empty; do
+	cpu=intel; [ "${f}" = amd-only ] && cpu=amd
+	out=$(CYBERDECK_LSPCI_FILE=${T}/${f}.lspci CYBERDECK_CPUINFO_FILE=${tmp}/${cpu} "${H}" --dry-run --install-time 2>&1); rc=$?
+	if [ "${rc}" != 0 ] || printf '%s\n' "${out}" | grep -q -E 'command not found|unbound variable|syntax error'; then
+		echo "FAIL ${f}: apply dry run"; printf '%s\n' "${out}"; fail=1
+	fi
+	want=$(CYBERDECK_LSPCI_FILE=${T}/${f}.lspci CYBERDECK_CPUINFO_FILE=${tmp}/${cpu} "${H}" --plan | sed -n 's/^PACKAGES=//p')
+	for p in ${want}; do
+		printf '%s\n' "${out}" | grep -q "${p}" || { echo "FAIL ${f}: apply dry run does not mention ${p}"; fail=1; }
+	done
+done
 # touchscreen and laptop detection
 CYBERDECK_LSPCI_FILE=${T}/amd-only.lspci CYBERDECK_CPUINFO_FILE=${tmp}/amd CYBERDECK_CHASSIS=laptop CYBERDECK_TOUCH=yes "${H}" --detect | grep -qx 'CHASSIS=laptop' || { echo "FAIL laptop"; fail=1; }
 CYBERDECK_LSPCI_FILE=${T}/amd-only.lspci CYBERDECK_CPUINFO_FILE=${tmp}/amd CYBERDECK_TOUCH=yes "${H}" --detect | grep -qx 'TOUCHSCREEN=yes' || { echo "FAIL touch"; fail=1; }

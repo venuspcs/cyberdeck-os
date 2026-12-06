@@ -7,6 +7,7 @@
 #   cyberdeck-hwcheck --apply       carry the plan out (root). Default.
 #     --install-time                never fail; queue a first-boot retry when offline
 #     --dry-run                     show what would be installed
+#     --no-kernel                   packages (microcode, firmware, NVIDIA) only; leave kernels alone
 #   cyberdeck-hwcheck --self-test
 #
 # Decisions (every one is logged to /var/log/cyberdeck-hwcheck.log):
@@ -38,6 +39,7 @@ NVIDIA_OPEN_MIN_ID=$((0x1e00))
 MODE=apply
 INSTALL_TIME=0
 DRY=0
+NOKERNEL=0
 for a in "$@"; do
 	case "$a" in
 		--detect) MODE=detect ;;
@@ -45,8 +47,9 @@ for a in "$@"; do
 		--apply) MODE=apply ;;
 		--install-time) INSTALL_TIME=1 ;;
 		--dry-run|-n) DRY=1 ;;
+		--no-kernel) NOKERNEL=1 ;;
 		--self-test) MODE=selftest ;;
-		-h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,29p' "$0"; exit 0 ;;
 		*) echo "unknown option $a" >&2; exit 2 ;;
 	esac
 done
@@ -126,10 +129,19 @@ EOF
 	echo "TOUCHSCREEN=${touch}"
 }
 
+# Load KEY=value lines from stdin into shell variables. No eval: values may contain spaces.
+load_kv() {
+	while IFS= read -r _l; do
+		case "${_l}" in
+			[A-Z_]*=*) _k=${_l%%=*}; _v=${_l#*=}; printf -v "${_k}" '%s' "${_v}" ;;
+		esac
+	done
+}
+
 # ------------------------------------------------------------------ the decision
 # Reads detect() output on stdin, prints KEY=value lines.
 plan() {
-	eval "$(cat)"
+	load_kv
 	policy=7.3
 	[ -r "${POLICY_FILE}" ] && policy=$(tr -d ' \n' < "${POLICY_FILE}")
 	kernel=6.12
@@ -225,8 +237,12 @@ PLAN=$(printf '%s\n' "${DET}" | plan)
 while IFS= read -r l; do log "decision ${l}"; done <<EOF
 ${PLAN}
 EOF
-eval "${PLAN}"
-eval "${DET}"
+load_kv <<EOF
+${PLAN}
+EOF
+load_kv <<EOF
+${DET}
+EOF
 
 installed_pkg() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]; }
 installed_kernels() {
@@ -275,6 +291,10 @@ PEOF
 fi
 [ "${TOUCHSCREEN_INPUT}" = yes ] && log "touchscreen detected; the image's touch settings apply"
 
+if [ "${NOKERNEL}" = 1 ]; then
+	finish "Hardware check: ${GPU_CLASS} graphics, ${CPU} CPU, ${CHASSIS}. Drivers, microcode and firmware checked; kernel left as it is (--no-kernel)."
+fi
+
 purge_k() {
 	for k in "$@"; do
 		log "removing kernel ${k}"
@@ -282,6 +302,30 @@ purge_k() {
 	done
 }
 is_running() { [ "$1" = "$(uname -r)" ]; }
+# metapackages that were installed before this run (so a back-out puts back exactly those)
+WAS_IMG=no; WAS_HDR=no
+installed_pkg linux-image-amd64 && WAS_IMG=yes
+installed_pkg linux-headers-amd64 && WAS_HDR=yes
+# With the backports pin gone, apt's candidate is the newest 6.12 (trixie or trixie-security).
+restore_metas() {
+	rm -f "${PIN}"
+	for m in linux-image-amd64 linux-headers-amd64; do
+		if dpkg-query -W -f='${Version}' "${m}" 2>/dev/null | grep -q bpo; then
+			log "putting ${m} back on the 6.12 line"
+			$APT install -y --allow-downgrades "${m}" >/dev/null 2>&1 || log "WARNING could not put ${m} back"
+		fi
+	done
+}
+# dkms modules that failed to build for kernel $1 (a build log exists but they are not installed)
+dkms_failures() {
+	for lg in /var/lib/dkms/*/*/"$1"/*/log/make.log; do
+		[ -f "${lg}" ] || continue
+		d=${lg#/var/lib/dkms/}; name=${d%%/*}; rest=${d#*/}; ver=${rest%%/*}
+		dkms status -k "$1" 2>/dev/null | grep -q "^${name}/${ver}.*: installed" && continue
+		echo "${name}/${ver}"
+		tail -n 4 "${lg}" 2>/dev/null | while IFS= read -r l; do log "dkms ${name}/${ver}: ${l}"; done
+	done
+}
 grub_refresh() {
 	[ -x /usr/sbin/cyberdeck-kernel-boot-clean ] && /usr/sbin/cyberdeck-kernel-boot-clean
 	command -v update-grub >/dev/null 2>&1 && update-grub >/dev/null 2>&1
@@ -297,7 +341,7 @@ if [ "${KERNEL}" != 7.3 ]; then
 				*) if is_running "${k}"; then log "kernel ${k} is running; boot ${FALLBACK:-6.12} and run cyberdeck-hwcheck again to remove it"; else purge_k "${k}"; fi ;;
 			esac
 		done
-		if dpkg-query -W -f='${Version}' linux-image-amd64 2>/dev/null | grep -q bpo; then $APT install -y linux-image-amd64/trixie linux-headers-amd64/trixie >/dev/null 2>&1; fi
+		restore_metas
 		grub_refresh
 	fi
 	finish "Hardware check: ${GPU_CLASS} graphics, ${CPU} CPU, ${CHASSIS}. Kernel ${FALLBACK:-6.12} (LTS). ${REASON}."
@@ -310,7 +354,7 @@ if [ "${DRY}" = 1 ]; then
 	finish "dry run" 0
 fi
 if [ -z "${ALREADY}" ]; then
-	REQUIRED=$(for k in ${OLDKS}; do dkms_ok_for "${k}"; done | sort -u)
+	REQUIRED=$(for k in ${OLDKS}; do dkms_ok_for "${k}"; done | sort -u | tr '\n' ' ')
 	log "DKMS modules that must build on the 7.x kernel: ${REQUIRED:-none}"
 	cat > "${PIN}" <<'PEOF'
 # Written by cyberdeck-hwcheck: this machine uses the backports kernel.
@@ -338,17 +382,31 @@ PEOF
 	log "new kernel ${NEWK}; fallback ${FALLBACK}"
 	back_out() {
 		log "backing out ${NEWK}; ${FALLBACK} stays the default"
-		apt-get purge -y "linux-image-${NEWK}" "linux-headers-${NEWK}" "linux-binary-${NEWK}" "linux-modules-${NEWK}" "linux-base-${NEWK}" \
-			linux-image-amd64 linux-headers-amd64 >/dev/null 2>&1
-		for n in $(dkms status 2>/dev/null | awk -F, -v k="${NEWK}" '$2 ~ k { print $1 }' | sort -u); do dkms remove "${n}" -k "${NEWK}" >/dev/null 2>&1 || true; done
-		apt-get install -y linux-image-amd64/trixie linux-headers-amd64/trixie >/dev/null 2>&1 || true
-		rm -rf "/lib/modules/${NEWK}"
 		rm -f "${PIN}"
+		pk_new=$(dpkg-query -W -f='${Package} ${Status}\n' "linux-*${NEWK}*" "linux-*${NEWK%-amd64}-common" 2>/dev/null | awk '$NF != "not-installed" && $NF != "config-files" { print $1 }' | sort -u | tr '\n' ' ')
+		pk_new="${pk_new} linux-kbuild-$(echo "${NEWK}" | cut -d. -f1,2)"
+		# shellcheck disable=SC2086
+		apt-get purge -y ${pk_new} >/dev/null 2>&1
+		for n in $(dkms status 2>/dev/null | awk -F', ' -v k="${NEWK}" 'index($2, k) == 1 { print $1 }' | sort -u); do dkms remove "${n}" -k "${NEWK}" >/dev/null 2>&1 || true; done
+		rm -rf "/lib/modules/${NEWK}"
+		[ "${WAS_IMG}" = yes ] && { installed_pkg linux-image-amd64 || $APT install -y linux-image-amd64 >/dev/null 2>&1; }
+		[ "${WAS_HDR}" = yes ] && { installed_pkg linux-headers-amd64 || $APT install -y linux-headers-amd64 >/dev/null 2>&1; }
+		restore_metas
+		dpkg --configure -a >/dev/null 2>&1 || true
 		grub_refresh
 	}
 	if ! $APT install -y "linux-headers-${NEWK}" >/dev/null 2>&1 || ! installed_pkg "linux-headers-${NEWK}"; then
+		GOTH=$(dkms_ok_for "${NEWK}"); BADMODS=""
+		for m in ${REQUIRED}; do echo "${GOTH}" | grep -qx "${m}" || BADMODS="${BADMODS}${m} "; done
+		for m in ${BADMODS}; do
+			tail -n 4 "/var/lib/dkms/${m%%/*}/${m#*/}/build/make.log" 2>/dev/null | while IFS= read -r l; do log "dkms ${m}: ${l}"; done
+		done
 		dpkg --configure -a >/dev/null 2>&1 || true
-		back_out; finish "Hardware check: the 7.x headers did not install; staying on ${FALLBACK:-6.12}."
+		back_out
+		if [ -n "${BADMODS}" ]; then
+			finish "Hardware check: DKMS module(s) ${BADMODS}do not build on ${NEWK}; staying on ${FALLBACK:-6.12}."
+		fi
+		finish "Hardware check: the 7.x headers did not install; staying on ${FALLBACK:-6.12}."
 	fi
 	command -v dkms >/dev/null 2>&1 && dkms autoinstall -k "${NEWK}" >/dev/null 2>&1
 	GOT=$(dkms_ok_for "${NEWK}"); MISSING=""
@@ -361,9 +419,7 @@ PEOF
 		echo "${GOT}" | grep -qx "${m}" || MISSING="${MISSING} ${m}"
 	done
 	if [ -n "${MISSING}" ]; then
-		for m in ${MISSING}; do
-			tail -n 4 "/var/lib/dkms/${m%%/*}/${m#*/}/build/make.log" 2>/dev/null | while IFS= read -r l; do log "dkms ${m}: ${l}"; done
-		done
+		dkms_failures "${NEWK}" >/dev/null
 		back_out; finish "Hardware check: DKMS module(s)${MISSING} do not build on ${NEWK}; staying on ${FALLBACK:-6.12}."
 	fi
 	log "DKMS gate passed: ${GOT:-no DKMS modules}"

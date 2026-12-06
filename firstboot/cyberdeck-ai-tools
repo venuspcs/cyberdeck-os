@@ -61,7 +61,12 @@ EOF
 	apt-get install -y nodejs
 	uid=${PKEXEC_UID:-${SUDO_UID:-}}
 	if [ -z "${uid}" ] || [ "${uid}" = 0 ]; then
-		echo "Refusing to install dsh and REA as root." >&2
+		# First-boot / pending runs have no desktop session: use the first normal
+		# user (uid 1000-59999) so the tools still land in a user's home, never root's.
+		uid=$(awk -F: '$3 >= 1000 && $3 < 60000 { print $3; exit }' /etc/passwd)
+	fi
+	if [ -z "${uid}" ] || [ "${uid}" = 0 ]; then
+		echo "Refusing to install dsh and REA as root: no normal user account was found." >&2
 		exit 1
 	fi
 	home=$(getent passwd "${uid}" | cut -d: -f6)

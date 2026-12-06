@@ -39,6 +39,7 @@ grep -q 'out=\$( ( set -e; install_pkg "${pkg}" ) 2>&1 )' "${X}"
 if grep -q '^	) 2>&1; then' "${X}"; then echo "stderr is not captured (2>&1 is on the assignment)" >&2; exit 1; fi
 grep -q 'apt-repair.sh' "${ROOT}/firstboot/cyberdeck-extras"
 grep -q -- '--batch --yes --dearmor' "${ROOT}/firstboot/cyberdeck-ai-tools"
+grep -q 'first normal' "${ROOT}/firstboot/cyberdeck-ai-tools"
 if grep -n '^	apt-get update$' "${ROOT}/firstboot/cyberdeck-ai-tools" "${ROOT}/firstboot/cyberdeck-artex-install"; then
 	echo "apt-get update must not stop the install under set -e" >&2; exit 1
 fi
