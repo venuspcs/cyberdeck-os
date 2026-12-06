@@ -94,6 +94,7 @@ jobs:
           scripts/check-ksmserverrc.sh
           scripts/check-kglobalshortcutsrc.sh --self-test
           scripts/check-kglobalshortcutsrc.sh
+          firstboot/cyberdeck-session-chooser --self-test
           firstboot/cyberdeck-theme --self-test
           firstboot/cyberdeck-autorotate --self-test
           firstboot/cyberdeck-touch-input --self-test
