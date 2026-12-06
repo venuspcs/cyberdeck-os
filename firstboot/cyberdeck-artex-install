@@ -98,7 +98,7 @@ if ! { command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>
 	need="${need} podman podman-compose"
 fi
 if [ -n "${need}" ]; then
-	apt-get update
+	apt-get update || echo "apt-get update reported errors; continuing"
 	# shellcheck disable=SC2086
 	apt-get install -y ${need}
 fi

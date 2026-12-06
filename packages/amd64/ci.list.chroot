@@ -51,6 +51,7 @@ plasma-discover
 packagekit
 plasma-discover-backend-flatpak
 ca-certificates
+desktop-file-utils
 pciutils
 usbutils
 whiptail

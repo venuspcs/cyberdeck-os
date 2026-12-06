@@ -89,6 +89,12 @@ jobs:
           scripts/check-calamares-instances.sh --self-test
           scripts/check-calamares-instances.sh --source
 
+      - name: Hardware check (mocked lspci)
+        run: scripts/check-hwcheck.sh
+
+      - name: Install Extras repair checks
+        run: scripts/check-apt-repair.sh
+
       - name: Desktop and installer script self-tests
         run: |
           firstboot/cyberdeck-conky-sensors --self-test
@@ -146,7 +152,7 @@ jobs:
           iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
           work=$(mktemp -d)
           if ! sudo xorriso -osirrox on -indev "${iso}" -extract /live/filesystem.squashfs "${work}/fs.squashfs" >/dev/null 2>&1 \
-            || ! sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" etc/calamares usr/lib/calamares >/dev/null 2>&1; then
+            || ! sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" etc/calamares usr/lib/calamares usr/sbin/cyberdeck-hwcheck usr/share/cyberdeck usr/lib/modules >/dev/null 2>&1; then
             echo "::warning::could not read /live/filesystem.squashfs from ${iso}; built-image Calamares check skipped"
             sudo rm -rf "${work}"
             exit 0
@@ -155,8 +161,25 @@ jobs:
           ls "${work}/root/etc/calamares/modules"
           scripts/check-calamares-instances.sh "${work}/root"
           scripts/check-calamares-no-extras.sh "${work}/root"
+          # RC1.2 hardware check: the tool and policy ship, the live image carries 6.12 only.
+          test -x "${work}/root/usr/sbin/cyberdeck-hwcheck"
+          grep -qx '7.3\|6.12' "${work}/root/usr/share/cyberdeck/nvidia-kernel-policy"
+          kernels=$(ls "${work}/root/usr/lib/modules" | wc -l)
+          ls "${work}/root/usr/lib/modules"
+          if ls "${work}/root/usr/lib/modules" | grep -v '^6\.12\.'; then echo "live image must carry only the 6.12 kernel"; exit 1; fi
+          test "${kernels}" -ge 1
           echo "Built image Calamares check passed for ${iso}"
           sudo rm -rf "${work}"
+
+      - name: Install Extras in a chroot of the built image
+        run: |
+          # Real apt in a chroot of the ISO's own root filesystem, started with the rc1.1
+          # faults (live-medium apt source, no man1). Exit 77 means the squashfs could not
+          # be read (skipped with a warning); any other non-zero exit fails the job.
+          iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
+          rc=0
+          sudo scripts/check-extras-chroot.sh "${iso}" || rc=$?
+          if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 77 ]; then exit "${rc}"; fi
 
       - name: Checksum
         run: |

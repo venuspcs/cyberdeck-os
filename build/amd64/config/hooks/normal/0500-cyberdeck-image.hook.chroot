@@ -25,6 +25,7 @@ systemctl enable cyberdeck-lan-firewall.service 2>/dev/null || true
 systemctl enable ufw.service 2>/dev/null || true
 systemctl enable cyberdeck-autoinstall.service 2>/dev/null || true
 systemctl enable cyberdeck-nvidia.service 2>/dev/null || true
+systemctl enable cyberdeck-hwcheck.service 2>/dev/null || true
 systemctl enable cyberdeck-live-ready.service 2>/dev/null || true
 
 profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)
@@ -59,6 +60,10 @@ path-exclude=/usr/share/groff/*
 EOF
 	find /usr/share/doc -mindepth 1 -maxdepth 1 ! -name copyright -exec rm -rf {} + 2>/dev/null || true
 	rm -rf /usr/share/man/* /usr/share/info/*
+	# dpkg path-exclude keeps man pages out but does not keep the directories out of
+	# update-alternatives' way. Without man1, openjdk's postinst fails on
+	# java.1.gz.dpkg-tmp and leaves dpkg broken for every later install.
+	for n in 1 2 3 4 5 6 7 8; do mkdir -p "/usr/share/man/man${n}"; done
 	printf '%s\n' 'en_US.UTF-8 UTF-8' > /etc/locale.gen
 	locale-gen
 	apt-get clean
@@ -88,6 +93,9 @@ else
 fi
 
 rm -f /etc/cyberdeck/kernel.txt /etc/cyberdeck/uname.txt
+
+# Every profile: the man directories must exist (Full keeps man pages, Lite does not).
+for n in 1 2 3 4 5 6 7 8; do mkdir -p "/usr/share/man/man${n}"; done
 
 # Third-party license file. A single list of every installed package and
 # its copyright file, for the legal pass. Informational only.

@@ -125,6 +125,9 @@ install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chr
 install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session
 install -m 0755 "${ROOT}/installer/cyberdeck-session-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-session-fallback
 install -m 0755 "${ROOT}/installer/cyberdeck-kernel-boot-clean" config/includes.chroot_after_packages/usr/sbin/cyberdeck-kernel-boot-clean
+install -m 0755 "${ROOT}/installer/cyberdeck-hwcheck" config/includes.chroot_after_packages/usr/sbin/cyberdeck-hwcheck
+install -m 0644 "${ROOT}/branding/image/cyberdeck-hwcheck.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-hwcheck.service
+install -D -m 0644 "${ROOT}/installer/nvidia-kernel-policy" config/includes.chroot_after_packages/usr/share/cyberdeck/nvidia-kernel-policy
 install -m 0755 "${ROOT}/installer/cyberdeck-freshclam" config/includes.chroot_after_packages/usr/sbin/cyberdeck-freshclam
 install -m 0755 "${ROOT}/firstboot/cyberdeck-display-refresh" config/includes.chroot_after_packages/usr/bin/cyberdeck-display-refresh
 cp "${ROOT}/firstboot/cyberdeck-display-refresh.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-display-refresh.desktop
@@ -211,6 +214,10 @@ mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
 install -m 0644 "${ROOT}/branding/image/extras-catalog.txt" config/includes.chroot_after_packages/usr/share/cyberdeck/extras-catalog.txt
 install -m 0755 "${ROOT}/firstboot/cyberdeck-extras-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras-install
 install -m 0644 "${ROOT}/firstboot/cyberdeck-catalog.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-catalog.sh
+install -m 0644 "${ROOT}/firstboot/cyberdeck-apt-repair.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/apt-repair.sh
+install -D -m 0644 /dev/stdin config/includes.chroot_after_packages/etc/apt/apt.conf.d/90cyberdeck-lock-timeout <<'APTCONF'
+DPkg::Lock::Timeout "600";
+APTCONF
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nvidia-flatpak-gl" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-flatpak-gl
 install -m 0755 "${ROOT}/firstboot/cyberdeck-lutris-launchers" config/includes.chroot_after_packages/usr/bin/cyberdeck-lutris-launchers
 install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-launchers.desktop" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-windows-launchers.desktop

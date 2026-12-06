@@ -1,0 +1,13 @@
+[Unit]
+Description=Pick the kernel for this machine (retry after an offline install)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/cyberdeck/hwcheck-pending
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1800
+ExecStart=/usr/sbin/cyberdeck-hwcheck --install-time
+
+[Install]
+WantedBy=multi-user.target

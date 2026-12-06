@@ -12,6 +12,19 @@ if ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
 	echo "offline, will try again when the network is up"
 	exit 0
 fi
+# RC1.2: strip a stale live-medium apt source, make the man dirs, wait for other apt runs,
+# and take the same lock as Install Extras so the two never run apt together.
+export DEBIAN_FRONTEND=noninteractive
+if [ -r /usr/lib/cyberdeck/apt-repair.sh ]; then
+	# shellcheck disable=SC1091
+	. /usr/lib/cyberdeck/apt-repair.sh
+	if command -v flock >/dev/null 2>&1; then
+		exec 8> /run/cyberdeck-extras.first-boot.lock
+		flock -w 900 8 || echo "another extras run is still going; continuing"
+	fi
+	cyberdeck_apt_prepare
+	cyberdeck_ensure_desktop_file_utils
+fi
 # Installer choices that were saved while offline. Same timer, then the
 # file is removed. A miss is logged and the timer tries again.
 pending=/var/lib/cyberdeck/extras-pending
@@ -88,6 +101,9 @@ ${sudo_home}"
 }
 if dpkg -s grok-bot >/dev/null 2>&1; then
 	fix_grok_bot
+fi
+if command -v cyberdeck_apt_finish >/dev/null 2>&1; then
+	cyberdeck_apt_finish
 fi
 echo "VirtualBox needs its kernel module signed when Secure Boot is on. This image expects Secure Boot off."
 

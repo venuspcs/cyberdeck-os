@@ -25,6 +25,22 @@ _load_catalog_lib() {
 }
 _load_catalog_lib
 
+# Shared apt/dpkg preparation and repair (live-medium source, man dirs, lock waits).
+_load_apt_repair() {
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	if [ -f "${here}/cyberdeck-apt-repair.sh" ]; then
+		# shellcheck source=/dev/null
+		. "${here}/cyberdeck-apt-repair.sh"
+	elif [ -f /usr/lib/cyberdeck/apt-repair.sh ]; then
+		# shellcheck source=/dev/null
+		. /usr/lib/cyberdeck/apt-repair.sh
+	else
+		echo "missing apt repair library" >&2
+		return 1
+	fi
+}
+_load_apt_repair
+
 record_failure() {
 	pkg=$1
 	out=$2
@@ -118,6 +134,21 @@ ensure_flatpak() {
 	run_cmd apt-get install -y flatpak
 }
 
+# Run a flatpak install. "already installed" is success (a rerun or a second
+# category pass), reported as a note and not as a failure.
+flatpak_install_ok() {
+	_fo=$("$@" 2>&1) && { [ -z "${_fo}" ] || printf '%s\n' "${_fo}"; return 0; }
+	_rc=$?
+	printf '%s\n' "${_fo}"
+	case "${_fo}" in
+		*"already installed"*)
+			echo "note: already installed, nothing to do"
+			return 0
+			;;
+	esac
+	return "${_rc}"
+}
+
 install_flatpak() {
 	app=$1
 	ensure_flatpak
@@ -128,10 +159,10 @@ install_flatpak() {
 	esac
 	if [ "${scope}" = system ]; then
 		run_cmd flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-		run_cmd flatpak install -y --noninteractive --system flathub "${app}"
+		flatpak_install_ok run_cmd flatpak install -y --noninteractive --system flathub "${app}"
 	else
 		flatpak_as_user flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-		flatpak_as_user flatpak install -y --noninteractive --user flathub "${app}"
+		flatpak_install_ok flatpak_as_user flatpak install -y --noninteractive --user flathub "${app}"
 	fi
 	# flag is recorded so a dry run shows which scope was requested.
 	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
@@ -322,11 +353,11 @@ install_aime() {
 	case "${scope}" in
 		system)
 			flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
-			flatpak install -y --system --noninteractive "${work}/${base}"
+			flatpak_install_ok flatpak install -y --system --noninteractive "${work}/${base}"
 			;;
 		*)
 			flatpak_as_user flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
-			flatpak_as_user flatpak install -y --user --noninteractive "${work}/${base}"
+			flatpak_install_ok flatpak_as_user flatpak install -y --user --noninteractive "${work}/${base}"
 			;;
 	esac
 	rm -rf "${work}"
@@ -374,7 +405,7 @@ install_pkg() {
 			;;
 	esac
 	if [ "${pkg}" = windows-launchers ]; then
-		install_windows_launcher_shortcut
+		install_windows_launcher_shortcut || echo "warning: the Windows launcher desktop shortcut was not added" >&2
 	fi
 	if [ "${pkg}" = kdeconnect ]; then
 		if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
@@ -721,16 +752,22 @@ for pkg in ${packages}; do
 		need_apt=1
 	fi
 done
-if [ "${need_apt}" -eq 1 ]; then
-	apt-get update >> "${log}" 2>&1 || echo "apt-get update failed, trying anyway" | tee -a "${log}"
+if [ "${need_apt}" -eq 1 ] && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+	# One extras installer at a time (the first-boot service and the GUI used to collide).
+	if command -v flock >/dev/null 2>&1; then
+		exec 9> "${CYBERDECK_EXTRAS_LOCK:-/run/cyberdeck-extras.lock}"
+		flock -w 900 9 || echo "another extras install is still running; continuing" | tee -a "${log}"
+	fi
+	{
+		cyberdeck_apt_prepare
+		cyberdeck_ensure_desktop_file_utils
+		apt-get update || echo "apt-get update failed, trying anyway"
+	} >> "${log}" 2>&1
 fi
 failed=""
 for pkg in ${packages}; do
 	echo "install ${pkg}" | tee -a "${log}"
-	if ! out=$(
-	set -e
-	install_pkg "${pkg}"
-	) 2>&1; then
+	if ! out=$( ( set -e; install_pkg "${pkg}" ) 2>&1 ); then
 		if [ -z "${out}" ]; then
 			out="details in ${log}"
 		fi
@@ -743,6 +780,10 @@ for pkg in ${packages}; do
 	fi
 	echo "installed ${pkg}" | tee -a "${log}"
 done
+if [ "${need_apt}" -eq 1 ] && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+	# Finish half-configured packages and fix dependencies left by any failed install.
+	cyberdeck_apt_finish >> "${log}" 2>&1
+fi
 if [ -n "${failed}" ]; then
 	echo "Some extras did not install:${failed}"
 	exit 1

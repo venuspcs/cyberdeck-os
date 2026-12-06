@@ -1,0 +1,400 @@
+#!/bin/bash
+# Cyberdeck OS hardware check (RC1.2). One tool for the Calamares post-install step,
+# the first-boot retry, and the in-place upgrade. It asks the user nothing.
+#
+#   cyberdeck-hwcheck --detect      print what was found (key=value)
+#   cyberdeck-hwcheck --plan        print the decision for what was found (key=value)
+#   cyberdeck-hwcheck --apply       carry the plan out (root). Default.
+#     --install-time                never fail; queue a first-boot retry when offline
+#     --dry-run                     show what would be installed
+#   cyberdeck-hwcheck --self-test
+#
+# Decisions (every one is logged to /var/log/cyberdeck-hwcheck.log):
+#   no NVIDIA GPU            -> Debian 13 backports kernel 7.x is the default
+#   NVIDIA GPU, Turing or newer (PCI id >= 0x1e00) and the 595 open driver builds on 7.x
+#                            -> 7.x default too (policy file below, checked by the DKMS gate)
+#   NVIDIA GPU older than Turing, or detection failed -> stay on the trixie 6.12 LTS kernel
+#   Always: 6.12 stays installed as the GRUB fallback; kernels that match neither are removed.
+#   Safety gate: every DKMS module installed now (NVIDIA, VirtualBox...) must also build
+#   for the 7.x kernel, or the 7.x kernel is removed again and 6.12 stays the default.
+#   Also: CPU microcode for the detected CPU and only the firmware the detected Wi-Fi /
+#   Bluetooth / GPU chips need; PRIME offload helper for NVIDIA+AMD/Intel laptops.
+# The live ISO ships only 6.12 and boots on every GPU; this tool does not change it.
+# Secure Boot: Debian's signed kernel only; shim/GRUB untouched; DKMS modules are signed
+# by dkms with the Cyberdeck MOK (/etc/dkms/sign-kernel-objects.d).
+# Real hardware: UNTESTED.
+set -u
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+PIN=${CYBERDECK_HW_PIN:-/etc/apt/preferences.d/00-cyberdeck-kernel-backports}
+STATE_DIR=${CYBERDECK_HW_STATE:-/var/lib/cyberdeck}
+ETC_DIR=${CYBERDECK_HW_ETC:-/etc/cyberdeck}
+LOG=${CYBERDECK_HW_LOG:-/var/log/cyberdeck-hwcheck.log}
+POLICY_FILE=${CYBERDECK_NVIDIA_POLICY_FILE:-/usr/share/cyberdeck/nvidia-kernel-policy}
+PENDING=${STATE_DIR}/hwcheck-pending
+NVIDIA_OPEN_MIN_ID=$((0x1e00))
+
+MODE=apply
+INSTALL_TIME=0
+DRY=0
+for a in "$@"; do
+	case "$a" in
+		--detect) MODE=detect ;;
+		--plan) MODE=plan ;;
+		--apply) MODE=apply ;;
+		--install-time) INSTALL_TIME=1 ;;
+		--dry-run|-n) DRY=1 ;;
+		--self-test) MODE=selftest ;;
+		-h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+		*) echo "unknown option $a" >&2; exit 2 ;;
+	esac
+done
+
+# ------------------------------------------------------------------ detection
+lspci_text() {
+	# CYBERDECK_LSPCI_FILE lets CI feed canned `lspci -nn` output.
+	if [ -n "${CYBERDECK_LSPCI_FILE:-}" ]; then cat "${CYBERDECK_LSPCI_FILE}" 2>/dev/null; return; fi
+	lspci -nn 2>/dev/null
+}
+
+detect() {
+	text=$(lspci_text) || text=""
+	gpu_lines=$(printf '%s\n' "${text}" | grep -E '\[(0300|0302|0380)\]' || true)
+	nv=no; amd=no; intel=no; nv_ids=""
+	while IFS= read -r l; do
+		[ -n "$l" ] || continue
+		id=$(printf '%s' "$l" | grep -o '\[[0-9a-f]\{4\}:[0-9a-f]\{4\}\]' | tail -n1 | tr -d '[]')
+		case "${id%%:*}" in
+			10de) nv=yes; nv_ids="${nv_ids} ${id#*:}" ;;
+			1002) amd=yes ;;
+			8086) intel=yes ;;
+		esac
+	done <<EOF
+${gpu_lines}
+EOF
+	gpus=0
+	[ "${nv}" = yes ] && gpus=$((gpus + 1))
+	[ "${amd}" = yes ] && gpus=$((gpus + 1))
+	[ "${intel}" = yes ] && gpus=$((gpus + 1))
+	if [ "${gpus}" -eq 0 ]; then gpu_class=unknown
+	elif [ "${gpus}" -gt 1 ]; then gpu_class=hybrid
+	elif [ "${nv}" = yes ]; then gpu_class=nvidia
+	elif [ "${amd}" = yes ]; then gpu_class=amd
+	else gpu_class=intel; fi
+	# the open NVIDIA modules need Turing or newer (PCI id >= 0x1e00)
+	nv_open=no
+	if [ "${nv}" = yes ]; then
+		nv_open=yes
+		for i in ${nv_ids}; do
+			[ $((0x${i})) -ge "${NVIDIA_OPEN_MIN_ID}" ] || nv_open=no
+		done
+	fi
+	cpuinfo=${CYBERDECK_CPUINFO_FILE:-/proc/cpuinfo}
+	if grep -q 'AuthenticAMD' "${cpuinfo}" 2>/dev/null; then cpu=amd
+	elif grep -q 'GenuineIntel' "${cpuinfo}" 2>/dev/null; then cpu=intel
+	else cpu=unknown; fi
+	chassis=${CYBERDECK_CHASSIS:-}
+	if [ -z "${chassis}" ]; then
+		ct=$(cat /sys/class/dmi/id/chassis_type 2>/dev/null || echo 0)
+		case "${ct}" in 8|9|10|11|14|30|31|32) chassis=laptop ;; 0|"") chassis=unknown ;; *) chassis=desktop ;; esac
+		if [ "${chassis}" = unknown ] && ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then chassis=laptop; fi
+	fi
+	net=$(printf '%s\n' "${text}" | grep -E '\[(0280|0200)\]' | grep -i -E 'wireless|wi-?fi|802\.11|wlan|network controller' || true)
+	wifi=""
+	printf '%s\n' "${net}" | grep -qi 'intel' && wifi="${wifi} intel"
+	printf '%s\n' "${net}" | grep -qi -E 'mediatek|ralink' && wifi="${wifi} mediatek"
+	printf '%s\n' "${net}" | grep -qi 'realtek' && wifi="${wifi} realtek"
+	printf '%s\n' "${net}" | grep -qi -E 'atheros|qualcomm' && wifi="${wifi} atheros"
+	printf '%s\n' "${net}" | grep -qi 'broadcom' && wifi="${wifi} broadcom"
+	bt=no
+	if printf '%s\n' "${text}" | grep -qi 'bluetooth'; then bt=yes
+	elif ls /sys/class/bluetooth/* >/dev/null 2>&1; then bt=yes; fi
+	touch=${CYBERDECK_TOUCH:-}
+	if [ -z "${touch}" ]; then
+		if grep -qi 'touchscreen' /proc/bus/input/devices 2>/dev/null; then touch=yes; else touch=no; fi
+	fi
+	echo "GPU_CLASS=${gpu_class}"
+	echo "GPU_NVIDIA=${nv}"
+	echo "GPU_NVIDIA_OPEN_OK=${nv_open}"
+	echo "GPU_AMD=${amd}"
+	echo "GPU_INTEL=${intel}"
+	echo "CPU=${cpu}"
+	echo "CHASSIS=${chassis}"
+	echo "WIFI=$(echo ${wifi})"
+	echo "BLUETOOTH=${bt}"
+	echo "TOUCHSCREEN=${touch}"
+}
+
+# ------------------------------------------------------------------ the decision
+# Reads detect() output on stdin, prints KEY=value lines.
+plan() {
+	eval "$(cat)"
+	policy=7.3
+	[ -r "${POLICY_FILE}" ] && policy=$(tr -d ' \n' < "${POLICY_FILE}")
+	kernel=6.12
+	reason="generic drivers (hardware not recognised), staying on the 6.12 LTS kernel"
+	if [ "${GPU_CLASS}" = unknown ]; then
+		:
+	elif [ "${GPU_NVIDIA}" != yes ]; then
+		kernel=7.3; reason="${GPU_CLASS} graphics only: 7.3 kernel default"
+	elif [ "${GPU_NVIDIA_OPEN_OK}" != yes ]; then
+		reason="NVIDIA GPU older than Turing cannot use the open 595 modules: staying on 6.12"
+	elif [ "${policy}" = 7.3 ]; then
+		kernel=7.3; reason="NVIDIA GPU (Turing or newer): the 595 open DKMS driver builds on 7.3 in CI, so 7.3 is the default if the DKMS gate passes here"
+	else
+		reason="NVIDIA GPU: policy says 595 does not build on 7.3, staying on 6.12"
+	fi
+	pk=""
+	add() { case " ${pk} " in *" $1 "*) ;; *) pk="${pk} $1" ;; esac; }
+	case "${CPU}" in amd) add amd64-microcode ;; intel) add intel-microcode ;; esac
+	[ "${GPU_AMD}" = yes ] && add firmware-amd-graphics
+	for w in ${WIFI}; do
+		case "${w}" in
+			intel) add firmware-iwlwifi ;;
+			mediatek) add firmware-mediatek ;;
+			realtek) add firmware-realtek ;;
+			atheros) add firmware-atheros ;;
+			broadcom) add firmware-brcm80211 ;;
+		esac
+	done
+	nvidia=no; prime=no
+	if [ "${GPU_NVIDIA}" = yes ]; then
+		nvidia=yes
+		add nvidia-driver
+		[ "${GPU_CLASS}" = hybrid ] && prime=yes
+	fi
+	echo "KERNEL=${kernel}"
+	echo "NVIDIA_DRIVER=${nvidia}"
+	echo "PRIME_OFFLOAD=${prime}"
+	echo "PACKAGES=$(echo ${pk})"
+	echo "TOUCHSCREEN_INPUT=${TOUCHSCREEN}"
+	echo "REASON=${reason}"
+}
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
+
+if [ "${MODE}" = detect ]; then detect; exit 0; fi
+if [ "${MODE}" = plan ]; then detect | plan; exit 0; fi
+
+if [ "${MODE}" = selftest ]; then
+	t=$(mktemp -d); trap 'rm -rf "${t}"' EXIT
+	export CYBERDECK_CPUINFO_FILE=${t}/cpu CYBERDECK_CHASSIS=desktop CYBERDECK_TOUCH=no CYBERDECK_LSPCI_FILE=${t}/pci
+	export CYBERDECK_NVIDIA_POLICY_FILE=${t}/policy
+	echo 7.3 > "${t}/policy"
+	printf 'vendor_id\t: AuthenticAMD\n' > "${t}/cpu"
+	printf '00:02.0 VGA compatible controller [0300]: Advanced Micro Devices, Inc. [AMD/ATI] Radeon [1002:1681]\n' > "${t}/pci"
+	"$0" --plan | grep -qx 'KERNEL=7.3' || { echo "AMD-only should be 7.3" >&2; exit 1; }
+	printf '01:00.0 VGA compatible controller [0300]: NVIDIA Corporation GA104 [10de:2489]\n' > "${t}/pci"
+	"$0" --plan | grep -qx 'NVIDIA_DRIVER=yes' || { echo "NVIDIA should add the driver" >&2; exit 1; }
+	: > "${t}/pci"
+	"$0" --plan | grep -qx 'KERNEL=6.12' || { echo "unknown hardware should stay on 6.12" >&2; exit 1; }
+	grep -q 'hwcheck-pending' "$0" && grep -q 'trixie-backports' "$0" && grep -q -- '-unsigned' "$0"
+	echo "hwcheck self-test passed"
+	exit 0
+fi
+
+# ------------------------------------------------------------------ apply
+if [ "${DRY}" = 0 ] && [ "$(id -u)" -ne 0 ]; then echo "cyberdeck-hwcheck must run as root" >&2; exit 1; fi
+[ "${DRY}" = 1 ] || { mkdir -p "$(dirname "${LOG}")" "${ETC_DIR}" "${STATE_DIR}" 2>/dev/null; exec > >(tee -a "${LOG}") 2>&1; }
+log "== cyberdeck-hwcheck start, running kernel $(uname -r), install-time=${INSTALL_TIME} dry=${DRY} =="
+run() { if [ "${DRY}" = 1 ]; then echo "  would: $*"; else "$@"; fi; }
+finish() {
+	# finish MESSAGE [exit-code] : one-line summary. Never blocks an install.
+	SUMMARY="$1"
+	log "SUMMARY: ${SUMMARY}"
+	if [ "${DRY}" = 0 ]; then
+		printf '%s\n' "${SUMMARY}" > "${ETC_DIR}/hwcheck-summary.txt" 2>/dev/null || true
+		printf '%s\n' "${SUMMARY}" > /tmp/cyberdeck-hwcheck-summary.txt 2>/dev/null || true
+	fi
+	if [ "${INSTALL_TIME}" = 1 ]; then exit 0; fi
+	exit "${2:-0}"
+}
+
+if [ "$(dpkg --print-architecture 2>/dev/null)" != amd64 ]; then finish "Hardware check skipped: not an amd64 system."; fi
+
+DET=$(detect 2>/dev/null) || DET=""
+if [ -z "${DET}" ]; then
+	log "detection failed; generic drivers and the 6.12 kernel"
+	DET=$(printf 'GPU_CLASS=unknown\nGPU_NVIDIA=no\nGPU_NVIDIA_OPEN_OK=no\nGPU_AMD=no\nGPU_INTEL=no\nCPU=unknown\nCHASSIS=unknown\nWIFI=\nBLUETOOTH=no\nTOUCHSCREEN=no\n')
+fi
+while IFS= read -r l; do log "detected ${l}"; done <<EOF
+${DET}
+EOF
+PLAN=$(printf '%s\n' "${DET}" | plan)
+while IFS= read -r l; do log "decision ${l}"; done <<EOF
+${PLAN}
+EOF
+eval "${PLAN}"
+eval "${DET}"
+
+installed_pkg() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]; }
+installed_kernels() {
+	dpkg-query -W -f='${Package} ${Status}\n' 'linux-image-[0-9]*' 2>/dev/null \
+		| awk '$NF == "installed" && $2 == "install" { sub(/^linux-image-/, "", $1); print $1 }' | sort -V -r
+}
+# names of DKMS modules (name/version) installed for kernel $1
+dkms_ok_for() {
+	command -v dkms >/dev/null 2>&1 || return 0
+	dkms status -k "$1" 2>/dev/null | awk -F: '/: installed/ { split($1, a, ","); gsub(/ /, "", a[1]); print a[1] }' | sort -u
+}
+APT="apt-get -o DPkg::Lock::Timeout=600"
+
+OLDKS=$(installed_kernels)
+FALLBACK=$(echo "${OLDKS}" | awk '$1 ~ /^6\.12\./ { print $1; exit }')
+[ -n "${FALLBACK}" ] || FALLBACK=$(echo "${OLDKS}" | awk '{ print $1; exit }')
+
+OFFLINE=0
+if [ "${DRY}" = 0 ]; then
+	$APT update >/dev/null 2>&1 || log "apt-get update reported errors (a dead third-party source is not fatal)"
+	apt-cache policy linux-image-amd64 2>/dev/null | grep -q 'Candidate: [0-9]' || OFFLINE=1
+fi
+for p in ${PACKAGES}; do
+	if installed_pkg "${p}"; then log "package ${p}: already installed"; continue; fi
+	if [ "${DRY}" = 1 ]; then echo "  would: apt-get install -y ${p}"; continue; fi
+	if apt-cache show "${p}" >/dev/null 2>&1; then
+		if $APT install -y "${p}" >/dev/null 2>&1; then log "package ${p}: installed"
+		else log "package ${p}: install FAILED (not fatal)"; dpkg --configure -a >/dev/null 2>&1 || true; fi
+	else
+		log "package ${p}: not available from the configured sources (skipped, retried when online)"; OFFLINE=1
+	fi
+done
+if [ "${PRIME_OFFLOAD}" = yes ] && [ "${DRY}" = 0 ]; then
+	mkdir -p /usr/local/bin
+	cat > /usr/local/bin/prime-run <<'PEOF'
+#!/bin/sh
+# Run one program on the NVIDIA GPU (PRIME render offload). Everything else stays on the
+# integrated GPU. Example: prime-run glxgears
+export __NV_PRIME_RENDER_OFFLOAD=1
+export __GLX_VENDOR_LIBRARY_NAME=nvidia
+export __VK_LAYER_NV_optimus=NVIDIA_only
+exec "$@"
+PEOF
+	chmod 0755 /usr/local/bin/prime-run
+	log "PRIME offload helper written: prime-run <program>"
+fi
+[ "${TOUCHSCREEN_INPUT}" = yes ] && log "touchscreen detected; the image's touch settings apply"
+
+purge_k() {
+	for k in "$@"; do
+		log "removing kernel ${k}"
+		run apt-get purge -y "linux-image-${k}" "linux-headers-${k}" "linux-binary-${k}" "linux-modules-${k}" "linux-base-${k}" >/dev/null 2>&1
+	done
+}
+is_running() { [ "$1" = "$(uname -r)" ]; }
+grub_refresh() {
+	[ -x /usr/sbin/cyberdeck-kernel-boot-clean ] && /usr/sbin/cyberdeck-kernel-boot-clean
+	command -v update-grub >/dev/null 2>&1 && update-grub >/dev/null 2>&1
+	return 0
+}
+
+if [ "${KERNEL}" != 7.3 ]; then
+	if [ "${DRY}" = 0 ]; then
+		rm -f "${PIN}" "${PENDING}"
+		for k in ${OLDKS}; do
+			case "${k}" in
+				6.12.*) ;;
+				*) if is_running "${k}"; then log "kernel ${k} is running; boot ${FALLBACK:-6.12} and run cyberdeck-hwcheck again to remove it"; else purge_k "${k}"; fi ;;
+			esac
+		done
+		if dpkg-query -W -f='${Version}' linux-image-amd64 2>/dev/null | grep -q bpo; then $APT install -y linux-image-amd64/trixie linux-headers-amd64/trixie >/dev/null 2>&1; fi
+		grub_refresh
+	fi
+	finish "Hardware check: ${GPU_CLASS} graphics, ${CPU} CPU, ${CHASSIS}. Kernel ${FALLBACK:-6.12} (LTS). ${REASON}."
+fi
+
+ALREADY=$(echo "${OLDKS}" | awk '$1 ~ /^7\./ { print $1; exit }')
+if [ -n "${ALREADY}" ] && ! installed_pkg "linux-headers-${ALREADY}"; then ALREADY=""; fi
+if [ "${DRY}" = 1 ]; then
+	echo "  would: pin backports kernel; install headers then linux-image-amd64 from trixie-backports; DKMS gate; update-grub; keep ${FALLBACK:-6.12}"
+	finish "dry run" 0
+fi
+if [ -z "${ALREADY}" ]; then
+	REQUIRED=$(for k in ${OLDKS}; do dkms_ok_for "${k}"; done | sort -u)
+	log "DKMS modules that must build on the 7.x kernel: ${REQUIRED:-none}"
+	cat > "${PIN}" <<'PEOF'
+# Written by cyberdeck-hwcheck: this machine uses the backports kernel.
+# The cyberdeck-hardware pin sets backports kernels to -1; 00- sorts first.
+Package: linux-image-* linux-headers-* linux-kbuild-* linux-base-* linux-modules-* linux-binary-* linux-compiler-gcc-* linux-config-*
+Pin: release n=trixie-backports
+Pin-Priority: 600
+PEOF
+	chmod 0644 "${PIN}"
+	if ! grep -rqs 'trixie-backports' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+		echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.debian.org/debian trixie-backports main contrib non-free-firmware non-free' \
+			> /etc/apt/sources.list.d/cyberdeck-kernel-backports.list
+		$APT update >/dev/null 2>&1
+	fi
+	CAND=$(apt-cache policy linux-image-amd64 2>/dev/null | awk '/Candidate:/ { print $2 }')
+	case "${CAND}" in
+		*bpo*) ;;
+		*) rm -f "${PIN}"; : > "${PENDING}"; finish "Hardware check: ${GPU_CLASS} graphics. The 7.3 kernel needs a network; staying on ${FALLBACK:-6.12} for now and retrying when online." ;;
+	esac
+	NEWPKG=$(apt-cache depends linux-image-amd64 2>/dev/null | awk '$1 == "Depends:" && $2 ~ /^linux-image-[0-9]/ { print $2; exit }')
+	case "${NEWPKG}" in
+		""|*-unsigned*) rm -f "${PIN}"; finish "Hardware check: no signed 7.x kernel package found (${NEWPKG:-none}); staying on ${FALLBACK:-6.12}." ;;
+	esac
+	NEWK=${NEWPKG#linux-image-}
+	log "new kernel ${NEWK}; fallback ${FALLBACK}"
+	back_out() {
+		log "backing out ${NEWK}; ${FALLBACK} stays the default"
+		apt-get purge -y "linux-image-${NEWK}" "linux-headers-${NEWK}" "linux-binary-${NEWK}" "linux-modules-${NEWK}" "linux-base-${NEWK}" \
+			linux-image-amd64 linux-headers-amd64 >/dev/null 2>&1
+		for n in $(dkms status 2>/dev/null | awk -F, -v k="${NEWK}" '$2 ~ k { print $1 }' | sort -u); do dkms remove "${n}" -k "${NEWK}" >/dev/null 2>&1 || true; done
+		apt-get install -y linux-image-amd64/trixie linux-headers-amd64/trixie >/dev/null 2>&1 || true
+		rm -rf "/lib/modules/${NEWK}"
+		rm -f "${PIN}"
+		grub_refresh
+	}
+	if ! $APT install -y "linux-headers-${NEWK}" >/dev/null 2>&1 || ! installed_pkg "linux-headers-${NEWK}"; then
+		dpkg --configure -a >/dev/null 2>&1 || true
+		back_out; finish "Hardware check: the 7.x headers did not install; staying on ${FALLBACK:-6.12}."
+	fi
+	command -v dkms >/dev/null 2>&1 && dkms autoinstall -k "${NEWK}" >/dev/null 2>&1
+	GOT=$(dkms_ok_for "${NEWK}"); MISSING=""
+	if [ "${GPU_NVIDIA}" = yes ] && command -v dkms >/dev/null 2>&1; then
+		nvm=$(dkms status 2>/dev/null | awk -F: '/nvidia/ { split($1,a,","); gsub(/ /,"",a[1]); print a[1]; exit }')
+		[ -n "${nvm}" ] && REQUIRED="${REQUIRED} ${nvm}"
+	fi
+	for m in ${REQUIRED}; do
+		[ -n "${m}" ] || continue
+		echo "${GOT}" | grep -qx "${m}" || MISSING="${MISSING} ${m}"
+	done
+	if [ -n "${MISSING}" ]; then
+		for m in ${MISSING}; do
+			tail -n 4 "/var/lib/dkms/${m%%/*}/${m#*/}/build/make.log" 2>/dev/null | while IFS= read -r l; do log "dkms ${m}: ${l}"; done
+		done
+		back_out; finish "Hardware check: DKMS module(s)${MISSING} do not build on ${NEWK}; staying on ${FALLBACK:-6.12}."
+	fi
+	log "DKMS gate passed: ${GOT:-no DKMS modules}"
+	if ! $APT install -y linux-image-amd64 linux-headers-amd64 >/dev/null 2>&1 || ! installed_pkg "linux-image-${NEWK}"; then
+		dpkg --configure -a >/dev/null 2>&1 || true
+		back_out; finish "Hardware check: ${NEWK} did not install; staying on ${FALLBACK:-6.12}."
+	fi
+	for f in "/boot/vmlinuz-${NEWK}" "/boot/initrd.img-${NEWK}" "/lib/modules/${NEWK}/modules.dep"; do
+		[ -s "${f}" ] || { back_out; finish "Hardware check: ${f} missing after install; staying on ${FALLBACK:-6.12}."; }
+	done
+	if command -v sbverify >/dev/null 2>&1; then
+		if sbverify --list "/boot/vmlinuz-${NEWK}" 2>&1 | grep -qi 'signature'; then log "Secure Boot: vmlinuz-${NEWK} carries a signature"; else log "Secure Boot: NO signature seen on vmlinuz-${NEWK}"; fi
+	fi
+	[ -d /etc/dkms/sign-kernel-objects.d ] && log "Secure Boot: DKMS modules are signed with the Cyberdeck MOK"
+	for k in ${OLDKS}; do
+		apt-mark manual "linux-image-${k}" >/dev/null 2>&1
+		installed_pkg "linux-headers-${k}" && apt-mark manual "linux-headers-${k}" >/dev/null 2>&1
+	done
+	ALREADY=${NEWK}
+fi
+for k in $(installed_kernels); do
+	case "${k}" in 6.12.*|"${ALREADY}") ;; *) is_running "${k}" || purge_k "${k}" ;; esac
+done
+rm -f /etc/default/grub.d/zz-cyberdeck-default.cfg
+grub_refresh
+first=$(awk '/^[[:space:]]*menuentry / && !s { s = 1; next } s && /^[[:space:]]*linux[[:space:]]/ { print $2; exit }' /boot/grub/grub.cfg 2>/dev/null)
+log "first GRUB entry: ${first:-unknown}"
+case "${first}" in *"vmlinuz-${ALREADY}") ;; *) log "WARNING the first GRUB entry is not ${ALREADY}" ;; esac
+if [ -n "${FALLBACK}" ]; then
+	if grep -q "vmlinuz-${FALLBACK}" /boot/grub/grub.cfg 2>/dev/null; then log "fallback ${FALLBACK} is in the GRUB menu"; else log "WARNING fallback ${FALLBACK} is not in the GRUB menu"; fi
+fi
+rm -f "${PENDING}"
+[ "${OFFLINE}" = 1 ] && : > "${PENDING}"
+finish "Hardware check: ${GPU_CLASS} graphics, ${CPU} CPU, ${CHASSIS}. Kernel ${ALREADY} is the default, ${FALLBACK:-6.12} is the fallback in the boot menu."
