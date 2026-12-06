@@ -243,7 +243,11 @@ jobs:
           fi
           if [ "${TAG}" = "v0.7.0-rc1.2" ]; then
             notes="${GITHUB_WORKSPACE}/docs/releases/rc1.2.md"
-            draft=(--draft)
+            up="${GITHUB_WORKSPACE}/docs/releases/rc1.2-upgrade"
+            (cd "${up}" && sha256sum -c rc1.2-inplace.sh.sha256)
+            cp "${up}/rc1.2-inplace.sh" "${up}/rc1.2-inplace.sh.sha256" .
+            cp "${up}/README.md" rc1.2-upgrade-README.md
+            assets+=(rc1.2-inplace.sh rc1.2-inplace.sh.sha256 rc1.2-upgrade-README.md)
           fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
             # A rerun must not rename the release or flip it back to a draft.
@@ -253,7 +257,7 @@ jobs:
             gh release create "${TAG}" "${assets[@]}" "${draft[@]}" --prerelease --target "${{ github.sha }}" --title "${TITLE}" --notes-file "${notes}"
           fi
           rel_id="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
-          if [ "${TAG}" = "v0.6.1-beta3.1" ] || [ "${TAG}" = "v0.7.0-rc1" ] || [ "${TAG}" = "v0.7.0-rc1.2" ]; then
+          if [ "${TAG}" = "v0.6.1-beta3.1" ] || [ "${TAG}" = "v0.7.0-rc1" ]; then
             echo "Leaving ${TAG} as a draft so it is not a public release."
           else
             gh api --method PATCH "repos/${GH_REPO}/releases/${rel_id}" -F draft=false -F prerelease=true
