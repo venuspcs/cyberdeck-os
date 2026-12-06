@@ -60,14 +60,19 @@ The first image. A `full` hybrid ISO has been built. `build/amd64/README.md` rec
 - [x] Automatic Daybreak/Nightwatch switching at sunrise and sunset, by location or by set times
 - [ ] Red night-vision mode (red-only screen filter)
 - [ ] High-contrast sunlight mode
-- [ ] Field Dashboard Plasma widget: add, remove, rearrange, and resize tiles, with per-tile settings
-- [ ] Dashboard tiles for internal battery, multiple BLE batteries, multiple BLE solar controllers, drive space, Nomad status, Meshtastic node count, and GPS time
-- [ ] Driver model so a new BLE battery or charge controller is a new plugin. First controller drivers: Victron SmartSolar BLE, Renogy BT-1, Renogy BT-2, EPEver
 - [ ] Offline OpenStreetMap viewer, tiles stored under `/library/maps`
 - [ ] GitHub Actions workflow that builds this ISO
 - [ ] GitHub Release with the ISO and a SHA256 checksum
 - [ ] SourceForge mirror when the file is larger than 2 GB
 - [ ] Theme art hooks. Final Daybreak and Nightwatch splash, wallpaper, login art, and the shared logo when the artwork exists
+
+## Separate project — Cyberdeck Field Dashboard (add-on)
+
+As of 6 December 2026 the Field Dashboard is its own future project, not part of the base OS or RC1. It ships later as an add-on installed and updated through Discover (the signed Cyberdeck apt/Flatpak repo), so it can land after Version 1.0.0 without a new ISO. Scope carried over from the old Milestone 1 lines:
+
+- A Field Dashboard Plasma widget: add, remove, rearrange, and resize tiles, with per-tile settings.
+- Tiles for internal battery, multiple BLE batteries, multiple BLE solar controllers, drive space, Nomad status, Meshtastic node count, and GPS time.
+- A driver model so a new BLE battery or charge controller is a new plugin. First controller drivers: Victron SmartSolar BLE, Renogy BT-1, Renogy BT-2, EPEver.
 
 ## Milestone 2 — Generic ARM64 UEFI image
 
@@ -76,7 +81,7 @@ One image for ARM64 laptops, desktops, and boards that boot UEFI. Same desktop a
 - [ ] live-build (or the equivalent image config) under `build/arm64/`
 - [ ] Boot to KDE Plasma on Wayland
 - [ ] Calamares install path, GPT, Btrfs root, snapshots, and rollback
-- [ ] Welcome, themes, Field Dashboard, and offline maps carried over from milestone 1
+- [ ] Welcome, themes, and offline maps carried over from milestone 1
 - [ ] GitHub Release with SHA256, and a SourceForge mirror when the file is larger than 2 GB
 
 ## Milestone 3 — First phone or tablet image
