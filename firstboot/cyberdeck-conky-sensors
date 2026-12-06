@@ -1,0 +1,180 @@
+#!/bin/sh
+# Resolve CPU and GPU temperature, GPU usage, and VRAM by device name,
+# never by a fixed hwmon index (that index can change between boots).
+# Usage: cyberdeck-conky-sensors {cpu-temp|gpu-temp|gpu-usage|gpu-vram}
+set -eu
+
+sys_root() {
+	printf '%s\n' "${CYBERDECK_SYS:-/sys}"
+}
+
+
+hwmon_temp() {
+	want_name=$1
+	want_label=${2:-}
+	for d in "$(sys_root)"/class/hwmon/hwmon*; do
+		[ -f "${d}/name" ] || continue
+		name=$(cat "${d}/name" 2>/dev/null) || continue
+		[ "${name}" = "${want_name}" ] || continue
+		if [ -n "${want_label}" ]; then
+			for lab in "${d}"/temp*_label; do
+				[ -f "${lab}" ] || continue
+				[ "$(cat "${lab}")" = "${want_label}" ] || continue
+				input=${lab%_label}_input
+				[ -f "${input}" ] || continue
+				awk '{ printf "%d", ($1 + 500) / 1000 }' "${input}"
+				return 0
+			done
+		fi
+		for input in "${d}"/temp*_input; do
+			[ -f "${input}" ] || continue
+			awk '{ printf "%d", ($1 + 500) / 1000 }' "${input}"
+			return 0
+		done
+	done
+	return 1
+}
+
+amd_device() {
+	for card in "$(sys_root)"/class/drm/card*; do
+		[ -d "${card}/device" ] || continue
+		base=$(basename "${card}")
+		case "${base}" in
+			card[0-9]|card[0-9][0-9]) ;;
+			*) continue ;;
+		esac
+		drv=""
+		if [ -e "${card}/device/driver" ]; then
+			drv=$(basename "$(readlink -f "${card}/device/driver" 2>/dev/null || true)" 2>/dev/null || true)
+		fi
+		if [ "${drv}" = "amdgpu" ] || [ -f "${card}/device/gpu_busy_percent" ]; then
+			printf '%s\n' "${card}/device"
+			return 0
+		fi
+	done
+	return 1
+}
+
+nvidia_query() {
+	# $1 = nvidia-smi field, e.g. temperature.gpu
+	command -v nvidia-smi >/dev/null 2>&1 || return 1
+	val=$(nvidia-smi --query-gpu="$1" --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -d ' ')
+	[ -n "${val}" ] && [ "${val}" != "N/A" ] && [ "${val}" != "[N/A]" ] || return 1
+	printf '%s\n' "${val}"
+}
+
+intel_busy() {
+	for p in "$(sys_root)"/class/drm/card*/gt/gt0/rps_busy_percentage; do
+		[ -f "${p}" ] || continue
+		awk '{ printf "%d", $1 }' "${p}"
+		return 0
+	done
+	return 1
+}
+
+format_bytes() {
+	awk -v u="$1" -v t="$2" 'BEGIN {
+		if (t + 0 <= 0) { print "n/a"; exit }
+		if (t >= 1073741824) printf "%.1f/%.1f GiB", u / 1073741824, t / 1073741824
+		else printf "%.0f/%.0f MiB", u / 1048576, t / 1048576
+	}'
+}
+
+cpu_temp() {
+	hwmon_temp k10temp Tctl && return 0
+	hwmon_temp k10temp && return 0
+	hwmon_temp zenpower Tctl && return 0
+	hwmon_temp zenpower && return 0
+	hwmon_temp coretemp "Package id 0" && return 0
+	hwmon_temp coretemp && return 0
+	hwmon_temp acpitz && return 0
+	printf '%s' 'n/a'
+}
+
+gpu_temp() {
+	hwmon_temp amdgpu edge && return 0
+	hwmon_temp amdgpu && return 0
+	t=$(nvidia_query temperature.gpu 2>/dev/null) && { printf '%s' "${t}"; return 0; }
+	hwmon_temp i915 && return 0
+	hwmon_temp xe && return 0
+	printf '%s' 'n/a'
+}
+
+gpu_usage() {
+	dev=$(amd_device 2>/dev/null || true)
+	if [ -n "${dev:-}" ] && [ -f "${dev}/gpu_busy_percent" ]; then
+		awk '{ printf "%d", $1 }' "${dev}/gpu_busy_percent"
+		return 0
+	fi
+	u=$(nvidia_query utilization.gpu 2>/dev/null) && { printf '%s' "${u}"; return 0; }
+	intel_busy && return 0
+	printf '%s' '0'
+}
+
+gpu_vram() {
+	dev=$(amd_device 2>/dev/null || true)
+	if [ -n "${dev:-}" ] && [ -f "${dev}/mem_info_vram_used" ] && [ -f "${dev}/mem_info_vram_total" ]; then
+		used=$(cat "${dev}/mem_info_vram_used")
+		total=$(cat "${dev}/mem_info_vram_total")
+		format_bytes "${used}" "${total}"
+		return 0
+	fi
+	used=$(nvidia_query memory.used 2>/dev/null) || used=""
+	total=$(nvidia_query memory.total 2>/dev/null) || total=""
+	if [ -n "${used}" ] && [ -n "${total}" ]; then
+		# nvidia-smi reports MiB
+		used_b=$(awk -v v="${used}" 'BEGIN { printf "%.0f", v * 1048576 }')
+		total_b=$(awk -v v="${total}" 'BEGIN { printf "%.0f", v * 1048576 }')
+		format_bytes "${used_b}" "${total_b}"
+		return 0
+	fi
+	printf '%s' 'n/a'
+}
+
+self_test() {
+	fake=$(mktemp -d)
+	trap 'rm -rf "${fake}"' EXIT
+	mkdir -p \
+		"${fake}/class/hwmon/hwmon8" \
+		"${fake}/class/hwmon/hwmon6" \
+		"${fake}/class/drm/card0/device"
+	# A dangling driver symlink is enough; amd_device also accepts gpu_busy_percent.
+	ln -s /nonexistent/amdgpu "${fake}/class/drm/card0/device/driver"
+	printf '%s\n' k10temp > "${fake}/class/hwmon/hwmon8/name"
+	printf '%s\n' Tctl > "${fake}/class/hwmon/hwmon8/temp1_label"
+	printf '%s\n' 67500 > "${fake}/class/hwmon/hwmon8/temp1_input"
+	printf '%s\n' amdgpu > "${fake}/class/hwmon/hwmon6/name"
+	printf '%s\n' edge > "${fake}/class/hwmon/hwmon6/temp1_label"
+	printf '%s\n' 59000 > "${fake}/class/hwmon/hwmon6/temp1_input"
+	printf '%s\n' 3 > "${fake}/class/drm/card0/device/gpu_busy_percent"
+	printf '%s\n' 1770418176 > "${fake}/class/drm/card0/device/mem_info_vram_used"
+	printf '%s\n' 8589934592 > "${fake}/class/drm/card0/device/mem_info_vram_total"
+
+	export CYBERDECK_SYS="${fake}"
+	cpu=$(cpu_temp)
+	gt=$(gpu_temp)
+	gu=$(gpu_usage)
+	gv=$(gpu_vram)
+	fail=0
+	[ "${cpu}" = "68" ] || fail=1
+	[ "${gt}" = "59" ] || fail=1
+	[ "${gu}" = "3" ] || fail=1
+	[ "${gv}" = "1.6/8.0 GiB" ] || fail=1
+	if [ "${fail}" -ne 0 ]; then
+		echo "conky sensors self-test failed: cpu=${cpu} gpu_temp=${gt} gpu_usage=${gu} vram=${gv}" >&2
+		exit 1
+	fi
+	echo "conky sensors self-test passed"
+}
+
+case "${1:-}" in
+	cpu-temp) cpu_temp; printf '\n' ;;
+	gpu-temp) gpu_temp; printf '\n' ;;
+	gpu-usage) gpu_usage; printf '\n' ;;
+	gpu-vram) gpu_vram; printf '\n' ;;
+	--self-test) self_test ;;
+	*)
+		echo "usage: $0 {cpu-temp|gpu-temp|gpu-usage|gpu-vram|--self-test}" >&2
+		exit 2
+		;;
+esac

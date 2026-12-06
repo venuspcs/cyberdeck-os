@@ -214,6 +214,7 @@ cp "${ROOT}/installer/cyberdeck-apply-image" config/includes.chroot_after_packag
 cp "${ROOT}/installer/cyberdeck-debrand" config/includes.chroot_after_packages/usr/sbin/cyberdeck-debrand
 cp "${ROOT}/installer/cyberdeck-nvidia-kernel-73" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-kernel-73
 cp "${ROOT}/firstboot/cyberdeck-conky-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-session
+cp "${ROOT}/firstboot/cyberdeck-conky-sensors" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-sensors
 cp "${ROOT}/firstboot/cyberdeck-meshtastic-tls" config/includes.chroot_after_packages/usr/sbin/cyberdeck-meshtastic-tls
 # Chrome, Brave and Chromium upgrade http to https. Allow plain http to this computer only.
 for pol in etc/opt/chrome etc/brave etc/chromium; do
