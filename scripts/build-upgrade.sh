@@ -18,6 +18,9 @@ put installer/cyberdeck-chrome-install usr/sbin/cyberdeck-chrome-install 0755
 put branding/image/cyberdeck-chrome.service etc/systemd/system/cyberdeck-chrome.service 0644
 put branding/image/cyberdeck-chrome.timer etc/systemd/system/cyberdeck-chrome.timer 0644
 put firstboot/cyberdeck-artex-install usr/sbin/cyberdeck-artex-install 0755
+put firstboot/cyberdeck-artex-start usr/sbin/cyberdeck-artex-start 0755
+put firstboot/cyberdeck-artex.service usr/lib/systemd/system/cyberdeck-artex.service 0644
+put firstboot/cyberdeck-ollama-install usr/sbin/cyberdeck-ollama-install 0755
 put installer/cyberdeck-hwcheck usr/sbin/cyberdeck-hwcheck 0755
 put installer/nvidia-kernel-policy usr/share/cyberdeck/nvidia-kernel-policy 0644
 put branding/image/cyberdeck-hwcheck.service etc/systemd/system/cyberdeck-hwcheck.service 0644

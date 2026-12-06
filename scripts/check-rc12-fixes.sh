@@ -248,11 +248,108 @@ check_aime() {
 	has "${U}" 'ids="${ids} aime"' "upgrade refreshes an installed AIME to the newest release"
 }
 
+check_artex() {
+	echo "== 8. Artex: bind address, engine choice, deps, service"
+	AI=${ROOT}/firstboot/cyberdeck-artex-install
+	AS=${ROOT}/firstboot/cyberdeck-artex-start
+	# --- render the compose port mapping the way docker compose does
+	map=$(sed -n 's/^ *- "\(.*:8787:8787\)"$/\1/p' "${ROOT}/tests/artex/docker-compose.yml")
+	render() { ( ARTEX_BIND_ADDR=$1; unset_default=; eval "echo \"${map}\"" ); }
+	envfile=${tmp}/artex.env; keep=${tmp}/keep
+	# what the installer writes
+	eval "$(sed -n '/^write_env() {/,/^}/p' "${AI}")"
+	bind_addr=$(sed -n 's/^bind_addr=//p' "${AI}"); pgpass=x; token=y
+	write_env "${envfile}" "${bind_addr}" http://127.0.0.1:11434/v1 >/dev/null 2>&1 || true
+	val=$(sed -n 's/^ARTEX_BIND_ADDR=//p' "${envfile}")
+	[ "$(render "${val}")" = "127.0.0.1:8787:8787" ] && ok "installer's .env renders ports: 127.0.0.1:8787:8787" || bad "rendered mapping: $(render "${val}")"
+	[ "$(render "127.0.0.1:8787")" = "127.0.0.1:8787:8787:8787" ] && ok "(the RC1.1 value rendered the invalid 127.0.0.1:8787:8787:8787)" || bad "old value did not reproduce the bug"
+	if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+		docker compose -f "${ROOT}/tests/artex/docker-compose.yml" --env-file "${envfile}" config 2>/dev/null | grep -q 'host_ip: 127.0.0.1' && ok "docker compose config: host_ip 127.0.0.1" || bad "docker compose config did not give host_ip 127.0.0.1"
+	fi
+	write_env "${tmp}/e2" 0.0.0.0 http://127.0.0.1:11434/v1 >/dev/null 2>&1 && bad "a public bind was accepted" || ok "a public bind is refused"
+	# --- start script, with fake docker / podman / systemctl / ss
+	ab=${tmp}/abin; mkdir -p "${ab}" "${tmp}/artex"
+	for c in docker podman; do
+		cat > "${ab}/${c}" <<'FAKE'
+#!/bin/sh
+echo "$(basename "$0") $*" >> "${AL}"
+case "$1 $2" in
+	"compose version") [ -e "${AHAVE}/$(basename "$0")-compose" ] ;;
+	"info "*|"info") [ -e "${AHAVE}/docker-up" ] ;;
+	*) exit 0 ;;
+esac
+FAKE
+		chmod +x "${ab}/${c}"
+	done
+	printf '#!/bin/sh\necho "systemctl $*" >> "${AL}"\n[ "$1" = is-active ] && exit 3\nexit 0\n' > "${ab}/systemctl"
+	printf '#!/bin/sh\nsleep() { :; }\ncat "${ASS}"\n' > "${ab}/ss"
+	printf '#!/bin/sh\nexit 0\n' > "${ab}/sleep"
+	chmod +x "${ab}/systemctl" "${ab}/ss" "${ab}/sleep"
+	export AL=${tmp}/engine.log AHAVE=${tmp}/have ASS=${tmp}/ss CYBERDECK_ARTEX_DIR=${tmp}/artex CYBERDECK_STATE_DIR=${tmp}/astate
+	mkdir -p "${AHAVE}" "${CYBERDECK_STATE_DIR}"; : > "${ASS}"
+	printf 'ARTEX_BIND_ADDR=127.0.0.1\nARTEX_LLM_BASE_URL=http://127.0.0.1:11434/v1\n' > "${tmp}/artex/.env"
+	run_start() { : > "${AL}"; PATH=${ab}:/usr/bin:/bin sh "${AS}" "$@" >"${tmp}/start.out" 2>&1; }
+	# both engines present, Docker daemon up -> docker, never podman
+	: > "${AHAVE}/docker-compose"; : > "${AHAVE}/podman-compose"; : > "${AHAVE}/docker-up"
+	run_start && grep -q '^docker compose -f .* up -d --build' "${AL}" && ok "docker + podman present: uses docker compose, builds on the first run" || { bad "engine choice with both present"; cat "${AL}"; }
+	grep -q '^podman compose -f' "${AL}" && bad "podman compose was used although docker is up" || ok "podman compose is not used when docker is up"
+	[ -e "${CYBERDECK_STATE_DIR}/artex-built" ] && ok "first successful start records artex-built" || bad "no artex-built marker"
+	run_start && grep -q 'up -d$' "${AL}" && ! grep -q -- '--build' "${AL}" && ok "later starts do not rebuild" || bad "second start still builds"
+	# docker daemon not running yet -> it is started
+	rm -f "${AHAVE}/docker-up"; run_start || true
+	grep -q 'systemctl start docker.service' "${AL}" && ok "an inactive docker.service is started first" || bad "docker.service was not started"
+	# docker absent -> podman, and podman.socket is started
+	: > "${AHAVE}/docker-up"; rm -f "${AHAVE}/docker-compose" "${AHAVE}/docker-up"
+	run_start && grep -q '^podman compose -f' "${AL}" && grep -q 'systemctl start podman.socket' "${AL}" && ok "no docker: podman compose, after starting podman.socket" || { bad "podman fallback"; cat "${AL}"; }
+	# nothing usable -> clear error, not a hang
+	rm -f "${AHAVE}/podman-compose"; run_start && bad "started with no engine" || { grep -q 'Docker (docker compose) is required' "${tmp}/start.out" && ok "no engine: clear message, exit 1" || bad "no message"; }
+	# RC1.1 .env is repaired in place
+	: > "${AHAVE}/docker-compose"; : > "${AHAVE}/docker-up"
+	printf 'ARTEX_BIND_ADDR=127.0.0.1:8787\nARTEX_LLM_BASE_URL=http://127.0.0.1:11434/v1\n' > "${tmp}/artex/.env"
+	run_start && grep -qx 'ARTEX_BIND_ADDR=127.0.0.1' "${tmp}/artex/.env" && ok "the RC1.1 .env (127.0.0.1:8787) is repaired by the start script" || bad ".env not repaired"
+	# a non-loopback bind in .env is refused; a published 0.0.0.0:8787 stops the service
+	printf 'ARTEX_BIND_ADDR=0.0.0.0\nARTEX_LLM_BASE_URL=http://127.0.0.1:11434/v1\n' > "${tmp}/artex/.env"
+	run_start && bad "started with a public bind" || ok "a 0.0.0.0 bind in .env is refused"
+	printf 'ARTEX_BIND_ADDR=127.0.0.1\nARTEX_LLM_BASE_URL=http://127.0.0.1:11434/v1\n' > "${tmp}/artex/.env"
+	printf 'LISTEN 0 4096 0.0.0.0:8787 0.0.0.0:*\n' > "${ASS}"
+	run_start && bad "kept running with 8787 on 0.0.0.0" || { grep -q 'compose -f .* down' "${AL}" && ok "port 8787 published beyond loopback -> stopped (post-start check kept)" || bad "no down after public publish"; }
+	printf 'LISTEN 0 4096 127.0.0.1:8787 0.0.0.0:*\n' > "${ASS}"
+	run_start && ok "loopback-only listen is accepted" || bad "loopback listen rejected"
+	unset AL AHAVE ASS CYBERDECK_ARTEX_DIR CYBERDECK_STATE_DIR
+	# --- installer dependencies and unit
+	has "${AI}" 'docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin' "artex installs docker-ce + compose plugin + buildx"
+	has "${AI}" 'docker buildx version' "an existing Docker without buildx gets it"
+	has "${AI}" 'systemctl enable --now docker.service' "artex enables and starts docker"
+	has "${AI}" 'cyberdeck-ollama-install' "artex installs/starts Ollama"
+	has "${AI}" 'docker compose -f docker-compose.yml build' "images are built during install"
+	hasnt "${AI}" 'podman podman-compose' "artex no longer installs only podman"
+	svc=${ROOT}/firstboot/cyberdeck-artex.service
+	has "${svc}" '^After=.*docker.service.*ollama.service' "unit: After= docker and ollama"
+	has "${svc}" '^Wants=.*docker.service.*ollama.service' "unit: Wants= docker and ollama"
+	has "${svc}" '^Restart=on-failure' "unit: restart on failure"
+	has "${svc}" '^TimeoutStartSec=infinity' "unit: no start timeout (first start builds images)"
+	has "${ROOT}/build/amd64/auto/config" 'cyberdeck-artex-start' "start script ships in the images"
+	has "${ROOT}/build/amd64/auto/config" 'cyberdeck-artex.service' "unit ships in the images"
+	has "${ROOT}/build/amd64/auto/config" 'cyberdeck-ollama-install' "Ollama installer ships in the images"
+	has "${U}" "ARTEX_BIND_ADDR=127.0.0.1:8787" "upgrade repairs the RC1.1 .env"
+	has "${U}" 'systemctl enable --now docker.service' "upgrade starts docker"
+	has "${U}" 'docker buildx version' "upgrade checks buildx"
+	has "${U}" 'cyberdeck-ollama-install' "upgrade installs/starts Ollama"
+	has "${U}" 'artex-ack' "upgrade repair runs only when Artex is installed"
+	has "${U}" 'systemctl restart --no-block cyberdeck-artex.service' "upgrade restarts Artex in the background"
+	for f in usr/sbin/cyberdeck-artex-start usr/lib/systemd/system/cyberdeck-artex.service usr/sbin/cyberdeck-ollama-install; do
+		grep -q "${f}" "${ROOT}/scripts/build-upgrade.sh" && ok "upgrade payload carries ${f}" || bad "payload lacks ${f}"
+	done
+	"${ROOT}/firstboot/cyberdeck-ollama-install" --self-test >/dev/null && ok "ollama installer pins match the Full image" || bad "ollama pins differ from apply-image"
+	"${AI}" --self-test >/dev/null 2>&1 && ok "cyberdeck-artex-install --self-test" || bad "artex-install self-test"
+}
+
 check_mok
 check_lock
 check_ack
 check_base_apps
 check_flatpak
 check_aime
+check_artex
 echo
 if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

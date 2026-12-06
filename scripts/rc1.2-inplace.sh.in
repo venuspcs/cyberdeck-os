@@ -209,6 +209,9 @@ install_file usr/sbin/cyberdeck-extras-install 0755
 install_file usr/sbin/cyberdeck-extras 0755
 install_file usr/sbin/cyberdeck-ai-tools 0755
 install_file usr/sbin/cyberdeck-artex-install 0755
+install_file usr/sbin/cyberdeck-artex-start 0755
+install_file usr/lib/systemd/system/cyberdeck-artex.service 0644
+install_file usr/sbin/cyberdeck-ollama-install 0755
 install_file usr/lib/cyberdeck/apt-source.sh 0644
 install_file usr/sbin/cyberdeck-chrome-install 0755
 install_file etc/systemd/system/cyberdeck-chrome.service 0644
@@ -320,6 +323,44 @@ else
 		else
 			warn "the extras installer stopped early; extras-pending was left as it was (details in ${EXTRAS_LOG})"
 		fi
+	fi
+fi
+
+# ---------------------------------------------------------------- artex
+# RC1.1 wrote ARTEX_BIND_ADDR=127.0.0.1:8787 (the compose file wants the IP only), preferred
+# `podman compose` (no usable socket), and Lite has no Docker or running Ollama. Repair all
+# of that when Artex was installed here. The image build can take many minutes, so the
+# service is started in the background; follow it with: journalctl -fu cyberdeck-artex
+step "Artex repair (only if Artex is installed)"
+if [ ! -e "${STATE}/artex-ack" ] && [ ! -d /opt/artex ]; then
+	note "Artex is not installed here; nothing to do"
+elif [ "${DRY}" = 1 ]; then
+	plan "fix ARTEX_BIND_ADDR in /opt/artex/.env, install the new start script and service, install Docker + the compose plugin and Ollama if missing, start them"
+elif ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
+	warn "no network: Artex was not repaired; run this upgrade again online"
+else
+	if [ -f /opt/artex/.env ] && grep -q '^ARTEX_BIND_ADDR=127.0.0.1:8787$' /opt/artex/.env; then
+		sed -i 's/^ARTEX_BIND_ADDR=127.0.0.1:8787$/ARTEX_BIND_ADDR=127.0.0.1/' /opt/artex/.env
+		note "fixed ARTEX_BIND_ADDR in /opt/artex/.env"
+	fi
+	if ! { command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && docker buildx version >/dev/null 2>&1; }; then
+		note "installing Docker Engine, the compose plugin and buildx"
+		apt-get update >/dev/null 2>&1 || true
+		apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin 2>&1 | tail -n 3 | sed 's/^/    /'
+	fi
+	systemctl daemon-reload 2>/dev/null || true
+	systemctl enable --now docker.service >/dev/null 2>&1 && note "docker.service is running" || warn "docker.service did not start"
+	if [ -x /usr/bin/ollama ] && systemctl is-active --quiet ollama.service; then
+		note "Ollama is already running"
+	else
+		/usr/sbin/cyberdeck-ollama-install 2>&1 | tail -n 3 | sed 's/^/    /'
+	fi
+	if [ -f /opt/artex/docker-compose.yml ]; then
+		systemctl enable cyberdeck-artex.service >/dev/null 2>&1 || true
+		systemctl reset-failed cyberdeck-artex.service 2>/dev/null || true
+		systemctl restart --no-block cyberdeck-artex.service && note "Artex is starting in the background (first start builds images)"
+	else
+		warn "/opt/artex is missing; run: sudo cyberdeck-extras-install artex --i-acknowledge"
 	fi
 fi
 
