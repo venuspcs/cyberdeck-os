@@ -8,6 +8,7 @@ This directory is licensed under [CC BY 4.0](../LICENSE-docs). Copyright (c) 202
 | [SPEC.md](SPEC.md) | Locked product spec |
 | [ROADMAP.md](ROADMAP.md) | Milestone checklist |
 | [BETA3.1.md](BETA3.1.md) | Beta 3.1 pre-release and hardware checklist |
+| [BETA3.2.md](BETA3.2.md) | Beta 3.2 pre-release and hardware checklist |
 | [apt-repo.md](apt-repo.md) | Signed apt repository, including existing machines |
 | [guide/](guide/README.md) | How-To guide outline and chapter stubs |
 

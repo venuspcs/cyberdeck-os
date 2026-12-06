@@ -4,7 +4,7 @@ Notes for published images and work toward the next one.
 
 ## Beta 3.2 (v0.6.2-beta3.2)
 
-Bug fixes from a clean install of Beta 3.1 on an ASUS Vivobook S16 on 5 December 2026. This version is not tagged. It has been tested in QEMU only and has not been tested on real hardware. [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) stays the published pre-release until this image is tagged.
+Published as the pre-release [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2) on 5 December 2026 (America/Chicago). It is a Lite and a Full AMD64 image. Bug fixes from a clean install of Beta 3.1 on an ASUS Vivobook S16 on 5 December 2026 are listed below, and the optional installer pages from the installer-options work shipped in this image. It has been built and checked in CI only and has not been tested on real hardware. [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) stays available as the previous pre-release.
 
 1. The Calamares extras module is installed under `/usr/lib/calamares/modules`, which is a path Calamares searches. The build fails if it is not.
 2. The installer asks for a network before it opens. Offline, a dialog offers Wi-Fi settings, Retry, or Install offline. The extras module still loads with no network and skips downloads.
@@ -19,9 +19,9 @@ Bug fixes from a clean install of Beta 3.1 on an ASUS Vivobook S16 on 5 December
 11. The ISO EFI boot uses Debian's signed shim and signed GRUB, plus `EFI/debian/grub.cfg` that finds the ISO. A QEMU boot with Microsoft keys enrolled fails if the firmware reports an invalid signature. This is not a hardware result.
 12. The release workflow names Lite and Full from the artifact path, so Lite no longer overwrites Full. A rerun does not rename the release to a private-test draft.
 
-### Installer options (branch installer-options, not merged)
+### Installer options
 
-Not tested on real hardware. No ISO was built and no QEMU or Calamares run was done for these changes.
+These shipped in the published Beta 3.2 images. Not tested on real hardware. Do not treat the new installer pages as confirmed.
 
 - Installer pages for Gamer (Steam with steam-devices, Heroic, Lutris, Bottles, Cartridges, itch, Windows game launchers through Lutris), AI Tools (Node.js), Windows apps (Bottles), Phone Link (KDE Connect), Ham (CHIRP-next, replacing Debian CHIRP in Full), Utilities (balenaEtcher 2.1.9, sha256-pinned, with Dolphin mount and flash actions), Creative / Media, and Minimal or Max Everything presets. Nothing is preselected. Epic, WinApps, and the Windows 11 look-alike are listed as planned and cannot be selected.
 - The choices are queued in `/var/lib/cyberdeck/extras-pending` and install on first boot with a network, never inside the installer. Flatpak is installed first when a Flatpak app is chosen on Lite.
@@ -33,7 +33,7 @@ Not tested on real hardware. No ISO was built and no QEMU or Calamares run was d
 - The KDE Connect ports (1714-1764, private ranges only) open only when Phone Link is installed.
 - Optional circuit-background GRUB and login-screen variants are installed beside the defaults.
 - [REVIEW] A live boot entry "Live (nouveau, Secure Boot)". `cyberdeck-gpu` uses nouveau for that entry, and also when Secure Boot is on and the proprietary NVIDIA module does not load. 6.12 stays the default kernel.
-- [REVIEW] A CI job tries the NVIDIA 595 open modules against the trixie-backports kernel. It does not change the ISO and has not run yet.
+- A CI job builds NVIDIA modules against the trixie-backports 7.x kernel. That job passed for this release. It does not change the ISO, and it is not a hardware result.
 - [REVIEW] `docs/ENCRYPTION-PLAN.md` is a design for encryption tiers. Nothing is built.
 
 ## Beta 3.1 (v0.6.1-beta3.1)

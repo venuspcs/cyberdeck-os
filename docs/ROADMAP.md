@@ -9,11 +9,11 @@ The checklists under the milestones are the original planning list. Those boxes 
 ## Release track
 
 - [x] **Alpha 3 (Hatchet)**, [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3). Public pre-release. The files stay published as an earlier image.
-- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The published download is Beta 3.1. Beta 3.2 is in the tree and is not tagged yet.
+- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The published download is Beta 3.2.
 - [x] **Beta 2 (Harrow).** In-place upgrade on the maintainer's test machines: an Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti. Both booted Plasma on Wayland. No public ISO, and no `v0.5.0-beta2` tag.
 - [x] **Beta 3 (Scythe)**, [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Previous stable beta, with a Full and a Lite ISO.
 - [x] **Beta 3.1**, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). Published as a pre-release for hardware testing on 5 December 2026, with a Full and a Lite ISO. Tested in QEMU only, and not tested on real hardware. The item list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt). The image summary and hardware checklist are in [BETA3.1.md](BETA3.1.md).
-- [ ] **Beta 3.2**, `v0.6.2-beta3.2`. Bug fixes from the 5 December 2026 Vivobook install. In the tree, tested in QEMU only, not tagged, and not tested on real hardware. The list is in [CHANGELOG.md](../CHANGELOG.md).
+- [x] **Beta 3.2**, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). Published as a pre-release on 5 December 2026, with a Full and a Lite ISO. Bug fixes from the 5 December 2026 Vivobook install, plus the installer-options pages. Built and checked in CI only, including an NVIDIA 7.x kernel CI job that does not change the ISO, and not tested on real hardware. The list is in [CHANGELOG.md](../CHANGELOG.md). Join steps and checksums are in [releases/beta3.2.md](releases/beta3.2.md). The hardware checklist is in [BETA3.2.md](BETA3.2.md).
 - [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 ## Milestone 0 — Planning baseline
