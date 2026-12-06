@@ -43,6 +43,23 @@ run_cmd() {
 	"$@"
 }
 
+# runuser does not accept "#<uid>"; it needs a user name. Resolve the
+# desktop user's name from the uid (getent), then SUDO_USER, then loginctl.
+run_as_desktop_user() {
+	_u=$1
+	shift
+	_n=$(getent passwd "${_u}" 2>/dev/null | cut -d: -f1)
+	[ -n "${_n}" ] || _n=${SUDO_USER:-}
+	if [ -z "${_n}" ] && command -v loginctl >/dev/null 2>&1; then
+		_n=$(loginctl list-users --no-legend 2>/dev/null | awk -v u="${_u}" '$1==u{print $2; exit}')
+	fi
+	if [ -z "${_n}" ]; then
+		echo "Could not resolve the desktop user name for uid ${_u}." >&2
+		return 1
+	fi
+	run_cmd runuser -u "${_n}" -- "$@"
+}
+
 flatpak_as_user() {
 	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
 	if [ "${scope}" = system ] || [ "$(id -u)" -ne 0 ]; then
@@ -58,11 +75,7 @@ flatpak_as_user() {
 		echo "runuser is required to install a user Flatpak from pkexec" >&2
 		return 1
 	fi
-	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
-		run_cmd runuser -u "#${uid}" -- "$@"
-		return
-	fi
-	runuser -u "#${uid}" -- "$@"
+	run_as_desktop_user "${uid}" "$@"
 }
 
 install_requires() {
@@ -196,7 +209,7 @@ install_binary_deb() {
 	uid=${PKEXEC_UID:-${SUDO_UID:-}}
 	if [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ] && command -v runuser >/dev/null 2>&1; then
 		chown "${uid}" "${work}"
-		runuser -u "#${uid}" -- curl -fsSL -o "${file}" "${url}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${file}" "${url}"
 	else
 		curl -fsSL -o "${file}" "${url}"
 	fi
@@ -292,8 +305,8 @@ install_aime() {
 	uid=${PKEXEC_UID:-${SUDO_UID:-}}
 	if [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ] && command -v runuser >/dev/null 2>&1; then
 		chown "${uid}" "${work}"
-		runuser -u "#${uid}" -- curl -fsSL -o "${work}/${base}" "${fp_url}"
-		runuser -u "#${uid}" -- curl -fsSL -o "${work}/SHA256SUMS" "${sums_url}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${work}/${base}" "${fp_url}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${work}/SHA256SUMS" "${sums_url}"
 	else
 		curl -fsSL -o "${work}/${base}" "${fp_url}"
 		curl -fsSL -o "${work}/SHA256SUMS" "${sums_url}"

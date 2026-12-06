@@ -53,6 +53,7 @@ for name in vboxdrv vboxnetflt vboxnetadp nvidia nvidia-uvm nvidia-modeset nvidi
 	done
 done
 
+mkdir -p /etc/dkms/sign-kernel-objects.d
 cat > /etc/dkms/sign-kernel-objects.d/cyberdeck.conf <<EOF
 sign_file=/usr/src/linux-headers-\$(uname -r)/scripts/sign-file
 mok_signing_key=${keydir}/MOK.priv

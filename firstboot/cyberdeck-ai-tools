@@ -32,10 +32,24 @@ case "${mode}" in
 		;;
 esac
 
+retry_net() {
+	_n=0
+	while :; do
+		if "$@"; then return 0; fi
+		_n=$((_n + 1))
+		[ "${_n}" -ge 3 ] && break
+		echo "Network problem reaching the download server. Retrying (${_n}/3)..." >&2
+		sleep 5
+	done
+	echo "Network problem: could not reach the download server after 3 tries. Check your connection and run this again later." >&2
+	return 1
+}
+
 install_node() {
 	install -d /etc/apt/keyrings /etc/apt/sources.list.d
-	curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-		| gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
+	retry_net timeout 120 curl -fsSL -o /etc/apt/keyrings/nodesource-repo.gpg.key https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+	gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg < /etc/apt/keyrings/nodesource-repo.gpg.key
+	rm -f /etc/apt/keyrings/nodesource-repo.gpg.key
 	cat > /etc/apt/sources.list.d/nodesource.sources <<'EOF'
 Types: deb
 URIs: https://deb.nodesource.com/node_24.x
@@ -51,8 +65,10 @@ EOF
 		exit 1
 	fi
 	home=$(getent passwd "${uid}" | cut -d: -f6)
+	uname=$(getent passwd "${uid}" | cut -d: -f1)
+	if [ -z "${uname}" ]; then echo "Could not resolve the desktop user name for uid ${uid}." >&2; exit 1; fi
 	install -d -o "${uid}" -g "${uid}" "${home}/.local"
-	runuser -u "#${uid}" -- env NPM_CONFIG_PREFIX="${home}/.local" \
+	runuser -u "${uname}" -- env NPM_CONFIG_PREFIX="${home}/.local" \
 		npm install --prefix "${home}/.local" @deepseek-ai/dsh@0.2.2-rc.5 rea-agents@6.10.1
 	echo "DeepSeek Harness (dsh) and REA are in ${home}/.local. They are not run as root."
 }
@@ -61,14 +77,14 @@ install_ghidra() {
 	# Debian does not package Ghidra. Use the NSA release zip from GitHub.
 	apt-get update
 	apt-get install -y openjdk-21-jdk unzip curl ca-certificates
-	url=$(curl -fsSL https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest \
+	url=$(retry_net timeout 120 curl -fsSL https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest \
 		| grep -o 'https://[^"]*ghidra_[^"]*_PUBLIC_[0-9]*\.zip' | head -n 1)
 	if [ -z "${url}" ]; then
 		echo "Could not find the Ghidra release download." >&2
 		exit 1
 	fi
 	tmp=$(mktemp -d)
-	curl -fL -o "${tmp}/ghidra.zip" "${url}"
+	retry_net timeout 600 curl -fL -o "${tmp}/ghidra.zip" "${url}"
 	rm -rf /opt/ghidra
 	unzip -q "${tmp}/ghidra.zip" -d "${tmp}"
 	mv "${tmp}"/ghidra_*_PUBLIC /opt/ghidra
