@@ -100,7 +100,7 @@ libnginx-mod-http-auth-pam
 fail2ban
 sddm-theme-breeze
 
-# Beta 3.1, every ISO. Full uses this list.
+# Release Candidate 1, every ISO. Full uses this list.
 lm-sensors
 memtest86+
 iio-sensor-proxy

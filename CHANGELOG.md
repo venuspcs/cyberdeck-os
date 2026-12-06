@@ -2,6 +2,22 @@
 
 Notes for published images and work toward the next one.
 
+## Release Candidate 1 (v0.7.0-rc1), Homestead
+
+Private AMD64 test build (Full and Lite). Not published. Built and checked in CI only; not tested on real hardware. ARM64 and Raspberry Pi images are deferred until AMD64 reaches Version 1.0.0.
+
+Rebrands the image to Release Candidate 1 (os-release, lsb-release, GRUB, Plymouth, SDDM/Calamares, KDE About, issue/motd, boot menu). Folds in the changes agreed after Beta 3.2:
+
+- Windows-style shortcuts (Ctrl+F1-F4 freed so Ctrl+F4 closes tabs; Ctrl+Shift+Esc, Ctrl+Alt+Del, Meta+R/S/I) on new builds only.
+- Conky shows CPU and GPU temperature, GPU usage and VRAM.
+- AIME is no longer preinstalled. It is an Install Extras option that downloads and verifies the newest published AIME release.
+- New Cyberdeck Toolkit Install Extras option (repair, hardware-testing and security tools), not preinstalled.
+- Install Extras bug fixes from the Cyberdeck (Beta 3.2): per-user installs now resolve the desktop user name (the old `runuser -u "#1000"` failed for Steam, Heroic, Lutris, Bottles, Cartridges, itch, Windows launchers, Wine/Bottles, CHIRP-next and balenaEtcher); `cyberdeck-secureboot-sign` creates `/etc/dkms/sign-kernel-objects.d` before writing its config; and Artex, the Node.js tools and Ghidra now retry network downloads with a timeout and a clear retry-later message.
+
+Other agreed AMD64 roadmap items are tracked in the RC1 README and the open RC1 pull requests.
+
+Not in RC1 (planned for later): the Cyberdeck Field Dashboard (now a separate add-on delivered through Discover, including its BLE battery/solar drivers), the Control Panel finish, night-vision/sunlight display modes, encryption tiers, extra themes/sounds/splash, the came-from-Windows layout picker, and CI pinning (#35).
+
 ## Beta 3.2 (v0.6.2-beta3.2)
 
 Published as the pre-release [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2) on 5 December 2026 (America/Chicago). It is a Lite and a Full AMD64 image. Bug fixes from a clean install of Beta 3.1 on an ASUS Vivobook S16 on 5 December 2026 are listed below, and the optional installer pages from the installer-options work shipped in this image. It has been built and checked in CI only and has not been tested on real hardware. [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) stays available as the previous pre-release.

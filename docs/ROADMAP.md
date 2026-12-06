@@ -14,6 +14,7 @@ The checklists under the milestones are the original planning list. Those boxes 
 - [x] **Beta 3 (Scythe)**, [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Previous stable beta, with a Full and a Lite ISO.
 - [x] **Beta 3.1**, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). Published as a pre-release for hardware testing on 5 December 2026, with a Full and a Lite ISO. Tested in QEMU only, and not tested on real hardware. The item list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt). The image summary and hardware checklist are in [BETA3.1.md](BETA3.1.md).
 - [x] **Beta 3.2**, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). Published as a pre-release on 5 December 2026, with a Full and a Lite ISO. Bug fixes from the 5 December 2026 Vivobook install, plus the installer-options pages. Built and checked in CI only, including an NVIDIA 7.x kernel CI job that does not change the ISO, and not tested on real hardware. The list is in [CHANGELOG.md](../CHANGELOG.md). Join steps and checksums are in [releases/beta3.2.md](releases/beta3.2.md). The hardware checklist is in [BETA3.2.md](BETA3.2.md).
+- [ ] **Release Candidate 1 (Homestead)**, tag `v0.7.0-rc1`. Private AMD64 test build (Full and Lite) folding in every agreed AMD64 change since Beta 3.2. CI only, not tested on real hardware. ARM64 and Pi images come after AMD64 reaches 1.0.0.
 - [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
 
 ## Milestone 0 — Planning baseline
@@ -59,14 +60,19 @@ The first image. A `full` hybrid ISO has been built. `build/amd64/README.md` rec
 - [x] Automatic Daybreak/Nightwatch switching at sunrise and sunset, by location or by set times
 - [ ] Red night-vision mode (red-only screen filter)
 - [ ] High-contrast sunlight mode
-- [ ] Field Dashboard Plasma widget: add, remove, rearrange, and resize tiles, with per-tile settings
-- [ ] Dashboard tiles for internal battery, multiple BLE batteries, multiple BLE solar controllers, drive space, Nomad status, Meshtastic node count, and GPS time
-- [ ] Driver model so a new BLE battery or charge controller is a new plugin. First controller drivers: Victron SmartSolar BLE, Renogy BT-1, Renogy BT-2, EPEver
 - [ ] Offline OpenStreetMap viewer, tiles stored under `/library/maps`
 - [ ] GitHub Actions workflow that builds this ISO
 - [ ] GitHub Release with the ISO and a SHA256 checksum
 - [ ] SourceForge mirror when the file is larger than 2 GB
 - [ ] Theme art hooks. Final Daybreak and Nightwatch splash, wallpaper, login art, and the shared logo when the artwork exists
+
+## Separate project — Cyberdeck Field Dashboard (add-on)
+
+As of 6 December 2026 the Field Dashboard is its own future project, not part of the base OS or RC1. It ships later as an add-on installed and updated through Discover (the signed Cyberdeck apt/Flatpak repo), so it can land after Version 1.0.0 without a new ISO. Scope carried over from the old Milestone 1 lines:
+
+- A Field Dashboard Plasma widget: add, remove, rearrange, and resize tiles, with per-tile settings.
+- Tiles for internal battery, multiple BLE batteries, multiple BLE solar controllers, drive space, Nomad status, Meshtastic node count, and GPS time.
+- A driver model so a new BLE battery or charge controller is a new plugin. First controller drivers: Victron SmartSolar BLE, Renogy BT-1, Renogy BT-2, EPEver.
 
 ## Milestone 2 — Generic ARM64 UEFI image
 
@@ -75,7 +81,7 @@ One image for ARM64 laptops, desktops, and boards that boot UEFI. Same desktop a
 - [ ] live-build (or the equivalent image config) under `build/arm64/`
 - [ ] Boot to KDE Plasma on Wayland
 - [ ] Calamares install path, GPT, Btrfs root, snapshots, and rollback
-- [ ] Welcome, themes, Field Dashboard, and offline maps carried over from milestone 1
+- [ ] Welcome, themes, and offline maps carried over from milestone 1
 - [ ] GitHub Release with SHA256, and a SourceForge mirror when the file is larger than 2 GB
 
 ## Milestone 3 — First phone or tablet image
