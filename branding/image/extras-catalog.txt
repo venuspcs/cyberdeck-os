@@ -12,6 +12,7 @@ Graphics	krita	krita	existing	krita			https://krita.org	Drawing and painting			c
 Video	kdenlive	kdenlive	existing	kdenlive			https://kdenlive.org	Video editor			creative
 Audio	audacity	audacity	existing	audacity			https://www.audacityteam.org	Audio editor			creative
 Ham	gqrx-sdr	gqrx-sdr	existing	gqrx-sdr			https://www.gqrx.dk	Software radio receiver			
+Maps	marble	Marble (offline maps)	apt	marble	~120 MB		https://marble.kde.org	Offline world atlas and OpenStreetMap viewer. Store downloaded map data under /library/maps. Not preinstalled.			
 AI	nodejs	nodejs	existing	nodejs			https://nodejs.org	Node.js 24, DeepSeek Harness, and REA			aitools
 AI	ghidra	ghidra	existing	ghidra			https://ghidra-sre.org	Reverse-engineering suite			
 Security	artex	artex_(testing_only)	existing	artex				Testing only. The warning must be accepted.			
