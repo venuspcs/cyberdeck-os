@@ -167,7 +167,9 @@ jobs:
             exit 0
           fi
           # Lite used to ship the Conky HUD scripts without the conky package.
-          sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" usr/bin/conky >/dev/null 2>&1 || true
+          # A second unsquashfs into this tree will not create usr/ ("File exists")
+          # unless -f is set, which then looks like the image has no conky.
+          sudo unsquashfs -f -no-progress -d "${work}/root" "${work}/fs.squashfs" usr/bin/conky || true
           sudo rm -f "${work}/fs.squashfs"
           # unsquashfs runs as root and restores root-only directory modes.
           # The runner has to own the extract or ls dies before any assertion.
