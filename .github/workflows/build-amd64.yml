@@ -85,6 +85,8 @@ jobs:
           python3 scripts/check-calamares-bootloader.py
           python3 scripts/calamares-bootloader-module.py --self-test
           scripts/check-calamares-extras-path.sh --self-test
+          scripts/check-calamares-instances.sh --self-test
+          scripts/check-calamares-instances.sh --source
 
       - name: Desktop and installer script self-tests
         run: |
@@ -135,6 +137,26 @@ jobs:
           iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
           sudo chmod 644 "${iso}"
           scripts/qemu-iso-boot.sh "${iso}"
+
+      - name: Built image Calamares check
+        run: |
+          # The ISO's own /etc/calamares must have one distinct config per page.
+          # If the squashfs cannot be read out of the ISO, skip with a warning.
+          # If it is read and the check fails, the job fails.
+          iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
+          work=$(mktemp -d)
+          if ! sudo xorriso -osirrox on -indev "${iso}" -extract /live/filesystem.squashfs "${work}/fs.squashfs" >/dev/null 2>&1 \
+            || ! sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" etc/calamares usr/lib/calamares >/dev/null 2>&1; then
+            echo "::warning::could not read /live/filesystem.squashfs from ${iso}; built-image Calamares check skipped"
+            sudo rm -rf "${work}"
+            exit 0
+          fi
+          sudo rm -f "${work}/fs.squashfs"
+          ls "${work}/root/etc/calamares/modules"
+          scripts/check-calamares-instances.sh "${work}/root"
+          scripts/check-calamares-extras-path.sh "${work}/root"
+          echo "Built image Calamares check passed for ${iso}"
+          sudo rm -rf "${work}"
 
       - name: Checksum
         run: |
