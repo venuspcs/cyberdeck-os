@@ -1,0 +1,9 @@
+# Trimmed copy of the port mapping in upstream BaaRai/ARTEX docker-compose.yml.
+# Only used by scripts/check-rc12-fixes.sh to render the mapping from our .env.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"

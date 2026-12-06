@@ -56,6 +56,7 @@ rsync
 ufw
 curl
 ca-certificates
+desktop-file-utils
 pciutils
 usbutils
 whiptail
@@ -96,6 +97,7 @@ hunspell-en-us
 
 # Release Candidate 1, every ISO.
 lm-sensors
+conky-all
 memtest86+
 iio-sensor-proxy
 input-remapper
@@ -125,3 +127,4 @@ libpam-pkcs11
 oxygen-sounds
 xinput-calibrator
 xinput
+gnupg

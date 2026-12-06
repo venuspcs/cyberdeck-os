@@ -48,7 +48,7 @@ retry_net() {
 install_node() {
 	install -d /etc/apt/keyrings /etc/apt/sources.list.d
 	retry_net timeout 120 curl -fsSL -o /etc/apt/keyrings/nodesource-repo.gpg.key https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
-	gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg < /etc/apt/keyrings/nodesource-repo.gpg.key
+	gpg --batch --yes --dearmor -o /etc/apt/keyrings/nodesource.gpg < /etc/apt/keyrings/nodesource-repo.gpg.key
 	rm -f /etc/apt/keyrings/nodesource-repo.gpg.key
 	cat > /etc/apt/sources.list.d/nodesource.sources <<'EOF'
 Types: deb
@@ -57,11 +57,16 @@ Suites: nodistro
 Components: main
 Signed-By: /etc/apt/keyrings/nodesource.gpg
 EOF
-	apt-get update
+	apt-get update || echo "apt-get update reported errors; continuing"
 	apt-get install -y nodejs
 	uid=${PKEXEC_UID:-${SUDO_UID:-}}
 	if [ -z "${uid}" ] || [ "${uid}" = 0 ]; then
-		echo "Refusing to install dsh and REA as root." >&2
+		# First-boot / pending runs have no desktop session: use the first normal
+		# user (uid 1000-59999) so the tools still land in a user's home, never root's.
+		uid=$(awk -F: '$3 >= 1000 && $3 < 60000 { print $3; exit }' /etc/passwd)
+	fi
+	if [ -z "${uid}" ] || [ "${uid}" = 0 ]; then
+		echo "Refusing to install dsh and REA as root: no normal user account was found." >&2
 		exit 1
 	fi
 	home=$(getent passwd "${uid}" | cut -d: -f6)
@@ -75,7 +80,7 @@ EOF
 
 install_ghidra() {
 	# Debian does not package Ghidra. Use the NSA release zip from GitHub.
-	apt-get update
+	apt-get update || echo "apt-get update reported errors; continuing"
 	apt-get install -y openjdk-21-jdk unzip curl ca-certificates
 	url=$(retry_net timeout 120 curl -fsSL https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest \
 		| grep -o 'https://[^"]*ghidra_[^"]*_PUBLIC_[0-9]*\.zip' | head -n 1)

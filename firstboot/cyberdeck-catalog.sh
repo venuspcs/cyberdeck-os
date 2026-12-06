@@ -77,3 +77,43 @@ cyberdeck_catalog_field() {
 		END { if (!found) exit 1 }
 	'
 }
+
+# 0 when the extra is already on this computer (Install Extras shows "already installed", and
+# on Full that is most of the Full-edition group). CYBERDECK_INSTALLED_LIST (a file with one
+# package id per line) replaces the real checks so tests do not need a package database.
+cyberdeck_catalog_installed() {
+	_p=$1
+	if [ -n "${CYBERDECK_INSTALLED_LIST:-}" ]; then
+		grep -qx "${_p}" "${CYBERDECK_INSTALLED_LIST}" 2>/dev/null
+		return
+	fi
+	_m=$(cyberdeck_catalog_field "${_p}" method 2>/dev/null) || return 1
+	_s=$(cyberdeck_catalog_field "${_p}" source 2>/dev/null || true)
+	_dpkg_all() {
+		for _w in "$@"; do
+			[ "$(dpkg-query -W -f='${Status}' "${_w}" 2>/dev/null)" = "install ok installed" ] || return 1
+		done
+		return 0
+	}
+	case "${_m}" in
+		apt) _dpkg_all ${_s} ;;
+		flatpak|aime-flatpak)
+			command -v flatpak >/dev/null 2>&1 || return 1
+			flatpak info --system "${_s}" >/dev/null 2>&1 || flatpak info --user "${_s}" >/dev/null 2>&1
+			;;
+		binary-deb)
+			case "${_p}" in etcher) _dpkg_all balena-etcher ;; *) _dpkg_all "${_p}" ;; esac
+			;;
+		existing)
+			case "${_p}" in
+				nodejs) command -v node >/dev/null 2>&1 ;;
+				ghidra) [ -d /opt/ghidra ] ;;
+				artex) [ -x /usr/bin/cyberdeck-artex-open ] ;;
+				ollama) [ -x /usr/bin/ollama ] ;;
+				nomad) [ -f /var/lib/cyberdeck/nomad.done ] ;;
+				*) _dpkg_all ${_s} ;;
+			esac
+			;;
+		*) return 1 ;;
+	esac
+}

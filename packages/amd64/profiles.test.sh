@@ -10,7 +10,7 @@ boot=$(cat "$here/boot.list.chroot")
 cfg=$(cat "$root/build/amd64/auto/config")
 cfg_file="$root/build/amd64/auto/config"
 
-for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde plasma-systemmonitor maliit-keyboard iproute2 systemd-zram-generator calamares; do
+for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde plasma-systemmonitor maliit-keyboard iproute2 systemd-zram-generator calamares desktop-file-utils; do
 	printf '%s\n' "$lite" | grep -qx "$name"
 done
 if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|libreoffice|vlc|flatpak|podman)$'; then
@@ -73,6 +73,9 @@ grep -qx xinput-calibrator "$here/ci.list.chroot"
 grep -qx xinput-calibrator "$here/lite.list.chroot"
 grep -qx xinput "$here/ci.list.chroot"
 grep -qx xinput "$here/lite.list.chroot"
+grep -qx conky-all "$here/lite.list.chroot"
+grep -qx conky-all "$here/ci.list.chroot"
+grep -qx conky-all "$here/alpha3.list.chroot"
 grep -q 'Theme oxygen' "$root/branding/image/plasma-workspace-env-sound.sh"
 grep -qx oxygen-sounds "$here/ci.list.chroot"
 grep -qx oxygen-sounds "$here/lite.list.chroot"
@@ -82,9 +85,9 @@ grep -q 'dialout' "$root/installer/calamares/modules/users.conf"
 # AIME is not bundled in the ISO; it installs through Install Extras.
 grep -q 'aime-flatpak' "$root/branding/image/extras-catalog.txt" || { echo 'AIME must be an Install Extras option' >&2; exit 1; }
 if grep -q 'AIME-SHA256SUMS' "$cfg_file"; then echo 'AIME must not be bundled in the ISO config' >&2; exit 1; fi
-grep -q 'packagechooser' "$root/installer/calamares/settings.conf"
-grep -q 'default: artex' "$root/installer/calamares/modules/packagechooser.conf"
-grep -q 'For Testing Purposes Only' "$root/installer/calamares/modules/cyberdeckextras/main.py"
+# RC1.2: no Extras page in the installer. Extras come from Install Extras only.
+if grep -q 'packagechooser' "$root/installer/calamares/settings.conf"; then echo 'installer must not have an Extras page' >&2; exit 1; fi
+if [ -e "$root/installer/calamares/modules/cyberdeckextras" ] || ls "$root"/installer/calamares/modules/packagechooser*.conf >/dev/null 2>&1; then echo 'Extras installer module files must be gone' >&2; exit 1; fi
 grep -q 'cyberdeck-os-amd64-full.hybrid.iso.part-' "$root/.github/workflows/release.yml"
 grep -q 'cyberdeck-os-amd64-lite.hybrid.iso.part-' "$root/.github/workflows/release.yml"
 if grep -q 'cyberdeck-os-amd64-amd64.hybrid.iso.part' "$root/.github/workflows/release.yml"; then

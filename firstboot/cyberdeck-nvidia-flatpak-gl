@@ -187,7 +187,7 @@ case "${1:-}" in
 		if ! is_game "${id}"; then
 			exit 0
 		fi
-		scope=${CYBERDECK_EXTRAS_SCOPE:-user}
+		scope=system
 		uid=${PKEXEC_UID:-${SUDO_UID:-}}
 		# Remember the choice even when this boot has no NVIDIA driver,
 		# so a later driver install can add the extension.

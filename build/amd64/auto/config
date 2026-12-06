@@ -98,6 +98,13 @@ else
 	rm -f config/package-lists/full.list.chroot config/package-lists/alpha3.list.chroot
 fi
 
+# Meshtastic's Debian repository, as files in EVERY image (Lite too). Full enables the source at
+# build time (above); on Lite, Install Extras copies it into place when meshtasticd is picked.
+mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
+gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" \
+	> config/includes.chroot_after_packages/usr/share/cyberdeck/meshtastic-archive-keyring.gpg
+cp "${ROOT}/installer/meshtastic.sources" config/includes.chroot_after_packages/usr/share/cyberdeck/meshtastic.sources
+
 # Installer, first-boot, and image overlays. Source of truth is the repo
 # directories; this copy is what live-build puts in the squashfs.
 cp "${ROOT}/installer/cyberdeck-autoinstall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-autoinstall
@@ -125,6 +132,9 @@ install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chr
 install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session
 install -m 0755 "${ROOT}/installer/cyberdeck-session-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-session-fallback
 install -m 0755 "${ROOT}/installer/cyberdeck-kernel-boot-clean" config/includes.chroot_after_packages/usr/sbin/cyberdeck-kernel-boot-clean
+install -m 0755 "${ROOT}/installer/cyberdeck-hwcheck" config/includes.chroot_after_packages/usr/sbin/cyberdeck-hwcheck
+install -m 0644 "${ROOT}/branding/image/cyberdeck-hwcheck.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-hwcheck.service
+install -D -m 0644 "${ROOT}/installer/nvidia-kernel-policy" config/includes.chroot_after_packages/usr/share/cyberdeck/nvidia-kernel-policy
 install -m 0755 "${ROOT}/installer/cyberdeck-freshclam" config/includes.chroot_after_packages/usr/sbin/cyberdeck-freshclam
 install -m 0755 "${ROOT}/firstboot/cyberdeck-display-refresh" config/includes.chroot_after_packages/usr/bin/cyberdeck-display-refresh
 cp "${ROOT}/firstboot/cyberdeck-display-refresh.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-display-refresh.desktop
@@ -204,6 +214,7 @@ for gtkv in gtk-3.0 gtk-4.0; do
 done
 cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-icons
 cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
+install -D -m 0644 "${ROOT}/firstboot/cyberdeck-secureboot-sign.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-secureboot-sign.desktop
 cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
 cp "${ROOT}/firstboot/cyberdeck-extras-gui" config/includes.chroot_after_packages/usr/bin/cyberdeck-extras-gui
 # Install Extras and its installer both read the catalog from here.
@@ -211,6 +222,10 @@ mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
 install -m 0644 "${ROOT}/branding/image/extras-catalog.txt" config/includes.chroot_after_packages/usr/share/cyberdeck/extras-catalog.txt
 install -m 0755 "${ROOT}/firstboot/cyberdeck-extras-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras-install
 install -m 0644 "${ROOT}/firstboot/cyberdeck-catalog.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-catalog.sh
+install -m 0644 "${ROOT}/firstboot/cyberdeck-apt-repair.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/apt-repair.sh
+install -D -m 0644 /dev/stdin config/includes.chroot_after_packages/etc/apt/apt.conf.d/90cyberdeck-lock-timeout <<'APTCONF'
+DPkg::Lock::Timeout "600";
+APTCONF
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nvidia-flatpak-gl" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-flatpak-gl
 install -m 0755 "${ROOT}/firstboot/cyberdeck-lutris-launchers" config/includes.chroot_after_packages/usr/bin/cyberdeck-lutris-launchers
 install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-launchers.desktop" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-windows-launchers.desktop
@@ -221,6 +236,9 @@ install -m 0755 "${ROOT}/firstboot/cyberdeck-image-mount" config/includes.chroot
 install -m 0644 "${ROOT}/branding/image/99cyberdeck-nvidia-flatpak" config/includes.chroot_after_packages/etc/apt/apt.conf.d/99cyberdeck-nvidia-flatpak
 cp "${ROOT}/branding/image/org.cyberdeck.extras.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.extras.policy
 cp "${ROOT}/firstboot/cyberdeck-artex-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-install
+install -m 0755 "${ROOT}/firstboot/cyberdeck-artex-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-start
+install -D -m 0644 "${ROOT}/firstboot/cyberdeck-artex.service" config/includes.chroot_after_packages/usr/lib/systemd/system/cyberdeck-artex.service
+install -m 0755 "${ROOT}/firstboot/cyberdeck-ollama-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ollama-install
 cp "${ROOT}/firstboot/cyberdeck-ai-tools" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ai-tools
 cp "${ROOT}/branding/image/org.cyberdeck.secureboot.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.secureboot.policy
 mkdir -p config/includes.chroot_after_packages/etc/systemd/system/vboxdrv.service.d
@@ -256,18 +274,12 @@ cp "${ROOT}/firstboot/cyberdeck-autorotate.desktop" config/includes.chroot_after
 cp "${ROOT}/firstboot/cyberdeck-touch-input" config/includes.chroot_after_packages/usr/bin/cyberdeck-touch-input
 cp "${ROOT}/firstboot/cyberdeck-touch-input.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-touch-input.desktop
 cp "${ROOT}/firstboot/cyberdeck-lock-auth" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lock-auth
-cp "${ROOT}/firstboot/cyberdeck-installer-extras" config/includes.chroot_after_packages/usr/bin/cyberdeck-installer-extras
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nomad-stop" config/includes.chroot_after_packages/usr/libexec/cyberdeck/cyberdeck-nomad-stop
 cp "${ROOT}/firstboot/9990-cyberdeck-groups" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-groups
 # Calamares searches "local" (the settings.conf directory) and
 # /usr/lib/calamares/modules. /etc/calamares/modules is not searched,
 # and a module left there makes the installer fail at startup.
-mkdir -p config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras
-cp "${ROOT}/installer/calamares/modules/cyberdeckextras/module.desc" \
-	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/module.desc
-cp "${ROOT}/installer/calamares/modules/cyberdeckextras/main.py" \
-	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/main.py
-sh "${ROOT}/scripts/check-calamares-extras-path.sh" config/includes.chroot_after_packages
+sh "${ROOT}/scripts/check-calamares-no-extras.sh" config/includes.chroot_after_packages
 sh "${ROOT}/scripts/check-calamares-instances.sh" config/includes.chroot_after_packages
 debdir=$(mktemp -d)
 sh "${ROOT}/packages/cyberdeck-archive-keyring/build-deb.sh" "${debdir}"

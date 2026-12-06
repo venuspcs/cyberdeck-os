@@ -4,19 +4,102 @@
 # It is never put in the image or the git repository.
 set -eu
 
-keydir=/var/lib/cyberdeck/mok
-marker=/var/lib/cyberdeck/vbox-signed
+# Modes:
+#   cyberdeck-secureboot-sign              sign the modules; enroll the key only if this
+#                                          is a real terminal (stdin and stdout are ttys)
+#   cyberdeck-secureboot-sign --no-enroll  sign the modules, never prompt (Install Extras,
+#                                          first boot, the in-place upgrade use this)
+#   cyberdeck-secureboot-sign --enroll     sign, then show the plain-English steps and
+#                                          ask for the one-time password on the terminal
+#   cyberdeck-secureboot-sign --status     print: not-needed | enrolled | pending | needed
+# mokutil --import asks for a password. Its prompt used to be hidden when this ran inside
+# a pipe or a command substitution, and the whole install waited forever. Nothing here
+# calls mokutil --import unless a real terminal is attached.
+keydir=${CYBERDECK_MOK_DIR:-/var/lib/cyberdeck/mok}
+state=${CYBERDECK_MOK_STATE:-/var/lib/cyberdeck}
+marker=${state}/vbox-signed
+needed=${state}/mok-enroll-needed
+cert_cn="Cyberdeck OS module signing"
+
+# not-needed: Secure Boot is off (unsigned modules load) or mokutil is missing
+# enrolled:   the key is already trusted by the firmware
+# pending:    an import is queued and finishes at the next boot (blue MokManager screen)
+# needed:     the key exists and nothing is queued yet
+mok_status() {
+	command -v mokutil >/dev/null 2>&1 || { echo not-needed; return 0; }
+	case "$(mokutil --sb-state 2>&1 || true)" in
+		*"SecureBoot disabled"*|*"not supported"*|*"Failed to read"*) echo not-needed; return 0 ;;
+	esac
+	[ -f "${keydir}/MOK.der" ] || { echo not-needed; return 0; }
+	if mokutil --test-key "${keydir}/MOK.der" 2>&1 | grep -qi "already enrolled"; then
+		echo enrolled; return 0
+	fi
+	if mokutil --list-new 2>/dev/null | grep -q "${cert_cn}"; then
+		echo pending; return 0
+	fi
+	echo needed
+}
+
+mok_instructions() {
+	cat <<'TXT'
+
+==============================================================================
+ ONE LAST STEP: tell your computer to trust Cyberdeck OS drivers (Secure Boot)
+==============================================================================
+ Your computer has Secure Boot on. VirtualBox and some graphics drivers only
+ load after you approve this computer's own signing key. It takes a minute:
+
+   1. Right below, type a one-time password you will remember (for example
+      1234) and press Enter. Type it again and press Enter.
+      Nothing shows on the screen while you type. That is normal.
+   2. Restart the computer.
+   3. A blue screen appears. Choose, in this order:
+        Enroll MOK  ->  Continue  ->  Yes  ->  type the password  ->  Reboot
+   If you skip the blue screen nothing breaks. The drivers just stay off.
+==============================================================================
+
+TXT
+}
+
+mok_enroll_visible() {
+	mok_instructions
+	if mokutil --import "${keydir}/MOK.der"; then
+		rm -f "${needed}"
+		echo "Done. Restart, then use the blue screen as described above."
+	else
+		echo "The key was not queued. Run this again any time:  sudo cyberdeck-secureboot-sign --enroll"
+		return 1
+	fi
+}
+
+mode=auto
+for arg in "$@"; do
+	case "${arg}" in
+		--enroll) mode=enroll ;;
+		--no-enroll) mode=defer ;;
+		--status) mode=status ;;
+		--self-test) ;;
+		*) echo "usage: cyberdeck-secureboot-sign [--enroll|--no-enroll|--status]" >&2; exit 2 ;;
+	esac
+done
 
 if [ "${1:-}" = "--self-test" ]; then
 	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 	grep -q 'pkexec' "${root}/firstboot/cyberdeck-secureboot-sign.desktop" || true
 	grep -q 'mokutil --import' "$0"
 	grep -q 'mokutil --delete' "$0"
+	grep -q -- '--no-enroll' "$0"
+	grep -q 'Enroll MOK' "$0"
 	if [ -f /var/lib/cyberdeck/mok/MOK.priv ]; then
 		echo "refusing to treat a machine key as part of the test" >&2
 		exit 1
 	fi
 	echo "secure boot helper self-test passed"
+	exit 0
+fi
+
+if [ "${mode}" = status ]; then
+	mok_status
 	exit 0
 fi
 
@@ -68,10 +151,33 @@ chmod 0755 /etc/dkms/sign_helper.sh
 touch "${marker}"
 
 echo "Modules are signed with the machine-local key in ${keydir}."
-echo "Enroll it on the next boot. You will choose a one-time password now."
-echo "After reboot, the blue MokManager screen says Enroll MOK. Choose that,"
-echo "then continue, then yes, then enter the password you are about to set."
 echo "To undo the enrollment later: sudo mokutil --delete ${keydir}/MOK.der"
 echo "Reboot and confirm the deletion on the blue screen."
-mokutil --import "${keydir}/MOK.der"
-echo "Reboot to finish enrollment. After the reboot, this helper checks that the modules load."
+mok_finish() {
+	st=$(mok_status)
+	case "${st}" in
+		not-needed) echo "Secure Boot is off or unavailable, so the key does not need to be enrolled." ; rm -f "${needed}" ;;
+		enrolled) echo "The signing key is already enrolled."; rm -f "${needed}" ;;
+		pending) echo "The key is already queued. Restart and finish on the blue MokManager screen (Enroll MOK, Continue, Yes, password, Reboot)." ;;
+		needed)
+			interactive=0
+			[ -t 0 ] && [ -t 1 ] && interactive=1
+			if [ "${mode}" = enroll ] || { [ "${mode}" = auto ] && [ "${interactive}" = 1 ]; }; then
+				if [ "${interactive}" = 0 ]; then
+					: > "${needed}"
+					echo "No terminal is attached, so no password prompt was started."
+					echo "Run this in a terminal to finish:  sudo cyberdeck-secureboot-sign --enroll"
+				else
+					: > "${needed}"
+					mok_enroll_visible || exit 1
+				fi
+			else
+				: > "${needed}"
+				echo "Secure Boot key enrollment is waiting. It was NOT started because nothing can show the password prompt here."
+				echo "To finish: open \"Set up VirtualBox for Secure Boot\" in the menu, or run in a terminal:"
+				echo "  sudo cyberdeck-secureboot-sign --enroll"
+			fi
+			;;
+	esac
+}
+mok_finish

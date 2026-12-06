@@ -75,6 +75,8 @@ live-image-*
 # Checksums generated next to a local image build
 SHA256SUMS
 *.sha256
+# release.yml checks this file out of the tree for the RC1.2 pre-release.
+!docs/releases/rc1.2-upgrade/rc1.2-inplace.sh.sha256
 
 # live-build logs
 lb-*.log

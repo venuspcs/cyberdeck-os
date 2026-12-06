@@ -51,6 +51,7 @@ plasma-discover
 packagekit
 plasma-discover-backend-flatpak
 ca-certificates
+desktop-file-utils
 pciutils
 usbutils
 whiptail
@@ -102,6 +103,7 @@ sddm-theme-breeze
 
 # Release Candidate 1, every ISO. Full uses this list.
 lm-sensors
+conky-all
 memtest86+
 iio-sensor-proxy
 input-remapper
@@ -157,3 +159,4 @@ plasma-disks
 maliit-keyboard
 qtwayland5
 hunspell-en-us
+gnupg

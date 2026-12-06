@@ -26,7 +26,7 @@ What changed from Beta 3:
 - Maker tools: Arduino IDE 2.3.11, arduino-cli, PlatformIO, qFlipper, ufbt, esptool, avrdude, and serial terminals (tio and gtkterm).
 - A memtest86+ entry on the boot menu, and lm-sensors for hardware temperature readings.
 - A signed Cyberdeck apt repository keyring, so new installs can get Cyberdeck package updates from the official repo.
-- In the installer Extras step, Artex is marked testing only, and Project Nomad is optional.
+- As of RC1.2 the installer has no Extras step. Extras (including Artex, testing only, and Project Nomad) install from the desktop Install Extras app.
 - Optional new wallpapers and boot art. The current Daybreak, Nightwatch, and login defaults stay the same unless you pick the extras.
 - A fix for duplicate Conky widgets after login.
 

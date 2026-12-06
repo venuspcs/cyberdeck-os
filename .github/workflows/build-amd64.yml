@@ -84,15 +84,31 @@ jobs:
           python3 scripts/check-calamares-bootloader.py --self-test
           python3 scripts/check-calamares-bootloader.py
           python3 scripts/calamares-bootloader-module.py --self-test
-          scripts/check-calamares-extras-path.sh --self-test
+          scripts/check-calamares-no-extras.sh --self-test
+          scripts/check-calamares-no-extras.sh --source
           scripts/check-calamares-instances.sh --self-test
           scripts/check-calamares-instances.sh --source
+
+      - name: Hardware check (mocked lspci)
+        run: scripts/check-hwcheck.sh
+
+      - name: Install Extras repair checks
+        run: scripts/check-apt-repair.sh
+
+      - name: RC1.2 real-hardware fixes (MOK, single instance, ack, Chrome, Grok Bot, Flatpak scope, AIME, Artex, Lite parity)
+        run: |
+          scripts/check-rc12-fixes.sh
+          scripts/check-lite-parity.sh
+          firstboot/cyberdeck-secureboot-sign --self-test
+          firstboot/cyberdeck-artex-install --self-test
+          firstboot/cyberdeck-ollama-install --self-test
 
       - name: Desktop and installer script self-tests
         run: |
           firstboot/cyberdeck-conky-sensors --self-test
           firstboot/cyberdeck-conky-session --self-test
           firstboot/cyberdeck-conky-session --single-instance-test
+          firstboot/cyberdeck-conky-toggle --self-test
           scripts/check-ksmserverrc.sh --self-test
           scripts/check-ksmserverrc.sh
           scripts/check-kglobalshortcutsrc.sh --self-test
@@ -106,7 +122,6 @@ jobs:
           firstboot/cyberdeck-lock-auth --self-test
           firstboot/cyberdeck-nomad-stop --self-test
           firstboot/cyberdeck-shutdown.test.sh
-          firstboot/cyberdeck-installer-extras --self-test
           installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
           scripts/check-installer-pages.sh
@@ -140,23 +155,48 @@ jobs:
 
       - name: Built image Calamares check
         run: |
-          # The ISO's own /etc/calamares must have one distinct config per page.
+          # The ISO's own /etc/calamares must have no Extras page (RC1.2) and no shared configs.
           # If the squashfs cannot be read out of the ISO, skip with a warning.
           # If it is read and the check fails, the job fails.
           iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
           work=$(mktemp -d)
           if ! sudo xorriso -osirrox on -indev "${iso}" -extract /live/filesystem.squashfs "${work}/fs.squashfs" >/dev/null 2>&1 \
-            || ! sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" etc/calamares usr/lib/calamares >/dev/null 2>&1; then
+            || ! sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" etc/calamares usr/lib/calamares usr/sbin/cyberdeck-hwcheck usr/share/cyberdeck usr/lib/modules >/dev/null 2>&1; then
             echo "::warning::could not read /live/filesystem.squashfs from ${iso}; built-image Calamares check skipped"
             sudo rm -rf "${work}"
             exit 0
           fi
+          # Lite used to ship the Conky HUD scripts without the conky package.
+          # A second unsquashfs into this tree will not create usr/ ("File exists")
+          # unless -f is set, which then looks like the image has no conky.
+          sudo unsquashfs -f -no-progress -d "${work}/root" "${work}/fs.squashfs" usr/bin/conky || true
           sudo rm -f "${work}/fs.squashfs"
+          # unsquashfs runs as root and restores root-only directory modes.
+          # The runner has to own the extract or ls dies before any assertion.
+          sudo chown -R "$(id -u):$(id -g)" "${work}/root"
           ls "${work}/root/etc/calamares/modules"
+          test -x "${work}/root/usr/bin/conky" || { echo "this image is missing /usr/bin/conky (Lite and Full must ship conky-all)"; exit 1; }
           scripts/check-calamares-instances.sh "${work}/root"
-          scripts/check-calamares-extras-path.sh "${work}/root"
+          scripts/check-calamares-no-extras.sh "${work}/root"
+          # RC1.2 hardware check: the tool and policy ship, the live image carries 6.12 only.
+          test -x "${work}/root/usr/sbin/cyberdeck-hwcheck"
+          grep -qx '7.3\|6.12' "${work}/root/usr/share/cyberdeck/nvidia-kernel-policy"
+          kernels=$(ls "${work}/root/usr/lib/modules" | wc -l)
+          ls "${work}/root/usr/lib/modules"
+          if ls "${work}/root/usr/lib/modules" | grep -v '^6\.12\.'; then echo "live image must carry only the 6.12 kernel"; exit 1; fi
+          test "${kernels}" -ge 1
           echo "Built image Calamares check passed for ${iso}"
           sudo rm -rf "${work}"
+
+      - name: Install Extras in a chroot of the built image
+        run: |
+          # Real apt in a chroot of the ISO's own root filesystem, started with the rc1.1
+          # faults (live-medium apt source, no man1). Exit 77 means the squashfs could not
+          # be read (skipped with a warning); any other non-zero exit fails the job.
+          iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
+          rc=0
+          sudo scripts/check-extras-chroot.sh "${iso}" || rc=$?
+          if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 77 ]; then exit "${rc}"; fi
 
       - name: Checksum
         run: |

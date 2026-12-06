@@ -1,0 +1,78 @@
+#!/bin/sh
+# Start or stop the Artex testing service. Written by hand (not generated) so the in-place
+# upgrade can repair existing machines with the same file new installs get.
+#   cyberdeck-artex-start          start (builds the images on the very first run)
+#   cyberdeck-artex-start --stop   stop
+# Engine: Docker when it is there and its daemon runs (it is started if needed); Podman only
+# when Docker is absent, and then podman.socket is started because `podman compose` talks to
+# it. Rootless Podman does not work here (no uidmap), so Docker is the supported engine.
+set -eu
+warning='For Testing Purposes Only - use only on your own hardware and network'
+dir=${CYBERDECK_ARTEX_DIR:-/opt/artex}
+state=${CYBERDECK_STATE_DIR:-/var/lib/cyberdeck}
+echo "${warning}"
+
+pick_engine() {
+	engine=""
+	if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+		systemctl is-active --quiet docker.service 2>/dev/null || systemctl start docker.service 2>/dev/null || true
+		_i=0
+		until docker info >/dev/null 2>&1; do
+			_i=$((_i + 1))
+			[ "${_i}" -ge 30 ] && break
+			sleep 1
+		done
+		docker info >/dev/null 2>&1 && engine=docker
+	fi
+	if [ -z "${engine}" ] && command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
+		systemctl start podman.socket 2>/dev/null || true
+		engine=podman
+	fi
+}
+compose() { "${engine}" compose -f "${dir}/docker-compose.yml" "$@"; }
+
+if [ "${1:-}" = --stop ]; then
+	pick_engine
+	[ -n "${engine}" ] && compose down || true
+	exit 0
+fi
+
+# The compose file reads ARTEX_BIND_ADDR as the host IP only:
+#   ports: "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"
+# RC1.1 wrote 127.0.0.1:8787 there, which became 127.0.0.1:8787:8787:8787 ("invalid IP address").
+if grep -q '^ARTEX_BIND_ADDR=127.0.0.1:8787$' "${dir}/.env" 2>/dev/null; then
+	sed -i 's/^ARTEX_BIND_ADDR=127.0.0.1:8787$/ARTEX_BIND_ADDR=127.0.0.1/' "${dir}/.env"
+	echo "Repaired ARTEX_BIND_ADDR in ${dir}/.env"
+fi
+if ! grep -q '^ARTEX_BIND_ADDR=127.0.0.1$' "${dir}/.env"; then
+	echo "Artex is not bound to 127.0.0.1 (loopback only)." >&2
+	exit 1
+fi
+if ! grep -q '^ARTEX_LLM_BASE_URL=http://127.0.0.1:11434' "${dir}/.env"; then
+	echo "Artex is not pointed at local Ollama." >&2
+	exit 1
+fi
+# Artex talks to Ollama; make sure it is running (a missing unit is not an error here).
+systemctl is-active --quiet ollama.service 2>/dev/null || systemctl start ollama.service 2>/dev/null || true
+
+pick_engine
+if [ -z "${engine}" ]; then
+	echo "Docker (docker compose) is required and its service is not running. Artex was not started." >&2
+	echo "Fix: sudo cyberdeck-extras-install artex --i-acknowledge" >&2
+	exit 1
+fi
+cd "${dir}"
+# The images are built on the first start (it can take many minutes; the service has no start timeout).
+if [ -e "${state}/artex-built" ]; then
+	compose up -d
+else
+	compose up -d --build
+	mkdir -p "${state}"
+	: > "${state}/artex-built"
+fi
+# Never leave port 8787 published beyond this computer.
+if ss -ltn | awk '{ print $4 }' | grep -q '^0\.0\.0\.0:8787$\|^\[::\]:8787$\|^\*:8787$'; then
+	echo "Artex published 8787 beyond loopback. Stopping it." >&2
+	compose down || true
+	exit 1
+fi

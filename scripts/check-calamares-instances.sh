@@ -1,8 +1,8 @@
 #!/bin/sh
 # Every module@id in the Calamares sequence needs its own entry in the
 # settings.conf "instances:" section, and each entry needs its own config file.
-# Without an entry, Calamares falls back to <module>.conf, so every
-# packagechooser@x page showed the Artex/Nomad list (RC1 bug).
+# Without an entry, Calamares falls back to <module>.conf (the RC1 Extras
+# page bug). RC1.2 removed the Extras pages; only shellprocess@apt is left.
 #
 # usage: check-calamares-instances.sh --source | --self-test | ROOT
 #   --source     check installer/calamares in this repo
@@ -34,20 +34,6 @@ list_sequence() {
 		/^sequence:[[:space:]]*$/ { inseq = 1; next }
 		inseq && /^[A-Za-z_-]+:/ { inseq = 0 }
 		inseq && /^[[:space:]]+-[[:space:]]+[A-Za-z0-9_@.-]+[[:space:]]*$/ { print $2 }
-	' "$1"
-}
-
-# labels.step of one packagechooser conf; empty if none.
-step_label() {
-	awk '
-		/^labels:[[:space:]]*$/ { inl = 1; next }
-		inl && /^[^[:space:]]/ { inl = 0 }
-		inl && /^[[:space:]]+step:/ {
-			sub(/^[[:space:]]+step:[[:space:]]*/, "")
-			gsub(/^"|"[[:space:]]*$/, "")
-			print
-			exit
-		}
 	' "$1"
 }
 
@@ -115,34 +101,6 @@ check_tree() {
 		bad "identical config content: $(grep "^${h}" "${steps}.sums" | awk '{ print $2 }' | tr '\n' ' ')"
 	done
 
-	# 4. each packagechooser page has its own sidebar label
-	: > "${steps}"
-	{
-		while read -r entry; do
-			case "${entry}" in
-				packagechooser) echo "packagechooser.conf" ;;
-			esac
-		done < "${seq}"
-		awk '$1 == "packagechooser" { print $3 }' "${inst}"
-	} | sort -u | while read -r conf; do
-		[ -f "${mods}/${conf}" ] || continue
-		s=$(step_label "${mods}/${conf}")
-		printf '%s\t%s\n' "${s}" "${conf}"
-	done > "${steps}"
-	while IFS="$(printf '\t')" read -r s conf; do
-		[ -n "${conf}" ] || continue
-		if [ -z "${s}" ]; then
-			bad "${conf} has no labels.step, so its sidebar entry is the generic one"
-		fi
-	done < "${steps}"
-	dup=$(awk -F '\t' '$1 != "" { print $1 }' "${steps}" | sort | uniq -d)
-	if [ -n "${dup}" ]; then
-		bad "sidebar labels used by more than one page: $(echo "${dup}" | tr '\n' ';')"
-	fi
-	if awk -F '\t' '$1 == "Extras" { f = 1 } END { exit !f }' "${steps}"; then
-		bad "a page is labelled just Extras; give every page its own sidebar label"
-	fi
-
 	rm -f "${inst}" "${seq}" "${cfgs}" "${steps}" "${steps}.sums"
 	return "${fail}"
 }
@@ -171,27 +129,18 @@ self_test() {
 	expect_fail "no instances section"
 	# two instances on one config
 	mk
-	sed 's/packagechooser@ham.conf/packagechooser@gamer.conf/' "${tmp}/t/settings.conf" > "${tmp}/t/s2" && mv "${tmp}/t/s2" "${tmp}/t/settings.conf"
+	printf '%s\n' '- id: apt2' '  module: shellprocess' '  config: shellprocess@apt.conf' > "${tmp}/t/extra"
+	awk '{ print } /config: shellprocess@apt.conf/ && !d { while ((getline l < "'"${tmp}"'/t/extra") > 0) print l; d = 1 }' \
+		"${tmp}/t/settings.conf" > "${tmp}/t/s2" && mv "${tmp}/t/s2" "${tmp}/t/settings.conf"
+	sed 's/^  - shellprocess@apt$/  - shellprocess@apt\n  - shellprocess@apt2/' "${tmp}/t/settings.conf" > "${tmp}/t/s2" && mv "${tmp}/t/s2" "${tmp}/t/settings.conf"
 	expect_fail "shared config"
 	# config file missing
 	mk
-	rm "${tmp}/t/modules/packagechooser@ham.conf"
+	rm "${tmp}/t/modules/shellprocess@apt.conf"
 	expect_fail "missing config"
-	# duplicate file content
-	mk
-	cp "${tmp}/t/modules/packagechooser@gamer.conf" "${tmp}/t/modules/packagechooser@ham.conf"
-	expect_fail "identical config content"
-	# two pages with the generic label
-	mk
-	sed 's/step: "Ham Radio"/step: "Gamer"/' "${tmp}/t/modules/packagechooser@ham.conf" > "${tmp}/t/m2" && mv "${tmp}/t/m2" "${tmp}/t/modules/packagechooser@ham.conf"
-	expect_fail "two pages with one label"
-	# a generic label
-	mk
-	sed 's/step: "Ham Radio"/step: "Extras"/' "${tmp}/t/modules/packagechooser@ham.conf" > "${tmp}/t/m2" && mv "${tmp}/t/m2" "${tmp}/t/modules/packagechooser@ham.conf"
-	expect_fail "generic Extras label"
 	# instance pointing at the default config
 	mk
-	sed 's/packagechooser@ham.conf/packagechooser.conf/' "${tmp}/t/settings.conf" > "${tmp}/t/s2" && mv "${tmp}/t/s2" "${tmp}/t/settings.conf"
+	sed 's/shellprocess@apt.conf/shellprocess.conf/' "${tmp}/t/settings.conf" > "${tmp}/t/s2" && mv "${tmp}/t/s2" "${tmp}/t/settings.conf"
 	expect_fail "instance uses default config"
 	echo "calamares instances self-test passed"
 }
