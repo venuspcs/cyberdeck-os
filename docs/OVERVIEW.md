@@ -1,6 +1,6 @@
 # Cyberdeck OS overview
 
-Last updated: Dec 5, 2026 (America/Chicago).
+Last updated: Dec 6, 2026 (America/Chicago).
 
 This page is a plain-language tour of the operating system: what it is, what you can download, which machines have been tried, and what comes next. The locked requirements stay in [SPEC.md](SPEC.md). The milestone checklist stays in [ROADMAP.md](ROADMAP.md).
 
@@ -10,19 +10,19 @@ AIME, the offline AI agent, has its own release track. Versions, install notes, 
 
 Cyberdeck OS is a free, open-source Linux system for cyberdecks, homestead computers, and anyone who wants a machine that can carry an offline library. It is a Debian 13 live system you can also install. Its job is to run Project Nomad, a set of apps on this computer (Kiwix, Jellyfin, Open WebUI with Ollama, Meshtastic Web, and the rest of the Nomad set), without turning the disk into a general-purpose download pile.
 
-The current public download is **Beta 3.2**, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2), on the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). It is two AMD64 images, Full and Lite. It has been built and checked in CI only and has not been tested on real hardware. Join the parts, check `SHA256SUMS` with `--ignore-missing`, then write a USB. The step-by-step is [INSTALL.md](INSTALL.md). Join steps and checksums are in [releases/beta3.2.md](releases/beta3.2.md). Use a USB of 16 GB or larger for Full and 4 GB or larger for Lite. Pick a stick that can hold the image you joined. Writing the stick erases it. [Beta 3.1, v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) stays available as the previous pre-release. [Beta 3 (Scythe), v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. See [BETA3.2.md](BETA3.2.md).
+The current public download is **Release Candidate 1.2 (Homestead)**, [v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2), on the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). It is two AMD64 images, Full (about 7.2 GB, four parts) and Lite (about 2.1 GB, two parts). CI built both and booted them in QEMU. Join the parts, check `SHA256SUMS` with `--ignore-missing`, then write a USB. The step-by-step is [INSTALL.md](INSTALL.md). Use a USB of 16 GB or larger for Full and 4 GB or larger for Lite. Writing the stick erases it. [Beta 3.2, v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2) stays available as the previous pre-release. [Beta 3 (Scythe), v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta.
 
 ## Key features
 
 These are things the repository and the public images actually describe. A few items in the spec (the Field Dashboard and the Cyberdeck Control Panel) are reserved directories with no application in the tree yet. They are not listed here as if they already run.
 
 - **Offline library.** Project Nomad is the offline knowledge server. On a new install it asks before it downloads anything. On this computer, Nomad admin is http://127.0.0.1:8080 with no password. From another computer on the same local network it is https://&lt;this-computer&gt;:8443, and Open WebUI is on port 3443. Those remote pages use your Cyberdeck login. Ollama stays on this computer, port 11434. The public internet cannot reach those ports.
-- **Full and Lite.** Beta 3.2 ships both. Full is the larger desktop and bundles the newest published AIME Flatpak. Lite is the small image for older PCs and repairs. Lite keeps a shortcut to the AIME download page instead of bundling the app. Both use the Calamares installer and can boot UEFI or legacy BIOS.
+- **Full and Lite.** Release Candidate 1.2 ships both. Full is the larger desktop. Lite is the smaller download. Both use the Calamares installer and can boot UEFI or legacy BIOS. Lite keeps a shortcut to the AIME download page.
 - **Desktop.** KDE Plasma. Daybreak (light) and Nightwatch (dark) are the two themes, with homestead wallpapers. The live session signs in by itself as `cyberdeck`. The live desktop has **Install Cyberdeck OS**. The installed desktop does not keep the installer icon. A How-To written for Beta 3 ships on the desktop as a PDF and an ODT file. The chapters are under [guide/](guide/README.md).
 - **Secure Boot.** Beta 1 and Beta 3 can boot with Secure Boot left on and the factory Microsoft keys. The USB starts from Debian's signed shim, then Debian's signed GRUB, then the signed kernel. Alpha 3 (Hatchet) is the exception: its release notes say to turn Secure Boot off before you boot that older USB. Optional disk encryption is a passphrase you choose. It is off unless you turn it on.
 - **Mesh radio.** `meshtasticd` serves Meshtastic Web at https://localhost:9443. The browser warns once about the certificate it creates. The TCP API is on port 4403. Both stay on this computer and the local network. A radio attached to a real machine is still unconfirmed. MeshCore Web is not installed.
 - **More than one internet link.** When Ethernet, Wi-Fi, and a USB tether are up together, new connections spread across the healthy links. One download stays on one link. `cyberdeck-multiwan status` shows the choice. Turn it off with `ENABLED=no` in `/etc/cyberdeck/multiwan.conf`.
-- **AIME.** The offline AI agent is a separate Flatpak, published as its own `aime-v*` releases. The current public tag is `aime-v1.0.7`. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. AIME is not installed by the ISO, except the Beta 3 full image, which can carry the unpublished 1.0.6 build. Details are on the [AIME overview](../packages/aime/OVERVIEW.md).
+- **AIME.** The offline AI agent is a separate Flatpak, published as its own `aime-v*` releases. The current public tag is [`aime-v1.0.10`](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10). It fixes the in-app updater `flatpak not found` error from 1.0.9. SHA256 of `AIME-aime-v1.0.10-x86_64.flatpak` is `747e063864b03e6624b9f484329fd549f5b0eab71bbf70f2011699f2cdb0e7bd`. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. AIME is not installed by the ISO. Details are on the [AIME overview](../packages/aime/OVERVIEW.md).
 - **Ham and SDR tools on the full image.** The Beta 3 How-To lists GQRX, WSJT-X, Fldigi, CHIRP, JS8Call, Pat, Dire Wolf, Xastir, and gpsd. FoxtrotGPS is not in Debian 13, so it is not installed.
 - **Install Extras.** Extra programs (including Arduino IDE and PlatformIO) download when you are online and you agree. They are not stored inside the ISO. Beta 3's Install Extras is a catalog you pick from. Artex, under Security, is testing-only. It binds to this computer and refuses any model URL that is not local Ollama. The installer prints: "For Testing Purposes Only - use only on your own hardware and network".
 - **Firewall.** Incoming traffic is dropped. Outgoing traffic is allowed. The install account is not in the `docker` group, so administrator tools ask for your password.
@@ -33,7 +33,7 @@ NVIDIA notes differ by image, so they are not one feature line. Beta 1 does not 
 
 ## Public releases
 
-These are the Cyberdeck OS images. Dates are the GitHub publish dates. AIME tags are left out on purpose. See the [AIME overview](../packages/aime/OVERVIEW.md) for `aime-v0.1.0-beta1`, `aime-v1.0.0`, `aime-v1.0.1`, `aime-v1.0.2`, and `aime-v1.0.7`.
+These are the Cyberdeck OS images. Dates are the GitHub publish dates. AIME tags are left out on purpose. The current AIME download is [`aime-v1.0.10`](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10). See the [AIME overview](../packages/aime/OVERVIEW.md).
 
 Release names come from homestead tools. Version 1.0 is planned as **Axe**.
 
@@ -44,7 +44,8 @@ Release names come from homestead tools. Version 1.0 is planned as **Axe**.
 | Beta 2 (Harrow) | Not published | No public ISO and no `v0.5.0-beta2` tag. It was an in-place upgrade on the maintainer's test machines, not a file on the releases page. An Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti both booted KDE Plasma on Wayland. Wi-Fi on the Vivobook stayed up on WPA2 after a powersave fix. The desktop used kernel 6.12 and the NVIDIA 550 driver. The image notes include an open NVIDIA 595 driver that has not been tested on hardware. Notes: [BETA2.md](BETA2.md). |
 | [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), `v0.6.0-beta3` | Dec 3, 2026 | Previous stable beta. Two images: Full (about 7.4 GB, four parts) and Lite (about 1.7 GB, one file). Full can bundle AIME 1.0.6, which has no `aime-v*` tag. Lite is the repair image and opens the AIME download page. Since Beta 1: a Lite image, an Install Extras catalog, Nomad no longer starting its installer at first login, installer fixes (including the Calamares bootloader step on UEFI), multi-WAN, and container networking restored after Wi-Fi or DHCP changes. MeshCore Web and the signed apt repository are not in this release. Join steps: [docs/releases/beta3.md](releases/beta3.md). |
 | [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1), `v0.6.1-beta3.1` | Dec 5, 2026 | Previous pre-release. Tested in virtual machines only; untested on real hardware. Two images: Full (about 7.2 GB, four parts) and Lite (about 1.8 GB, one part, because Lite is under 1900M). Adds a Nomad reboot fix, faster login, tablet and touch tools (auto-rotate, Maliit, login-screen keyboard), maker tools (Arduino IDE 2, PlatformIO, qFlipper, and related tools), memtest86+, lm-sensors, a signed apt keyring, optional wallpapers and boot art, and a duplicate-Conky fix. Join steps: [docs/releases/beta3.1.md](releases/beta3.1.md). |
-| [Beta 3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2), `v0.6.2-beta3.2` | Dec 5, 2026 | Latest download, published as a pre-release. Built and checked in CI only; untested on real hardware. Two images: Full (about 7.2 GB, four parts) and Lite (about 1.8 GB, one part). Adds bug fixes from a clean Beta 3.1 install on an ASUS Vivobook S16 (installer network prompt, Artex and Project Nomad installer choices, newest published AIME in Full, signed shim and GRUB on the USB, Discover update defaults), optional installer pages (Gamer, AI Tools, Windows apps, Phone Link, Ham, Utilities, Creative / Media, and Minimal or Max Everything presets; nothing is preselected; apps download on first boot with a network), a Live (nouveau, Secure Boot) boot entry, LibreOffice Plasma controls on Full, the Oxygen sound theme, and a touchpad that turns off while a mouse is connected. An NVIDIA 7.x kernel CI job passed; that job does not change the ISO. Join steps: [docs/releases/beta3.2.md](releases/beta3.2.md). |
+| [Release Candidate 1.2 (Homestead)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2), `v0.7.0-rc1.2` | Dec 6, 2026 | Current public pre-release. Two images: Full (about 7.2 GB, four parts) and Lite (about 2.1 GB, two parts). CI booted both in QEMU. The release also attaches the RC1.1 to RC1.2 in-place upgrade script. |
+| [Beta 3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2), `v0.6.2-beta3.2` | Dec 5, 2026 | Previous pre-release. Built and checked in CI only; untested on real hardware. Two images: Full (about 7.2 GB, four parts) and Lite (about 1.8 GB, one part). Adds bug fixes from a clean Beta 3.1 install on an ASUS Vivobook S16 (installer network prompt, Artex and Project Nomad installer choices, newest published AIME in Full, signed shim and GRUB on the USB, Discover update defaults), optional installer pages (Gamer, AI Tools, Windows apps, Phone Link, Ham, Utilities, Creative / Media, and Minimal or Max Everything presets; nothing is preselected; apps download on first boot with a network), a Live (nouveau, Secure Boot) boot entry, LibreOffice Plasma controls on Full, the Oxygen sound theme, and a touchpad that turns off while a mouse is connected. An NVIDIA 7.x kernel CI job passed; that job does not change the ISO. Join steps: [docs/releases/beta3.2.md](releases/beta3.2.md). |
 
 Earlier images stay on the releases page. A fresh install from the official ISO is the documented path for a new disk. There is no public in-place upgrade to download.
 
@@ -54,7 +55,7 @@ Apple Silicon is outside this project. The image you can download today is AMD64
 
 | Hardware | Image | Status |
 | --- | --- | --- |
-| PCs and laptops | AMD64 live and installer ISO, Full and Lite | Current pre-release: Beta 3.2, built and checked in CI only, not tested on real hardware. Previous pre-release: Beta 3.1. Previous stable beta: Beta 3 (Scythe) |
+| PCs and laptops | AMD64 live and installer ISO, Full and Lite | Current pre-release: Release Candidate 1.2. Previous pre-release: Beta 3.2. Previous stable beta: Beta 3 (Scythe) |
 | Generic UEFI laptops, desktops, and boards | One ARM64 image | On hold, planned for RC1 |
 | PinePhone Pro, Librem 5, PineTab2 | Per-device ARM64 images, Plasma Mobile | On hold |
 | Raspberry Pi 5 | Per-device ARM64 image | On hold |
@@ -83,9 +84,13 @@ Still unconfirmed on hardware: display scaling and refresh at 1440p and 4K, an e
 
 ## What's next
 
+### Release Candidate 1.2
+
+Release Candidate 1.2 is the current public pre-release, [v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2).
+
 ### Beta 3.2
 
-Beta 3.2 is published as the pre-release [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). Hardware testing is still open; the image has been built and checked in CI only and has not been tried on real hardware. The checklist in [BETA3.2.md](BETA3.2.md) applies. Join steps and checksums are in [releases/beta3.2.md](releases/beta3.2.md).
+Beta 3.2 is the previous pre-release, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). The image has been built and checked in CI only and has not been tried on real hardware. The checklist in [BETA3.2.md](BETA3.2.md) applies. Join steps and checksums are in [releases/beta3.2.md](releases/beta3.2.md).
 
 ### Beta 3.1
 

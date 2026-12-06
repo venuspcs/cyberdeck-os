@@ -4,7 +4,7 @@ This directory is licensed under [CC BY 4.0](../LICENSE-docs). Copyright (c) 202
 
 | Document | Contents |
 | --- | --- |
-| [OVERVIEW.md](OVERVIEW.md) | Plain-language tour of the OS, public downloads, and what comes next |
+| [OVERVIEW.md](OVERVIEW.md) | Plain-language tour of the OS, public downloads, and what comes next. The current download is [Release Candidate 1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). |
 | [SPEC.md](SPEC.md) | Locked product spec |
 | [ROADMAP.md](ROADMAP.md) | Milestone checklist |
 | [BETA3.1.md](BETA3.1.md) | Beta 3.1 pre-release and hardware checklist |

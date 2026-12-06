@@ -1,6 +1,6 @@
 # AIME
 
-AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.10 is the version of the app in this tree. Version 1.0.9 is the latest published download. Version 1.0.8 is the public release before that. The release before that is 1.0.2. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
+AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.10 is the version of the app in this tree and the latest published download: [aime-v1.0.10](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10). It fixes the in-app updater `flatpak not found` error from 1.0.9. SHA256 of `AIME-aime-v1.0.10-x86_64.flatpak` is `747e063864b03e6624b9f484329fd549f5b0eab71bbf70f2011699f2cdb0e7bd`. Version 1.0.9 is the public release before that. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
 
 What AIME is, which versions are public, and what is planned next: [Overview and roadmap](OVERVIEW.md).
 
@@ -33,25 +33,27 @@ The Flatpak is the install for a mainstream distro. It does not need Cyberdeck O
 Tested in CI, headless, on Ubuntu 24.04, Fedora, and Arch. The same package manager map covers Debian, Linux Mint, Zorin, Pop!_OS, and openSUSE. A real desktop on those distros has not been part of that check.
 
 1. Install Flatpak and add Flathub if you do not already have them.
-2. Download `AIME-aime-v1.0.9-x86_64.flatpak` and `SHA256SUMS` from the AIME 1.0.9 release.
+2. Download `AIME-aime-v1.0.10-x86_64.flatpak` and `SHA256SUMS` from the [AIME 1.0.10 release](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10).
 3. Check the file, then install and start it:
 
 ```sh
 sha256sum -c SHA256SUMS
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user AIME-aime-v1.0.9-x86_64.flatpak
+flatpak install --user AIME-aime-v1.0.10-x86_64.flatpak
 flatpak run io.github.venuspcs.AIME
 ```
+
+`SHA256SUMS` should report `747e063864b03e6624b9f484329fd549f5b0eab71bbf70f2011699f2cdb0e7bd` for `AIME-aime-v1.0.10-x86_64.flatpak`. 1.0.10 fixes the in-app updater `flatpak not found` error from 1.0.9.
 
 This does not need root. Flatpak fetches the freedesktop runtime from Flathub when you do not already have it.
 
 ## Upgrade from 1.0.9, 1.0.8, 1.0.7, 1.0.6, or 1.0.2
 
-Your chat, memory notes, jobs, and settings stay in the user data folder. The new bundle does not replace that folder. If an older AIME is still running, 1.0.10 stops that copy and starts its own service. You do not have to run `flatpak kill` first. Pairing uses one code you type on both machines. Tick LAN access with no code yet and AIME generates one and shows it. The published download is still the 1.0.9 bundle until 1.0.10 is published. The notes for 1.0.10 are in `RELEASE.md`.
+Your chat, memory notes, jobs, and settings stay in the user data folder. The new bundle does not replace that folder. If an older AIME is still running, 1.0.10 stops that copy and starts its own service. You do not have to run `flatpak kill` first. Pairing uses one code you type on both machines. Tick LAN access with no code yet and AIME generates one and shows it. The published download is the [1.0.10 bundle](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10). The notes for 1.0.10 are in `RELEASE.md`. If About → Download and install on 1.0.9 stopped with `flatpak not found`, install this bundle from a terminal. 1.0.10 runs Flatpak on the host, so Check for updates works from inside the Flatpak.
 
 ```sh
 sha256sum -c SHA256SUMS
-flatpak install --user AIME-aime-v1.0.9-x86_64.flatpak
+flatpak install --user AIME-aime-v1.0.10-x86_64.flatpak
 ```
 
 Open AIME again. The About tab shows 1.0.10 once that bundle is installed. To go back, install the older bundle the same way: `flatpak install --user` on that file. About → Updates can also keep the previous bundle and roll back.
