@@ -10,7 +10,7 @@ Install KDE Connect from F-Droid:
 
 https://f-droid.org/packages/org.kde.kdeconnect_tp/
 
-A hosted APK link is not included. Richard has to supply that URL before one is added. This image does not host an APK.
+A hosted APK link is not included. The maintainer has to supply that URL before one is added. This image does not host an APK.
 
 Pair from KDE Connect on the desktop and the same app on the phone. Both devices have to be on the same LAN.
 

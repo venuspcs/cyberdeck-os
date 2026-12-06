@@ -1,6 +1,6 @@
 # Disk encryption tiers
 
-**Status: design only. Needs Richard's go-ahead. Not built.**
+**Status: design only. Needs the maintainer's go-ahead. Not built.**
 
 This is a [REVIEW] note for boot and encryption. It does not change the installer. TPM auto-unlock is not implemented.
 
@@ -14,7 +14,7 @@ The partition module has no setting that generates a recovery key, displays it, 
 
 The comment in `partition.conf` mentions a passphrase, a recovery key, or TPM2. Only the passphrase path exists. Docs that say TPM unlock is later are still accurate.
 
-## What Richard asked for (28 Nov 2026)
+## What the maintainer asked for (28 Nov 2026)
 
 LUKS2, with the most secure tier that the machine can use preselected:
 
@@ -26,11 +26,11 @@ LUKS2, with the most secure tier that the machine can use preselected:
 
 ## Proposed design, not implemented
 
-Do this only after Richard approves it. It changes what the machine trusts at boot.
+Do this only after the maintainer approves it. It changes what the machine trusts at boot.
 
 - Keep LUKS2. Keep `/boot` and the BIOS boot partition unencrypted.
 - After the root partition is opened with the passphrase the user chose, enroll a recovery key with `systemd-cryptenroll --recovery-key`. Show that key once in the installer, and tell the user to write it down. The installer does not store a copy.
-- TPM2 auto-unlock, only when Secure Boot is on and the user kept that tier: `systemd-cryptenroll --tpm2-device=auto` with a PCR set Richard still has to choose. A likely set is PCR 7 (Secure Boot state) plus PCR 11 or the UKI/initrd measurement the image actually extends. Do not enroll PCR 0-4 blindly. A firmware update would lock the user out if those PCRs are required and no recovery key works.
+- TPM2 auto-unlock, only when Secure Boot is on and the user kept that tier: `systemd-cryptenroll --tpm2-device=auto` with a PCR set the maintainer still has to choose. A likely set is PCR 7 (Secure Boot state) plus PCR 11 or the UKI/initrd measurement the image actually extends. Do not enroll PCR 0-4 blindly. A firmware update would lock the user out if those PCRs are required and no recovery key works.
 - When Secure Boot is off, or there is no TPM, do not enroll a TPM key. The passphrase and the recovery key are the only unlock methods.
 - The preselected tier can be changed in the partition step before the disk is written.
 - The recovery key is shown even when TPM unlock is selected.

@@ -6,7 +6,7 @@ Nothing in this branch has been booted. No ISO was built here, QEMU was not run,
 
 The image default stays the Debian 13 kernel, 6.12. GRUB still highlights that entry (`set default=0` in the live boot hook). The 7.x kernel is not added by this change.
 
-`scripts/test-nvidia-kernel.sh` and the `nvidia-kernel-73` CI job try to build `nvidia-kernel-open-dkms` 595.112.13 against `linux-headers-amd64` from trixie-backports. That job does not change the ISO. It was not run on the machine that wrote this note, because that machine had no root for the build. A skip is not a pass, and the absence of a compiler error here is not a result. Do not put 7.x or the 595 modules in the image until that job's log says PASS and Richard has tried the result.
+`scripts/test-nvidia-kernel.sh` and the `nvidia-kernel-73` CI job try to build `nvidia-kernel-open-dkms` 595.112.13 against `linux-headers-amd64` from trixie-backports. That job does not change the ISO. It was not run on the machine that wrote this note, because that machine had no root for the build. A skip is not a pass, and the absence of a compiler error here is not a result. Do not put 7.x or the 595 modules in the image until that job's log says PASS and the maintainer has tried the result.
 
 `installer/cyberdeck-nvidia-kernel-73` stays an opt-in. It is not selected by the installer.
 
