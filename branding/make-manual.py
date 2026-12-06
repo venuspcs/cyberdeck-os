@@ -40,7 +40,7 @@ def wrap(text, width=90):
 
 
 def lines():
-    out = ["Cyberdeck OS Release Candidate 1 (Homestead)", "How-To guide", ""]
+    out = ["Cyberdeck OS Release Candidate 1.2 (Homestead)", "How-To guide", ""]
     for name in CHAPTERS:
         path = GUIDE / name
         if not path.exists():

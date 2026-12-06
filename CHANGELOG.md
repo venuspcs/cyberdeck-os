@@ -2,6 +2,17 @@
 
 Notes for published images and work toward the next one.
 
+## Release Candidate 1.2 (v0.7.0-rc1.2), Homestead
+
+Private AMD64 test build (Full and Lite). Not published. Built and checked in CI only; not tested on real hardware.
+
+Found by installing RC1.1 on the Cyberdeck (Lite) and The_Rig (Full): the base OS installed, but none of the extras picked in the Calamares installer were installed.
+
+- **The Extras / optional-packages pages are removed from the Calamares installer, on Lite and Full.** Removed: the `packagechooser` pages (Artex and Nomad, Gamer, AI Tools, Toolkit, Windows, Phone Link, Ham, Utilities, Creative, Presets), their `packagechooser*.conf` files and `instances:` entries, the `cyberdeckextras` job and module, the `cyberdeck-installer-extras apply` line in `shellprocess.conf`, and `firstboot/cyberdeck-installer-extras`. The rest of the installer flow is unchanged (`shellprocess@apt` stays).
+- Extras install only from the desktop **Install Extras** app. Install Extras itself is not changed. It never read the installer step: its catalog, loader, installer and GUI do not use any Calamares file.
+- CI: `scripts/check-calamares-no-extras.sh` fails the build (source tree and the built image's `/etc/calamares`) if an extras page, module or job comes back. `check-calamares-extras-path.sh` and the Extras-page checks are removed. Install Extras self-test lines that read the removed page configs are removed.
+- Version strings: Release Candidate 1.2 (`rc1.2`, tag `v0.7.0-rc1.2`).
+
 ## Release Candidate 1 (v0.7.0-rc1), Homestead
 
 Private AMD64 test build (Full and Lite). Not published. Built and checked in CI only; not tested on real hardware. ARM64 and Raspberry Pi images are deferred until AMD64 reaches Version 1.0.0.

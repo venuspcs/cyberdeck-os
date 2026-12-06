@@ -256,18 +256,12 @@ cp "${ROOT}/firstboot/cyberdeck-autorotate.desktop" config/includes.chroot_after
 cp "${ROOT}/firstboot/cyberdeck-touch-input" config/includes.chroot_after_packages/usr/bin/cyberdeck-touch-input
 cp "${ROOT}/firstboot/cyberdeck-touch-input.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-touch-input.desktop
 cp "${ROOT}/firstboot/cyberdeck-lock-auth" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lock-auth
-cp "${ROOT}/firstboot/cyberdeck-installer-extras" config/includes.chroot_after_packages/usr/bin/cyberdeck-installer-extras
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nomad-stop" config/includes.chroot_after_packages/usr/libexec/cyberdeck/cyberdeck-nomad-stop
 cp "${ROOT}/firstboot/9990-cyberdeck-groups" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-groups
 # Calamares searches "local" (the settings.conf directory) and
 # /usr/lib/calamares/modules. /etc/calamares/modules is not searched,
 # and a module left there makes the installer fail at startup.
-mkdir -p config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras
-cp "${ROOT}/installer/calamares/modules/cyberdeckextras/module.desc" \
-	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/module.desc
-cp "${ROOT}/installer/calamares/modules/cyberdeckextras/main.py" \
-	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/main.py
-sh "${ROOT}/scripts/check-calamares-extras-path.sh" config/includes.chroot_after_packages
+sh "${ROOT}/scripts/check-calamares-no-extras.sh" config/includes.chroot_after_packages
 sh "${ROOT}/scripts/check-calamares-instances.sh" config/includes.chroot_after_packages
 debdir=$(mktemp -d)
 sh "${ROOT}/packages/cyberdeck-archive-keyring/build-deb.sh" "${debdir}"

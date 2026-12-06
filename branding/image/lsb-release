@@ -1,4 +1,4 @@
 DISTRIB_ID=Cyberdeck
-DISTRIB_RELEASE=rc1
+DISTRIB_RELEASE=rc1.2
 DISTRIB_CODENAME=trixie
-DISTRIB_DESCRIPTION="Cyberdeck OS Release Candidate 1"
+DISTRIB_DESCRIPTION="Cyberdeck OS Release Candidate 1.2"

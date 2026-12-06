@@ -82,9 +82,9 @@ grep -q 'dialout' "$root/installer/calamares/modules/users.conf"
 # AIME is not bundled in the ISO; it installs through Install Extras.
 grep -q 'aime-flatpak' "$root/branding/image/extras-catalog.txt" || { echo 'AIME must be an Install Extras option' >&2; exit 1; }
 if grep -q 'AIME-SHA256SUMS' "$cfg_file"; then echo 'AIME must not be bundled in the ISO config' >&2; exit 1; fi
-grep -q 'packagechooser' "$root/installer/calamares/settings.conf"
-grep -q 'default: artex' "$root/installer/calamares/modules/packagechooser.conf"
-grep -q 'For Testing Purposes Only' "$root/installer/calamares/modules/cyberdeckextras/main.py"
+# RC1.2: no Extras page in the installer. Extras come from Install Extras only.
+if grep -q 'packagechooser' "$root/installer/calamares/settings.conf"; then echo 'installer must not have an Extras page' >&2; exit 1; fi
+if [ -e "$root/installer/calamares/modules/cyberdeckextras" ] || ls "$root"/installer/calamares/modules/packagechooser*.conf >/dev/null 2>&1; then echo 'Extras installer module files must be gone' >&2; exit 1; fi
 grep -q 'cyberdeck-os-amd64-full.hybrid.iso.part-' "$root/.github/workflows/release.yml"
 grep -q 'cyberdeck-os-amd64-lite.hybrid.iso.part-' "$root/.github/workflows/release.yml"
 if grep -q 'cyberdeck-os-amd64-amd64.hybrid.iso.part' "$root/.github/workflows/release.yml"; then

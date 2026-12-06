@@ -597,20 +597,8 @@ PY
 		echo "Windows launcher shortcut uses sudo" >&2
 		exit 1
 	fi
-	if grep -q '^default:' "${root}/installer/calamares/modules/packagechooser@gamer.conf"; then
-		echo "Gamer page must not preselect anything" >&2
-		exit 1
-	fi
 	node=$(install_pkg nodejs)
 	printf '%s\n' "${node}" | grep -q '/usr/sbin/cyberdeck-ai-tools --node'
-	if grep -q 'id: ghidra' "${root}/installer/calamares/modules/packagechooser@aitools.conf"; then
-		echo "Ghidra is still an Install Extras row, not an installer AI Tools row" >&2
-		exit 1
-	fi
-	if ! grep -q 'id: nodejs' "${root}/installer/calamares/modules/packagechooser@aitools.conf"; then
-		echo "AI Tools page does not offer nodejs" >&2
-		exit 1
-	fi
 	if install_pkg winapps >/dev/null 2>"${tmp}/winapps.err"; then
 		echo "WinApps installed without a pinned source" >&2
 		exit 1
@@ -618,10 +606,6 @@ PY
 	grep -q 'refusing winapps' "${tmp}/winapps.err"
 	wine=$(install_pkg wine-compat)
 	printf '%s\n' "${wine}" | grep -q 'flathub com.usebottles.bottles'
-	if grep -q 'id: win11-theme' "${root}/installer/calamares/modules/packagechooser@windows.conf"; then
-		echo "Windows 11 look-alike row is selectable" >&2
-		exit 1
-	fi
 	if install_pkg win11-theme >/dev/null 2>"${tmp}/win11.err"; then
 		echo "Windows 11 look-alike installed" >&2
 		exit 1
@@ -669,10 +653,6 @@ PY
 			echo "Etcher service menu did not parse" >&2
 			exit 1
 		fi
-	fi
-	if grep -q 'id: virtualbox-7.2' "${root}/installer/calamares/modules/packagechooser@utilities.conf"; then
-		echo "VirtualBox was moved onto the Utilities page" >&2
-		exit 1
 	fi
 	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
 	rm -rf "${tmp}"

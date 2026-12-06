@@ -84,7 +84,8 @@ jobs:
           python3 scripts/check-calamares-bootloader.py --self-test
           python3 scripts/check-calamares-bootloader.py
           python3 scripts/calamares-bootloader-module.py --self-test
-          scripts/check-calamares-extras-path.sh --self-test
+          scripts/check-calamares-no-extras.sh --self-test
+          scripts/check-calamares-no-extras.sh --source
           scripts/check-calamares-instances.sh --self-test
           scripts/check-calamares-instances.sh --source
 
@@ -106,7 +107,6 @@ jobs:
           firstboot/cyberdeck-lock-auth --self-test
           firstboot/cyberdeck-nomad-stop --self-test
           firstboot/cyberdeck-shutdown.test.sh
-          firstboot/cyberdeck-installer-extras --self-test
           installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
           scripts/check-installer-pages.sh
@@ -140,7 +140,7 @@ jobs:
 
       - name: Built image Calamares check
         run: |
-          # The ISO's own /etc/calamares must have one distinct config per page.
+          # The ISO's own /etc/calamares must have no Extras page (RC1.2) and no shared configs.
           # If the squashfs cannot be read out of the ISO, skip with a warning.
           # If it is read and the check fails, the job fails.
           iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
@@ -154,7 +154,7 @@ jobs:
           sudo rm -f "${work}/fs.squashfs"
           ls "${work}/root/etc/calamares/modules"
           scripts/check-calamares-instances.sh "${work}/root"
-          scripts/check-calamares-extras-path.sh "${work}/root"
+          scripts/check-calamares-no-extras.sh "${work}/root"
           echo "Built image Calamares check passed for ${iso}"
           sudo rm -rf "${work}"
 
