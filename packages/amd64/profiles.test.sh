@@ -8,6 +8,7 @@ lite=$(cat "$here/lite.list.chroot")
 full=$(cat "$here/full.list.chroot")
 boot=$(cat "$here/boot.list.chroot")
 cfg=$(cat "$root/build/amd64/auto/config")
+cfg_file="$root/build/amd64/auto/config"
 
 for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde plasma-systemmonitor maliit-keyboard iproute2 systemd-zram-generator calamares; do
 	printf '%s\n' "$lite" | grep -qx "$name"
@@ -78,6 +79,9 @@ grep -qx oxygen-sounds "$here/lite.list.chroot"
 grep -qx ocean-sound-theme "$here/ci.list.chroot"
 grep -qx sound-theme-freedesktop "$here/ci.list.chroot"
 grep -q 'dialout' "$root/installer/calamares/modules/users.conf"
+# fetch-aime-flatpak.sh adds an AIME.flatpak symlink next to the bundle.
+# Picking the symlink copied the bundle under the wrong name.
+grep -q "aime-flatpak\" -maxdepth 1 -type f -name '\*.flatpak'" "$cfg_file" || { echo 'AIME bundle lookup must skip the symlink' >&2; exit 1; }
 grep -q 'packagechooser' "$root/installer/calamares/settings.conf"
 grep -q 'default: artex' "$root/installer/calamares/modules/packagechooser.conf"
 grep -q 'For Testing Purposes Only' "$root/installer/calamares/modules/cyberdeckextras/main.py"

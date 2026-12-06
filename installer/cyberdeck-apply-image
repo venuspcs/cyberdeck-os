@@ -495,7 +495,7 @@ if [ "${1:-}" = "--packages" ]; then
 	fi
 	# Full image: the published AIME release. No sudoers entry.
 	# Lite keeps the download shortcut installed earlier.
-	aime_fp=$(find /usr/share/cyberdeck -maxdepth 1 -name '*.flatpak' -print -quit)
+	aime_fp=$(find /usr/share/cyberdeck -maxdepth 1 -type f -name '*.flatpak' -print -quit)
 	if [ "${profile}" = full ]; then
 	if [ -z "${aime_fp}" ] || [ ! -f /usr/share/cyberdeck/AIME-SHA256SUMS ]; then
 		echo "The published AIME Flatpak was not copied into the full image." >&2
