@@ -12,12 +12,12 @@ gstreamer1.0-plugins-bad
 gstreamer1.0-plugins-ugly
 libavcodec-extra
 libreoffice
+libreoffice-kf6
 flatpak
 mesa-vulkan-drivers
 nvidia-detect
 gqrx-sdr
 wsjtx
 fldigi
-chirp
 meshtasticd
 libnss3-tools

@@ -19,6 +19,23 @@ Bug fixes from a clean install of Beta 3.1 on an ASUS Vivobook S16 on 5 December
 11. The ISO EFI boot uses Debian's signed shim and signed GRUB, plus `EFI/debian/grub.cfg` that finds the ISO. A QEMU boot with Microsoft keys enrolled fails if the firmware reports an invalid signature. This is not a hardware result.
 12. The release workflow names Lite and Full from the artifact path, so Lite no longer overwrites Full. A rerun does not rename the release to a private-test draft.
 
+### Installer options (branch installer-options, not merged)
+
+Not tested on real hardware. No ISO was built and no QEMU or Calamares run was done for these changes.
+
+- Installer pages for Gamer (Steam with steam-devices, Heroic, Lutris, Bottles, Cartridges, itch, Windows game launchers through Lutris), AI Tools (Node.js), Windows apps (Bottles), Phone Link (KDE Connect), Ham (CHIRP-next, replacing Debian CHIRP in Full), Utilities (balenaEtcher 2.1.9, sha256-pinned, with Dolphin mount and flash actions), Creative / Media, and Minimal or Max Everything presets. Nothing is preselected. Epic, WinApps, and the Windows 11 look-alike are listed as planned and cannot be selected.
+- The choices are queued in `/var/lib/cyberdeck/extras-pending` and install on first boot with a network, never inside the installer. Flatpak is installed first when a Flatpak app is chosen on Lite.
+- When an NVIDIA GPU is present and a game app is chosen, the matching Flatpak GL and GL32 NVIDIA extensions are installed, and checked again after apt runs (skipped offline, time-capped).
+- Install Extras shows category, size, and description, and lists apps waiting for a network.
+- Full installs LibreOffice's Plasma controls (`libreoffice-kf6`). Offered on 5 December and not yet confirmed.
+- The default sound theme is Oxygen.
+- The touchpad turns off while a mouse is connected. On a touchscreen with no keyboard the on-screen keyboard turns on. Touchscreens are found through udev, and a finished calibration is saved and re-applied at login.
+- The KDE Connect ports (1714-1764, private ranges only) open only when Phone Link is installed.
+- Optional circuit-background GRUB and login-screen variants are installed beside the defaults.
+- [REVIEW] A live boot entry "Live (nouveau, Secure Boot)". `cyberdeck-gpu` uses nouveau for that entry, and also when Secure Boot is on and the proprietary NVIDIA module does not load. 6.12 stays the default kernel.
+- [REVIEW] A CI job tries the NVIDIA 595 open modules against the trixie-backports kernel. It does not change the ISO and has not run yet.
+- [REVIEW] `docs/ENCRYPTION-PLAN.md` is a design for encryption tiers. Nothing is built.
+
 ## Beta 3.1 (v0.6.1-beta3.1)
 
 Published as the pre-release [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) on 5 December 2026 (America/Chicago). It is a Lite and a Full AMD64 image. It has been tested in QEMU only and has not been booted on real hardware. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta.

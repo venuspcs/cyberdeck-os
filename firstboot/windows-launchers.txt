@@ -1,0 +1,20 @@
+Windows game launchers (via Lutris)
+
+This shortcut installs Lutris. It does not install Battle.net, the EA app,
+Ubisoft Connect, or the Rockstar Games Launcher by themselves. Those are
+Lutris installer scripts, not packages.
+
+Open the shortcut to reach the Lutris pages. Slugs checked on lutris.net
+on 5 Dec 2026:
+
+- Battle.net: battlenet
+  https://lutris.net/games/battlenet/
+- EA app: ea-app
+  https://lutris.net/games/ea-app/
+- Ubisoft Connect: ubisoft-connect
+  https://lutris.net/games/ubisoft-connect/
+- Rockstar Games Launcher: rockstar-games-launcher
+  https://lutris.net/games/rockstar-games-launcher/
+
+Amazon Games stays in Heroic. GOG Galaxy is not included. Its Linux client
+was described as a later release.

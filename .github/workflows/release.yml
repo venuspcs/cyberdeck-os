@@ -228,6 +228,9 @@ jobs:
             notes="${GITHUB_WORKSPACE}/docs/releases/beta3.1.md"
             draft=(--draft)
           fi
+          if [ "${TAG}" = "v0.6.2-beta3.2" ]; then
+            notes="${GITHUB_WORKSPACE}/docs/releases/beta3.2.md"
+          fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
             # A rerun must not rename the release or flip it back to a draft.
             gh release edit "${TAG}" --prerelease --title "${TITLE}" --notes-file "${notes}"

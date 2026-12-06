@@ -79,6 +79,7 @@ SHA256SUMS
 # live-build logs
 lb-*.log
 build.log
+nvidia-kernel-73.log
 
 # Generated offline editions of the How-To (PDF, ZIM, ODT).
 # Markdown source stays in docs/guide/. Releases carry the built files.

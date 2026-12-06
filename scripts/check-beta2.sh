@@ -153,6 +153,9 @@ fi
 if ! "$ROOT/firstboot/cyberdeck-display-refresh" --self-test; then
 	fail=1
 fi
+if ! "$ROOT/scripts/check-installer-pages.sh"; then
+	fail=1
+fi
 if ! "$ROOT/scripts/test-nvidia-session.sh"; then
 	fail=1
 fi

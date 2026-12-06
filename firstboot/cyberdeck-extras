@@ -12,6 +12,20 @@ if ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
 	echo "offline, will try again when the network is up"
 	exit 0
 fi
+# Installer choices that were saved while offline. Same timer, then the
+# file is removed. A miss is logged and the timer tries again.
+pending=/var/lib/cyberdeck/extras-pending
+if [ -s "${pending}" ]; then
+	ids=$(tr ',\n' '  ' < "${pending}" | awk '{$1=$1; print}')
+	echo "install pending extras: ${ids}"
+	# shellcheck disable=SC2086
+	if CYBERDECK_EXTRAS_SCOPE=system /usr/sbin/cyberdeck-extras-install ${ids}; then
+		rm -f "${pending}"
+		echo "cleared extras-pending"
+	else
+		echo "extras-pending will be tried on the next run"
+	fi
+fi
 export DEBIAN_FRONTEND=noninteractive
 # shellcheck disable=SC1091
 . /usr/lib/cyberdeck/apt-source.sh
@@ -121,6 +135,10 @@ fi
 
 echo "Not in Debian 13, and no signed package is shipped: kismet, speedcrunch, foxtrotgps, briar, veracrypt."
 echo "Debian already provides rustc, cargo, and rust-analyzer. rustup is optional."
+if [ -s /var/lib/cyberdeck/extras-pending ]; then
+	echo "extras-pending remains; not marking extras done"
+	exit 0
+fi
 date -Is > "$DONE"
 if [ -f /usr/share/applications/code.desktop ]; then
 	sed -i 's/^Categories=.*/Categories=Development;IDE;TextEditor;/' /usr/share/applications/code.desktop

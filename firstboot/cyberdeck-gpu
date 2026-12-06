@@ -29,6 +29,7 @@ fi
 . "${decide}"
 
 force_x11=0
+nouveau_flag=0
 cmdline=${CYBERDECK_CMDLINE-}
 if [ -z "${CYBERDECK_CMDLINE+x}" ]; then
 	cmdline=$(cat /proc/cmdline 2>/dev/null || true)
@@ -36,6 +37,7 @@ fi
 for arg in ${cmdline}; do
 	case "${arg}" in
 		nomodeset|cyberdeck.session=x11) force_x11=1 ;;
+		cyberdeck.nouveau=1) nouveau_flag=1 ;;
 	esac
 done
 
@@ -46,6 +48,71 @@ elif command -v lspci >/dev/null 2>&1; then
 	if lspci -nn 2>/dev/null | grep -Ei 'VGA compatible controller|3D controller|Display controller' | grep -qi nvidia; then
 		nvidia=1
 	fi
+fi
+
+# Secure Boot state, read only. 1 = enabled.
+secureboot_state() {
+	if [ -n "${CYBERDECK_SECUREBOOT+x}" ]; then
+		printf '%s\n' "${CYBERDECK_SECUREBOOT}"
+		return 0
+	fi
+	if [ "${CYBERDECK_GPU_DRY:-}" = 1 ]; then
+		echo 0
+		return 0
+	fi
+	var=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+	if [ -r "${var}" ]; then
+		# 4 attribute bytes, then the value byte.
+		val=$(od -An -t u1 -j 4 -N 1 "${var}" 2>/dev/null | tr -d ' ')
+		[ "${val}" = 1 ] && { echo 1; return 0; }
+		echo 0
+		return 0
+	fi
+	if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
+		echo 1
+		return 0
+	fi
+	echo 0
+}
+
+# 1 when the proprietary module is loaded. Outside a dry run, try the core
+# module once so an unsigned module on a Secure Boot machine is detected.
+nvidia_loaded_state() {
+	if [ -n "${CYBERDECK_NVIDIA_LOADED+x}" ]; then
+		printf '%s\n' "${CYBERDECK_NVIDIA_LOADED}"
+		return 0
+	fi
+	if [ "${CYBERDECK_GPU_DRY:-}" = 1 ]; then
+		echo 1
+		return 0
+	fi
+	if [ ! -r /proc/driver/nvidia/version ]; then
+		modprobe nvidia-current 2>/dev/null || modprobe nvidia 2>/dev/null || true
+	fi
+	if [ -r /proc/driver/nvidia/version ]; then
+		echo 1
+	else
+		echo 0
+	fi
+}
+
+nouveau=0
+if [ "${nouveau_flag}" = 1 ]; then
+	cyberdeck_nouveau_plan 1 "${nvidia}" 0 1
+elif [ "${nvidia}" = 1 ] && [ "$(secureboot_state)" = 1 ]; then
+	cyberdeck_nouveau_plan 0 "${nvidia}" 1 "$(nvidia_loaded_state)"
+	if [ "${plan_nouveau}" = 1 ]; then
+		echo "cyberdeck-gpu: Secure Boot is on and the NVIDIA module did not load; using nouveau for this boot." >&2
+	fi
+else
+	plan_nouveau=0
+fi
+nouveau=${plan_nouveau}
+nvidia_present=${nvidia}
+if [ "${nouveau}" = 1 ]; then
+	# Plan and configure as a non-NVIDIA machine: no NVIDIA modules,
+	# no Xorg file that forces the nvidia driver, no glx switch.
+	nvidia=0
 fi
 
 nvidia_version=${CYBERDECK_NVIDIA_VERSION-}
@@ -97,15 +164,15 @@ if [ "${CYBERDECK_GPU_DRY:-}" != 1 ] && [ "${session}" = plasmax11 ] && [ ! -f /
 fi
 
 if [ "${CYBERDECK_GPU_DRY:-}" = 1 ]; then
-	printf 'session=%s\ndisplay=%s\nwrite_state=%s\nnvidia=%s\nversion=%s\n' \
-		"${session}" "${display_server}" "${plan_write_state}" "${nvidia}" "${nvidia_version}"
+	printf 'session=%s\ndisplay=%s\nwrite_state=%s\nnvidia=%s\nversion=%s\nnouveau=%s\n' \
+		"${session}" "${display_server}" "${plan_write_state}" "${nvidia}" "${nvidia_version}" "${nouveau}"
 	exit 0
 fi
 
 mkdir -p /etc/sddm.conf.d /var/lib/sddm /var/lib/cyberdeck /etc/modprobe.d /run/cyberdeck
 if getent passwd sddm >/dev/null 2>&1; then install -d -o sddm -g sddm /var/lib/sddm /var/lib/sddm/.config && chown -R sddm:sddm /var/lib/sddm || true; fi
-printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\n' \
-	"${session}" "${display_server}" "${nvidia}" >/run/cyberdeck/gpu.env
+printf 'SESSION=%s\nDISPLAY_SERVER=%s\nNVIDIA=%s\nNOUVEAU=%s\n' \
+	"${session}" "${display_server}" "${nvidia}" "${nouveau}" >/run/cyberdeck/gpu.env
 
 # Later file name wins when SDDM merges drop-ins.
 {
@@ -152,11 +219,25 @@ options nvidia NVreg_PreserveVideoMemoryAllocations=1 NVreg_TemporaryFilePath=/v
 options nvidia-current NVreg_PreserveVideoMemoryAllocations=1 NVreg_TemporaryFilePath=/var/tmp
 EOF
 
-# Never let nouveau bind an NVIDIA GPU. This does not name amdgpu or i915.
-cat > /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf <<'EOF'
+if [ "${nouveau}" = 1 ]; then
+	# Leave the blacklist file alone (the nouveau boot entry comments it
+	# out). Unload the proprietary modules and load nouveau with modeset
+	# on; command-line options override the file's modeset=0.
+	modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null || true
+	modprobe -r nvidia-current-drm nvidia-current-modeset nvidia-current-uvm nvidia-current 2>/dev/null || true
+	modprobe nouveau modeset=1 || echo "cyberdeck-gpu: nouveau did not load" >&2
+	# Mesa GLX for Xorg. cyberdeck-nvidia-xorg puts nvidia back with
+	# --auto on a later boot where the proprietary module loads.
+	if [ -e /usr/lib/mesa-diverted ]; then
+		update-alternatives --set glx /usr/lib/mesa-diverted >/dev/null 2>&1 || true
+	fi
+else
+	# Never let nouveau bind an NVIDIA GPU. This does not name amdgpu or i915.
+	cat > /etc/modprobe.d/cyberdeck-blacklist-nouveau.conf <<'EOF'
 blacklist nouveau
 options nouveau modeset=0
 EOF
+fi
 
 # Xorg otherwise opens simpledrm (card0, output "default", 1024x768)
 # because nvidia-drm shows up later as card1. Load it before SDDM, and
@@ -228,5 +309,5 @@ if [ "${nvidia}" = 1 ] && [ -x /usr/sbin/cyberdeck-nvidia-xorg ]; then
 	/usr/sbin/cyberdeck-nvidia-xorg || true
 fi
 
-echo "cyberdeck-gpu: nvidia=${nvidia} safe=${force_x11} session=${session} kernel=$(uname -r)"
+echo "cyberdeck-gpu: nvidia=${nvidia_present} nouveau=${nouveau} safe=${force_x11} session=${session} kernel=$(uname -r)"
 exit 0

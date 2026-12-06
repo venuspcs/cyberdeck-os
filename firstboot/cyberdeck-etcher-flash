@@ -1,0 +1,18 @@
+#!/bin/sh
+# Launch balenaEtcher on one disk image. No root command is used here.
+set -eu
+image=${1:-}
+if [ -z "${image}" ]; then
+	echo "usage: cyberdeck-etcher-flash IMAGE" >&2
+	exit 2
+fi
+for bin in /usr/bin/balena-etcher /opt/balenaEtcher/balena-etcher /usr/bin/etcher; do
+	if [ -x "${bin}" ]; then
+		exec "${bin}" "${image}"
+	fi
+done
+if command -v balena-etcher >/dev/null 2>&1; then
+	exec balena-etcher "${image}"
+fi
+echo "balenaEtcher is not installed." >&2
+exit 1

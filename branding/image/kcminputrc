@@ -1,2 +1,5 @@
 [Keyboard]
 NumLock=0
+
+[Touchpad]
+DisableWhenMousePluggedIn=true

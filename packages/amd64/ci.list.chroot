@@ -69,6 +69,7 @@ ffmpeg
 libreoffice-writer
 libreoffice-calc
 libreoffice-impress
+libreoffice-kf6
 firmware-linux
 firmware-linux-nonfree
 firmware-amd-graphics
@@ -88,6 +89,9 @@ xterm
 python3-tk
 inotify-tools
 ocean-sound-theme
+oxygen-sounds
+xinput-calibrator
+xinput
 sound-theme-freedesktop
 power-profiles-daemon
 iputils-ping

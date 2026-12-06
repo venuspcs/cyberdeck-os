@@ -107,6 +107,36 @@ out=$(dry 0 "" "" "" "")
 check dry_amd "$(printf '%s\n' "${out}" | awk -F= '/^session=/{print $2}')" "plasma"
 check dry_amd_disp "$(printf '%s\n' "${out}" | awk -F= '/^display=/{print $2}')" ""
 
+# Nouveau rule: the boot entry flag, or Secure Boot on with no loaded module.
+cyberdeck_nouveau_plan 1 1 0 1
+check nouveau_flag "${plan_nouveau}" "1"
+cyberdeck_nouveau_plan 0 1 1 0
+check nouveau_sb_unsigned "${plan_nouveau}" "1"
+cyberdeck_nouveau_plan 0 1 1 1
+check nouveau_sb_signed "${plan_nouveau}" "0"
+cyberdeck_nouveau_plan 0 1 0 0
+check nouveau_no_sb "${plan_nouveau}" "0"
+cyberdeck_nouveau_plan 0 0 1 0
+check nouveau_amd "${plan_nouveau}" "0"
+out=$(dry 1 "boot=live cyberdeck.nouveau=1" "550.163.01" "" "")
+check dry_nouveau "$(printf '%s\n' "${out}" | awk -F= '/^nouveau=/{print $2}')" "1"
+check dry_nouveau_nvidia "$(printf '%s\n' "${out}" | awk -F= '/^nvidia=/{print $2}')" "0"
+check dry_nouveau_session "$(printf '%s\n' "${out}" | awk -F= '/^session=/{print $2}')" "plasma"
+out=$(CYBERDECK_SECUREBOOT=1 CYBERDECK_NVIDIA_LOADED=0 dry 1 "quiet" "550.163.01" "" "")
+check dry_sb_unsigned "$(printf '%s\n' "${out}" | awk -F= '/^nouveau=/{print $2}')" "1"
+out=$(CYBERDECK_SECUREBOOT=1 CYBERDECK_NVIDIA_LOADED=1 dry 1 "quiet" "550.163.01" "" "")
+check dry_sb_signed "$(printf '%s\n' "${out}" | awk -F= '/^nouveau=/{print $2}')" "0"
+out=$(CYBERDECK_SECUREBOOT=0 dry 1 "quiet" "550.163.01" "" "")
+check dry_no_sb "$(printf '%s\n' "${out}" | awk -F= '/^nouveau=/{print $2}')" "0"
+check dry_no_sb_session "$(printf '%s\n' "${out}" | awk -F= '/^session=/{print $2}')" "plasmax11"
+# In nouveau mode the script must not write the forcing Xorg file or the blacklist.
+gpu_src=$(cat "${gpu}")
+# shellcheck disable=SC2016
+case "${gpu_src}" in
+	*'if [ "${nouveau}" = 1 ]; then'*) echo "ok nouveau_branch" ;;
+	*) echo "FAIL nouveau_branch" >&2; fail=1 ;;
+esac
+
 if [ "${fail}" -ne 0 ]; then
 	exit 1
 fi
