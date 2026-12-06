@@ -175,7 +175,7 @@ check_base_apps() {
 
 check_flatpak() {
 	echo "== 7. Flatpaks: system-wide only, skip if present, upgrade removes the --user duplicate"
-	mkdir -p "${tmp}/fbin" "${tmp}/home/richard" "${tmp}/fp"
+	mkdir -p "${tmp}/fbin" "${tmp}/home/user" "${tmp}/fp"
 	: > "${tmp}/fp/system"; : > "${tmp}/fp/user"
 	cat > "${tmp}/fbin/flatpak" <<'FAKE'
 #!/bin/sh
@@ -217,7 +217,7 @@ FAKE
 	has "${U}" 'flatpak uninstall --user -y --noninteractive' "upgrade removes user duplicates"
 	hasnt "${U}" 'delete-data' "upgrade keeps app data (~/.var/app)"
 	PAYDIR=${tmp}/pay; mkdir -p "${PAYDIR}/usr/share/cyberdeck"; cp "${ROOT}/branding/image/extras-catalog.txt" "${PAYDIR}/usr/share/cyberdeck/"
-	printf 'richard:x:1000:1000::%s/home/richard:/bin/bash\nroot:x:0:0::/root:/bin/bash\n' "${tmp}" > "${tmp}/passwd"
+	printf 'user:x:1000:1000::%s/home/user:/bin/bash\nroot:x:0:0::/root:/bin/bash\n' "${tmp}" > "${tmp}/passwd"
 	export CYBERDECK_PASSWD=${tmp}/passwd
 	DRY=0
 	eval "$(sed -n '/^extras_flatpak_ids() {/,/^}/p;/^dedupe_flatpaks() {/,/^}/p' "${U}")"
