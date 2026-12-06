@@ -488,6 +488,17 @@ install_windows_launcher_shortcut() {
 	fi
 }
 
+# The testing-warning answer given in the installer (ack=yes in installer-extras.conf) or at
+# an earlier Artex install (artex-ack) counts as --i-acknowledge on every edition, so the
+# first-boot timer, the upgrade and Install Extras all behave the same.
+ack_recorded() {
+	_conf=${CYBERDECK_INSTALLER_EXTRAS_CONF:-/etc/cyberdeck/installer-extras.conf}
+	if [ -f "${_conf}" ] && [ "$(awk -F= '$1=="ack"{print $2; exit}' "${_conf}")" = yes ]; then
+		return 0
+	fi
+	[ -e "${CYBERDECK_STATE_DIR:-/var/lib/cyberdeck}/artex-ack" ]
+}
+
 # Single-instance lock. Returns 1 when another run kept the lock for the whole wait.
 acquire_extras_lock() {
 	if [ -n "${CYBERDECK_EXTRAS_LOCK_HELD:-}" ] && [ -d "/proc/${CYBERDECK_EXTRAS_LOCK_HELD}" ]; then
@@ -742,6 +753,9 @@ for arg in "$@"; do
 		*) targets="${targets} ${arg}" ;;
 	esac
 done
+if [ "${ack}" -ne 1 ] && ack_recorded; then
+	ack=1
+fi
 if [ -z "${targets}" ]; then
 	echo "usage: cyberdeck-extras-install PACKAGE-or-CATEGORY" >&2
 	exit 2

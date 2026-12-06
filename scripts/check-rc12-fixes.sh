@@ -106,7 +106,38 @@ check_lock() {
 	if grep -nE 'exec .*(cyberdeck-extras-install|\$0)|pkexec .*cyberdeck-extras-install' "${X}" | grep -v '^[0-9]*:\s*#' | grep -q .; then bad "the installer re-executes itself"; else ok "the installer never re-executes itself"; fi
 }
 
+# Run cyberdeck-extras-install as "root" (fake id) in dry-run mode with a fake config.
+run_extras() { # conf-content, args...
+	printf '%s' "$1" > "${tmp}/conf"; shift
+	printf '#!/bin/sh\nif [ "$1" = -u ]; then echo 0; else /usr/bin/id "$@"; fi\n' > "${tmp}/bin/id"; chmod +x "${tmp}/bin/id"
+	: > "${tmp}/extras.log"
+	PATH=${tmp}/bin:${PATH} CYBERDECK_EXTRAS_DRY_RUN=1 CYBERDECK_EXTRAS_LOG=${tmp}/extras.log \
+		CYBERDECK_INSTALLER_EXTRAS_CONF=${tmp}/conf CYBERDECK_STATE_DIR=${tmp}/state \
+		CYBERDECK_EXTRAS_CATALOG=${ROOT}/branding/image/extras-catalog.txt "${X}" "$@" >/dev/null 2>&1
+}
+
+check_ack() {
+	echo "== 3. ack=yes / artex=yes in installer-extras.conf is honored on both editions"
+	run_extras $'ack=yes\nartex=yes\n' artex && ok "ack=yes: artex installs without --i-acknowledge on the command line" || bad "artex FAILED although ack=yes"
+	run_extras $'ack=no\nartex=yes\n' artex && bad "artex installed without any acknowledgement" || ok "no ack anywhere: artex is still refused"
+	rm -f "${tmp}/state/artex-ack"; : > "${tmp}/state/artex-ack"
+	run_extras $'ack=no\n' artex && ok "an earlier acknowledgement (artex-ack) is honored" || bad "artex-ack marker ignored"
+	rm -f "${tmp}/state/artex-ack"
+	run_extras $'artex=yes\n' gimp && ok "other extras are unaffected" || bad "gimp failed"
+	# the upgrade: same rule for both editions, artex added when artex=yes, never the old artex-ack-only test
+	has "${U}" 'confval ack' "upgrade reads ack from installer-extras.conf"
+	has "${U}" 'confval artex' "upgrade reads artex from installer-extras.conf"
+	has "${U}" '\[ "${ACK}" = 1 \] && ackflag="--i-acknowledge"' "upgrade passes --i-acknowledge when ack is recorded (Lite and Full)"
+	hasnt "${U}" '\[ -e "${STATE}/artex-ack" \] && ackflag' "the artex-ack-only flag test is gone"
+	# run the upgrade's id logic against fake files
+	STATE=${tmp}/state; CONF=${tmp}/conf
+	eval "$(sed -n '/^confval() {/p' "${U}")"
+	printf 'ack=yes\nartex=yes\n' > "${CONF}"
+	[ "$(confval ack)" = yes ] && [ "$(confval artex)" = yes ] && ok "confval parses the Lite-style conf" || bad "confval"
+}
+
 check_mok
 check_lock
+check_ack
 echo
 if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

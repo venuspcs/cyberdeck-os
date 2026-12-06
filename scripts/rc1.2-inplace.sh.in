@@ -275,6 +275,19 @@ if [ -z "${ids}" ] && [ -f "${EXTRAS_LOG}" ]; then
 	ids=$(awk '/^FAILED [A-Za-z0-9_.+-]+:/ { n=$2; sub(":", "", n); failed[n]=NR } /^installed / { ok[$2]=NR }
 		END { for (n in failed) if (!(n in ok) || ok[n] < failed[n]) print n }' "${EXTRAS_LOG}" | sort | tr '\n' ' ')
 fi
+# The installer's answers (/etc/cyberdeck/installer-extras.conf, same file on Lite and Full):
+# ack=yes is the accepted testing warning, artex=yes means Artex was chosen.
+CONF=/etc/cyberdeck/installer-extras.conf
+confval() { awk -F= -v k="$1" '$1 == k { print $2; exit }' "${CONF}" 2>/dev/null; }
+ACK=0
+{ [ "$(confval ack)" = yes ] || [ -e "${STATE}/artex-ack" ]; } && ACK=1
+if [ "$(confval artex)" = yes ] && [ ! -x /usr/bin/cyberdeck-artex-open ]; then
+	if [ "${ACK}" = 1 ]; then
+		case " ${ids} " in *" artex "*) ;; *) ids="${ids} artex"; ids=${ids# } ;; esac
+	else
+		warn "Artex was chosen in the installer but the testing warning was never accepted; open Install Extras to accept it and install Artex"
+	fi
+fi
 if [ -z "${ids}" ]; then
 	note "no failed or pending extras found"
 elif [ "${DRY}" = 1 ]; then
@@ -284,7 +297,7 @@ elif ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
 else
 	note "installing: ${ids}"
 	ackflag=""
-	[ -e "${STATE}/artex-ack" ] && ackflag="--i-acknowledge"
+	[ "${ACK}" = 1 ] && ackflag="--i-acknowledge"
 	# shellcheck disable=SC2086
 	out=$(CYBERDECK_EXTRAS_SCOPE=system /usr/sbin/cyberdeck-extras-install ${ids} ${ackflag} </dev/null 2>&1); rc=$?
 	printf '%s\n' "${out}" | tail -n 25 | sed 's/^/    /'
