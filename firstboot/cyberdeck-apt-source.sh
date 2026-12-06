@@ -78,9 +78,10 @@ Architectures: amd64
 Signed-By: /etc/apt/keyrings/google-chrome.gpg"
 }
 
-cyberdeck_extra_apt_sources() {
-	cyberdeck_clear_duplicate_sources_list
-	cyberdeck_fetch_key https://downloads.cursor.com/keys/anysphere.asc /etc/apt/keyrings/grok-bot.gpg || true
+# Grok Bot is part of the base image on Lite and Full (Lite installs it while the image is
+# built; Full through first-boot extras), so this source is also used outside extras.
+cyberdeck_grok_bot_apt_source() {
+	cyberdeck_fetch_key https://downloads.cursor.com/keys/anysphere.asc /etc/apt/keyrings/grok-bot.gpg || return 1
 	cyberdeck_ensure_apt_source grok-bot \
 		downloads.cursor.com/aptrepo \
 		"Types: deb
@@ -89,6 +90,11 @@ Suites: grok-bot
 Components: main
 Architectures: amd64
 Signed-By: /etc/apt/keyrings/grok-bot.gpg"
+}
+
+cyberdeck_extra_apt_sources() {
+	cyberdeck_clear_duplicate_sources_list
+	cyberdeck_grok_bot_apt_source || true
 	cyberdeck_brave_apt_source || true
 	cyberdeck_fetch_key https://updates.signal.org/desktop/apt/keys.asc /etc/apt/keyrings/signal-desktop.gpg || true
 	cyberdeck_ensure_apt_source signal \

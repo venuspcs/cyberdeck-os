@@ -209,6 +209,10 @@ install_file usr/sbin/cyberdeck-extras-install 0755
 install_file usr/sbin/cyberdeck-extras 0755
 install_file usr/sbin/cyberdeck-ai-tools 0755
 install_file usr/sbin/cyberdeck-artex-install 0755
+install_file usr/lib/cyberdeck/apt-source.sh 0644
+install_file usr/sbin/cyberdeck-chrome-install 0755
+install_file etc/systemd/system/cyberdeck-chrome.service 0644
+install_file etc/systemd/system/cyberdeck-chrome.timer 0644
 install_file usr/sbin/cyberdeck-secureboot-sign 0755
 install_file usr/share/applications/cyberdeck-secureboot-sign.desktop 0644
 install_file usr/sbin/cyberdeck-hwcheck 0755
@@ -312,6 +316,47 @@ else
 		else
 			warn "the extras installer stopped early; extras-pending was left as it was (details in ${EXTRAS_LOG})"
 		fi
+	fi
+fi
+
+# ---------------------------------------------------------------- base apps
+# Lite is a smaller download, not a smaller feature set. RC1.1 Lite never enabled the Chrome
+# timer and its package list had no Grok Bot, so both were missing.
+step "Base apps: Chrome and Grok Bot (and the Conky HUD, installed in the repair step)"
+if [ "${DRY}" = 1 ]; then
+	plan "enable and start cyberdeck-chrome.timer; install Google Chrome if it is missing"
+	plan "install grok-bot from its apt repository if it is missing"
+elif ! curl -fsS --max-time 20 -o /dev/null https://deb.debian.org/debian/; then
+	systemctl enable --now cyberdeck-chrome.timer >/dev/null 2>&1 || true
+	warn "no network: Chrome will install by itself when the machine is online (timer is on); Grok Bot was not installed: run this upgrade again online"
+else
+	systemctl daemon-reload 2>/dev/null || true
+	if systemctl enable --now cyberdeck-chrome.timer >/dev/null 2>&1; then
+		note "Chrome timer is on: $(systemctl list-timers cyberdeck-chrome.timer --no-legend 2>/dev/null | wc -l) timer listed"
+	else
+		warn "could not enable cyberdeck-chrome.timer"
+	fi
+	if [ -x /usr/bin/google-chrome-stable ]; then
+		note "Google Chrome is already installed"
+	else
+		note "installing Google Chrome"
+		/usr/sbin/cyberdeck-chrome-install 2>&1 | tail -n 5 | sed 's/^/    /'
+		[ -x /usr/bin/google-chrome-stable ] && note "installed Google Chrome" || warn "Chrome did not install now; the timer will retry daily"
+	fi
+	if installed_pkg grok-bot; then
+		note "grok-bot is already installed (you can delete the AppImage copy)"
+	else
+		note "installing Grok Bot"
+		# shellcheck disable=SC1091
+		. /usr/lib/cyberdeck/apt-source.sh
+		if cyberdeck_grok_bot_apt_source && apt-get update >/dev/null 2>&1 && apt-get install -y grok-bot 2>&1 | tail -n 3 | sed 's/^/    /' && installed_pkg grok-bot; then
+			note "installed grok-bot"
+		else
+			warn "grok-bot did not install; run: sudo apt-get install grok-bot"
+		fi
+	fi
+	if [ -f "/opt/Grok Bot/chrome-sandbox" ]; then
+		chown root:root "/opt/Grok Bot/chrome-sandbox"; chmod 4755 "/opt/Grok Bot/chrome-sandbox"
 	fi
 fi
 

@@ -13,6 +13,10 @@ put firstboot/cyberdeck-extras usr/sbin/cyberdeck-extras 0755
 put firstboot/cyberdeck-ai-tools usr/sbin/cyberdeck-ai-tools 0755
 put firstboot/cyberdeck-secureboot-sign usr/sbin/cyberdeck-secureboot-sign 0755
 put firstboot/cyberdeck-secureboot-sign.desktop usr/share/applications/cyberdeck-secureboot-sign.desktop 0644
+put firstboot/cyberdeck-apt-source.sh usr/lib/cyberdeck/apt-source.sh 0644
+put installer/cyberdeck-chrome-install usr/sbin/cyberdeck-chrome-install 0755
+put branding/image/cyberdeck-chrome.service etc/systemd/system/cyberdeck-chrome.service 0644
+put branding/image/cyberdeck-chrome.timer etc/systemd/system/cyberdeck-chrome.timer 0644
 put firstboot/cyberdeck-artex-install usr/sbin/cyberdeck-artex-install 0755
 put installer/cyberdeck-hwcheck usr/sbin/cyberdeck-hwcheck 0755
 put installer/nvidia-kernel-policy usr/share/cyberdeck/nvidia-kernel-policy 0644

@@ -136,8 +136,41 @@ check_ack() {
 	[ "$(confval ack)" = yes ] && [ "$(confval artex)" = yes ] && ok "confval parses the Lite-style conf" || bad "confval"
 }
 
+check_base_apps() {
+	echo "== 4-6. Lite base: Chrome timer, Grok Bot, conky-all"
+	AI=${ROOT}/installer/cyberdeck-apply-image
+	lite=$(sed -n '/^	if \[ "${profile}" = lite \]; then/,/^	else$/p' "${AI}")
+	printf '%s\n' "${lite}" | grep -q 'systemctl enable cyberdeck-chrome.timer' && ok "Lite branch enables cyberdeck-chrome.timer" || bad "Lite branch does not enable the Chrome timer"
+	printf '%s\n' "${lite}" | grep -q 'apt-get install -y grok-bot' && ok "Lite branch installs grok-bot while the image is built" || bad "Lite does not install grok-bot"
+	printf '%s\n' "${lite}" | grep -q 'did not install in the Lite image' && ok "a missing grok-bot fails the Lite build (no silent gap)" || bad "no build failure for a missing grok-bot"
+	# the units and the installer are in every image (the Lite hook enables an existing unit)
+	has "${AI}" 'cyberdeck-chrome.timer" /etc/systemd/system' "the Chrome timer unit is installed in every image"
+	has "${ROOT}/build/amd64/auto/config" 'usr/sbin/cyberdeck-chrome-install' "cyberdeck-chrome-install is in every image"
+	has "${ROOT}/firstboot/cyberdeck-apt-source.sh" '^cyberdeck_grok_bot_apt_source()' "Grok Bot apt source is its own function"
+	# grok-bot cannot be in lite.list.chroot: its repo is not in the chroot when live-build installs lists
+	hasnt "${ROOT}/packages/amd64/lite.list.chroot" '^grok-bot$' "grok-bot is installed by the Lite image hook, not the package list (repo not configured yet)"
+	# VS Code and Signal are not in Lite's base image
+	for pkg in code signal-desktop; do
+		grep -qx "${pkg}" "${ROOT}/packages/amd64/lite.list.chroot" && bad "${pkg} must not be in the Lite base" || ok "${pkg} is not in the Lite base"
+	done
+	# upgrade
+	has "${U}" 'systemctl enable --now cyberdeck-chrome.timer' "upgrade enables and starts the Chrome timer"
+	has "${U}" 'cyberdeck-chrome-install' "upgrade installs Chrome now if it is missing"
+	has "${U}" 'apt-get install -y grok-bot' "upgrade installs grok-bot if missing"
+	has "${U}" 'cyberdeck_grok_bot_apt_source' "upgrade uses the Grok Bot apt source function"
+	has "${U}" 'apt-get install -y conky-all' "upgrade installs conky-all if /usr/bin/conky is missing"
+	has "${U}" '\[ -x /usr/bin/conky \]' "upgrade checks /usr/bin/conky first"
+	for f in usr/lib/cyberdeck/apt-source.sh usr/sbin/cyberdeck-chrome-install etc/systemd/system/cyberdeck-chrome.timer etc/systemd/system/cyberdeck-chrome.service usr/sbin/cyberdeck-secureboot-sign; do
+		grep -q "${f}" "${ROOT}/scripts/build-upgrade.sh" && ok "upgrade payload carries ${f}" || bad "payload lacks ${f}"
+	done
+	for l in lite ci alpha3; do
+		grep -qx conky-all "${ROOT}/packages/amd64/${l}.list.chroot" && ok "conky-all in ${l}.list.chroot" || bad "conky-all missing from ${l}.list.chroot"
+	done
+}
+
 check_mok
 check_lock
 check_ack
+check_base_apps
 echo
 if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

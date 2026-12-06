@@ -334,6 +334,29 @@ if [ "${1:-}" = "--packages" ]; then
 		apt-get install -y --allow-downgrades firmware-mediatek || true
 		systemctl enable systemd-timesyncd.service || true
 		systemctl enable cyberdeck-lan-firewall.service || true
+		# Lite is a smaller download, not a smaller feature set: Chrome (fetched the first
+		# time the machine is online) and Grok Bot are part of the base image like on Full.
+		# RC1.1 Lite never enabled the Chrome timer, so Chrome never installed.
+		systemctl enable cyberdeck-chrome.timer || true
+		# shellcheck disable=SC1091
+		. /usr/lib/cyberdeck/apt-source.sh
+		cyberdeck_clear_duplicate_sources_list
+		if ! dpkg -s grok-bot >/dev/null 2>&1; then
+			cyberdeck_grok_bot_apt_source
+			apt-get update
+			apt-get install -y grok-bot
+			cyberdeck_grok_bot_apt_source
+		else
+			cyberdeck_grok_bot_apt_source
+		fi
+		if [ -f "/opt/Grok Bot/chrome-sandbox" ]; then
+			chown root:root "/opt/Grok Bot/chrome-sandbox"
+			chmod 4755 "/opt/Grok Bot/chrome-sandbox"
+		fi
+		if ! dpkg -s grok-bot >/dev/null 2>&1; then
+			echo "grok-bot did not install in the Lite image." >&2
+			exit 1
+		fi
 	else
 	apt-get remove -y docker.io docker-cli docker-compose docker-buildx podman-docker 2>/dev/null || true
 	apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
