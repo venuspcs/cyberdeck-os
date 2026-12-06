@@ -59,6 +59,7 @@ CYBERDECK_LSPCI_FILE=/nonexistent CYBERDECK_CPUINFO_FILE=/nonexistent "${H}" --p
 case "${policy}" in 7.3|6.12) ;; *) echo "FAIL policy value ${policy}"; fail=1 ;; esac
 # structure: image ships 6.12 only, tool never installs an -unsigned kernel, Calamares runs the step after unpackfs
 grep -q -- '-unsigned' "${H}" || { echo "FAIL unsigned guard"; fail=1; }
+grep -q "Package: .* linux-base linux-base-" "${H}" || { echo "FAIL pin must cover linux-base (7.3 PreDepends linux-base >= 4.17 from backports)"; fail=1; }
 grep -q 'cyberdeck-hwcheck.log' "${H}" || { echo "FAIL log path"; fail=1; }
 grep -q 'shellprocess@hwcheck' "${ROOT}/installer/calamares/settings.conf" || { echo "FAIL calamares step"; fail=1; }
 awk '/^  - unpackfs/ { u = NR } /shellprocess@hwcheck/ && !/^#/ { h = NR } END { exit !(u && h && h > u) }' "${ROOT}/installer/calamares/settings.conf" || { echo "FAIL hwcheck must run after unpackfs"; fail=1; }

@@ -95,6 +95,8 @@ if [ "${ROLLBACK}" = 1 ]; then
 	case "${running}" in
 		7.*|*bpo*) die "you are running ${running}. Reboot into the 6.12 entry in the GRUB menu first, then run --rollback." ;;
 	esac
+	metas=""
+	for m in linux-image-amd64 linux-headers-amd64; do installed_pkg "${m}" && metas="${metas} ${m}"; done
 	for k in $(installed_kernels); do
 		case "${k}" in
 			6.12.*) ;;
@@ -103,6 +105,8 @@ if [ "${ROLLBACK}" = 1 ]; then
 		esac
 	done
 	rm -f "${PIN}" "${STATE}/hwcheck-pending"
+	# purging the 7.x kernel also removes the metapackages that pointed at it: put them back on 6.12
+	for m in ${metas}; do installed_pkg "${m}" || apt-get install -y "${m}" 2>&1 | tail -n 1; done
 	for m in linux-image-amd64 linux-headers-amd64; do
 		if dpkg-query -W -f='${Version}' "${m}" 2>/dev/null | grep -q bpo; then
 			apt-get install -y --allow-downgrades "${m}" 2>&1 | tail -n 2

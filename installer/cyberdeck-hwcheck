@@ -359,7 +359,7 @@ if [ -z "${ALREADY}" ]; then
 	cat > "${PIN}" <<'PEOF'
 # Written by cyberdeck-hwcheck: this machine uses the backports kernel.
 # The cyberdeck-hardware pin sets backports kernels to -1; 00- sorts first.
-Package: linux-image-* linux-headers-* linux-kbuild-* linux-base-* linux-modules-* linux-binary-* linux-compiler-gcc-* linux-config-*
+Package: linux-image-* linux-headers-* linux-kbuild-* linux-base linux-base-* linux-modules-* linux-binary-* linux-compiler-gcc-* linux-config-*
 Pin: release n=trixie-backports
 Pin-Priority: 600
 PEOF
