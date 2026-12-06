@@ -1,6 +1,8 @@
 #!/bin/sh
 # Write a per-session Conky config. The label comes from os-release.
 # The battery and the network devices are detected here, never hard-coded.
+# CPU and GPU temp/usage come from cyberdeck-conky-sensors, which resolves
+# hwmon and drm devices by name so the index can change between boots.
 set -eu
 
 if [ "${1:-}" = "--single-instance-test" ]; then
@@ -69,10 +71,24 @@ for iface in "${sys}/class/net"/*; do
 	fi
 done
 
+# Prefer the packaged helper, then a copy next to this script, then the
+# per-user helper used on an already-installed system without a new ISO.
+helper=""
+if [ -x /usr/bin/cyberdeck-conky-sensors ]; then
+	helper=/usr/bin/cyberdeck-conky-sensors
+else
+	here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+	if [ -x "${here}/cyberdeck-conky-sensors" ]; then
+		helper="${here}/cyberdeck-conky-sensors"
+	elif [ -x "${XDG_CONFIG_HOME:-${HOME}/.config}/conky/cyberdeck-sensors" ]; then
+		helper="${XDG_CONFIG_HOME:-${HOME}/.config}/conky/cyberdeck-sensors"
+	fi
+fi
+
 out=${XDG_CONFIG_HOME:-${HOME}/.config}/cyberdeck/conky.conf
 mkdir -p "$(dirname "${out}")"
 {
-	cat <<'EOF'
+	cat <<'CONF'
 conky.config = {
     alignment = 'top_right',
     background = false,
@@ -107,10 +123,17 @@ conky.config = {
     use_xft = true,
 }
 conky.text = [[
-EOF
+CONF
 	printf '${color #8fd0c6}%s${color}\n' "${pretty}"
 	printf '%s\n' 'CPU ${cpu}%  ${cpubar 8}'
-	printf '%s\n' 'Temp ${acpitemp}°C'
+	if [ -n "${helper}" ]; then
+		printf 'CPU Temp ${execi 2 %s cpu-temp}°C\n' "${helper}"
+		printf 'GPU ${execi 2 %s gpu-usage}%%  ${execibar 2 8 %s gpu-usage}\n' "${helper}" "${helper}"
+		printf 'GPU Temp ${execi 2 %s gpu-temp}°C\n' "${helper}"
+		printf 'VRAM ${execi 2 %s gpu-vram}\n' "${helper}"
+	else
+		printf '%s\n' 'Temp ${acpitemp}°C'
+	fi
 	if [ -n "${bat}" ]; then
 		printf 'Battery ${battery_percent %s}%% ${battery_bar 8 %s}\n' "${bat}" "${bat}"
 	fi
@@ -136,6 +159,18 @@ if [ "${1:-}" = "--print" ] || [ "${1:-}" = "--self-test" ]; then
 		grep -q 'BAT1' "${out}" || fail=1
 		grep -q 'enp1s0' "${out}" || fail=1
 		grep -q 'wlp2s0' "${out}" || fail=1
+		grep -q 'CPU ${cpu}%  ${cpubar 8}' "${out}" || fail=1
+		if [ -n "${helper}" ]; then
+			grep -q "CPU Temp \${execi 2 ${helper} cpu-temp}" "${out}" || fail=1
+			grep -q "GPU \${execi 2 ${helper} gpu-usage}%  \${execibar 2 8 ${helper} gpu-usage}" "${out}" || fail=1
+			grep -q "GPU Temp \${execi 2 ${helper} gpu-temp}" "${out}" || fail=1
+			grep -q "VRAM \${execi 2 ${helper} gpu-vram}" "${out}" || fail=1
+			if grep -q 'Temp \${acpitemp}' "${out}"; then
+				fail=1
+			fi
+		else
+			grep -q 'Temp ${acpitemp}' "${out}" || fail=1
+		fi
 		if [ "${fail}" -ne 0 ]; then
 			echo "conky session self-test failed" >&2
 			exit 1

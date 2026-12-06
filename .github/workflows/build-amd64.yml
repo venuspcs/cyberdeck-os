@@ -88,6 +88,7 @@ jobs:
 
       - name: Desktop and installer script self-tests
         run: |
+          firstboot/cyberdeck-conky-sensors --self-test
           firstboot/cyberdeck-conky-session --self-test
           firstboot/cyberdeck-conky-session --single-instance-test
           scripts/check-ksmserverrc.sh --self-test
