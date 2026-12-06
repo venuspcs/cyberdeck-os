@@ -85,6 +85,8 @@ jobs:
           python3 scripts/check-calamares-bootloader.py
           python3 scripts/calamares-bootloader-module.py --self-test
           scripts/check-calamares-extras-path.sh --self-test
+          scripts/check-calamares-instances.sh --self-test
+          scripts/check-calamares-instances.sh --source
 
       - name: Desktop and installer script self-tests
         run: |
@@ -135,6 +137,21 @@ jobs:
           iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
           sudo chmod 644 "${iso}"
           scripts/qemu-iso-boot.sh "${iso}"
+
+      - name: Built image Calamares check
+        run: |
+          # The ISO's own /etc/calamares must have one distinct config per page.
+          iso=$(find build/amd64 -maxdepth 1 -name '*.iso' | head -n 1)
+          rm -rf /tmp/iso-calamares
+          mkdir -p /tmp/iso-calamares
+          sq=$(xorriso -indev "${iso}" -find / -name '*.squashfs' 2>/dev/null | grep -o '/[^ ]*\.squashfs' | head -n 1)
+          test -n "${sq}"
+          sudo xorriso -osirrox on -indev "${iso}" -extract "${sq}" /tmp/iso-fs.squashfs
+          sudo unsquashfs -no-progress -d /tmp/iso-calamares/root /tmp/iso-fs.squashfs etc/calamares usr/lib/calamares
+          sudo rm -f /tmp/iso-fs.squashfs
+          scripts/check-calamares-instances.sh /tmp/iso-calamares/root
+          scripts/check-calamares-extras-path.sh /tmp/iso-calamares/root
+          ls /tmp/iso-calamares/root/etc/calamares/modules
 
       - name: Checksum
         run: |
