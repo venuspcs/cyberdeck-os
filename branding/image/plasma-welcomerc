@@ -1,5 +1,5 @@
 [General]
-CustomIntroText=Cyberdeck OS Beta 3.2. The live user is cyberdeck, password cyberdeck.
+CustomIntroText=Cyberdeck OS Release Candidate 1. The live user is cyberdeck, password cyberdeck.
 CustomIntroIcon=file:///usr/share/cyberdeck/branding/logo.png
 CustomIntroIconLink=https://github.com/venuspcs/cyberdeck-os
 CustomIntroIconCaption=Cyberdeck OS

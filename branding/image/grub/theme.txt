@@ -19,7 +19,7 @@ terminal-font: "Unifont Regular 16"
 }
 
 + label {
-    text = "Beta 3.2"
+    text = "RC1"
     left = 0
     top = 6%+28
     width = 100%

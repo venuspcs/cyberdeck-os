@@ -94,7 +94,7 @@ sddm-theme-breeze
 qtwayland5
 hunspell-en-us
 
-# Beta 3.1, every ISO.
+# Release Candidate 1, every ISO.
 lm-sensors
 memtest86+
 iio-sensor-proxy
