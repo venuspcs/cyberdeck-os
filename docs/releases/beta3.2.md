@@ -20,6 +20,11 @@ Download every part and `SHA256SUMS` from [v0.6.2-beta3.2](https://github.com/ve
 
 Join a set with `cat cyberdeck-os-amd64-full.hybrid.iso.part-* > cyberdeck-os-amd64-full.hybrid.iso` (use `lite` for the other image). Then `sha256sum -c --ignore-missing SHA256SUMS`. `--ignore-missing` is there because `SHA256SUMS` lists both images. Every line you have should say `OK`. Do not write the USB if a line says `FAILED`.
 
+Joined checksums:
+
+- Full: `c5f93c57a5febcc4f4b75bc46147f263927cb5f61b56c6145f4c0d9146fd93aa`
+- Lite: `6fac7f9e8c053fe10af5ac19e5c532cf08ec921574d14732487e927abab89a26`
+
 ## Before you write a USB
 
 The hardware checklist for this build is in `docs/BETA3.2.md` in this tag. Every line on it is marked not tested.

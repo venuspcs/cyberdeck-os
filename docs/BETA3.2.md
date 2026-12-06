@@ -1,12 +1,12 @@
 # Cyberdeck OS Beta 3.2 — kernel and NVIDIA
 
-Nothing in this branch has been booted. No ISO was built here, QEMU was not run, and no machine below has been tried. A source check is not a hardware result.
+This is the checklist for the published pre-release [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). The image has been built and checked in CI only. It has not been tested on real hardware. A CI result is not a hardware result.
 
 ## Kernel
 
 The image default stays the Debian 13 kernel, 6.12. GRUB still highlights that entry (`set default=0` in the live boot hook). The 7.x kernel is not added by this change.
 
-`scripts/test-nvidia-kernel.sh` and the `nvidia-kernel-73` CI job try to build `nvidia-kernel-open-dkms` 595.112.13 against `linux-headers-amd64` from trixie-backports. That job does not change the ISO. It was not run on the machine that wrote this note, because that machine had no root for the build. A skip is not a pass, and the absence of a compiler error here is not a result. Do not put 7.x or the 595 modules in the image until that job's log says PASS and the maintainer has tried the result.
+`scripts/test-nvidia-kernel.sh` and the `nvidia-kernel-73` CI job try to build `nvidia-kernel-open-dkms` 595.112.13 against `linux-headers-amd64` from trixie-backports. That job does not change the ISO. The job passed for this published pre-release. A CI pass is not a hardware result. Do not treat 7.x or the 595 modules as part of the image, and do not treat them as confirmed on real hardware.
 
 `installer/cyberdeck-nvidia-kernel-73` stays an opt-in. It is not selected by the installer.
 
