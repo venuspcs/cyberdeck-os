@@ -79,9 +79,9 @@ grep -qx oxygen-sounds "$here/lite.list.chroot"
 grep -qx ocean-sound-theme "$here/ci.list.chroot"
 grep -qx sound-theme-freedesktop "$here/ci.list.chroot"
 grep -q 'dialout' "$root/installer/calamares/modules/users.conf"
-# fetch-aime-flatpak.sh adds an AIME.flatpak symlink next to the bundle.
-# Picking the symlink copied the bundle under the wrong name.
-grep -q "aime-flatpak\" -maxdepth 1 -type f -name '\*.flatpak'" "$cfg_file" || { echo 'AIME bundle lookup must skip the symlink' >&2; exit 1; }
+# AIME is not bundled in the ISO; it installs through Install Extras.
+grep -q 'aime-flatpak' "$root/branding/image/extras-catalog.txt" || { echo 'AIME must be an Install Extras option' >&2; exit 1; }
+if grep -q 'AIME-SHA256SUMS' "$cfg_file"; then echo 'AIME must not be bundled in the ISO config' >&2; exit 1; fi
 grep -q 'packagechooser' "$root/installer/calamares/settings.conf"
 grep -q 'default: artex' "$root/installer/calamares/modules/packagechooser.conf"
 grep -q 'For Testing Purposes Only' "$root/installer/calamares/modules/cyberdeckextras/main.py"

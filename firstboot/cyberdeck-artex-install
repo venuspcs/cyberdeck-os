@@ -103,11 +103,24 @@ if [ -n "${need}" ]; then
 	apt-get install -y ${need}
 fi
 
+retry_net() {
+	_n=0
+	while :; do
+		if "$@"; then return 0; fi
+		_n=$((_n + 1))
+		[ "${_n}" -ge 3 ] && break
+		echo "Network problem reaching GitHub. Retrying (${_n}/3)..." >&2
+		sleep 5
+	done
+	echo "Network problem: could not reach GitHub after 3 tries. Check your connection and run this again later." >&2
+	return 1
+}
+
 mkdir -p /var/lib/cyberdeck
 printf '%s\n' acknowledged > "${ack}"
 dest=/opt/artex
 rm -rf "${dest}"
-git clone --depth 1 https://github.com/BaaRai/ARTEX.git "${dest}"
+retry_net timeout 300 git clone --depth 1 https://github.com/BaaRai/ARTEX.git "${dest}"
 if ! grep -q 'AGPL' "${dest}/LICENSE"; then
 	echo "Upstream LICENSE is not AGPL. Not installing." >&2
 	rm -rf "${dest}"

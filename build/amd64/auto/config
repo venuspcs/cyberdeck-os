@@ -183,33 +183,6 @@ cp "${ROOT}/dashboard/TODO-dashboard.txt" config/includes.chroot_after_packages/
 rm -rf config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck/branding
 cp -a "${ROOT}/branding/image/." config/includes.chroot_after_packages/usr/share/cyberdeck/branding/
-rm -f config/includes.chroot_after_packages/usr/share/cyberdeck/*.flatpak \
-	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS \
-	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-VERSION \
-	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SOURCE-SHA \
-	config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-RUN-ID
-if [ "${PROFILE}" = full ]; then
-	aime_fp=$(find "${ROOT}/build/amd64/aime-flatpak" -maxdepth 1 -type f -name '*.flatpak' -print -quit)
-	if [ -z "${aime_fp}" ]; then
-		echo "Full image needs the published AIME bundle. Run scripts/fetch-aime-flatpak.sh." >&2
-		exit 1
-	fi
-	install -m 0644 "${aime_fp}" "config/includes.chroot_after_packages/usr/share/cyberdeck/$(basename "${aime_fp}")"
-	install -m 0644 "${ROOT}/build/amd64/aime-flatpak/SHA256SUMS" \
-		config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SHA256SUMS
-	if [ -f "${ROOT}/build/amd64/aime-flatpak/VERSION" ]; then
-		install -m 0644 "${ROOT}/build/amd64/aime-flatpak/VERSION" \
-			config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-VERSION
-	fi
-	if [ -f "${ROOT}/build/amd64/aime-flatpak/SOURCE-SHA" ]; then
-		install -m 0644 "${ROOT}/build/amd64/aime-flatpak/SOURCE-SHA" \
-			config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-SOURCE-SHA
-	fi
-	if [ -f "${ROOT}/build/amd64/aime-flatpak/RUN-ID" ]; then
-		install -m 0644 "${ROOT}/build/amd64/aime-flatpak/RUN-ID" \
-			config/includes.chroot_after_packages/usr/share/cyberdeck/AIME-RUN-ID
-	fi
-fi
 cp "${ROOT}/installer/cyberdeck-apply-image" config/includes.chroot_after_packages/usr/sbin/cyberdeck-apply-image
 cp "${ROOT}/installer/cyberdeck-debrand" config/includes.chroot_after_packages/usr/sbin/cyberdeck-debrand
 cp "${ROOT}/installer/cyberdeck-nvidia-kernel-73" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-kernel-73

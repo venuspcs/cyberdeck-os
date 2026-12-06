@@ -122,13 +122,6 @@ jobs:
           firstboot/cyberdeck-extras-gui --self-test
           installer/cyberdeck-debrand --self-test
 
-      - name: Fetch the latest published AIME Flatpak for the full image
-        if: matrix.profile == 'full'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          chmod +x scripts/fetch-aime-flatpak.sh
-          scripts/fetch-aime-flatpak.sh
 
       - name: Build ISO
         env:

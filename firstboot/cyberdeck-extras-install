@@ -43,6 +43,23 @@ run_cmd() {
 	"$@"
 }
 
+# runuser does not accept "#<uid>"; it needs a user name. Resolve the
+# desktop user's name from the uid (getent), then SUDO_USER, then loginctl.
+run_as_desktop_user() {
+	_u=$1
+	shift
+	_n=$(getent passwd "${_u}" 2>/dev/null | cut -d: -f1)
+	[ -n "${_n}" ] || _n=${SUDO_USER:-}
+	if [ -z "${_n}" ] && command -v loginctl >/dev/null 2>&1; then
+		_n=$(loginctl list-users --no-legend 2>/dev/null | awk -v u="${_u}" '$1==u{print $2; exit}')
+	fi
+	if [ -z "${_n}" ]; then
+		echo "Could not resolve the desktop user name for uid ${_u}." >&2
+		return 1
+	fi
+	run_cmd runuser -u "${_n}" -- "$@"
+}
+
 flatpak_as_user() {
 	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
 	if [ "${scope}" = system ] || [ "$(id -u)" -ne 0 ]; then
@@ -58,11 +75,7 @@ flatpak_as_user() {
 		echo "runuser is required to install a user Flatpak from pkexec" >&2
 		return 1
 	fi
-	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
-		run_cmd runuser -u "#${uid}" -- "$@"
-		return
-	fi
-	runuser -u "#${uid}" -- "$@"
+	run_as_desktop_user "${uid}" "$@"
 }
 
 install_requires() {
@@ -196,7 +209,7 @@ install_binary_deb() {
 	uid=${PKEXEC_UID:-${SUDO_UID:-}}
 	if [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ] && command -v runuser >/dev/null 2>&1; then
 		chown "${uid}" "${work}"
-		runuser -u "#${uid}" -- curl -fsSL -o "${file}" "${url}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${file}" "${url}"
 	else
 		curl -fsSL -o "${file}" "${url}"
 	fi
@@ -240,6 +253,85 @@ install_apt_source() {
 	run_cmd apt-get install -y "$@"
 }
 
+AIME_REPO="${AIME_REPO:-venuspcs/cyberdeck-os}"
+
+# Reads releases JSON on stdin, prints: <tag> <flatpak_url> <sha256sums_url>
+aime_pick_release() {
+	python3 -c '
+import json, sys
+rels = json.load(sys.stdin)
+def ok(r):
+    return str(r.get("tag_name","")).startswith("aime-v") and not r.get("draft") and not r.get("prerelease")
+cand = [r for r in rels if ok(r)]
+if not cand:
+    sys.exit(1)
+r = cand[0]
+fp = next((a["browser_download_url"] for a in r.get("assets",[]) if a["name"].endswith(".flatpak")), "")
+sums = next((a["browser_download_url"] for a in r.get("assets",[]) if a["name"]=="SHA256SUMS"), "")
+if not fp or not sums:
+    sys.exit(1)
+print(r["tag_name"], fp, sums)
+'
+}
+# AIME is not shipped in the ISO. This installs the newest published AIME
+# release (newest non-draft, non-prerelease aime-v*) and verifies its sha256
+# against the SHA256SUMS published with that release. No pinned version.
+# Uses only curl and python3, so it works on an installed machine with no gh.
+install_aime() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN curl https://api.github.com/repos/%s/releases\n' "${AIME_REPO}"
+		printf 'RUN sha256sum -c SHA256SUMS\n'
+		printf 'RUN flatpak install AIME (scope %s)\n' "${CYBERDECK_EXTRAS_SCOPE:-user}"
+		return 0
+	fi
+	api="https://api.github.com/repos/${AIME_REPO}/releases?per_page=40"
+	json=$(curl -fsSL -H 'Accept: application/vnd.github+json' "${api}") || {
+		echo "Could not reach GitHub to find the newest AIME release." >&2
+		return 1
+	}
+	# shellcheck disable=SC2046
+	set -- $(printf '%s' "${json}" | aime_pick_release) || {
+		echo "No published AIME release (aime-v*) with a .flatpak and SHA256SUMS was found." >&2
+		return 1
+	}
+	if [ "$#" -lt 3 ]; then
+		echo "No published AIME release (aime-v*) was found." >&2
+		return 1
+	fi
+	tag=$1; fp_url=$2; sums_url=$3
+	echo "Installing AIME ${tag}"
+	work=$(mktemp -d)
+	base=$(basename "${fp_url}")
+	uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ] && command -v runuser >/dev/null 2>&1; then
+		chown "${uid}" "${work}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${work}/${base}" "${fp_url}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${work}/SHA256SUMS" "${sums_url}"
+	else
+		curl -fsSL -o "${work}/${base}" "${fp_url}"
+		curl -fsSL -o "${work}/SHA256SUMS" "${sums_url}"
+	fi
+	if ! ( cd "${work}" && grep -F "${base}" SHA256SUMS | sha256sum -c - ); then
+		echo "AIME checksum did not match. Nothing was installed." >&2
+		rm -rf "${work}"
+		return 1
+	fi
+	echo "checksum verified for AIME ${tag}"
+	ensure_flatpak
+	scope=${CYBERDECK_EXTRAS_SCOPE:-user}
+	case "${scope}" in
+		system)
+			flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+			flatpak install -y --system --noninteractive "${work}/${base}"
+			;;
+		*)
+			flatpak_as_user flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+			flatpak_as_user flatpak install -y --user --noninteractive "${work}/${base}"
+			;;
+	esac
+	rm -rf "${work}"
+}
+
 install_pkg() {
 	pkg=$1
 	method=$(cyberdeck_catalog_field "${pkg}" method) || {
@@ -266,6 +358,7 @@ install_pkg() {
 			install_apt_source ${source}
 			;;
 		flatpak) install_flatpak "${source}" ;;
+		aime-flatpak) install_aime ;;
 		binary-deb) install_binary_deb "${source}" "${pkg}" ;;
 		preset)
 			echo "preset ${pkg} is recorded by the installer and is not a package"
@@ -367,7 +460,7 @@ pkg_needs_root() {
 	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
 	case "${method}" in
 		existing|apt|binary-deb) return 0 ;;
-		flatpak) have_flatpak || return 0 ;;
+		flatpak|aime-flatpak) have_flatpak || return 0 ;;
 	esac
 	case "${reqs}" in
 		*apt:*) return 0 ;;
@@ -583,6 +676,22 @@ PY
 	fi
 	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
 	rm -rf "${tmp}"
+	# AIME via Install Extras: dry run shows the fetch, verify and install.
+	export CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt"
+	export CYBERDECK_EXTRAS_DRY_RUN=1
+	export CYBERDECK_EXTRAS_SCOPE=user
+	aimeout=$(install_pkg aime)
+	printf '%s\n' "${aimeout}" | grep -q 'api.github.com/repos/venuspcs/cyberdeck-os/releases'
+	printf '%s\n' "${aimeout}" | grep -q 'sha256sum -c SHA256SUMS'
+	printf '%s\n' "${aimeout}" | grep -q 'flatpak install AIME'
+	# The release picker takes the newest non-draft, non-prerelease aime-v*.
+	pick=$(printf '%s' '[{"tag_name":"v0.7.0-rc1","draft":false,"prerelease":true,"assets":[]},{"tag_name":"aime-v1.0.11","draft":true,"prerelease":false,"assets":[{"name":"AIME-aime-v1.0.11-x86_64.flatpak","browser_download_url":"https://x/f"},{"name":"SHA256SUMS","browser_download_url":"https://x/s"}]},{"tag_name":"aime-v1.0.10","draft":false,"prerelease":false,"assets":[{"name":"AIME-aime-v1.0.10-x86_64.flatpak","browser_download_url":"https://x/f10"},{"name":"SHA256SUMS","browser_download_url":"https://x/s10"}]}]' | aime_pick_release)
+	set -- ${pick}
+	[ "$1" = "aime-v1.0.10" ] || { echo "aime picker chose $1, expected aime-v1.0.10" >&2; exit 1; }
+	# Toolkit installs through apt with the whole tool list.
+	tk=$(install_pkg cyberdeck-toolkit)
+	printf '%s\n' "${tk}" | grep -q 'apt-get install -y nmap'
+	printf '%s\n' "${tk}" | grep -q 'testdisk'
 	echo "extras install self-test passed"
 	exit 0
 fi
