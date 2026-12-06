@@ -229,10 +229,30 @@ FAKE
 	grep -qx com.usebottles.bottles "${FP}/user" && ok "a user-only cataloged app (no system copy) is kept" || bad "user-only Bottles was removed"
 }
 
+check_aime() {
+	echo "== 9. AIME: newest aime-v* by version, system-wide only"
+	eval "$(sed -n '/^aime_pick_release() {/,/^}/p' "${X}")"
+	rel() { printf '{"tag_name":"%s","draft":false,"prerelease":false,"assets":[{"name":"A.flatpak","browser_download_url":"https://x/%s.flatpak"},{"name":"SHA256SUMS","browser_download_url":"https://x/%s.sums"}]}' "$1" "$1" "$1"; }
+	# API order puts 1.0.9 first (as seen on real hardware)
+	got=$(printf '[%s,%s,%s]' "$(rel aime-v1.0.9)" "$(rel aime-v1.0.10)" "$(rel aime-v1.0.2)" | aime_pick_release)
+	[ "${got%% *}" = aime-v1.0.10 ] && ok "1.0.10 beats 1.0.9 and 1.0.2 whatever the API order" || bad "picked: ${got}"
+	got=$(printf '[%s]\n[%s]' "$(rel aime-v1.0.9)" "$(rel aime-v1.1.0)" | aime_pick_release)
+	[ "${got%% *}" = aime-v1.1.0 ] && ok "works across several API pages" || bad "multi-page: ${got}"
+	got=$(printf '[%s,{"tag_name":"aime-v2.0.0","draft":true,"prerelease":false,"assets":[]},{"tag_name":"aime-v3.0.0","draft":false,"prerelease":true,"assets":[]}]' "$(rel aime-v1.0.9)" | aime_pick_release)
+	[ "${got%% *}" = aime-v1.0.9 ] && ok "drafts, prereleases and asset-less releases are skipped" || bad "skip rules: ${got}"
+	printf '[]' | aime_pick_release >/dev/null 2>&1 && bad "empty list must fail" || ok "no release -> failure (nothing installed)"
+	has "${X}" 'per_page=100&page=' "install_aime reads several API pages"
+	has "${X}" 'aime-version' "the installed AIME tag is recorded so an older one is replaced"
+	has "${X}" 'flatpak uninstall --system -y --noninteractive io.github.venuspcs.AIME' "an older AIME is replaced (data kept)"
+	has "${X}" 'flatpak install -y --system --noninteractive "${work}/${base}"' "AIME installs --system"
+	has "${U}" 'ids="${ids} aime"' "upgrade refreshes an installed AIME to the newest release"
+}
+
 check_mok
 check_lock
 check_ack
 check_base_apps
 check_flatpak
+check_aime
 echo
 if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

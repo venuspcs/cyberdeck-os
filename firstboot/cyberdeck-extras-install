@@ -295,21 +295,40 @@ install_apt_source() {
 
 AIME_REPO="${AIME_REPO:-venuspcs/cyberdeck-os}"
 
-# Reads releases JSON on stdin, prints: <tag> <flatpak_url> <sha256sums_url>
+# Reads releases JSON on stdin (one or more concatenated API pages), prints:
+# <tag> <flatpak_url> <sha256sums_url>
+# The newest aime-v* release is the highest VERSION, not the first one the API lists (the API
+# orders by creation date, so a re-cut older version can come first: RC1.1 installed 1.0.9
+# while 1.0.10 was published). Drafts, prereleases and releases without both assets are skipped.
 aime_pick_release() {
 	python3 -c '
-import json, sys
-rels = json.load(sys.stdin)
+import json, re, sys
+text = sys.stdin.read()
+dec = json.JSONDecoder()
+rels, i = [], 0
+while i < len(text):
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i >= len(text):
+        break
+    page, i = dec.raw_decode(text, i)
+    rels.extend(page if isinstance(page, list) else [])
 def ok(r):
     return str(r.get("tag_name","")).startswith("aime-v") and not r.get("draft") and not r.get("prerelease")
-cand = [r for r in rels if ok(r)]
+def assets(r):
+    fp = next((a["browser_download_url"] for a in r.get("assets",[]) if a["name"].endswith(".flatpak")), "")
+    sums = next((a["browser_download_url"] for a in r.get("assets",[]) if a["name"]=="SHA256SUMS"), "")
+    return fp, sums
+def key(r):
+    tag = r["tag_name"][len("aime-v"):]
+    nums = tuple(int(n) for n in re.findall(r"\d+", tag))
+    plain = 1 if re.fullmatch(r"\d+(\.\d+)*", tag) else 0
+    return (nums, plain)
+cand = [r for r in rels if ok(r) and all(assets(r))]
 if not cand:
     sys.exit(1)
-r = cand[0]
-fp = next((a["browser_download_url"] for a in r.get("assets",[]) if a["name"].endswith(".flatpak")), "")
-sums = next((a["browser_download_url"] for a in r.get("assets",[]) if a["name"]=="SHA256SUMS"), "")
-if not fp or not sums:
-    sys.exit(1)
+r = max(cand, key=key)
+fp, sums = assets(r)
 print(r["tag_name"], fp, sums)
 '
 }
@@ -324,11 +343,18 @@ install_aime() {
 		printf 'RUN flatpak install AIME (scope system)\n' 
 		return 0
 	fi
-	api="https://api.github.com/repos/${AIME_REPO}/releases?per_page=40"
-	json=$(curl -fsSL -H 'Accept: application/vnd.github+json' "${api}") || {
-		echo "Could not reach GitHub to find the newest AIME release." >&2
-		return 1
-	}
+	# Up to three pages of 100, so aime-v* releases are found however many other releases exist.
+	json=""
+	for page in 1 2 3; do
+		api="https://api.github.com/repos/${AIME_REPO}/releases?per_page=100&page=${page}"
+		pj=$(curl -fsSL -H 'Accept: application/vnd.github+json' "${api}") || {
+			[ "${page}" = 1 ] || break
+			echo "Could not reach GitHub to find the newest AIME release." >&2
+			return 1
+		}
+		json="${json}${pj}"
+		[ "$(printf '%s' "${pj}" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)" -ge 100 ] || break
+	done
 	# shellcheck disable=SC2046
 	set -- $(printf '%s' "${json}" | aime_pick_release) || {
 		echo "No published AIME release (aime-v*) with a .flatpak and SHA256SUMS was found." >&2
@@ -359,7 +385,21 @@ install_aime() {
 	echo "checksum verified for AIME ${tag}"
 	ensure_flatpak
 	flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+	# The release tag that is installed is recorded, because flatpak will not replace an
+	# installed app with a bundle. A different (older) tag is uninstalled first; the app's
+	# data in ~/.var/app is kept.
+	vfile=${CYBERDECK_STATE_DIR:-/var/lib/cyberdeck}/aime-version
+	if flatpak info --system io.github.venuspcs.AIME >/dev/null 2>&1; then
+		if [ "$(cat "${vfile}" 2>/dev/null || true)" = "${tag}" ]; then
+			echo "note: AIME ${tag} is already installed, nothing to do"
+			rm -rf "${work}"
+			return 0
+		fi
+		echo "Replacing the installed AIME with ${tag} (your AIME data is kept)"
+		flatpak uninstall --system -y --noninteractive io.github.venuspcs.AIME || true
+	fi
 	flatpak_install_ok flatpak install -y --system --noninteractive "${work}/${base}"
+	mkdir -p "$(dirname "${vfile}")" && printf '%s\n' "${tag}" > "${vfile}" || true
 	rm -rf "${work}"
 }
 
@@ -734,6 +774,13 @@ PY
 	pick=$(printf '%s' '[{"tag_name":"v0.7.0-rc1","draft":false,"prerelease":true,"assets":[]},{"tag_name":"aime-v1.0.11","draft":true,"prerelease":false,"assets":[{"name":"AIME-aime-v1.0.11-x86_64.flatpak","browser_download_url":"https://x/f"},{"name":"SHA256SUMS","browser_download_url":"https://x/s"}]},{"tag_name":"aime-v1.0.10","draft":false,"prerelease":false,"assets":[{"name":"AIME-aime-v1.0.10-x86_64.flatpak","browser_download_url":"https://x/f10"},{"name":"SHA256SUMS","browser_download_url":"https://x/s10"}]}]' | aime_pick_release)
 	set -- ${pick}
 	[ "$1" = "aime-v1.0.10" ] || { echo "aime picker chose $1, expected aime-v1.0.10" >&2; exit 1; }
+	# Highest version wins even when the API lists an older one first (RC1.1 installed 1.0.9
+	# although 1.0.10 was published), across several pages, skipping releases with no assets.
+	rel() { printf '{"tag_name":"%s","draft":false,"prerelease":false,"assets":[{"name":"A-%s.flatpak","browser_download_url":"https://x/%s"},{"name":"SHA256SUMS","browser_download_url":"https://x/s%s"}]}' "$1" "$1" "$1" "$1"; }
+	pick=$( { printf '[%s,%s]' "$(rel aime-v1.0.9)" "$(rel aime-v1.0.10)"; printf '[%s,{"tag_name":"aime-v1.0.12","draft":false,"prerelease":false,"assets":[]}]' "$(rel aime-v1.0.8)"; } | aime_pick_release)
+	set -- ${pick}
+	[ "$1" = "aime-v1.0.10" ] || { echo "aime picker chose $1 (API order?), expected aime-v1.0.10" >&2; exit 1; }
+	[ "$2" = "https://x/aime-v1.0.10" ] || { echo "aime picker took the wrong asset: $2" >&2; exit 1; }
 	# Toolkit installs through apt with the whole tool list.
 	tk=$(install_pkg cyberdeck-toolkit)
 	printf '%s\n' "${tk}" | grep -q 'apt-get install -y nmap'

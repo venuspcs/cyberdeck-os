@@ -292,6 +292,10 @@ if [ "$(confval artex)" = yes ] && [ ! -x /usr/bin/cyberdeck-artex-open ]; then
 		warn "Artex was chosen in the installer but the testing warning was never accepted; open Install Extras to accept it and install Artex"
 	fi
 fi
+# AIME: RC1.1 installed 1.0.9 although 1.0.10 was published. Refresh it to the newest release.
+if flatpak info --system io.github.venuspcs.AIME >/dev/null 2>&1; then
+	case " ${ids} " in *" aime "*) ;; *) ids="${ids} aime"; ids=${ids# } ;; esac
+fi
 if [ -z "${ids}" ]; then
 	note "no failed or pending extras found"
 elif [ "${DRY}" = 1 ]; then
