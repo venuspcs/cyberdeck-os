@@ -169,6 +169,9 @@ jobs:
           # Lite used to ship the Conky HUD scripts without the conky package.
           sudo unsquashfs -no-progress -d "${work}/root" "${work}/fs.squashfs" usr/bin/conky >/dev/null 2>&1 || true
           sudo rm -f "${work}/fs.squashfs"
+          # unsquashfs runs as root and restores root-only directory modes.
+          # The runner has to own the extract or ls dies before any assertion.
+          sudo chown -R "$(id -u):$(id -g)" "${work}/root"
           ls "${work}/root/etc/calamares/modules"
           test -x "${work}/root/usr/bin/conky" || { echo "this image is missing /usr/bin/conky (Lite and Full must ship conky-all)"; exit 1; }
           scripts/check-calamares-instances.sh "${work}/root"
