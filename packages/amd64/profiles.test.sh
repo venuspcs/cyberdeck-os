@@ -8,6 +8,7 @@ lite=$(cat "$here/lite.list.chroot")
 full=$(cat "$here/full.list.chroot")
 boot=$(cat "$here/boot.list.chroot")
 cfg=$(cat "$root/build/amd64/auto/config")
+cfg_file="$root/build/amd64/auto/config"
 
 for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde plasma-systemmonitor maliit-keyboard iproute2 systemd-zram-generator calamares; do
 	printf '%s\n' "$lite" | grep -qx "$name"
@@ -17,6 +18,12 @@ if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|libreoffice|vlc|flat
 	exit 1
 fi
 printf '%s\n' "$full" | grep -qx libreoffice
+printf '%s\n' "$full" | grep -qx libreoffice-kf6
+printf '%s\n' "$(cat "$here/ci.list.chroot")" | grep -qx libreoffice-kf6
+if printf '%s\n' "$lite" | grep -qx libreoffice-kf6; then
+	echo 'Lite must not install LibreOffice' >&2
+	exit 1
+fi
 printf '%s\n' "$full" | grep -qx vlc
 printf '%s\n' "$boot" | grep -qx shim-signed
 printf '%s\n' "$boot" | grep -qx grub-efi-ia32-bin
@@ -60,7 +67,21 @@ grep -q "theme.conf.user" "$root/installer/cyberdeck-apply-image"
 grep -q -- '--memtest memtest86+' "$root/build/amd64/auto/config"
 grep -q 'InputMethod=qtvirtualkeyboard' "$root/branding/image/sddm-cyberdeck.conf"
 grep -q 'Fingerprint=false' "$root/branding/image/kscreenlockerrc"
+grep -q '^Theme=oxygen$' "$root/branding/image/kdeglobals"
+grep -q 'DisableWhenMousePluggedIn=true' "$root/branding/image/kcminputrc"
+grep -qx xinput-calibrator "$here/ci.list.chroot"
+grep -qx xinput-calibrator "$here/lite.list.chroot"
+grep -qx xinput "$here/ci.list.chroot"
+grep -qx xinput "$here/lite.list.chroot"
+grep -q 'Theme oxygen' "$root/branding/image/plasma-workspace-env-sound.sh"
+grep -qx oxygen-sounds "$here/ci.list.chroot"
+grep -qx oxygen-sounds "$here/lite.list.chroot"
+grep -qx ocean-sound-theme "$here/ci.list.chroot"
+grep -qx sound-theme-freedesktop "$here/ci.list.chroot"
 grep -q 'dialout' "$root/installer/calamares/modules/users.conf"
+# fetch-aime-flatpak.sh adds an AIME.flatpak symlink next to the bundle.
+# Picking the symlink copied the bundle under the wrong name.
+grep -q "aime-flatpak\" -maxdepth 1 -type f -name '\*.flatpak'" "$cfg_file" || { echo 'AIME bundle lookup must skip the symlink' >&2; exit 1; }
 grep -q 'packagechooser' "$root/installer/calamares/settings.conf"
 grep -q 'default: artex' "$root/installer/calamares/modules/packagechooser.conf"
 grep -q 'For Testing Purposes Only' "$root/installer/calamares/modules/cyberdeckextras/main.py"
@@ -72,6 +93,11 @@ if grep -q 'cyberdeck-os-amd64-amd64.hybrid.iso.part' "$root/.github/workflows/r
 fi
 if grep -q 'plymouth-set-default-theme cyberdeck-sitebg' "$root/installer/cyberdeck-apply-image"; then
 	echo 'optional Plymouth theme must not become the default' >&2
+	exit 1
+fi
+grep -q '/usr/share/sddm/themes/breeze/theme.conf.sitebg' "$root/installer/cyberdeck-apply-image"
+if grep -q 'theme.conf.sitebg" /usr/share/sddm/themes/breeze/theme.conf.user' "$root/installer/cyberdeck-apply-image"; then
+	echo 'optional SDDM background must not replace the default' >&2
 	exit 1
 fi
 if grep -q 'branding/image/cyberdeck.sources' "$root/installer/cyberdeck-apply-image"; then

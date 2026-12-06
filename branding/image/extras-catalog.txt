@@ -1,10 +1,34 @@
-# category package
-Graphics gimp
-Graphics krita
-Video kdenlive
-Audio audacity
-Ham gqrx-sdr
-AI nodejs
-AI ghidra
-Security artex
-Utility virtualbox-7.2
+# Install Extras catalog. One source for the installer pages and Install Extras.
+# Tab-separated columns:
+# category, package, label, method, source, size, license, url, description, requires, status, section
+# method: existing, apt, or flatpak. status blank means selectable.
+# status planned or disabled is not offered and the installer refuses it.
+# section names the installer page (packagechooser@section). Blank means Install Extras only.
+# requires is space-separated, for example apt:steam-devices.
+# A line without a tab is still accepted as: category package
+# (method existing, source = package name).
+Graphics	gimp	gimp	existing	gimp			https://www.gimp.org	Image editor			creative
+Graphics	krita	krita	existing	krita			https://krita.org	Drawing and painting			creative
+Video	kdenlive	kdenlive	existing	kdenlive			https://kdenlive.org	Video editor			creative
+Audio	audacity	audacity	existing	audacity			https://www.audacityteam.org	Audio editor			creative
+Ham	gqrx-sdr	gqrx-sdr	existing	gqrx-sdr			https://www.gqrx.dk	Software radio receiver			
+AI	nodejs	nodejs	existing	nodejs			https://nodejs.org	Node.js 24, DeepSeek Harness, and REA			aitools
+AI	ghidra	ghidra	existing	ghidra			https://ghidra-sre.org	Reverse-engineering suite			
+Security	artex	artex_(testing_only)	existing	artex				Testing only. The warning must be accepted.			
+Utility	virtualbox-7.2	virtualbox-7.2	existing	virtualbox-7.2			https://www.virtualbox.org	Virtual machines			
+Gamer	steam	Steam	flatpak	com.valvesoftware.Steam	Large download		https://store.steampowered.com	Steam game store. Also installs Debian steam-devices for controllers.	apt:steam-devices		gamer
+Gamer	heroic	Heroic Games Launcher	flatpak	com.heroicgameslauncher.hgl	Large download		https://heroicgameslauncher.com	GOG, Epic, and Amazon Games.			gamer
+Gamer	lutris	Lutris	flatpak	net.lutris.Lutris	Large download		https://lutris.net	Installer for Windows games.			gamer
+Gamer	bottles	Bottles	flatpak	com.usebottles.bottles	Large download		https://usebottles.com	Windows programs in a bottle.			gamer
+Gamer	cartridges	Cartridges	flatpak	page.kramo.Cartridges	Large download		https://apps.kde.org/cartridges/	One library for games from several stores.			gamer
+Gamer	itch	itch app	flatpak	io.itch.itch	Large download		https://itch.io/app	The itch.io app.			gamer
+Gamer	windows-launchers	Windows game launchers (via Lutris)	flatpak	net.lutris.Lutris	Large download		https://lutris.net	Installs Lutris and a shortcut to the Battle.net, EA app, Ubisoft Connect, and Rockstar pages.			gamer
+Gamer	epic-launcher	Epic Games Store	disabled	https://launcher.epicgames.com/	96 MB		https://launcher.epicgames.com/	Coming when Epic publishes a stable package. The preview deb has no pinned checksum.		planned	gamer
+AI	winapps	WinApps	disabled				https://github.com/winapps-org/winapps	Planned. Docker compose and the WinApps client need pinned checksums, a Windows licence, and KVM. Not selectable.		planned	aitools
+Windows	wine-compat	Windows apps (Wine/Bottles)	flatpak	com.usebottles.bottles	Large download		https://usebottles.com	Windows programs through Flatpak Bottles. System Wine is not installed.			windows
+Windows	win11-theme	Windows 11 look-alike desktop	disabled					Planned. What the look-alike mode should change has not been decided.		planned	windows
+Phone	kdeconnect	Phone Link	apt	kdeconnect	1.2 MB		https://kdeconnect.kde.org	Texts, files, clipboard, and media. iPhone texts are experimental. Not preinstalled.			phone
+Ham	chirp-next	CHIRP-next	flatpak	com.chirpmyradio.chirp			https://chirpmyradio.com	Replaces Debian CHIRP. No UV-32 entry. Baofeng UV-32 owners pick UV-17ProGPS.			ham
+Utility	etcher	balenaEtcher	binary-deb	https://github.com/balena-io/etcher/releases/download/v2.1.9/balena-etcher_2.1.9_amd64.deb 7e0d0e0986e5d0f3d9c03a4c0004f9891235150e0da99fa0bc332d8c03f1a4c0	145 MB	Apache-2.0	https://etcher.balena.io	Write a disk image to a USB drive. v2.1.9, checksum from the publisher SHA256SUMS.Linux.x64.txt.			utilities
+Preset	minimal	Minimal / Low-Power	preset					No extra apps. Power defaults are unchanged.			presets
+Preset	max-everything	Max Everything	preset					Every selectable extra except Artex. If both presets are checked, this one wins.			presets

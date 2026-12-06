@@ -92,12 +92,17 @@ jobs:
           scripts/check-ksmserverrc.sh
           firstboot/cyberdeck-theme --self-test
           firstboot/cyberdeck-autorotate --self-test
+          firstboot/cyberdeck-touch-input --self-test
+          firstboot/cyberdeck-nouveau-entry --self-test
+          sh scripts/test-nvidia-kernel.sh --self-test
           firstboot/cyberdeck-lock-auth --self-test
           firstboot/cyberdeck-nomad-stop --self-test
           firstboot/cyberdeck-shutdown.test.sh
           firstboot/cyberdeck-installer-extras --self-test
           installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
+          scripts/check-installer-pages.sh
+          firstboot/cyberdeck-nvidia-flatpak-gl --self-test
           firstboot/cyberdeck-nomad-icons --self-test
           firstboot/cyberdeck-nomad-gate --self-test
           installer/cyberdeck-lan-firewall --self-test

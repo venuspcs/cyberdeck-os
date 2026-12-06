@@ -1,0 +1,212 @@
+#!/bin/sh
+# Install the Flatpak NVIDIA GL extensions that match the host driver.
+# A miss is logged and does not fail the install or apt.
+# 550.163.01 becomes the Flathub branch suffix 550-163-01.
+set -eu
+
+marker=${CYBERDECK_NVIDIA_GL_MARKER:-/var/lib/cyberdeck/nvidia-flatpak-gl.wanted}
+
+to_branch() {
+	# The first a.b.c in the text. A leading .* would keep only the last
+	# digit of the major version (550.163.01 became 0-163-01).
+	printf '%s\n' "$1" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 | tr '.' '-' || true
+}
+
+read_version_text() {
+	if [ -n "${CYBERDECK_NVIDIA_VERSION_TEXT:-}" ]; then
+		printf '%s\n' "${CYBERDECK_NVIDIA_VERSION_TEXT}"
+		return 0
+	fi
+	if [ -r /proc/driver/nvidia/version ]; then
+		cat /proc/driver/nvidia/version
+		return 0
+	fi
+	if command -v dpkg-query >/dev/null 2>&1; then
+		dpkg-query -W -f '${Version}\n' nvidia-driver 2>/dev/null || true
+		return 0
+	fi
+	return 0
+}
+
+is_game() {
+	case "$1" in
+		steam|heroic|lutris|bottles|cartridges|itch|windows-launchers|wine-compat) return 0 ;;
+	esac
+	return 1
+}
+
+marker_value() {
+	key=$1
+	[ -f "${marker}" ] || return 0
+	awk -F= -v key="${key}" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "${marker}"
+}
+
+write_marker() {
+	scope=$1
+	uid=$2
+	branch=$3
+	mkdir -p "$(dirname "${marker}")"
+	printf 'scope=%s\nuid=%s\nbranch=%s\n' "${scope}" "${uid}" "${branch}" > "${marker}"
+}
+
+install_extensions() {
+	branch=$1
+	scope=$2
+	uid=$3
+	echo "NVIDIA Flatpak GL: host driver branch ${branch}, scope ${scope}"
+	flag=--system
+	[ "${scope}" = user ] && flag=--user
+	run_flatpak() {
+		if [ "${scope}" = user ] && [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ]; then
+			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+				printf 'RUN runuser -u #%s --' "${uid}"
+				printf ' %s' "$@"
+				printf '\n'
+				return 0
+			fi
+			runuser -u "#${uid}" -- "$@"
+			return
+		fi
+		if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+			printf 'RUN'
+			printf ' %s' "$@"
+			printf '\n'
+			return 0
+		fi
+		"$@"
+	}
+	if ! run_flatpak flatpak remote-add --if-not-exists "${flag}" flathub https://dl.flathub.org/repo/flathub.flatpakrepo; then
+		echo "NVIDIA Flatpak GL: flathub remote was not added; still trying the extension" >&2
+	fi
+	if ! run_flatpak timeout "${CYBERDECK_NVIDIA_GL_TIMEOUT:-600}" flatpak install -y --noninteractive "${flag}" flathub \
+		"org.freedesktop.Platform.GL.nvidia-${branch}//1.4" \
+		"org.freedesktop.Platform.GL32.nvidia-${branch}//1.4"; then
+		echo "NVIDIA Flatpak GL extension was not installed" >&2
+		return 0
+	fi
+	write_marker "${scope}" "${uid}" "${branch}"
+	echo "NVIDIA Flatpak GL: recorded ${branch}"
+	return 0
+}
+
+flathub_online() {
+	case "${CYBERDECK_NVIDIA_GL_ONLINE:-}" in
+		0) return 1 ;;
+		1) return 0 ;;
+	esac
+	command -v curl >/dev/null 2>&1 || return 0
+	curl -fsS --max-time 5 -o /dev/null https://dl.flathub.org/repo/summary.idx 2>/dev/null \
+		|| curl -fsS --max-time 5 -o /dev/null https://dl.flathub.org/ 2>/dev/null
+}
+
+refresh() {
+	text=$(read_version_text || true)
+	branch=$(to_branch "${text}")
+	if [ -z "${branch}" ]; then
+		echo "NVIDIA Flatpak GL: no driver version; skipping"
+		return 0
+	fi
+	recorded=$(marker_value branch || true)
+	if [ -n "${recorded}" ] && [ "${recorded}" = "${branch}" ]; then
+		echo "NVIDIA Flatpak GL: ${branch} already recorded"
+		return 0
+	fi
+	if ! flathub_online; then
+		echo "NVIDIA Flatpak GL: Flathub is not reachable; will try after the next apt run"
+		return 0
+	fi
+	scope=$(marker_value scope || true)
+	uid=$(marker_value uid || true)
+	if [ -z "${scope}" ]; then
+		scope=${CYBERDECK_EXTRAS_SCOPE:-system}
+	fi
+	if [ -z "${uid}" ]; then
+		uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	fi
+	install_extensions "${branch}" "${scope}" "${uid}"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	test "$(to_branch '550.163.01')" = "550-163-01"
+	test "$(to_branch '595.112.13')" = "595-112-13"
+	test "$(to_branch 'NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.163.01  Fri')" = "550-163-01"
+	tmp=$(mktemp -d)
+	mkdir -p "${tmp}/bin"
+	# The extras installer self-test exports a dry run. This check has to
+	# call the stub flatpak, so drop that flag for the child process.
+	unset CYBERDECK_EXTRAS_DRY_RUN || true
+	cat > "${tmp}/bin/flatpak" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$CYBERDECK_NVIDIA_FLATPAK_LOG"
+case "$1" in
+	install) exit 1 ;;
+esac
+exit 0
+EOF
+	chmod 755 "${tmp}/bin/flatpak"
+	export CYBERDECK_NVIDIA_FLATPAK_LOG="${tmp}/flatpak.log"
+	export CYBERDECK_NVIDIA_GL_MARKER="${tmp}/marker"
+	export CYBERDECK_NVIDIA_VERSION_TEXT="550.163.01"
+	export CYBERDECK_EXTRAS_SCOPE=system
+	export CYBERDECK_NVIDIA_GL_ONLINE=1
+	export PATH="${tmp}/bin:${PATH}"
+	if ! "$0" --selected steam; then
+		echo "a Flatpak GL miss failed the caller" >&2
+		exit 1
+	fi
+	grep -q 'org.freedesktop.Platform.GL.nvidia-550-163-01//1.4' "${CYBERDECK_NVIDIA_FLATPAK_LOG}"
+	grep -q 'org.freedesktop.Platform.GL32.nvidia-550-163-01//1.4' "${CYBERDECK_NVIDIA_FLATPAK_LOG}"
+	if ! "$0" --selected gimp; then
+		echo "a non-game id failed the caller" >&2
+		exit 1
+	fi
+	# gimp must not add another flatpak line. The log still has the steam attempt only.
+	if grep -q 'gimp' "${CYBERDECK_NVIDIA_FLATPAK_LOG}"; then
+		echo "non-game id tried to install a GL extension" >&2
+		exit 1
+	fi
+	# Offline: the apt hook must not call flatpak at all.
+	: > "${CYBERDECK_NVIDIA_FLATPAK_LOG}"
+	if ! CYBERDECK_NVIDIA_GL_ONLINE=0 "$0" --apt-hook; then
+		echo "offline apt hook failed" >&2
+		exit 1
+	fi
+	if [ -s "${CYBERDECK_NVIDIA_FLATPAK_LOG}" ]; then
+		echo "offline apt hook still called flatpak" >&2
+		exit 1
+	fi
+	grep -q 'timeout' "${CYBERDECK_NVIDIA_GL_HOOK:-$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)/branding/image/99cyberdeck-nvidia-flatpak}"
+	rm -rf "${tmp}"
+	echo "nvidia flatpak gl self-test passed"
+	exit 0
+fi
+
+case "${1:-}" in
+	--selected)
+		id=${2:-}
+		if ! is_game "${id}"; then
+			exit 0
+		fi
+		scope=${CYBERDECK_EXTRAS_SCOPE:-user}
+		uid=${PKEXEC_UID:-${SUDO_UID:-}}
+		# Remember the choice even when this boot has no NVIDIA driver,
+		# so a later driver install can add the extension.
+		if [ ! -f "${marker}" ]; then
+			write_marker "${scope}" "${uid}" ""
+		fi
+		refresh
+		exit 0
+		;;
+	--apt-hook)
+		if [ ! -f "${marker}" ]; then
+			echo "NVIDIA Flatpak GL: no game selection; skipping"
+			exit 0
+		fi
+		refresh
+		exit 0
+		;;
+	*)
+		echo "usage: cyberdeck-nvidia-flatpak-gl --selected ID|--apt-hook|--self-test" >&2
+		exit 2
+		;;
+esac

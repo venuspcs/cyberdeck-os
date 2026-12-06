@@ -1,0 +1,4 @@
+// Re-check the Flatpak NVIDIA GL extension after a driver package changes.
+// A miss must not fail apt. Offline it returns at once; a slow
+// download is capped so apt is never held for long.
+DPkg::Post-Invoke { "timeout 900 /usr/sbin/cyberdeck-nvidia-flatpak-gl --apt-hook || true"; };

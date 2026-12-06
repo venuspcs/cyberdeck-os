@@ -1,0 +1,28 @@
+name: NVIDIA kernel feasibility
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/test-nvidia-kernel.sh"
+      - "packages/nvidia-update/**"
+      - ".github/workflows/nvidia-kernel.yml"
+
+jobs:
+  nvidia-kernel-73:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build open modules against trixie-backports headers
+        run: |
+          docker run --rm \
+            -e GITHUB_ACTIONS=true \
+            -e CYBERDECK_NVIDIA_KERNEL_TEST=1 \
+            -v "$PWD":/src -w /src \
+            debian:13 \
+            sh scripts/test-nvidia-kernel.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nvidia-kernel-73
+          path: nvidia-kernel-73.log

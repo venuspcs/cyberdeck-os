@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cyberdeck touch input
+Comment=Enable the on-screen keyboard and calibrate a touchscreen when one is present
+Exec=/usr/bin/cyberdeck-touch-input
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=1
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

@@ -173,7 +173,11 @@ if [ -d "$B/plymouth/cyberdeck-sitebg" ]; then
 fi
 if [ -d "$B/sddm/optional" ]; then
 	mkdir -p /usr/share/wallpapers/cyberdeck/optional
-	cp -a "$B/sddm/optional/." /usr/share/wallpapers/cyberdeck/optional/
+	find "$B/sddm/optional" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' \) -exec cp -a {} /usr/share/wallpapers/cyberdeck/optional/ \;
+	# Optional login background. theme.conf.user stays on the Daybreak default.
+	if [ -f "$B/sddm/optional/theme.conf.sitebg" ] && [ -d /usr/share/sddm/themes/breeze ]; then
+		install -m 0644 "$B/sddm/optional/theme.conf.sitebg" /usr/share/sddm/themes/breeze/theme.conf.sitebg
+	fi
 fi
 # Breeze login screen: Cyberdeck wallpaper instead of KDE's stock one.
 if [ -d /usr/share/sddm/themes/breeze ]; then
@@ -491,7 +495,7 @@ if [ "${1:-}" = "--packages" ]; then
 	fi
 	# Full image: the published AIME release. No sudoers entry.
 	# Lite keeps the download shortcut installed earlier.
-	aime_fp=$(find /usr/share/cyberdeck -maxdepth 1 -name '*.flatpak' -print -quit)
+	aime_fp=$(find /usr/share/cyberdeck -maxdepth 1 -type f -name '*.flatpak' -print -quit)
 	if [ "${profile}" = full ]; then
 	if [ -z "${aime_fp}" ] || [ ! -f /usr/share/cyberdeck/AIME-SHA256SUMS ]; then
 		echo "The published AIME Flatpak was not copied into the full image." >&2
