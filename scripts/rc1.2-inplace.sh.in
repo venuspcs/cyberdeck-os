@@ -209,6 +209,11 @@ install_file usr/sbin/cyberdeck-extras-install 0755
 install_file usr/sbin/cyberdeck-extras 0755
 install_file usr/sbin/cyberdeck-ai-tools 0755
 install_file usr/sbin/cyberdeck-artex-install 0755
+install_file usr/share/cyberdeck/extras-catalog.txt 0644
+install_file usr/lib/cyberdeck/cyberdeck-catalog.sh 0644
+install_file usr/bin/cyberdeck-extras-gui 0755
+install_file usr/share/cyberdeck/meshtastic.sources 0644
+install_file usr/share/cyberdeck/meshtastic-archive-keyring.gpg 0644
 install_file usr/sbin/cyberdeck-artex-start 0755
 install_file usr/lib/systemd/system/cyberdeck-artex.service 0644
 install_file usr/sbin/cyberdeck-ollama-install 0755
@@ -474,6 +479,7 @@ fi
 
 step "Done"
 echo "  RC1.2 upgrade finished. Log: ${LOG}"
+echo "  Install Extras now also lists every app Full has (group Full-edition, and 'Everything in Full' at the top). Nothing was installed for that; pick what you want."
 echo "  Reboot to use the new kernel (if one was installed). The GRUB menu keeps the 6.12 entry as the fallback."
 echo "  To undo the kernel change:  sudo bash $0 --rollback"
 case "${MOK_TODO:-}" in

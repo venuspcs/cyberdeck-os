@@ -35,3 +35,34 @@ Preset	minimal	Minimal / Low-Power	preset					No extra apps. Power defaults are 
 Preset	max-everything	Max Everything	preset					Every selectable extra except Artex. If both presets are checked, this one wins.			presets
 AI	aime	AIME (Offline AI Agent)	aime-flatpak	io.github.venuspcs.AIME	Large download	MIT	https://github.com/venuspcs/cyberdeck-os	Private offline AI assistant. Downloads the newest published AIME release and verifies its sha256. Not preinstalled.			aitools
 Toolkit	cyberdeck-toolkit	Cyberdeck Toolkit (repair, hardware, security)	apt	nmap tcpdump netcat-openbsd wireshark tshark aircrack-ng hashcat john hydra nikto smartmontools nvme-cli hdparm memtester stress-ng testdisk gddrescue gpart foremost ntfs-3g exfatprogs dosfstools lshw hwinfo usbutils pciutils dmidecode fio iperf3 htop	Large download		https://github.com/venuspcs/cyberdeck-os	Pen-testing, hardware-testing and OS-repair tools. Installs from Debian. Not preinstalled.			toolkit
+# Full edition apps. Lite is a smaller download, not a smaller feature set: every app that Full
+# has preinstalled (and every Full-only Install Extras app) is offered here so Lite can add it.
+# On Full these show as already installed. Bundle rows (method bundle) expand to the category
+# named in source, minus rows with status nobundle. Checked by scripts/check-lite-parity.sh.
+Bundle	everything-in-full	★ Everything in Full	bundle	Full-edition	Very large download			Installs every app in the Full-edition group below (the apps Full has preinstalled or offers). Skips Project Nomad. On Full these are already installed.			
+Full-edition	libreoffice	LibreOffice	apt	libreoffice libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-kf6	Large download	MPL-2.0	https://www.libreoffice.org	Office suite: documents, spreadsheets, presentations.			
+Full-edition	vlc	VLC media player	apt	vlc		GPL-2.0	https://www.videolan.org/vlc/	Plays almost any video or audio file.			
+Full-edition	media-codecs	Media codecs (ffmpeg, GStreamer)	apt	ffmpeg gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly libavcodec-extra				Extra audio and video formats for every app.			
+Full-edition	flatpak-support	Flatpak app support	apt	flatpak plasma-discover-backend-flatpak		LGPL-2.1	https://flatpak.org	Lets Discover install Flatpak apps. Installed automatically when you pick a Flatpak extra.			
+Full-edition	jellyfin	Jellyfin desktop client	flatpak	org.jellyfin.JellyfinDesktop	Large download	GPL-2.0	https://jellyfin.org	Watch your own Jellyfin media server.			
+Full-edition	retroarch	RetroArch	flatpak	org.libretro.RetroArch	Large download	GPL-3.0	https://www.retroarch.com	Retro game emulators in one app.			
+Full-edition	peazip	PeaZip	flatpak	io.github.peazip.PeaZip		LGPL-3.0	https://peazip.github.io	Archive manager.			
+Full-edition	github-desktop	GitHub Desktop	flatpak	io.github.shiftey.Desktop		MIT	https://github.com/shiftkey/desktop	GitHub Desktop for Linux.			
+Full-edition	ham-radio-apps	Ham radio apps (fldigi, WSJT-X, JS8Call, Direwolf, Pat, Xastir, gpsd, GQRX)	apt	gqrx-sdr fldigi wsjtx js8call direwolf pat xastir gpsd	Large download			Digital modes, packet radio, APRS maps and a software radio receiver.			
+Full-edition	meshtastic	Meshtastic daemon (meshtasticd)	apt	meshtasticd		GPL-3.0	https://meshtastic.org	Meshtastic radio daemon from Meshtastic's own Debian repository. Not started until you have a radio.	repo:meshtastic		
+Full-edition	graphics-drivers	Vulkan and video-acceleration drivers	apt	mesa-vulkan-drivers mesa-va-drivers mesa-vdpau-drivers intel-media-va-driver libgl1-mesa-dri nvidia-detect				Vulkan for games and hardware video decoding. The hardware check already installs the right graphics driver for your machine.			
+Full-edition	dev-tools	Developer tools (compilers, Go, Rust, git, cmake)	apt	build-essential git golang-go cargo rustc rust-analyzer cmake npm python3-tk xdotool inotify-tools	Large download			The compilers and tools Full ships for programming. Arduino IDE and PlatformIO are already in both editions.			
+Full-edition	network-tools	Network and security tools	apt	aircrack-ng arp-scan bind9-dnsutils bmon btop ethtool iftop iperf3 lynis minicom mtr-tiny net-tools netcat-openbsd nethogs nmap picocom screen speedtest-cli tcpdump traceroute whois wireshark zenmap tpm2-tools	Large download			Scanners, monitors, serial terminals and packet capture.			
+Full-edition	everyday-apps	Everyday apps (viewers, calculators, files, passwords)	apt	ark gwenview okular kcalc kwrite galculator qalculate-gtk foliate keepassxc xarchiver p7zip-full bleachbit xterm cool-retro-term				Image and PDF viewers, calculators, an e-book reader, a password manager and archive tools.			
+Full-edition	internet-apps	Internet apps (FileZilla, qBittorrent, Remmina, Syncthing, Tor Browser)	apt	filezilla qbittorrent remmina syncthing torbrowser-launcher libnss3-tools				File transfer, torrents, remote desktop, file sync and the Tor Browser launcher.			
+Full-edition	server-services	Server and security services (nginx, ClamAV, fail2ban, WireGuard)	apt	nginx libnginx-mod-http-auth-pam clamav fail2ban unattended-upgrades wireguard				Web server (installed switched off), antivirus, brute-force blocker, automatic security updates and VPN.			
+Full-edition	docker	Docker Engine and Compose	apt	docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin	Large download	Apache-2.0	https://www.docker.com	Containers, from Docker's own repository. Needed by Artex and Project Nomad.			
+Full-edition	podman-tools	Podman and Distrobox	apt	podman distrobox crun	Large download			Run other Linux distributions in a box.			
+Full-edition	ollama	Ollama (local AI models)	existing	ollama	Large download	MIT	https://ollama.com	Runs AI models on this computer, listening on this computer only. AIME and Artex use it.			
+Full-edition	obs-studio	OBS Studio	apt	obs-studio	Large download	GPL-2.0	https://obsproject.com	Screen recording and streaming.			
+Full-edition	calibre	calibre	apt	calibre	Large download	GPL-3.0	https://calibre-ebook.com	E-book library and converter.			
+Full-edition	kicad	KiCad	apt	kicad	Very large download	GPL-3.0	https://www.kicad.org	Electronics design.			
+Full-edition	kdegames	KDE games	apt	kdegames	Large download			The KDE games collection.			
+Full-edition	vscode	Visual Studio Code	apt	code			https://code.visualstudio.com	Code editor from Microsoft's repository.	repo:extra		
+Full-edition	signal	Signal Desktop	apt	signal-desktop		AGPL-3.0	https://signal.org	Private messenger, from Signal's repository.	repo:extra		
+Full-edition	nomad	Project Nomad (offline library server)	existing	nomad	Very large download		https://github.com/venuspcs/cyberdeck-os	Offline knowledge library with a web interface (Docker). Sets up on this computer and may ask for a storage location. Not part of Everything in Full.		nobundle	

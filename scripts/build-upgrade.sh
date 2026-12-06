@@ -18,6 +18,10 @@ put installer/cyberdeck-chrome-install usr/sbin/cyberdeck-chrome-install 0755
 put branding/image/cyberdeck-chrome.service etc/systemd/system/cyberdeck-chrome.service 0644
 put branding/image/cyberdeck-chrome.timer etc/systemd/system/cyberdeck-chrome.timer 0644
 put firstboot/cyberdeck-artex-install usr/sbin/cyberdeck-artex-install 0755
+put branding/image/extras-catalog.txt usr/share/cyberdeck/extras-catalog.txt 0644
+put firstboot/cyberdeck-catalog.sh usr/lib/cyberdeck/cyberdeck-catalog.sh 0644
+put firstboot/cyberdeck-extras-gui usr/bin/cyberdeck-extras-gui 0755
+put installer/meshtastic.sources usr/share/cyberdeck/meshtastic.sources 0644
 put firstboot/cyberdeck-artex-start usr/sbin/cyberdeck-artex-start 0755
 put firstboot/cyberdeck-artex.service usr/lib/systemd/system/cyberdeck-artex.service 0644
 put firstboot/cyberdeck-ollama-install usr/sbin/cyberdeck-ollama-install 0755
@@ -26,6 +30,8 @@ put installer/nvidia-kernel-policy usr/share/cyberdeck/nvidia-kernel-policy 0644
 put branding/image/cyberdeck-hwcheck.service etc/systemd/system/cyberdeck-hwcheck.service 0644
 put firstboot/cyberdeck-conky-session usr/bin/cyberdeck-conky-session 0755
 put firstboot/cyberdeck-conky-toggle usr/bin/cyberdeck-conky-toggle 0755
+gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" > "${stage}/usr/share/cyberdeck/meshtastic-archive-keyring.gpg"
+chmod 0644 "${stage}/usr/share/cyberdeck/meshtastic-archive-keyring.gpg"
 mkdir -p "${stage}/etc/apt/apt.conf.d"
 printf '%s\n' 'DPkg::Lock::Timeout "600";' > "${stage}/etc/apt/apt.conf.d/90cyberdeck-lock-timeout"
 cp "${ROOT}/scripts/rc1.2-inplace.sh.in" "${out}/rc1.2-inplace.sh"

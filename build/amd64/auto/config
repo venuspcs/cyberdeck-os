@@ -98,6 +98,13 @@ else
 	rm -f config/package-lists/full.list.chroot config/package-lists/alpha3.list.chroot
 fi
 
+# Meshtastic's Debian repository, as files in EVERY image (Lite too). Full enables the source at
+# build time (above); on Lite, Install Extras copies it into place when meshtasticd is picked.
+mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
+gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" \
+	> config/includes.chroot_after_packages/usr/share/cyberdeck/meshtastic-archive-keyring.gpg
+cp "${ROOT}/installer/meshtastic.sources" config/includes.chroot_after_packages/usr/share/cyberdeck/meshtastic.sources
+
 # Installer, first-boot, and image overlays. Source of truth is the repo
 # directories; this copy is what live-build puts in the squashfs.
 cp "${ROOT}/installer/cyberdeck-autoinstall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-autoinstall

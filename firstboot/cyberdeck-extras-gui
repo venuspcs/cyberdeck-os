@@ -20,6 +20,9 @@ _load_catalog_lib() {
 }
 _load_catalog_lib
 
+# kdialog prints the picked tags; remove the divider rows.
+drop_separators() { grep -v '^__sep' || true; }
+
 catalog=${CYBERDECK_EXTRAS_CATALOG:-/usr/share/cyberdeck/extras-catalog.txt}
 stamp=/var/lib/cyberdeck/extras-catalog.stamp
 pending=${CYBERDECK_EXTRAS_PENDING:-/var/lib/cyberdeck/extras-pending}
@@ -37,6 +40,28 @@ if [ "${1:-}" = "--self-test" ]; then
 	grep -q 'Waiting for network' "$0"
 	grep -q 'Suggested apps from the installer catalog' "$0"
 	grep -q 'shown="${category}: ${label}"' "$0"
+	# "Everything in Full" is set apart: divider, the bundle row, divider, then the app rows.
+	t=$(mktemp -d)
+	: > "${t}/none"
+	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/none" "$0" --list > "${t}/rows"
+	[ "$(sed -n 1p "${t}/rows" | cut -f1)" = __sep_top__ ] || { echo "no divider above Everything in Full" >&2; exit 1; }
+	[ "$(sed -n 2p "${t}/rows" | cut -f1)" = everything-in-full ] || { echo "Everything in Full is not the first real row" >&2; exit 1; }
+	[ "$(sed -n 3p "${t}/rows" | cut -f1)" = __sep_bottom__ ] || { echo "no divider below Everything in Full" >&2; exit 1; }
+	[ "$(grep -c '^__sep' "${t}/rows")" = 2 ] || { echo "expected exactly two divider rows" >&2; exit 1; }
+	[ "$(sed -n 2p "${t}/rows" | cut -f3)" = off ] || { echo "Everything in Full must start unchecked" >&2; exit 1; }
+	# a divider that gets ticked is dropped; real picks (and their order) survive
+	got=$(printf '__sep_top__\nvlc\neverything-in-full\n__sep_bottom__\ngimp\n' | drop_separators | tr '\n' ' ')
+	[ "${got}" = "vlc everything-in-full gimp " ] || { echo "divider parsing broke the picked list: ${got}" >&2; exit 1; }
+	# every row has a tag, a label and a state; tags never contain spaces (kdialog arguments)
+	awk -F'\t' 'NF != 3 || $1 ~ / / || $2 == "" || ($3 != "on" && $3 != "off") { exit 1 }' "${t}/rows" || { echo "malformed Install Extras row" >&2; exit 1; }
+	# no preset or bundle row is listed twice, and the Full-edition group is shown
+	grep -q '^vlc	Full-edition: ' "${t}/rows" || { echo "Full-edition apps are not listed" >&2; exit 1; }
+	[ "$(cut -f1 "${t}/rows" | sort | uniq -d | wc -l)" = 0 ] || { echo "duplicate tags in the list" >&2; exit 1; }
+	# installed apps are marked
+	printf 'vlc\n' > "${t}/inst"
+	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst" "$0" --list | grep -q '^vlc	.*\[already installed\]' || { echo "an installed app is not marked" >&2; exit 1; }
+	grep -q '^gimp	.*already installed' "${t}/rows" && { echo "gimp marked installed with an empty package list" >&2; exit 1; }
+	rm -rf "${t}"
 	echo "extras gui self-test passed"
 	exit 0
 fi
@@ -51,15 +76,7 @@ if [ "${1:-}" = "--refresh" ]; then
 	fi
 	exit 0
 fi
-if ! command -v kdialog >/dev/null 2>&1; then
-	echo "kdialog is not installed." >&2
-	exit 1
-fi
 export CYBERDECK_EXTRAS_CATALOG="${catalog}"
-if [ ! -f "${catalog}" ]; then
-	kdialog --error "The Install Extras list is missing (${catalog})." --title "Install Extras" || true
-	exit 1
-fi
 prompt="Install Extras
 
 Suggested apps from the installer catalog. The size, when shown, is the download size."
@@ -69,40 +86,76 @@ if [ -s "${pending}" ]; then
 
 Waiting for network: ${waiting}"
 fi
-rows=$(mktemp)
-cyberdeck_catalog_load > "${rows}"
+# One row per app: tag, label, state (tab separated). "Everything in Full" comes first, set
+# apart from the app groups by a divider line above and below it. Divider rows have tags that
+# start with __sep and are dropped from the picked list, so selecting one does nothing.
+sep_label="------------------------------------------------------------"
+gui_rows() {
+	rows=$(mktemp)
+	cyberdeck_catalog_load > "${rows}"
+	printf '%s\t%s\t%s\n' __sep_top__ "${sep_label}" off
+	while IFS=$(printf '\037') read -r category package label method _source size _license _url description _requires status _section; do
+		[ "${method}" = bundle ] || continue
+		case "${status}" in planned|disabled) continue ;; esac
+		printf '%s\t%s\t%s\n' "${package}" "${label}" off
+	done < "${rows}"
+	printf '%s\t%s\t%s\n' __sep_bottom__ "${sep_label}" off
+	while IFS=$(printf '\037') read -r category package label method _source size _license _url description _requires status _section; do
+		case "${category}" in
+			"") continue ;;
+		esac
+		case "${status}" in
+			planned|disabled) continue ;;
+		esac
+		case "${method}" in
+			preset|disabled|bundle) continue ;;
+		esac
+		# Artex starts checked. Its testing-only warning still has to be accepted.
+		state=off
+		[ "${package}" = artex ] && state=on
+		shown="${category}: ${label}"
+		if [ -n "${size}" ]; then
+			shown="${shown} (${size})"
+		fi
+		if [ -n "${description}" ]; then
+			shown="${shown} - ${description}"
+		fi
+		[ "${package}" = artex ] && shown="artex_(testing_only)"
+		if cyberdeck_catalog_installed "${package}"; then
+			shown="${shown} [already installed]"
+		fi
+		printf '%s\t%s\t%s\n' "${package}" "${shown}" "${state}"
+	done < "${rows}"
+	rm -f "${rows}"
+}
+
+if [ "${1:-}" = "--list" ]; then
+	gui_rows
+	exit 0
+fi
+if ! command -v kdialog >/dev/null 2>&1; then
+	echo "kdialog is not installed." >&2
+	exit 1
+fi
+if [ ! -f "${catalog}" ]; then
+	kdialog --error "The Install Extras list is missing (${catalog})." --title "Install Extras" || true
+	exit 1
+fi
+list_file=$(mktemp)
+gui_rows > "${list_file}"
 set --
-while IFS=$(printf '\037') read -r category package label _method _source size _license _url description _requires status _section; do
-	case "${category}" in
-		"") continue ;;
-	esac
-	case "${status}" in
-		planned|disabled) continue ;;
-	esac
-	case "${_method}" in
-		preset|disabled) continue ;;
-	esac
-	# Artex starts checked. Its testing-only warning still has to be accepted.
-	state=off
-	[ "${package}" = artex ] && state=on
-	shown="${category}: ${label}"
-	if [ -n "${size}" ]; then
-		shown="${shown} (${size})"
-	fi
-	if [ -n "${description}" ]; then
-		shown="${shown} - ${description}"
-	fi
-	[ "${package}" = artex ] && shown="artex_(testing_only)"
-	set -- "$@" "${package}" "${shown}" "${state}"
-done < "${rows}"
-rm -f "${rows}"
-if [ $# -eq 0 ]; then
+while IFS=$(printf '\t') read -r tag shown state; do
+	set -- "$@" "${tag}" "${shown}" "${state}"
+done < "${list_file}"
+rm -f "${list_file}"
+if [ $# -le 6 ]; then
 	kdialog --error "The Install Extras list is empty." --title "Install Extras" || true
 	exit 1
 fi
 # --separate-output gives one bare name per line. Without it kdialog
 # quotes each name and the installer finds no catalog entry.
 picked=$(kdialog --separate-output --checklist "${prompt}" "$@" --title "Install Extras") || exit 0
+picked=$(printf '%s\n' "${picked}" | drop_separators)
 list=""
 ack=""
 for pkg in ${picked}; do
@@ -114,7 +167,7 @@ for pkg in ${picked}; do
 done
 [ -n "${list}" ] || exit 0
 # One password prompt for the whole list, with progress in a window.
-# User Flatpaks drop back to this desktop user inside the installer.
+# Flatpaks are installed system-wide by the installer.
 # shellcheck disable=SC2086
 if command -v konsole >/dev/null 2>&1; then
 	exec konsole --hold -e pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}

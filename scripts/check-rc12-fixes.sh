@@ -344,6 +344,43 @@ FAKE
 	"${AI}" --self-test >/dev/null 2>&1 && ok "cyberdeck-artex-install --self-test" || bad "artex-install self-test"
 }
 
+check_parity() {
+	echo "== 10. Lite offers everything Full has; Everything in Full; divider"
+	"${ROOT}/scripts/check-lite-parity.sh" > "${tmp}/parity.out" 2>&1 && ok "scripts/check-lite-parity.sh passes ($(grep -c '^ok' "${tmp}/parity.out") checks)" || { bad "lite parity check failed"; grep FAIL "${tmp}/parity.out"; }
+	# the check really fails when a Full app is not reachable from Lite
+	grep -v '^Full-edition	libreoffice	' "${ROOT}/branding/image/extras-catalog.txt" > "${tmp}/cat-no-office.txt"
+	CYBERDECK_CATALOG=${tmp}/cat-no-office.txt "${ROOT}/scripts/check-lite-parity.sh" >/dev/null 2>&1 && bad "parity check did not notice a missing LibreOffice entry" || ok "parity check fails when LibreOffice is not in the catalog"
+	# dry runs as fake root
+	dry() { printf '#!/bin/sh\nif [ "$1" = -u ]; then echo 0; else /usr/bin/id "$@"; fi\n' > "${tmp}/bin/id"; chmod +x "${tmp}/bin/id"
+		PATH=${tmp}/bin:${PATH} CYBERDECK_EXTRAS_DRY_RUN=1 CYBERDECK_EXTRAS_LOG=${tmp}/d.log CYBERDECK_INSTALLER_EXTRAS_CONF=/nonexistent CYBERDECK_STATE_DIR=${tmp}/state CYBERDECK_EXTRAS_CATALOG=${ROOT}/branding/image/extras-catalog.txt "${X}" "$@"; rc=$?; cat "${tmp}/d.log"; return "${rc}"; }
+	: > "${tmp}/d.log"
+	out=$(dry everything-in-full 2>&1) && ok "Everything in Full installs cleanly (dry run, no FAILED rows)" || { bad "Everything in Full had failures"; printf '%s\n' "${out}" | grep FAILED; }
+	for want in 'apt-get install -y libreoffice libreoffice-writer' 'apt-get install -y vlc' 'flathub org.jellyfin.JellyfinDesktop' 'flathub org.libretro.RetroArch' 'apt-get install -y docker-ce' 'cyberdeck-ollama-install' 'apt-get install -y meshtasticd' 'apt-get install -y code' 'apt-get install -y signal-desktop' 'apt-get install -y obs-studio'; do
+		printf '%s\n' "${out}" | grep -q -- "${want}" && ok "Everything in Full runs: ${want}" || bad "Everything in Full did not run: ${want}"
+	done
+	printf '%s\n' "${out}" | grep -q 'nomad-setup' && bad "Everything in Full must not set up Project Nomad" || ok "Everything in Full skips Project Nomad"
+	printf '%s\n' "${out}" | grep -q 'refusing\|bundle' && bad "the bundle row itself was 'installed'" || ok "the bundle row is expanded, never installed itself"
+	printf '%s\n' "${out}" | grep -q 'repo:extra\|third-party apt sources' && ok "Signal/VS Code add their apt source first" || bad "no third-party apt source step"
+	printf '%s\n' "${out}" | grep -q 'Meshtastic apt source' && ok "meshtasticd adds the Meshtastic apt source first" || bad "no Meshtastic source step"
+	printf '%s\n' "${out}" | grep -q 'systemctl mask nginx.service' && ok "nginx is installed switched off (like Full)" || bad "nginx would start listening"
+	printf '%s\n' "${out}" | grep -q 'disable --now meshtasticd' && ok "meshtasticd is not left running without a radio" || bad "meshtasticd left running"
+	{ : > "${tmp}/d.log"; dry nomad; } 2>&1 | grep -q 'RUN cyberdeck-nomad-setup --unattended' && ok "Project Nomad can be picked on its own (Lite included)" || bad "nomad entry does not run setup"
+	{ : > "${tmp}/d.log"; dry Full-edition >/dev/null 2>&1; } && ok "the Full-edition group can be installed by category" || bad "category install failed"
+	{ : > "${tmp}/d.log"; dry Full-edition 2>&1; } | grep -q nomad-setup && bad "category install pulled in Nomad" || ok "category install also skips Nomad (status nobundle)"
+	# the app list: divider + bundle first, tags safe, installed apps marked (full GUI self-test covers parsing)
+	"${ROOT}/firstboot/cyberdeck-extras-gui" --self-test >/dev/null && ok "Install Extras list self-test (divider, parsing, installed marks)" || bad "extras-gui self-test"
+	has "${ROOT}/firstboot/cyberdeck-extras-gui" '__sep_top__' "divider row above Everything in Full"
+	has "${ROOT}/firstboot/cyberdeck-extras-gui" '__sep_bottom__' "divider row below Everything in Full"
+	# the upgrade makes it available but does not install it
+	for f in usr/share/cyberdeck/extras-catalog.txt usr/lib/cyberdeck/cyberdeck-catalog.sh usr/bin/cyberdeck-extras-gui usr/share/cyberdeck/meshtastic.sources; do
+		has "${U}" "install_file ${f}" "upgrade installs ${f}"
+		has "${ROOT}/scripts/build-upgrade.sh" "${f}" "upgrade payload carries ${f}"
+	done
+	has "${ROOT}/scripts/build-upgrade.sh" 'meshtastic-archive-keyring.gpg' "upgrade payload carries the Meshtastic keyring"
+	has "${U}" 'Nothing was installed for that' "upgrade says it only makes the apps available"
+	has "${ROOT}/build/amd64/auto/config" 'usr/share/cyberdeck/meshtastic-archive-keyring.gpg' "Meshtastic repo files ship in every image"
+}
+
 check_mok
 check_lock
 check_ack
@@ -351,5 +388,6 @@ check_base_apps
 check_flatpak
 check_aime
 check_artex
+check_parity
 echo
 if [ "${fail}" = 0 ]; then echo "rc1.2 fix checks passed"; else echo "rc1.2 fix checks FAILED"; exit 1; fi

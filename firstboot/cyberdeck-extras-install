@@ -116,6 +116,7 @@ install_requires() {
 				[ -n "${name}" ] || return 1
 				run_cmd apt-get install -y "${name}"
 				;;
+			repo:*) ;; # handled before the install by prepare_repos
 			*)
 				echo "unknown requirement ${token}" >&2
 				return 1
@@ -184,6 +185,19 @@ install_existing() {
 			;;
 		ghidra)
 			run_cmd /usr/sbin/cyberdeck-ai-tools --ghidra
+			;;
+		ollama)
+			run_cmd /usr/sbin/cyberdeck-ollama-install
+			;;
+		nomad)
+			# Lite marks itself no-nomad; picking Project Nomad here is the explicit request.
+			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+				printf 'RUN cyberdeck-nomad-setup --unattended\n'
+			else
+				rm -f /etc/cyberdeck/no-nomad
+				/usr/sbin/cyberdeck-nomad-setup --unattended
+				[ -f /var/lib/cyberdeck/nomad.done ] || { echo "Project Nomad setup did not finish." >&2; return 1; }
+			fi
 			;;
 		artex)
 			if [ "${ack}" -ne 1 ]; then
@@ -403,6 +417,32 @@ install_aime() {
 	rm -rf "${work}"
 }
 
+# requires tokens that add a third-party apt source before the install: repo:extra (Grok Bot,
+# Brave, Signal, VS Code) and repo:meshtastic (shipped as files in every image).
+prepare_repos() {
+	for _t in $1; do
+		case "${_t}" in
+			repo:extra)
+				if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+					printf 'RUN add third-party apt sources (repo:extra)\n'
+				else
+					command -v cyberdeck_extra_apt_sources >/dev/null 2>&1 && cyberdeck_extra_apt_sources
+					apt-get update >> "${log}" 2>&1 || true
+				fi
+				;;
+			repo:meshtastic)
+				if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+					printf 'RUN add the Meshtastic apt source (repo:meshtastic)\n'
+				else
+					[ -f /usr/share/keyrings/meshtastic-archive-keyring.gpg ] || install -D -m 0644 /usr/share/cyberdeck/meshtastic-archive-keyring.gpg /usr/share/keyrings/meshtastic-archive-keyring.gpg
+					[ -f /etc/apt/sources.list.d/meshtastic.sources ] || install -D -m 0644 /usr/share/cyberdeck/meshtastic.sources /etc/apt/sources.list.d/meshtastic.sources
+					apt-get update >> "${log}" 2>&1 || true
+				fi
+				;;
+		esac
+	done
+}
+
 install_pkg() {
 	pkg=$1
 	method=$(cyberdeck_catalog_field "${pkg}" method) || {
@@ -418,7 +458,12 @@ install_pkg() {
 			return 1
 			;;
 	esac
+	prepare_repos "${reqs}"
 	case "${method}" in
+		bundle)
+			echo "${pkg} is a bundle; it is expanded before installing" >&2
+			return 1
+			;;
 		disabled)
 			echo "refusing ${pkg}: disabled" >&2
 			return 1
@@ -447,6 +492,17 @@ install_pkg() {
 	if [ "${pkg}" = windows-launchers ]; then
 		install_windows_launcher_shortcut || echo "warning: the Windows launcher desktop shortcut was not added" >&2
 	fi
+	case "${pkg}" in
+		server-services)
+			# A web server must not start listening on a fresh machine (Full ships it off).
+			run_cmd systemctl disable --now nginx.service || true
+			run_cmd systemctl mask nginx.service || true
+			;;
+		meshtastic)
+			# No radio yet: do not start the daemon (same as the Full image).
+			run_cmd systemctl disable --now meshtasticd.service || true
+			;;
+	esac
 	if [ "${pkg}" = kdeconnect ]; then
 		if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
 			printf 'RUN cyberdeck-lan-firewall --phone-link\n'
@@ -586,8 +642,10 @@ collect_packages() {
 			fi
 			if [ "${explicit}" -eq 0 ]; then
 				case "${status}" in
-					planned|disabled) continue ;;
+					planned|disabled|nobundle) continue ;;
 				esac
+				# a bundle row is never installed itself
+				[ "${_method}" = bundle ] && continue
 			fi
 			case " ${out} " in
 				*" ${package} "*) ;;
@@ -817,6 +875,16 @@ if [ ! -f "${catalog}" ]; then
 	exit 1
 fi
 
+# A bundle (Everything in Full) stands for every app in the category named in its source.
+expanded=""
+for _t in ${targets}; do
+	if [ "$(cyberdeck_catalog_field "${_t}" method 2>/dev/null || true)" = bundle ]; then
+		expanded="${expanded} $(cyberdeck_catalog_field "${_t}" source)"
+	else
+		expanded="${expanded} ${_t}"
+	fi
+done
+targets=${expanded}
 # shellcheck disable=SC2086
 packages=$(collect_packages ${targets}) || exit 1
 

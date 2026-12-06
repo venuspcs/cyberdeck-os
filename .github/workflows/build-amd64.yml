@@ -95,8 +95,13 @@ jobs:
       - name: Install Extras repair checks
         run: scripts/check-apt-repair.sh
 
-      - name: RC1.2 real-hardware fixes (MOK, single instance, ack, Chrome, Grok Bot, Flatpak scope, Lite parity)
-        run: scripts/check-rc12-fixes.sh
+      - name: RC1.2 real-hardware fixes (MOK, single instance, ack, Chrome, Grok Bot, Flatpak scope, AIME, Artex, Lite parity)
+        run: |
+          scripts/check-rc12-fixes.sh
+          scripts/check-lite-parity.sh
+          firstboot/cyberdeck-secureboot-sign --self-test
+          firstboot/cyberdeck-artex-install --self-test
+          firstboot/cyberdeck-ollama-install --self-test
 
       - name: Desktop and installer script self-tests
         run: |
