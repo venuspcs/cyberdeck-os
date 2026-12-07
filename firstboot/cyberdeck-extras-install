@@ -881,23 +881,40 @@ PY
 	out=$(install_pkg seeker); printf '%s\n' "${out}" | grep -q '47298d99d81b7746a1abb0bfff4dd89e6eb25ec7' || { echo "Seeker is not pinned" >&2; exit 1; }
 	out=$(install_pkg sigdigger); printf '%s\n' "${out}" | grep -q 'sha256 7ae8d8d5' || { echo "SigDigger is not pinned" >&2; exit 1; }
 	out=$(install_pkg github); printf '%s\n' "${out}" | grep -q 'apt-get install -y gh' || { echo "gh CLI not installed with GitHub Desktop" >&2; exit 1; }
+	# "Everything in Full": every app row of the Install Extras window except Nomad (nobundle),
+	# minus apps already installed. Installed list for the test: artex gnucash gimp.
+	_tt=$(mktemp -d)
+	printf 'artex\ngnucash\ngimp\n' > "${_tt}/inst"
+	env CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${_tt}/inst" \
+		CYBERDECK_EXTRAS_DRY_RUN=1 CYBERDECK_EXTRAS_LOG="${_tt}/log" sh "$0" everything-in-full > "${_tt}/out" 2>&1 || { echo "dry run failed" >&2; cat "${_tt}/out" >&2; exit 1; }
+	awk '/^Would install:/{sub(/^Would install:/,""); print}' "${_tt}/out" | tr ' ' '\n' | grep -v '^$' | sort > "${_tt}/got"
+	[ -s "${_tt}/got" ] || sed -n 's/^DRY RUN: //p' "${_tt}/out" | head -3
+	gui="${root}/firstboot/cyberdeck-extras-gui"
+	env CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${_tt}/inst" sh "${gui}" --preset-selection | sort > "${_tt}/want"
+	for id in artex gnucash gimp nomad; do
+		grep -qx "${id}" "${_tt}/got" && { echo "Everything in Full (installer) must not select ${id}" >&2; exit 1; }
+	done
+	cmp -s "${_tt}/got" "${_tt}/want" || { echo "installer Everything in Full differs from the Install Extras window:" >&2; diff "${_tt}/want" "${_tt}/got" >&2; exit 1; }
+	rm -rf "${_tt}"
 	echo "extras install self-test passed"
 	exit 0
 fi
 
-if [ "$(id -u)" -ne 0 ]; then
-	echo "Install with pkexec so the prompt is named." >&2
-	exit 1
-fi
-
+# Arguments first, so "--dry-run" (only prints what would be installed) can be used by a normal
+# user to check a selection, for example "Everything in Full".
 ack=0
 targets=""
 for arg in "$@"; do
 	case "${arg}" in
 		--i-acknowledge) ack=1 ;;
+		--dry-run) CYBERDECK_EXTRAS_DRY_RUN=1; export CYBERDECK_EXTRAS_DRY_RUN ;;
 		*) targets="${targets} ${arg}" ;;
 	esac
 done
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
+	echo "Install with pkexec so the prompt is named." >&2
+	exit 1
+fi
 if [ "${ack}" -ne 1 ] && ack_recorded; then
 	ack=1
 fi
@@ -913,11 +930,31 @@ if [ ! -f "${catalog}" ]; then
 	exit 1
 fi
 
-# A bundle (Everything in Full) stands for every app in the category named in its source.
+# "Everything in Full" stands for every app listed in the Install Extras window (all categories),
+# except Project Nomad (status nobundle) and disabled/planned rows. Apps already installed are
+# dropped later, so the preset only installs what is missing. Other bundles keep the old rule:
+# every app in the category named in the bundle's source.
+everything_rows() {
+	_rows=$(mktemp)
+	cyberdeck_catalog_load > "${_rows}"
+	while IFS=$(printf '\037') read -r _c _p _l _m _s _sz _lic _u _d _r _st _sec; do
+		[ -n "${_p}" ] || continue
+		[ -n "${_c}" ] || continue
+		case "${_st}" in planned|disabled|nobundle) continue ;; esac
+		case "${_m}" in preset|disabled|bundle) continue ;; esac
+		printf '%s\n' "${_p}"
+	done < "${_rows}"
+	rm -f "${_rows}"
+}
+
 expanded=""
 for _t in ${targets}; do
 	if [ "$(cyberdeck_catalog_field "${_t}" method 2>/dev/null || true)" = bundle ]; then
-		expanded="${expanded} $(cyberdeck_catalog_field "${_t}" source)"
+		if [ "${_t}" = everything-in-full ]; then
+			expanded="${expanded} $(everything_rows | tr '\n' ' ')"
+		else
+			expanded="${expanded} $(cyberdeck_catalog_field "${_t}" source)"
+		fi
 	else
 		expanded="${expanded} ${_t}"
 	fi
@@ -925,11 +962,35 @@ done
 targets=${expanded}
 # shellcheck disable=SC2086
 packages=$(collect_packages ${targets}) || exit 1
+# Never install what is already installed (same detection as the "[already installed]" mark in
+# the Install Extras window). Say so in plain words.
+_keep=""
+_skip=""
+for _p in ${packages}; do
+	if cyberdeck_catalog_installed "${_p}" 2>/dev/null; then
+		_skip="${_skip} ${_p}"
+	else
+		_keep="${_keep} ${_p}"
+	fi
+done
+if [ -n "${_skip}" ]; then
+	echo "Already installed, skipping:${_skip}"
+fi
+packages=${_keep}
+if [ -z "$(echo ${packages})" ]; then
+	echo "Everything you chose is already installed. Nothing to do."
+	exit 0
+fi
 
 log=${CYBERDECK_EXTRAS_LOG:-/var/log/cyberdeck-extras-install.log}
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+	[ -w "${log}" ] || [ -w "$(dirname "${log}")" ] || log=/dev/null
+fi
 mkdir -p "$(dirname "${log}")"
 touch "${log}"
 chmod 644 "${log}" || true
+
+echo "Would install:${packages}"
 
 export DEBIAN_FRONTEND=noninteractive
 if [ -f /usr/lib/cyberdeck/apt-source.sh ]; then
