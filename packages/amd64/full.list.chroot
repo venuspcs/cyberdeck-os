@@ -30,3 +30,5 @@ libreoffice-calc
 libreoffice-impress
 libreoffice-plasma
 python3-pyqt6
+python3-dbus
+python3-gi

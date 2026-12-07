@@ -16,9 +16,12 @@ Log Out=none,Ctrl+Alt+Del,Show Logout Screen
 [cyberdeck-session-chooser.desktop]
 _launch=Ctrl+Alt+Del,Ctrl+Alt+Del,Session Chooser
 
-# Meta+Shift+N toggles night-vision mode (red, dim screen).
-[cyberdeck-nightvision.desktop]
-_launch=Meta+Shift+N,Meta+Shift+N,Night Vision
+# Night vision (red, dim screen): Meta+Shift+N toggles, Meta+Shift+PgUp / PgDown stronger / weaker.
+# Plasma 6 keeps desktop-file shortcuts under [services][<file>.desktop] as plain "action=keys".
+[services][cyberdeck-nightvision.desktop]
+_launch=Meta+Shift+N
+stronger=Meta+Shift+PgUp
+weaker=Meta+Shift+PgDown
 
 # Meta+R and Meta+S open KRunner (Run / Search). Keep Alt+Space, Alt+F2,
 # and the Search key.

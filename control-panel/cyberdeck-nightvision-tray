@@ -1,78 +1,502 @@
 #!/usr/bin/python3
-"""Night vision tray toggle: a moon in the system tray. Click toggles; red when on."""
+"""Night vision tray moon (KDE StatusNotifierItem over D-Bus).
+
+  left click      toggle night vision
+  mouse wheel     over the moon: up = stronger, down = weaker, one notch = one level; off counts
+                  as level 0, so wheel up from off turns it on at level 1 and wheel down from
+                  level 1 turns it off (your saved settings are put back exactly)
+  right click     menu: on/off, levels 1-5 (current one checked), stronger/weaker,
+                  Night vision settings (Control Panel), hide icon
+  tooltip         shows on/off and the level
+
+QSystemTrayIcon never sees the wheel on Plasma, so this speaks org.kde.StatusNotifierItem and
+com.canonical.dbusmenu itself (python3-dbus + python3-gi). Without those it falls back to a
+QSystemTrayIcon with the same menu but no wheel.
+"""
 import os
 import subprocess
 import sys
 
 NV = os.environ.get("CYBERDECK_NV_BIN", "/usr/bin/cyberdeck-nightvision")
+CONTROL_PANEL = os.environ.get("CYBERDECK_CP_BIN", "/usr/bin/cyberdeck-control-panel")
 STATE = os.environ.get("CYBERDECK_NV_STATE") or os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "cyberdeck", "nightvision")
+CONF = os.environ.get("CYBERDECK_NV_CONFIG") or os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "cyberdeck", "nightvision.conf")
+LEVEL_TEXT = {1: "light tint", 2: "warm, slightly dim", 3: "red, readable (default)",
+              4: "deep red, dim", 5: "full tactical"}
+WHEEL_NOTCH = 120
+
+# Menu item ids.
+M_TOGGLE, M_UP, M_DOWN, M_PANEL, M_HIDE = 1, 20, 21, 30, 40
+M_LEVEL = {n: 10 + n for n in range(1, 6)}
 
 
 def is_on():
     return os.path.exists(os.path.join(STATE, "active"))
 
 
-def self_test():
-    assert os.path.basename(NV).startswith("cyberdeck-nightvision")
-    assert STATE.endswith(os.path.join("cyberdeck", "nightvision"))
-    print("night vision tray self-test passed")
+def get_level():
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                if k == "level" and v in {"1", "2", "3", "4", "5"}:
+                    return int(v)
+    except OSError:
+        pass
+    return 3
 
 
-def main():
-    from PyQt6.QtCore import QTimer, Qt
-    from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+def tooltip_text(on, level):
+    if on:
+        return (f"Night vision ON, level {level} of 5",
+                f"{LEVEL_TEXT[level]}. Scroll up / down for stronger / weaker (down past 1 = off); click to turn off.")
+    return (f"Night vision off (level {level} next)", "Click or scroll up to turn on (scrolling starts at level 1).")
+
+
+def wheel_target(on, level, notches):
+    """Night-vision state after `notches` wheel steps (+ = up/stronger). Returns (on, level).
+    Off counts as level 0: off + up = on at level 1, down from level 1 = off (settings restored).
+    The remembered level is kept when it goes off."""
+    pos = level if on else 0
+    new = max(0, min(5, pos + notches))
+    if new == 0:
+        return False, level
+    return True, new
+
+
+def wheel_notches(delta, orientation, remainder=0):
+    """Plasma sends the wheel as Scroll(delta, orientation); 120 per notch, smooth wheels less.
+    Returns (whole notches, leftover)."""
+    if str(orientation).lower() != "vertical":
+        return 0, remainder
+    total = remainder + int(delta)
+    if abs(total) < WHEEL_NOTCH:
+        # A single small event from a basic wheel still counts as one notch.
+        if remainder == 0 and total != 0 and abs(total) >= 15:
+            return (1 if total > 0 else -1), 0
+        return 0, total
+    n = int(total / WHEEL_NOTCH)
+    return n, total - n * WHEEL_NOTCH
+
+
+def menu_items(on, level):
+    """Flat menu model: (id, props) with dbusmenu property names."""
+    items = [(M_TOGGLE, {"label": "Night vision on", "toggle-type": "checkmark",
+                         "toggle-state": 1 if on else 0, "icon-name": "weather-clear-night"}),
+             (0, {"type": "separator"})]
+    for n in range(1, 6):
+        items.append((M_LEVEL[n], {"label": f"Level {n}: {LEVEL_TEXT[n]}", "toggle-type": "radio",
+                                   "toggle-state": 1 if n == level else 0}))
+    items += [(0, {"type": "separator"}),
+              (M_UP, {"label": "Stronger  (Meta+Shift+PgUp)", "enabled": level < 5 or not on,
+                      "icon-name": "go-up"}),
+              (M_DOWN, {"label": "Weaker  (Meta+Shift+PgDown)", "enabled": on and level > 1,
+                        "icon-name": "go-down"}),
+              (0, {"type": "separator"}),
+              (M_PANEL, {"label": "Night vision settings (Control Panel)", "icon-name": "preferences-system"}),
+              (M_HIDE, {"label": "Hide this icon (until next login)", "icon-name": "window-close"})]
+    # Separators need unique ids too.
+    out, sep = [], 900
+    for i, p in items:
+        if i == 0:
+            sep += 1
+            i = sep
+        out.append((i, p))
+    return out
+
+
+def menu_action(item_id, on, level):
+    """Commands for a clicked menu item: list of argv lists, or 'panel' / 'hide'."""
+    if item_id == M_TOGGLE:
+        return [[NV, "toggle"]]
+    for n, i in M_LEVEL.items():
+        if i == item_id:
+            return [[NV, "level", str(n)]] + ([] if on else [[NV, "on"]])
+    if item_id == M_UP:
+        return [[NV, "up"]]
+    if item_id == M_DOWN:
+        return [[NV, "down"]]
+    if item_id == M_PANEL:
+        return "panel"
+    if item_id == M_HIDE:
+        return "hide"
+    return []
+
+
+def commands_for(on, level, target_on, target_level):
+    if (on, level) == (target_on, target_level):
+        return []
+    if not target_on:
+        return [[NV, "off"]]
+    cmds = [[NV, "level", str(target_level)]]
+    if not on:
+        cmds.append([NV, "on"])
+    return cmds
+
+
+def moon_argb(size, on, level):
+    """Crescent moon as ARGB32 bytes (network byte order) for the SNI IconPixmap."""
+    if on:
+        col = (255, 255, max(30, 120 - 20 * level), 30)
+    else:
+        col = (255, 0, 207, 240)
+    out = bytearray()
+    r = size * 0.38
+    cx = cy = size / 2
+    sx, sy, sr = cx + size * 0.2, cy - size * 0.16, size * 0.34
+    for y in range(size):
+        for x in range(size):
+            px, py = x + 0.5, y + 0.5
+            inside = (px - cx) ** 2 + (py - cy) ** 2 <= r * r
+            cut = (px - sx) ** 2 + (py - sy) ** 2 <= sr * sr
+            out += bytes(col) if inside and not cut else b"\0\0\0\0"
+    # Level dots under the moon when on (1-5).
+    if on and size >= 32:
+        d = max(2, size // 16)
+        y0 = size - d - 1
+        for n in range(level):
+            x0 = 2 + n * (d + 2)
+            for y in range(y0, y0 + d):
+                for x in range(x0, x0 + d):
+                    k = (y * size + x) * 4
+                    out[k:k + 4] = bytes((255, 255, 200, 160))
+    return bytes(out)
+
+
+def run_cmds(cmds):
+    for c in cmds:
+        subprocess.run(c, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def open_panel():
+    cmd = [CONTROL_PANEL, "--nightvision"] if os.access(CONTROL_PANEL, os.X_OK) else ["cyberdeck-control-panel"]
+    try:
+        subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- StatusNotifierItem (dbus-python)
+def run_sni():
+    import dbus
+    import dbus.service
+    from dbus.mainloop.glib import DBusGMainLoop
+    from gi.repository import GLib
+
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    name = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
+    bus_name = dbus.service.BusName(name, bus)
+    SNI = "org.kde.StatusNotifierItem"
+    MENU = "com.canonical.dbusmenu"
+    PROPS = "org.freedesktop.DBus.Properties"
+    loop = GLib.MainLoop()
+    state = {"on": is_on(), "level": get_level(), "rev": 1, "rem": 0, "pending": None, "timer": 0}
+
+    def pixmaps():
+        return dbus.Array([dbus.Struct((dbus.Int32(s), dbus.Int32(s),
+                                        dbus.Array(moon_argb(s, state["on"], state["level"]), signature="y")))
+                           for s in (22, 32, 64)], signature="(iiay)")
+
+    def tooltip():
+        t, d = tooltip_text(state["on"], state["level"])
+        return dbus.Struct(("weather-clear-night", dbus.Array([], signature="(iiay)"), t, d),
+                           signature="sa(iiay)ss")
+
+    class Menu(dbus.service.Object):
+        def layout(self):
+            kids = []
+            for i, p in menu_items(state["on"], state["level"]):
+                kids.append(dbus.Struct((dbus.Int32(i), dbus.Dictionary(p, signature="sv"),
+                                         dbus.Array([], signature="v")), signature="ia{sv}av", variant_level=1))
+            return dbus.Struct((dbus.Int32(0), dbus.Dictionary({"children-display": "submenu"}, signature="sv"),
+                                dbus.Array(kids, signature="v")), signature="ia{sv}av")
+
+        @dbus.service.method(MENU, in_signature="iias", out_signature="u(ia{sv}av)")
+        def GetLayout(self, parent, depth, names):
+            refresh(emit=False)
+            return dbus.UInt32(state["rev"]), self.layout()
+
+        @dbus.service.method(MENU, in_signature="aias", out_signature="a(ia{sv})")
+        def GetGroupProperties(self, ids, names):
+            items = dict(menu_items(state["on"], state["level"]))
+            want = list(ids) or list(items)
+            return dbus.Array([dbus.Struct((dbus.Int32(i), dbus.Dictionary(items[i], signature="sv")))
+                               for i in want if i in items], signature="(ia{sv})")
+
+        @dbus.service.method(MENU, in_signature="is", out_signature="v")
+        def GetProperty(self, item, prop):
+            return dict(menu_items(state["on"], state["level"])).get(item, {}).get(prop, "")
+
+        @dbus.service.method(MENU, in_signature="isvu", out_signature="")
+        def Event(self, item, event, data, ts):
+            if event == "clicked":
+                GLib.idle_add(clicked, int(item))
+
+        @dbus.service.method(MENU, in_signature="a(isvu)", out_signature="ai")
+        def EventGroup(self, events):
+            for item, event, _d, _t in events:
+                if event == "clicked":
+                    GLib.idle_add(clicked, int(item))
+            return dbus.Array([], signature="i")
+
+        @dbus.service.method(MENU, in_signature="i", out_signature="b")
+        def AboutToShow(self, item):
+            return False
+
+        @dbus.service.method(MENU, in_signature="ai", out_signature="aiai")
+        def AboutToShowGroup(self, ids):
+            return dbus.Array([], signature="i"), dbus.Array([], signature="i")
+
+        @dbus.service.signal(MENU, signature="ui")
+        def LayoutUpdated(self, rev, parent):
+            pass
+
+        @dbus.service.signal(MENU, signature="a(ia{sv})a(ias)")
+        def ItemsPropertiesUpdated(self, upd, rem):
+            pass
+
+        @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
+        def Get(self, iface, prop):
+            return self.GetAll(iface)[prop]
+
+        @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, iface):
+            return {"Version": dbus.UInt32(3), "TextDirection": "ltr", "Status": "normal",
+                    "IconThemePath": dbus.Array([], signature="s")}
+
+    class Item(dbus.service.Object):
+        def props(self):
+            return {"Category": "Hardware", "Id": "cyberdeck-nightvision", "Title": "Night vision",
+                    "Status": "Active", "WindowId": dbus.Int32(0), "IconName": "",
+                    "IconPixmap": pixmaps(), "OverlayIconName": "", "AttentionIconName": "",
+                    "AttentionIconPixmap": dbus.Array([], signature="(iiay)"), "AttentionMovieName": "",
+                    "ToolTip": tooltip(), "ItemIsMenu": False, "IconThemePath": "",
+                    "Menu": dbus.ObjectPath("/MenuBar")}
+
+        @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
+        def Get(self, iface, prop):
+            return self.props()[prop]
+
+        @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, iface):
+            return self.props()
+
+        @dbus.service.method(SNI, in_signature="ii", out_signature="")
+        def Activate(self, x, y):
+            GLib.idle_add(clicked, M_TOGGLE)
+
+        @dbus.service.method(SNI, in_signature="ii", out_signature="")
+        def SecondaryActivate(self, x, y):
+            GLib.idle_add(clicked, M_TOGGLE)
+
+        @dbus.service.method(SNI, in_signature="ii", out_signature="")
+        def ContextMenu(self, x, y):
+            pass  # Plasma shows the dbusmenu at /MenuBar itself.
+
+        @dbus.service.method(SNI, in_signature="is", out_signature="")
+        def Scroll(self, delta, orientation):
+            n, state["rem"] = wheel_notches(delta, orientation, state["rem"])
+            if not n:
+                return
+            # Coalesce fast wheel spins into one target, applied 120 ms after the last notch.
+            base_on, base_level = state["pending"] or (state["on"], state["level"])
+            state["pending"] = wheel_target(base_on, base_level, n)
+            state["on"], state["level"] = state["pending"]
+            self.NewIcon()
+            self.NewToolTip()
+            if state["timer"]:
+                GLib.source_remove(state["timer"])
+            state["timer"] = GLib.timeout_add(120, apply_pending)
+
+        @dbus.service.signal(SNI, signature="")
+        def NewIcon(self):
+            pass
+
+        @dbus.service.signal(SNI, signature="")
+        def NewToolTip(self):
+            pass
+
+        @dbus.service.signal(SNI, signature="s")
+        def NewStatus(self, status):
+            pass
+
+    item = Item(bus_name, "/StatusNotifierItem")
+    menu = Menu(bus_name, "/MenuBar")
+
+    def apply_pending():
+        state["timer"] = 0
+        target, state["pending"] = state["pending"], None
+        if target:
+            run_cmds(commands_for(is_on(), get_level(), *target))
+        state["on"], state["level"] = is_on(), get_level()
+        state["rev"] += 1
+        item.NewIcon()
+        item.NewToolTip()
+        menu.LayoutUpdated(dbus.UInt32(state["rev"]), dbus.Int32(0))
+        return False
+
+    def clicked(item_id):
+        action = menu_action(item_id, is_on(), get_level())
+        if action == "hide":
+            loop.quit()
+        elif action == "panel":
+            open_panel()
+        else:
+            run_cmds(action)
+        refresh()
+        return False
+
+    def refresh(emit=True):
+        if state["pending"]:
+            return True
+        now = (is_on(), get_level())
+        if now != (state["on"], state["level"]):
+            state["on"], state["level"] = now
+            state["rev"] += 1
+            if emit:
+                item.NewIcon()
+                item.NewToolTip()
+                menu.LayoutUpdated(dbus.UInt32(state["rev"]), dbus.Int32(0))
+        return True
+
+    def register(*_):
+        try:
+            w = bus.get_object("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher")
+            w.RegisterStatusNotifierItem(name, dbus_interface="org.kde.StatusNotifierWatcher")
+        except dbus.DBusException as e:
+            print(f"no StatusNotifierWatcher yet ({e.get_dbus_name()}); waiting", file=sys.stderr)
+
+    bus.watch_name_owner("org.kde.StatusNotifierWatcher", lambda owner: owner and register())
+    GLib.timeout_add(1500, refresh)
+    loop.run()
+    return 0
+
+
+# ---------------------------------------------------------------- fallback: QSystemTrayIcon (no wheel)
+def run_qt():
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtGui import QAction, QActionGroup, QIcon, QImage, QPixmap
     from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Night vision")
-    app.setDesktopFileName("cyberdeck-nightvision")
     if not QSystemTrayIcon.isSystemTrayAvailable():
         print("no system tray; use the Control Panel or Meta+Shift+N", file=sys.stderr)
         return 0
-
-    def icon(on):
-        pm = QPixmap(64, 64)
-        pm.fill(Qt.GlobalColor.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(220, 30, 20) if on else QColor(0, 207, 240))
-        p.drawEllipse(8, 8, 48, 48)
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
-        p.drawEllipse(24, 2, 44, 44)
-        p.end()
-        return QIcon(pm)
-
     tray = QSystemTrayIcon()
     menu = QMenu()
-    act = QAction()
-    menu.addAction(act)
-    menu.addSeparator()
-    quit_act = QAction("Hide this icon (until next login)")
-    menu.addAction(quit_act)
+    acts = {}
+    group = QActionGroup(menu)
+    for i, p in menu_items(False, 3):
+        if p.get("type") == "separator":
+            menu.addSeparator()
+            continue
+        a = QAction(p["label"], menu)
+        if p.get("toggle-type"):
+            a.setCheckable(True)
+        if p.get("toggle-type") == "radio":
+            group.addAction(a)
+        a.triggered.connect(lambda _=False, i=i: clicked(i))
+        menu.addAction(a)
+        acts[i] = a
     tray.setContextMenu(menu)
 
-    def refresh():
-        on = is_on()
-        tray.setIcon(icon(on))
-        tray.setToolTip("Night vision is ON (click to turn off)" if on else "Night vision is off (click to turn on)")
-        act.setText("Turn night vision off" if on else "Turn night vision on")
+    def icon(on, level):
+        data = moon_argb(64, on, level)
+        argb = bytearray()
+        for k in range(0, len(data), 4):  # network order ARGB -> little-endian ARGB32 (BGRA bytes)
+            a, r, g, b = data[k:k + 4]
+            argb += bytes((b, g, r, a))
+        img = QImage(bytes(argb), 64, 64, QImage.Format.Format_ARGB32)
+        return QIcon(QPixmap.fromImage(img.copy()))
 
-    def toggle():
-        subprocess.run([NV, "toggle"], check=False)
+    def refresh():
+        on, level = is_on(), get_level()
+        tray.setIcon(icon(on, level))
+        t, d = tooltip_text(on, level)
+        tray.setToolTip(f"{t}\n{d}")
+        for i, p in menu_items(on, level):
+            if i in acts:
+                acts[i].setChecked(bool(p.get("toggle-state")))
+                acts[i].setEnabled(p.get("enabled", True))
+
+    def clicked(i):
+        action = menu_action(i, is_on(), get_level())
+        if action == "hide":
+            app.quit()
+        elif action == "panel":
+            open_panel()
+        else:
+            run_cmds(action)
         refresh()
 
-    act.triggered.connect(toggle)
-    quit_act.triggered.connect(app.quit)
-    tray.activated.connect(lambda r: toggle() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
+    tray.activated.connect(lambda r: clicked(M_TOGGLE) if r == QSystemTrayIcon.ActivationReason.Trigger else None)
     timer = QTimer()
     timer.timeout.connect(refresh)
-    timer.start(2000)
+    timer.start(1500)
     refresh()
     tray.show()
     return app.exec()
+
+
+def self_test():
+    assert os.path.basename(NV).startswith("cyberdeck-nightvision")
+    # Wheel: one notch = one level, clamped; up while off starts at level 1; down while off does nothing.
+    assert wheel_target(True, 3, 1) == (True, 4)
+    assert wheel_target(True, 3, -1) == (True, 2)
+    assert wheel_target(True, 5, 3) == (True, 5)
+    assert wheel_target(True, 1, -1) == (False, 1)          # level 1 -> off
+    assert wheel_target(True, 3, -9) == (False, 3)          # spun right down -> off
+    assert wheel_target(False, 4, 1) == (True, 1)           # off -> level 1
+    assert wheel_target(False, 4, 2) == (True, 2)
+    assert wheel_target(False, 4, -1) == (False, 4)         # already off
+    assert commands_for(True, 1, False, 1) == [[NV, "off"]]
+    assert wheel_notches(120, "vertical") == (1, 0)
+    assert wheel_notches(-240, "vertical") == (-2, 0)
+    assert wheel_notches(120, "horizontal") == (0, 0)
+    assert wheel_notches(60, "vertical") == (1, 0)          # a coarse half-notch event still counts
+    n, rem = wheel_notches(10, "vertical")                  # tiny touchpad steps accumulate
+    assert n == 0 and rem == 10
+    assert wheel_notches(115, "vertical", rem) == (1, 5)
+    assert commands_for(True, 3, True, 4) == [[NV, "level", "4"]]
+    assert commands_for(False, 4, True, 1) == [[NV, "level", "1"], [NV, "on"]]
+    assert commands_for(True, 2, True, 2) == []
+    # Menu: levels 1-5 with exactly the current one checked, on/off checkmark, Control Panel link.
+    for on in (True, False):
+        for lv in range(1, 6):
+            items = menu_items(on, lv)
+            ids = [i for i, _ in items]
+            assert len(ids) == len(set(ids))
+            checked = [i for i, p in items if p.get("toggle-type") == "radio" and p["toggle-state"]]
+            assert checked == [M_LEVEL[lv]], (on, lv, checked)
+            assert dict(items)[M_TOGGLE]["toggle-state"] == (1 if on else 0)
+            assert any(p.get("label", "").startswith("Night vision settings") for _, p in items)
+    assert menu_action(M_LEVEL[5], True, 2) == [[NV, "level", "5"]]
+    assert menu_action(M_LEVEL[2], False, 3) == [[NV, "level", "2"], [NV, "on"]]
+    assert menu_action(M_TOGGLE, True, 3) == [[NV, "toggle"]]
+    assert menu_action(M_PANEL, True, 3) == "panel" and menu_action(M_HIDE, False, 3) == "hide"
+    assert "level 4" in tooltip_text(True, 4)[0] and "off" in tooltip_text(False, 2)[0]
+    for on in (True, False):
+        assert len(moon_argb(32, on, 5)) == 32 * 32 * 4
+    print("night vision tray self-test passed")
+
+
+def main():
+    if "--qt" not in sys.argv:
+        try:
+            import dbus  # noqa: F401
+            import dbus.mainloop.glib  # noqa: F401
+            from gi.repository import GLib  # noqa: F401
+        except ImportError as e:
+            print(f"python3-dbus / python3-gi missing ({e}); using the Qt tray icon (no mouse wheel)",
+                  file=sys.stderr)
+        else:
+            return run_sni()
+    return run_qt()
 
 
 if __name__ == "__main__":

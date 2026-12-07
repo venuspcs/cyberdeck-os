@@ -3,8 +3,12 @@
 # Real hardware: UNTESTED until you try it. Installs for YOUR user only (no sudo, nothing in /usr).
 #
 #   bash rc2-nightvision-test.sh --dry-run    show what it would install and change; changes nothing
-#   bash rc2-nightvision-test.sh              install the test copy and start the tray icon
+#   bash rc2-nightvision-test.sh              install (or upgrade) the test copy and start the tray icon
 #   bash rc2-nightvision-test.sh --undo       turn night vision off, remove everything this installed
+#
+# Upgrading over an earlier test copy is fine: it turns night vision off with the OLD copy first
+# (that puts your original Night Light, colour scheme and brightness back), stops the old tray icon,
+# removes the old files and shortcut entries, then installs this one. Night vision is left off.
 #
 # What it installs (all under your home folder; a list is kept for --undo):
 #   ~/.local/share/cyberdeck-nv-test/       the toggle, the tray icon and a test copy of the Control Panel
@@ -12,18 +16,26 @@
 #   ~/.local/share/applications/cyberdeck-nightvision.desktop   (menu: Night Vision)
 #   ~/.local/share/applications/cyberdeck-control-panel.desktop (menu Control Panel -> test copy with
 #                                                               the Night vision tile; --undo removes it)
-#   ~/.local/share/kglobalaccel/cyberdeck-nightvision.desktop and a Meta+Shift+N entry in
-#   ~/.config/kglobalshortcutsrc (the shortcut works after you log out and back in)
+#   ~/.local/share/kglobalaccel/cyberdeck-nightvision.desktop and, in ~/.config/kglobalshortcutsrc,
+#   [services][cyberdeck-nightvision.desktop]: Meta+Shift+N on/off, Meta+Shift+PgUp stronger,
+#   Meta+Shift+PgDown weaker (the shortcuts work after you log out and back in)
 #   ~/.config/autostart/cyberdeck-nightvision-tray.desktop     (tray icon at login)
-# Night vision ON: Night Light forced to 1000 K, the red-on-black colour scheme, and screens KDE can dim
-# set to 20 %. OFF puts your Night Light settings, colour scheme and brightness back exactly.
+#   ~/.config/cyberdeck/nightvision.conf                       (the last level; written when you change it)
+# Strength levels (default 3):
+#   1  3400 K  100 % brightness  your colour scheme      (light tint)
+#   2  2700 K   85 %             your colour scheme
+#   3  2000 K   65 %             readable red scheme
+#   4  1500 K   45 %             readable red scheme
+#   5  1000 K   25 %             readable red scheme     (full tactical, what you tried before)
+# Brightness is a share of YOUR brightness when you turned it on. OFF puts your Night Light settings,
+# colour scheme and brightness back exactly.
 set -u
 export PATH=/usr/bin:/bin:${PATH}
 MODE=install
 case "${1:-}" in
 	--dry-run|-n) MODE=dry ;;
 	--undo) MODE=undo ;;
-	--help|-h) sed -n '2,24p' "$0"; exit 0 ;;
+	--help|-h) sed -n '2,36p' "$0"; exit 0 ;;
 	"") ;;
 	*) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
 esac
@@ -44,10 +56,30 @@ refresh_menu() {
 	command -v kbuildsycoca6 >/dev/null 2>&1 && timeout 180 kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 }
 
-if [ "${MODE}" = undo ]; then
-	echo "Night vision Rig test: undo"
+remove_shortcuts() {
+	command -v kwriteconfig6 >/dev/null 2>&1 || return 0
+	# Plasma 6 format (this version) and the first test copy's older group.
+	for k in _launch stronger weaker; do
+		kwriteconfig6 --file kglobalshortcutsrc --group services --group cyberdeck-nightvision.desktop --key "${k}" --delete
+	done
+	kwriteconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _launch --delete
+	kwriteconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _k_friendly_name --delete
+	note "removed the night-vision shortcut entries from ~/.config/kglobalshortcutsrc"
+}
+
+# Turn night vision off with the installed copy (restores the original settings), stop its tray icon
+# and remove its files. Used by --undo and when upgrading over an earlier test copy.
+remove_installed() {
 	if [ -x "${BASE}/bin/cyberdeck-nightvision" ]; then
-		"${BASE}/bin/cyberdeck-nightvision" off || echo "  ! turning night vision off reported a problem (see above)"
+		if "${BASE}/bin/cyberdeck-nightvision" status 2>/dev/null | grep -q '^on' \
+			|| [ -f "${HOME}/.local/state/cyberdeck/nightvision/saved" ]; then
+			"${BASE}/bin/cyberdeck-nightvision" off || return 1
+			note "night vision turned off; your original settings are back"
+		fi
+	fi
+	if [ -d "${HOME}/.local/state/cyberdeck/nightvision" ] && [ -f "${HOME}/.local/state/cyberdeck/nightvision/saved" ]; then
+		echo "  ! saved settings are still there after turning off: ${HOME}/.local/state/cyberdeck/nightvision/saved"
+		return 1
 	fi
 	pkill -f "${BASE}/bin/cyberdeck-nightvision-tray" 2>/dev/null && note "stopped the tray icon"
 	if [ -f "${MANIFEST}" ]; then
@@ -55,11 +87,15 @@ if [ "${MODE}" = undo ]; then
 			[ -n "${f}" ] && [ -e "${f}" ] && rm -f -- "${f}" && note "removed ${f}"
 		done < "${MANIFEST}"
 	fi
-	if command -v kwriteconfig6 >/dev/null 2>&1; then
-		kwriteconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _launch --delete
-		kwriteconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _k_friendly_name --delete
-		note "removed the Meta+Shift+N entry from ~/.config/kglobalshortcutsrc"
-	fi
+	return 0
+}
+
+if [ "${MODE}" = undo ]; then
+	echo "Night vision Rig test: undo"
+	remove_installed || stop "turning night vision off did not finish; nothing else was removed. Tell me what it printed."
+	remove_shortcuts
+	rm -f -- "${HOME}/.config/cyberdeck/nightvision.conf"
+	rmdir "${HOME}/.config/cyberdeck" 2>/dev/null || true
 	rm -rf -- "${BASE}"
 	refresh_menu
 	echo "Done. Everything from the night-vision test is removed. The shortcut stops after your next login."
@@ -79,7 +115,13 @@ missing=""
 for c in kwriteconfig6 kreadconfig6 plasma-apply-colorscheme gdbus python3; do
 	command -v "${c}" >/dev/null 2>&1 && note "${c}: found" || { note "${c}: MISSING"; missing="${missing} ${c}"; }
 done
-python3 -c 'import PyQt6.QtWidgets' 2>/dev/null && note "PyQt6: found (tray icon and Control Panel)" || { note "PyQt6: MISSING"; missing="${missing} python3-pyqt6"; }
+python3 -c 'import PyQt6.QtWidgets' 2>/dev/null && note "PyQt6: found (Control Panel)" || { note "PyQt6: MISSING"; missing="${missing} python3-pyqt6"; }
+if python3 -c 'import dbus, dbus.mainloop.glib; from gi.repository import GLib' 2>/dev/null; then
+	note "python3-dbus + python3-gi: found (tray moon with mouse-wheel strength)"
+else
+	note "python3-dbus / python3-gi: missing -> the tray moon works but WITHOUT the mouse wheel."
+	note "  To get the wheel: sudo apt install python3-dbus python3-gi   then run this script again."
+fi
 [ -f "${CYBERDECK_UI_LIB:-/usr/lib/cyberdeck/cyberdeck_ui.py}" ] && note "Cyberdeck RC2 Control Panel library: found" || { note "Cyberdeck RC2 Control Panel library: MISSING (run rc2-inplace.sh first)"; missing="${missing} rc2"; }
 echo "  - session: ${XDG_SESSION_TYPE:-unknown}, desktop: ${XDG_CURRENT_DESKTOP:-unknown}"
 [ -n "${missing}" ] && [ "${MODE}" != dry ] && stop "missing:${missing}"
@@ -96,8 +138,15 @@ put() { # src dest mode
 echo
 echo "Install (your user only):"
 if [ "${MODE}" != dry ]; then
-	[ -f "${MANIFEST}" ] && stop "a test copy is already installed. Run: bash $0 --undo   then run this again."
+	if [ -f "${MANIFEST}" ]; then
+		echo "  Upgrading the test copy that is already installed:"
+		remove_installed || stop "turning the old copy's night vision off did not finish; nothing was changed. Tell me what it printed."
+		remove_shortcuts
+		rm -f -- "${MANIFEST}"
+	fi
 	mkdir -p "${BASE}" "$(dirname "${LOG}")"; : > "${MANIFEST}"
+elif [ -f "${MANIFEST}" ]; then
+	plan "upgrade the installed test copy: turn night vision off with it (restores your settings), stop its tray icon, remove its files and shortcut entries"
 fi
 put "${PAY}/cyberdeck-nightvision" "${NV}" 0755
 put "${PAY}/cyberdeck-nightvision-tray" "${TRAY}" 0755
@@ -108,7 +157,7 @@ else
 	grep -qF "${NV} toggle" "${CP}" || stop "the Control Panel test copy does not point at the test toggle"
 fi
 put "${PAY}/CyberdeckNightVision.colors" "${HOME}/.local/share/color-schemes/CyberdeckNightVision.colors" 0644
-sed -e "s|^Exec=.*|Exec=${NV} toggle|" "${PAY}/cyberdeck-nightvision.desktop" > "${PAY}/nv.desktop"
+sed -e "s|/usr/bin/cyberdeck-nightvision|${NV}|" "${PAY}/cyberdeck-nightvision.desktop" > "${PAY}/nv.desktop"
 put "${PAY}/nv.desktop" "${APPS}/cyberdeck-nightvision.desktop" 0644
 put "${PAY}/nv.desktop" "${HOME}/.local/share/kglobalaccel/cyberdeck-nightvision.desktop" 0644
 if [ -f /usr/share/applications/cyberdeck-control-panel.desktop ]; then
@@ -118,38 +167,47 @@ else
 fi
 [ -e "${APPS}/cyberdeck-control-panel.desktop" ] && [ "${MODE}" != dry ] && stop "${APPS}/cyberdeck-control-panel.desktop already exists; not overwriting it"
 put "${PAY}/cp.desktop" "${APPS}/cyberdeck-control-panel.desktop" 0644
-sed -e "s|^Exec=.*|Exec=env CYBERDECK_NV_BIN=${NV} ${TRAY}|" "${PAY}/cyberdeck-nightvision-tray.desktop" > "${PAY}/tray.desktop"
+sed -e "s|^Exec=.*|Exec=env CYBERDECK_NV_BIN=${NV} CYBERDECK_CP_BIN=${CP} ${TRAY}|" "${PAY}/cyberdeck-nightvision-tray.desktop" > "${PAY}/tray.desktop"
 put "${PAY}/tray.desktop" "${HOME}/.config/autostart/cyberdeck-nightvision-tray.desktop" 0644
 if [ "${MODE}" = dry ]; then
-	plan "kwriteconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _launch 'Meta+Shift+N,Meta+Shift+N,Night Vision'"
-	existing=$(kreadconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _launch 2>/dev/null || true)
-	[ -n "${existing}" ] && echo "  ! kglobalshortcutsrc already has a night-vision entry: ${existing}"
-	clash=$(grep -n '=Meta+Shift+N[,\t]' "${HOME}/.config/kglobalshortcutsrc" 2>/dev/null | head -n 3)
-	[ -n "${clash}" ] && echo "  ! Meta+Shift+N is already used here: ${clash}"
+	plan "kglobalshortcutsrc [services][cyberdeck-nightvision.desktop]: _launch=Meta+Shift+N, stronger=Meta+Shift+PgUp, weaker=Meta+Shift+PgDown"
+	for key in 'Meta+Shift+N' 'Meta+Shift+PgUp' 'Meta+Shift+PgDown'; do
+		clash=$(grep -n "=\(.*[,\t]\)\?${key}\([,\t]\|$\)" "${HOME}/.config/kglobalshortcutsrc" 2>/dev/null | grep -v 'cyberdeck-nightvision' | head -n 3)
+		[ -n "${clash}" ] && echo "  ! ${key} is already used here: ${clash}"
+	done
 	plan "start the tray icon now, refresh the app menu (kbuildsycoca6)"
 	echo
 	echo "What night vision ON would change on this machine (nothing is changed now):"
 	CYBERDECK_NV_STATE="${PAY}/state" sh "${PAY}/cyberdeck-nightvision" on --dry-run | sed 's/^/  /'
+	echo "  (level $(sh "${PAY}/cyberdeck-nightvision" level) is your current level; 1-5 can be changed live)"
 	echo
 	echo "Dry run finished: nothing was changed."
 	exit 0
 fi
-kwriteconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _k_friendly_name "Night Vision"
-kwriteconfig6 --file kglobalshortcutsrc --group cyberdeck-nightvision.desktop --key _launch "Meta+Shift+N,Meta+Shift+N,Night Vision"
-note "Meta+Shift+N added to ~/.config/kglobalshortcutsrc (active after your next login)"
+kwriteconfig6 --file kglobalshortcutsrc --group services --group cyberdeck-nightvision.desktop --key _launch "Meta+Shift+N"
+kwriteconfig6 --file kglobalshortcutsrc --group services --group cyberdeck-nightvision.desktop --key stronger "Meta+Shift+PgUp"
+kwriteconfig6 --file kglobalshortcutsrc --group services --group cyberdeck-nightvision.desktop --key weaker "Meta+Shift+PgDown"
+note "Meta+Shift+N / Meta+Shift+PgUp / Meta+Shift+PgDown added to ~/.config/kglobalshortcutsrc (active after your next login)"
 refresh_menu
 note "app menu refreshed"
-nohup env CYBERDECK_NV_BIN="${NV}" "${TRAY}" >> "${LOG}" 2>&1 &
-note "tray icon started (a cyan moon; it turns red when night vision is on)"
+nohup env CYBERDECK_NV_BIN="${NV}" CYBERDECK_CP_BIN="${CP}" "${TRAY}" >> "${LOG}" 2>&1 &
+note "tray icon started (a cyan moon; red with level dots when night vision is on)"
 cat <<TXT
 
-Installed. Please try, and tell me what you see:
-  1. Click the moon in the system tray -> screen goes red and dim. Click again -> back to normal.
-  2. Control Panel (menu: "Cyberdeck OS Control Panel (night-vision test)") -> Night vision tile.
-  3. App menu -> Night Vision.
-  4. Log out and back in -> Meta+Shift+N toggles it, and the tray icon comes back by itself.
-  5. Turn it on, reboot or log out while it is on, then turn it off -> everything back as before.
-  Terminal: ${NV} on | off | status
+Installed (night vision is off). Please try, and tell me what you see:
+  1. Click the moon in the system tray -> level 3 (default): red tint, 65 % brightness, the red colour
+     scheme. Can you read this terminal and a web page on the TV? Click again -> back to normal.
+  2. Hover the moon and scroll: up = stronger, down = weaker, one notch per level. From off, one notch
+     up = level 1; scrolling down from level 1 turns it off. The tooltip shows the level.
+  3. Right-click the moon: On/Off, Level 1-5 (current one ticked), Stronger/Weaker, and
+     "Night vision settings (Control Panel)".
+  4. Control Panel (menu: "Cyberdeck OS Control Panel (night-vision test)") -> Night vision tile:
+     on/off button and a 1-5 slider (moving it while on changes the screen live).
+  5. Log out and back in -> Meta+Shift+N on/off, Meta+Shift+PgUp stronger, Meta+Shift+PgDown weaker,
+     and the tray icon comes back by itself.
+  6. Turn it on, change levels a few times, then off -> brightness, colours and Night Light exactly
+     as before. Which level is best on the TV for reading, and for keeping your night vision?
+  Terminal: ${NV} on | off | status | level 1-5 | up | down
 Remove it all with:  bash $0 --undo
 TXT
 exit 0

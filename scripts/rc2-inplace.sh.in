@@ -15,7 +15,7 @@
 #      Convert to MP4, the Steam first-launch notice, the home-folder owner fix, the shared
 #      Ollama bridge, Nomad auto-install and the NVIDIA Container Toolkit helper.
 #   4. Packages both editions now ship: openjdk-25-jdk (Ghidra 12.2), okular (the manual),
-#      cheese, ffmpeg, LibreOffice Writer/Calc/Impress + Plasma integration, python3-pyqt6,
+#      cheese, ffmpeg, LibreOffice Writer/Calc/Impress + Plasma integration, python3-pyqt6 (+ python3-dbus, python3-gi for the night-vision tray),
 #      and VS Code (code, from Microsoft's repository). Removes the duplicate
 #      /usr/local/share/applications/code.desktop.
 #   5. Ghidra (if installed) starts with Java 25.
@@ -140,7 +140,7 @@ if [ "${DRY}" = 0 ]; then
 fi
 
 step "Packages both editions ship in RC2"
-PKGS="openjdk-25-jdk okular cheese ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-plasma libreoffice-kf6 python3-pyqt6"
+PKGS="openjdk-25-jdk okular cheese ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-plasma libreoffice-kf6 python3-pyqt6 python3-dbus python3-gi"
 missing=""
 for p in ${PKGS}; do installed_pkg "${p}" || missing="${missing} ${p}"; done
 if [ -z "${missing}" ]; then

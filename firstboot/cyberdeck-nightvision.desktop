@@ -2,7 +2,7 @@
 Type=Application
 Name=Night Vision
 GenericName=Red night mode
-Comment=Toggle a dim red screen that keeps your night vision (Meta+Shift+N)
+Comment=Toggle a dim red screen that keeps your night vision (Meta+Shift+N; Meta+Shift+PgUp/PgDown for stronger/weaker)
 Exec=/usr/bin/cyberdeck-nightvision toggle
 Icon=weather-clear-night
 Terminal=false
@@ -11,3 +11,16 @@ Keywords=night;red;dim;dark;astronomy;tactical;
 StartupNotify=false
 X-KDE-Shortcuts=Meta+Shift+N
 X-KDE-StartupNotify=false
+Actions=stronger;weaker;
+
+[Desktop Action stronger]
+Name=Night Vision stronger
+Exec=/usr/bin/cyberdeck-nightvision up
+Icon=go-up
+X-KDE-Shortcuts=Meta+Shift+PgUp
+
+[Desktop Action weaker]
+Name=Night Vision weaker
+Exec=/usr/bin/cyberdeck-nightvision down
+Icon=go-down
+X-KDE-Shortcuts=Meta+Shift+PgDown

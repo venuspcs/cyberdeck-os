@@ -80,7 +80,14 @@ bash -n scripts/nightvision-test.sh.in
 for f in cyberdeck-nightvision cyberdeck-nightvision-tray CyberdeckNightVision.colors kglobalaccel/cyberdeck-nightvision.desktop autostart/cyberdeck-nightvision-tray.desktop; do
 	grep -qF -- "${f}" build/amd64/auto/config || fail "auto/config does not install ${f}"
 done
-grep -q '^_launch=Meta+Shift+N' branding/image/kglobalshortcutsrc || fail "night vision shortcut missing"
+grep -q '^\[services\]\[cyberdeck-nightvision.desktop\]' branding/image/kglobalshortcutsrc || fail "night vision shortcut group missing"
+for k in '_launch=Meta+Shift+N' 'stronger=Meta+Shift+PgUp' 'weaker=Meta+Shift+PgDown'; do
+	grep -qx "${k}" branding/image/kglobalshortcutsrc || fail "night vision shortcut ${k} missing"
+done
+for k in 'X-KDE-Shortcuts=Meta+Shift+PgUp' 'X-KDE-Shortcuts=Meta+Shift+PgDown' 'Exec=/usr/bin/cyberdeck-nightvision up' 'Exec=/usr/bin/cyberdeck-nightvision down'; do
+	grep -qx "${k}" firstboot/cyberdeck-nightvision.desktop || fail "night vision desktop file lacks ${k}"
+done
+python3 control-panel/cyberdeck-nightvision-tray --self-test
 grep -q '"Night vision"' control-panel/cyberdeck-control-panel || fail "Control Panel lacks the Night vision tile"
 firstboot/cyberdeck-nvidia-flatpak-gl --self-test
 if python3 -c 'import PyQt6.QtWidgets' 2>/dev/null; then

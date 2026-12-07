@@ -21,12 +21,19 @@ Public AMD64 pre-release (Full and Lite). Built and checked in CI. Real hardware
 - Fixes from the first real RC1.2 -> RC2 upgrade (the Rig, Full, NVIDIA):
   - The NVIDIA Flatpak GL helper passed `#1000` to runuser ("user #1000 does not exist"). It now resolves the user name from getent, then SUDO_USER, then uid 1000, and skips cleanly when the extension is already installed. The upgrade ships the fixed helper before its apt step, because the apt hook runs it.
   - The Ghidra menu entry did not appear until `kbuildsycoca6 --noincremental` was run. The new `cyberdeck-menu-refresh` runs update-desktop-database and kbuildsycoca6 as each desktop user. It runs at the end of the upgrade and of every Install Extras run, and the image build runs update-desktop-database after it adds desktop files.
-- **Night-vision mode (2.1 item 1, private Rig test first).** `cyberdeck-nightvision on|off|toggle|status [--dry-run]` runs as the desktop user. Turning it on:
-  - saves the current Night Light keys (kwinrc `NightColor`), colour scheme and per-display brightness (`org.kde.ScreenBrightness`);
-  - forces Night Light to Constant at 1000 K and applies the red-on-black `CyberdeckNightVision` colour scheme;
-  - dims each display KDE can control to 20 %.
+- **Night-vision mode (2.1 item 1, private Rig test first).** `cyberdeck-nightvision on|off|toggle|status|level [1-5]|up|down [--dry-run]` runs as the desktop user. Turning it on saves the current Night Light keys (kwinrc `NightColor`), colour scheme and per-display brightness (`org.kde.ScreenBrightness`), then applies a strength level:
 
-  Off restores exactly what was saved. It is available from a Control Panel tile ("Night vision", System), a tray icon (`cyberdeck-nightvision-tray`, autostart), the Meta+Shift+N global shortcut (kglobalaccel desktop file and kglobalshortcutsrc) and the app menu. `scripts/build-nightvision-test.sh` builds `rc2-nightvision-test.sh`, a user-only installer for the Rig test with `--dry-run` and `--undo`. Real hardware: UNTESTED.
+  | Level | Night Light | Brightness (share of yours) | Colour scheme |
+  |---|---|---|---|
+  | 1 | 3400 K | 100 % | yours (light tint) |
+  | 2 | 2700 K | 85 % | yours |
+  | 3 (default) | 2000 K | 65 % | Cyberdeck Night Vision |
+  | 4 | 1500 K | 45 % | Cyberdeck Night Vision |
+  | 5 | 1000 K | 25 % | Cyberdeck Night Vision (full tactical) |
+
+  The last level is kept in `~/.config/cyberdeck/nightvision.conf`; changing it while on applies live, always relative to the saved originals. Off restores exactly what was saved. The first Rig test (fixed 1000 K, 20 %) was too dark and red to read on a TV, so the levels were added and the `CyberdeckNightVision` scheme was redone: body text is a bright salmon red on near-black, at least 7:1 contrast (the self-test checks it).
+
+  Controls: a Control Panel tile with an on/off button and a 1-5 slider; a tray moon (`cyberdeck-nightvision-tray`, autostart) that speaks StatusNotifierItem + dbusmenu over D-Bus (python3-dbus, python3-gi; falls back to a plain Qt tray icon without the wheel). Click the moon to toggle. Scroll over it for one level per notch, where off counts as level 0: up from off turns it on at level 1, and down from level 1 turns it off. Right-click gives On/Off, levels 1-5 with the current one checked, Stronger/Weaker and the Control Panel tile. The tooltip shows the level. Shortcuts: Meta+Shift+N toggles, Meta+Shift+PgUp is stronger and Meta+Shift+PgDown is weaker (desktop-file actions; Plasma 6 `[services][cyberdeck-nightvision.desktop]` in kglobalshortcutsrc). `scripts/build-nightvision-test.sh` builds `rc2-nightvision-test.sh`, a user-only installer for the Rig test with `--dry-run` and `--undo`. It upgrades cleanly over an earlier test copy: it turns night vision off with the old copy first, which restores the original settings. Real hardware: UNTESTED.
 - CI: `scripts/check-rc2.sh` (source wiring, package lists, catalog rows, upgrade checksum and the new self-tests).
 
 ## Release Candidate 1.2 (v0.7.0-rc1.2), Homestead

@@ -2,8 +2,8 @@
 """Cyberdeck OS Control Panel (RC2).
 
 One simple, touch-friendly hub for the common system settings and the Cyberdeck tools.
-Every tile opens the real KDE setting or Cyberdeck tool; nothing here changes the system
-by itself. A tile whose program is not installed is greyed out and says so.
+Every tile opens the real KDE setting or Cyberdeck tool; the only setting changed here directly is
+the Night vision tile (on/off button and a 1-5 strength slider). --nightvision focuses that slider. A tile whose program is not installed is greyed out and says so.
 """
 import os
 import sys
@@ -38,6 +38,88 @@ TILES = [
 ]
 
 
+NV_LEVELS = {1: "light tint", 2: "warm, slightly dim", 3: "red, readable", 4: "deep red, dim",
+             5: "full tactical"}
+
+
+def nv_state(nv):
+    """(on, level) from `cyberdeck-nightvision status` ("on level 3" / "off level 3")."""
+    import subprocess
+    try:
+        out = subprocess.run([nv, "status"], capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.TimeoutExpired):
+        return False, 3
+    on = bool(out) and out[0] == "on"
+    level = int(out[2]) if len(out) >= 3 and out[2] in {"1", "2", "3", "4", "5"} else 3
+    return on, level
+
+
+def nightvision_tile(cmd, parent):
+    """Night vision tile: an on/off button plus a 1-5 strength slider (live while on)."""
+    import subprocess
+    from PyQt6.QtCore import Qt, QTimer
+    from PyQt6.QtWidgets import QFrame, QLabel, QPushButton, QSlider, QVBoxLayout
+
+    nv = cmd.split()[0]
+    box = QFrame(parent)
+    box.setObjectName("nvtile")
+    box.setStyleSheet("QFrame#nvtile { border: 2px solid #00cff0; border-radius: 14px; }")
+    v = QVBoxLayout(box)
+    btn = QPushButton()
+    btn.setStyleSheet("min-height: 56px;")
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    slider = QSlider(Qt.Orientation.Horizontal)
+    slider.setRange(1, 5)
+    slider.setPageStep(1)
+    slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+    slider.setTickInterval(1)
+    slider.setMinimumHeight(48)
+    slider.setToolTip("1 = light tint ... 5 = full tactical")
+    slider.setStyleSheet(
+        "QSlider::groove:horizontal { height: 12px; background: #33414d; border-radius: 6px; }"
+        "QSlider::sub-page:horizontal { background: #f39a1e; border-radius: 6px; }"
+        "QSlider::handle:horizontal { background: #00cff0; width: 34px; margin: -12px 0; border-radius: 17px; }")
+    label = QLabel()
+    label.setStyleSheet("font-size: 12pt;")
+    for w in (btn, slider, label):
+        v.addWidget(w)
+    if not which(cmd):
+        btn.setText("Night vision\n(not installed)")
+        btn.setEnabled(False)
+        slider.setEnabled(False)
+        return box
+
+    def show():
+        on, level = nv_state(nv)
+        btn.setText("Night vision: ON" if on else "Night vision: off")
+        slider.blockSignals(True)
+        slider.setValue(level)
+        slider.blockSignals(False)
+        label.setText(f"Strength {level}: {NV_LEVELS[level]}" + ("" if on else " (used when on)"))
+
+    pending = QTimer(box)
+    pending.setSingleShot(True)
+    pending.setInterval(250)  # apply after the slider stops moving
+
+    def apply_level():
+        subprocess.run([nv, "level", str(slider.value())], check=False, capture_output=True)
+        show()
+
+    def toggle():
+        subprocess.run([nv, "toggle"], check=False, capture_output=True)
+        show()
+
+    pending.timeout.connect(apply_level)
+    slider.valueChanged.connect(lambda val: (label.setText(f"Strength {val}: {NV_LEVELS[val]}"), pending.start()))
+    btn.clicked.connect(toggle)
+    poll = QTimer(box)
+    poll.timeout.connect(lambda: None if pending.isActive() or slider.isSliderDown() else show())
+    poll.start(2000)
+    show()
+    box.nv_slider = slider
+    return box
+
+
 def tile_command(cmd, fallback):
     if which(cmd):
         return cmd
@@ -55,6 +137,7 @@ def self_test():
     assert not missing, f"Control Panel is missing tiles: {missing}"
     assert len(set(labels)) == len(labels), "duplicate tiles"
     assert sections, "no sections"
+    assert sorted(NV_LEVELS) == [1, 2, 3, 4, 5]
     print("control panel self-test passed")
 
 
@@ -81,6 +164,7 @@ def main():
     outer.addWidget(title)
     outer.addWidget(sub)
 
+    nv_focus = None
     body = QWidget()
     lay = QVBoxLayout(body)
     cols = 4
@@ -97,6 +181,14 @@ def main():
             grid.setSpacing(14)
             lay.addLayout(grid)
             n = 0
+        if label == "Night vision":
+            tile = nightvision_tile(cmd, body)
+            grid.addWidget(tile, n // cols, n % cols)
+            if "--nightvision" in sys.argv:
+                tile.nv_slider.setFocus()
+                nv_focus = tile
+            n += 1
+            continue
         real = tile_command(cmd, fallback)
         btn = QPushButton(label if real else f"{label}\n(not installed)")
         btn.setEnabled(real is not None)
@@ -113,6 +205,8 @@ def main():
     scroll.setWidgetResizable(True)
     scroll.setWidget(body)
     outer.addWidget(scroll)
+    if nv_focus is not None:
+        scroll.ensureWidgetVisible(nv_focus)
     if "--screenshot" in sys.argv:
         root.resize(1100, 820)
         root.show()
