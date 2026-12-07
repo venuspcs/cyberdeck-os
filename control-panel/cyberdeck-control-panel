@@ -61,14 +61,25 @@ INSTALLABLE = {
 }
 
 
-def install_command(package, then=None):
+def install_command(package, then=None, name=None):
     """Install an apt package with a password prompt, in Konsole so the progress stays visible.
-    If `then` is given, it is started afterwards when the package is installed."""
-    inner = f"pkexec apt-get install -y {shlex.quote(package)}"
+    On success `then` (the tile's own app) is started detached and the terminal closes.
+    On failure the terminal stays open with a plain-words message until Enter is pressed."""
+    label = name or package
+    inner = (
+        f"if pkexec apt-get install -y {shlex.quote(package)}; then "
+    )
     if then:
-        inner += f" && {then}"
+        inner += f"setsid {then} >/dev/null 2>&1 < /dev/null & "
+    inner += (
+        "exit 0; "
+        "else "
+        f"printf '\\n{label} did not install. Nothing was opened.\\n"
+        "Check the internet connection and try again.\\n\\nPress Enter to close this window. '; "
+        "read -r _x; exit 1; fi"
+    )
     if shutil.which("konsole"):
-        return "konsole --hold -e sh -c " + shlex.quote(inner)
+        return "konsole -e sh -c " + shlex.quote(inner)
     return "sh -c " + shlex.quote(inner)
 
 
@@ -202,7 +213,26 @@ def self_test():
     assert len(set(labels)) == len(labels), "duplicate tiles"
     assert sections, "no sections"
     assert sorted(NV_LEVELS) == [1, 2, 3, 4, 5]
+    check_install_tiles()
     print("control panel self-test passed")
+
+
+def check_install_tiles():
+    """Every tap-to-install tile must start its own app after the install (not another tile's),
+    close the terminal on success and keep it open with a message on failure."""
+    own = {label: cmd for _s, label, cmd, _f in TILES}
+    for label, package in INSTALLABLE.items():
+        assert label in own, f"install tile {label} is not in the tile table"
+        command = install_command(package, then=own[label], name=label)
+        assert "--hold" not in command, f"{label}: konsole --hold keeps the terminal open"
+        script = shlex.split(command.split("sh -c ", 1)[1])[0]
+        then_part = script.split("then ", 1)[1].split("exit 0", 1)[0]
+        assert f"setsid {own[label]} " in then_part, (
+            f"{label}: after install it starts {then_part.strip()!r}, not its own app {own[label]!r}")
+        others = [c for lab, c in own.items() if lab != label and c != own[label]]
+        for other in others:
+            assert f"setsid {other} " not in then_part, f"{label}: starts another tile's app {other!r}"
+        assert "Press Enter to close" in script.split("else", 1)[1], f"{label}: no failure message"
 
 
 def main():
@@ -265,7 +295,8 @@ def main():
         btn.setEnabled(real is not None or installable)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
 
-        def go(_=False, c=real, name=label, inst=installable, button=btn):
+        # own=cmd: the tile's own command, captured now (cmd changes as the loop goes on).
+        def go(_=False, c=real, name=label, inst=installable, button=btn, own=cmd):
             if inst and not c:
                 pkg = INSTALLABLE[name]
                 answer = QMessageBox.question(
@@ -274,7 +305,7 @@ def main():
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
                 if answer != QMessageBox.StandardButton.Yes:
                     return
-                if not launch(install_command(pkg, then=cmd)):
+                if not launch(install_command(pkg, then=own, name=name)):
                     QMessageBox.warning(root, "Cyberdeck OS", f"{name} could not be installed.")
                 return
             if not c or not launch(c):
