@@ -12,7 +12,7 @@ for _arg in "$@"; do
 done
 
 if [ "${unattended}" != 1 ] && [ ! -t 1 ] && command -v konsole >/dev/null 2>&1; then
-	exec konsole --hold -e "$0" "$@"
+	exec konsole -e /bin/sh /usr/bin/cyberdeck-extras-gui --setup-terminal nomad "$@"
 fi
 if [ "$(id -u)" -ne 0 ]; then
 	echo "Type your password. Nothing will show as you type."

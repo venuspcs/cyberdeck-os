@@ -31,6 +31,33 @@ done
 # kdialog prints the picked tags; remove the divider rows.
 drop_separators() { grep -v '^__sep' || true; }
 
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+# Runs inside Konsole: install the picked apps with one password prompt. The terminal closes by
+# itself on success; only on an error it stays open with a plain-words message.
+if [ "${1:-}" = "--install-terminal" ]; then
+	shift
+	# shellcheck disable=SC2086
+	rc=0
+	pkexec /usr/sbin/cyberdeck-extras-install "$@" || rc=$?
+	if [ "${rc}" -ne 0 ]; then
+		printf '\nThe apps did not all install. The messages above say why.\n\nPress Enter to close this window. '
+		read -r _x || true
+	fi
+	exit "${rc}"
+fi
+# Same rule for setup terminals (Project Nomad setup): close on success, stay open on error.
+if [ "${1:-}" = "--setup-terminal" ] && [ "${2:-}" = nomad ]; then
+	shift 2
+	# shellcheck disable=SC2086
+	rc=0
+	pkexec /usr/sbin/cyberdeck-nomad-setup --force "$@" || rc=$?
+	if [ "${rc}" -ne 0 ]; then
+		printf '\nProject Nomad setup did not finish. The messages above say why.\n\nPress Enter to close this window. '
+		read -r _x || true
+	fi
+	exit "${rc}"
+fi
+
 catalog=${CYBERDECK_EXTRAS_CATALOG:-/usr/share/cyberdeck/extras-catalog.txt}
 stamp=/var/lib/cyberdeck/extras-catalog.stamp
 pending=${CYBERDECK_EXTRAS_PENDING:-/var/lib/cyberdeck/extras-pending}
@@ -218,7 +245,7 @@ done
 # Flatpaks are installed system-wide by the installer.
 # shellcheck disable=SC2086
 if command -v konsole >/dev/null 2>&1; then
-	exec konsole --hold -e pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}
+	exec konsole -e /bin/sh "${SELF}" --install-terminal ${list} ${ack}
 fi
 # shellcheck disable=SC2086
 exec pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}

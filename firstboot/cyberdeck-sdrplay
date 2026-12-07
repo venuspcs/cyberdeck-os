@@ -8,6 +8,12 @@
 set -u
 SETUP=${CYBERDECK_SDRPLAY_SETUP:-/usr/sbin/cyberdeck-sdrplay-setup}
 
+# The terminal closes by itself when this script ends. Only on an error it waits for Enter.
+hold_on_error() {
+	printf '\n%s\n\nPress Enter to close this window. ' "$1"
+	read -r _x || true
+}
+
 if [ "${1:-}" = --self-test ]; then
 	t=$(mktemp -d)
 	printf '#!/bin/sh\necho "status-ok $*"\n' > "${t}/setup"; chmod 755 "${t}/setup"
@@ -20,7 +26,7 @@ fi
 
 # Re-open in Konsole when started from a tile or the menu.
 if [ ! -t 1 ] && [ -z "${CYBERDECK_IN_KONSOLE:-}" ] && command -v konsole >/dev/null 2>&1; then
-	exec konsole --hold -e env CYBERDECK_IN_KONSOLE=1 "$0" "$@"
+	exec konsole -e env CYBERDECK_IN_KONSOLE=1 "$0" "$@"
 fi
 
 "${SETUP}" --status
@@ -49,16 +55,27 @@ case "${choice}" in
 		if [ "$(id -u)" -eq 0 ]; then "${SETUP}" ${extra}
 		elif [ -O "${SETUP}" ] && [ "$(stat -c %u "${SETUP}" 2>/dev/null)" != 0 ]; then pkexec /bin/sh "${SETUP}" ${extra}
 		else pkexec "${SETUP}" ${extra}; fi
+		rc=$?
 		echo
 		"${SETUP}" --status
+		if [ "${rc}" -ne 0 ]; then
+			hold_on_error "SDRplay support did not finish installing. The status above shows what is missing."
+		fi
 		;;
 	2)
 		if command -v sdrpp >/dev/null 2>&1; then
-			setsid sdrpp >/dev/null 2>&1 &
-			echo "SDR++ started. In SDR++, set the source to SoapySDR and choose the SDRplay radio."
+			setsid sdrpp >/dev/null 2>&1 < /dev/null &
+			msg="Starting SDR++. The first start can take up to a minute. In SDR++, set the source to SoapySDR and choose the SDRplay radio."
+			echo "${msg}"
+			if command -v notify-send >/dev/null 2>&1; then
+				notify-send --app-name="Cyberdeck OS" "SDR++" "${msg}" >/dev/null 2>&1 &
+			elif command -v kdialog >/dev/null 2>&1; then
+				kdialog --title "SDR++" --passivepopup "${msg}" 15 >/dev/null 2>&1 &
+			fi
 		else
-			echo "SDR++ is not installed. Install Extras > Radio > SDR++ adds it."
+			hold_on_error "SDR++ is not installed. Choose 1 to install it, or use Install Extras > Radio > SDR++."
 		fi
 		;;
 	*) ;;
 esac
+exit 0

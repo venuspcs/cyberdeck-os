@@ -214,7 +214,7 @@ def main():
             btn = QPushButton("Get it")
             btn.setObjectName("primary")
             btn.clicked.connect(lambda _=False, x=extra: launch(
-                f"konsole --hold -e pkexec /usr/sbin/cyberdeck-extras-install {x}"))
+                f"konsole -e /bin/sh /usr/bin/cyberdeck-extras-gui --install-terminal {x}"))
         else:
             btn = QPushButton("Not installed")
             btn.setEnabled(False)

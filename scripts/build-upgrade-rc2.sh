@@ -44,6 +44,7 @@ put firstboot/cyberdeck-nightvision usr/bin/cyberdeck-nightvision 0755
 put firstboot/cyberdeck-waydroid usr/bin/cyberdeck-waydroid 0755
 put firstboot/cyberdeck-waydroid.desktop usr/share/applications/cyberdeck-waydroid.desktop 0644
 put branding/image/cyberdeck-binder.conf etc/modules-load.d/cyberdeck-binder.conf 0644
+put branding/image/cyberdeck-binder-options.conf etc/modprobe.d/cyberdeck-binder.conf 0644
 put firstboot/cyberdeck-sdrplay-setup usr/sbin/cyberdeck-sdrplay-setup 0755
 put firstboot/cyberdeck-sdrplay usr/bin/cyberdeck-sdrplay 0755
 put firstboot/cyberdeck-sdrplay.desktop usr/share/applications/cyberdeck-sdrplay.desktop 0644
