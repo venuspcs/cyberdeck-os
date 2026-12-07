@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SDRplay
+GenericName=SDRplay radio support
+Comment=Check SDRplay support, install the official SDRplay API and SoapySDRPlay3 driver, or open SDR++
+Exec=/usr/bin/cyberdeck-sdrplay
+Icon=radio
+Terminal=true
+Categories=AudioVideo;HamRadio;
+Keywords=sdrplay;rsp;sdr;radio;

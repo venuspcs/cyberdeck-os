@@ -358,6 +358,12 @@ install -m 0644 "${ROOT}/branding/image/menu/cyberdeck-navigate.menu" "${I}/etc/
 # 2.1 item 1: night-vision mode (toggle, tray icon, Meta+Shift+N, red colour scheme).
 mkdir -p "${I}/usr/share/color-schemes" "${I}/usr/share/kglobalaccel"
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nightvision" "${I}/usr/bin/cyberdeck-nightvision"
+# 2.1: Waydroid helper, SDRplay setup (upstream SDRplay API + SoapySDRPlay3) and SDRplay menu entry.
+install -m 0755 "${ROOT}/firstboot/cyberdeck-waydroid" "${I}/usr/bin/cyberdeck-waydroid"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-waydroid.desktop" "${I}/usr/share/applications/cyberdeck-waydroid.desktop"
+install -m 0755 "${ROOT}/firstboot/cyberdeck-sdrplay-setup" "${I}/usr/sbin/cyberdeck-sdrplay-setup"
+install -m 0755 "${ROOT}/firstboot/cyberdeck-sdrplay" "${I}/usr/bin/cyberdeck-sdrplay"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-sdrplay.desktop" "${I}/usr/share/applications/cyberdeck-sdrplay.desktop"
 install -m 0755 "${ROOT}/control-panel/cyberdeck-nightvision-tray" "${I}/usr/bin/cyberdeck-nightvision-tray"
 install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/share/applications/cyberdeck-nightvision.desktop"
 install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/share/kglobalaccel/cyberdeck-nightvision.desktop"

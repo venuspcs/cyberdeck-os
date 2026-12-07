@@ -42,7 +42,7 @@ Development	copilot	GitHub Copilot (VS Code extension)	recipe	copilot	~60 MB		ht
 Development	esphome	ESPHome	recipe	esphome	~200 MB	MIT/GPL-3.0	https://esphome.io	ESPHome (pipx). The dashboard opens in your browser on this computer only.			
 Development	esptool-js	esptool-js (web flasher)	recipe	esptool-js		Apache-2.0	https://espressif.github.io/esptool-js/	Menu shortcut to Espressif's web flasher. Opens in Chrome (WebSerial).			
 Development	esp-flasher	ESP Flasher (Jason2866)	recipe	esp-flasher	200 MB	MIT	https://github.com/Jason2866/ESP_Flasher	Desktop flasher for Tasmota and other ESP32/ESP8266 firmware. Pinned v4.8.1.			
-Games	waydroid	Waydroid (Android apps)	apt	waydroid	~1 GB after first start	GPL-3.0	https://waydroid.net	Android in a container. Downloads Android on first start. Needs Wayland.			
+Games	waydroid	Waydroid (Android apps)	recipe	waydroid	~1 GB after first start	GPL-3.0	https://waydroid.net	Android in a container (Debian 13 backports). Downloads Android on first start. Needs Wayland.			
 Office	gnucash	GnuCash	apt	gnucash	Large download	GPL-2.0	https://gnucash.org	Double-entry accounting for home and small business.			
 Office	kmymoney	KMyMoney	apt	kmymoney		GPL-2.0	https://kmymoney.org	KDE personal finance manager.			
 Office	homebank	HomeBank	apt	homebank		GPL-2.0	https://www.gethomebank.org	Simple personal budget and accounts.			
@@ -56,7 +56,7 @@ Math	r-base	R	apt	r-base	Large download	GPL-2.0	https://www.r-project.org	Statis
 Math	pspp	PSPP	apt	pspp		GPL-3.0	https://www.gnu.org/software/pspp/	Statistics (free SPSS alternative).			
 Navigate	gpxsee	GPXSee	flatpak	org.gpxsee.GPXSee		GPL-3.0	https://www.gpxsee.org	GPS track and map viewer (GPX, KML, FIT...).			
 Navigate	qgroundcontrol	QGroundControl	flatpak	org.mavlink.qgroundcontrol	Large download	Apache-2.0/GPL-3.0	https://qgroundcontrol.com	Drone ground station for PX4 and ArduPilot (native Linux; used instead of Mission Planner).			
-Navigate	gpsbabel	GPSBabel	apt	gpsbabel		GPL-2.0	https://www.gpsbabel.org	Convert GPS waypoints, tracks and routes between formats (command line: gpsbabel).			
+Navigate	gpsbabel	GPSBabel (with its Qt window)	apt	gpsbabel-gui		GPL-2.0	https://www.gpsbabel.org	GPSBabel's own window for converting GPS waypoints, tracks and routes (GPX, KML, CSV and more) and reading from GPS units.			
 Navigate	seeker	Seeker (thewhiteh4t)	recipe	seeker		MIT	https://github.com/thewhiteh4t/seeker	Location test tool. Use only on your own devices or with permission. Pinned commit, runs on 127.0.0.1:8097.			
 Multimedia	k3b	K3b (disc burning)	apt	k3b		GPL-2.0	https://apps.kde.org/k3b/	Burn and copy CDs, DVDs and Blu-ray.			
 Utilities	k3b-utilities	K3b (disc burning)	apt	k3b		GPL-2.0	https://apps.kde.org/k3b/	Burn and copy CDs, DVDs and Blu-ray (same app as under Multimedia).			
@@ -64,6 +64,7 @@ Utilities	qflipper	qFlipper	existing	qflipper		GPL-3.0	https://flipperzero.one/u
 Radio	sdrpp	SDR++	apt	sdrpp		GPL-3.0	https://www.sdrpp.org	Fast multi-radio SDR receiver (Debian 13 backports).			
 Radio	gqrx	Gqrx SDR	apt	gqrx-sdr		GPL-3.0	https://www.gqrx.dk	SDR receiver for RTL-SDR, HackRF, Airspy and more.			
 Radio	sdrconnect	SDRconnect	recipe	sdrconnect	170 MB	Proprietary (free)	https://www.sdrplay.com/sdrconnect/	SDRplay's receiver software. Pinned download; SDRplay's licence applies.			
+Radio	sdrplay	SDRplay support	recipe	sdrplay	~250 MB with build tools	SDRplay API proprietary (free), SoapySDRPlay3 MIT	https://www.sdrplay.com/hardware-api/	SDRplay's official API service and the SoapySDRPlay3 driver, so SDR++ can use SDRplay RSP radios. Adds SDR++ and an SDRplay menu entry that shows SDRplay's licence and installs the driver. Device support provided by the official SDRplay API/SoapySDRPlay3 driver.			
 Radio	gnuradio	GNU Radio	apt	gnuradio	Large download	GPL-3.0	https://www.gnuradio.org	Signal processing toolkit and GNU Radio Companion.			
 Radio	sigdigger	SigDigger	recipe	sigdigger	77 MB	GPL-3.0	https://github.com/BatchDrake/SigDigger	Signal analyzer (AppImage v0.3.0, pinned).			
 Radio	qspectrumanalyzer	QSpectrumAnalyzer	recipe	qspectrumanalyzer	~100 MB	GPL-3.0	https://github.com/xmikos/qspectrumanalyzer	Spectrum analyzer for SDRs (pipx, soapy_power backend).			

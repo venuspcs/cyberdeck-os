@@ -1,0 +1,297 @@
+#!/bin/sh
+# Cyberdeck OS: guided SDRplay support (RSP1, RSP1A, RSP1B, RSP2, RSPduo, RSPdx, RSPdx-R2).
+# Uses the upstream pieces as-is:
+#   - SDRplay's own Linux API installer (SDRplay_RSP_API-Linux-3.15.2.run from sdrplay.com).
+#     Proprietary: SDRplay's licence is shown and must be accepted. It installs the API service,
+#     the library and SDRplay's own udev rules.
+#   - SoapySDRPlay3 0.5.3 (pothosware, MIT), built from the pinned upstream source against the
+#     SDRplay API, so SDR++ (SoapySDR source), Gqrx and other SoapySDR apps can use the radio.
+# Nothing is bundled or redistributed by Cyberdeck OS. Device support is provided by the
+# official SDRplay API / SoapySDRPlay3 driver.
+#   cyberdeck-sdrplay-setup            install / check (run as root, or through pkexec)
+#   cyberdeck-sdrplay-setup --status   plain-language status, no changes, no root needed
+#   cyberdeck-sdrplay-setup --accept-license   accept SDRplay's licence without the prompt
+#   cyberdeck-sdrplay-setup --dry-run  show what would be done
+#   cyberdeck-sdrplay-setup --remove   remove the SDRplay API and the SoapySDRPlay3 module
+#   cyberdeck-sdrplay-setup --self-test
+set -u
+
+API_VERSION=3.15.2
+API_URL=${CYBERDECK_SDRPLAY_API_URL:-https://www.sdrplay.com/software/SDRplay_RSP_API-Linux-3.15.2.run}
+API_SHA=3a97ca764263bbe76fb0f2220e6408942357e8864c19e1408a6d6987af382fe3
+SOAPY_VERSION=0.5.3
+SOAPY_URL=${CYBERDECK_SOAPYSDRPLAY_URL:-https://github.com/pothosware/SoapySDRPlay3/archive/refs/tags/soapy-sdrplay3-0.5.3.tar.gz}
+SOAPY_SHA=820cb0a95f51660c73285539216758d78ad70a1251e78fcd9a5dd1b1db6bb94d
+
+ROOT=${CYBERDECK_ROOT:-}
+API_LIB=${ROOT}/usr/local/lib
+API_SVC_DIR=${ROOT}/opt/sdrplay_api
+SYSTEMD_DIR=${ROOT}/etc/systemd/system
+UDEV_DIR=${ROOT}/etc/udev/rules.d
+SOAPY_MODDIR=${CYBERDECK_SOAPY_MODDIR:-$(pkg-config --variable=modulesdir SoapySDR 2>/dev/null || echo /usr/lib/x86_64-linux-gnu/SoapySDR/modules0.8)}
+LSUSB=${CYBERDECK_LSUSB:-lsusb}
+DRY=0
+ACCEPT=0
+
+say() { printf '%s\n' "$*"; }
+run() {
+	if [ "${DRY}" = 1 ]; then printf 'would:'; printf ' %s' "$@"; printf '\n'; return 0; fi
+	"$@"
+}
+
+api_installed() { [ -x "${API_SVC_DIR}/sdrplay_apiService" ] && ls "${API_LIB}"/libsdrplay_api.so.3* >/dev/null 2>&1; }
+soapy_installed() { [ -f "${ROOT}${SOAPY_MODDIR}/libsdrPlaySupport.so" ]; }
+service_active() {
+	[ -n "${ROOT}" ] && return 1
+	systemctl is-active --quiet sdrplay 2>/dev/null
+}
+usb_present() { "${LSUSB}" -d 1df7: 2>/dev/null | grep -q .; }
+
+status() {
+	if api_installed; then say "SDRplay API ${API_VERSION}: installed"; else say "SDRplay API: not installed"; fi
+	if [ -z "${ROOT}" ]; then
+		if service_active; then say "SDRplay API service: running"; else say "SDRplay API service: not running"; fi
+	fi
+	if soapy_installed; then say "SoapySDRPlay3 ${SOAPY_VERSION} (lets SDR++ and Gqrx use SDRplay radios): installed"; else say "SoapySDRPlay3: not installed"; fi
+	if usb_present; then
+		say "SDRplay radio: connected"
+	else
+		say "SDRplay radio: no SDRplay device found (plug it in with a USB cable when you want to listen)"
+	fi
+	if command -v sdrpp >/dev/null 2>&1; then say "SDR++ app: installed"; else say "SDR++ app: not installed (Install Extras > Radio > SDR++)"; fi
+}
+
+need_root() {
+	[ -n "${ROOT}" ] && return 0   # test root
+	[ "$(id -u)" -eq 0 ] && return 0
+	say "This needs administrator rights. Run it from the Control Panel (SDRplay tile) or with pkexec."
+	exit 1
+}
+
+fetch() { # url dest sha name
+	if [ "${DRY}" = 1 ]; then say "would: download $1 and check sha256 $3"; return 0; fi
+	curl -fsSL --retry 3 -o "$2" "$1" || { say "Could not download $4 from $1. Check the internet connection."; return 1; }
+	if ! printf '%s  %s\n' "$3" "$2" | sha256sum -c - >/dev/null 2>&1; then
+		say "The download of $4 did not match the expected checksum. Nothing was installed."
+		say "If $4 has a newer version, it needs a new Cyberdeck OS update with the new checksum."
+		return 1
+	fi
+	say "checksum verified: $4"
+}
+
+accept_license() { # license file
+	[ "${ACCEPT}" = 1 ] && return 0
+	if [ "${DRY}" = 1 ]; then say "would: show SDRplay's licence and ask to accept it"; return 0; fi
+	if [ -t 0 ] || ( : < /dev/tty ) 2>/dev/null; then
+		exec 3< /dev/tty
+		cat "$1"
+		printf '\nDo you accept SDRplay'"'"'s licence (needed to install the SDRplay API)? [y/N] '
+		read -r a <&3 || a=n
+	else
+		say "SDRplay's licence must be accepted. Open \"SDRplay\" from the menu or the Control Panel, or pass --accept-license after reading it:"
+		say "  /usr/sbin/cyberdeck-sdrplay-setup --dry-run   (shows the licence source)"
+		return 1
+	fi
+	case "${a}" in y|Y|yes|YES) return 0 ;; esac
+	say "Licence not accepted. Nothing was installed."
+	return 1
+}
+
+install_api() { # extracted dir
+	x=$1
+	arch=$(dpkg --print-architecture 2>/dev/null || echo amd64)
+	if [ "${DRY}" != 1 ]; then
+		[ -f "${x}/${arch}/sdrplay_apiService" ] || { say "The SDRplay installer has no files for ${arch}."; return 1; }
+	fi
+	run install -d -m 0755 "${API_LIB}" "${ROOT}/usr/local/include" "${API_SVC_DIR}" "${SYSTEMD_DIR}" "${UDEV_DIR}"
+	run install -m 0644 "${x}/${arch}/libsdrplay_api.so.3.15" "${API_LIB}/libsdrplay_api.so.3.15"
+	run ln -sfn libsdrplay_api.so.3.15 "${API_LIB}/libsdrplay_api.so.3"
+	run ln -sfn libsdrplay_api.so.3 "${API_LIB}/libsdrplay_api.so"
+	if [ "${DRY}" != 1 ]; then
+		for h in "${x}"/inc/sdrplay_api*.h; do install -m 0644 "${h}" "${ROOT}/usr/local/include/"; done
+	else
+		say "would: install SDRplay headers in /usr/local/include"
+	fi
+	run install -m 0755 "${x}/${arch}/sdrplay_apiService" "${API_SVC_DIR}/sdrplay_apiService"
+	run install -d -m 0755 "${ROOT}/usr/share/doc/sdrplay-api"
+	run install -m 0644 "${x}/sdrplay_license.txt" "${ROOT}/usr/share/doc/sdrplay-api/sdrplay_license.txt"
+	# Service and udev rules exactly as SDRplay's installer writes them.
+	if [ "${DRY}" = 1 ]; then
+		say "would: write ${SYSTEMD_DIR}/sdrplay.service and ${UDEV_DIR}/66-sdrplay.rules (SDRplay's own)"
+		return 0
+	fi
+	cat > "${SYSTEMD_DIR}/sdrplay.service" <<SVC
+[Unit]
+Description=SDRplay API Service
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=1
+User=root
+ExecStart=/opt/sdrplay_api/sdrplay_apiService
+
+[Install]
+WantedBy=multi-user.target
+SVC
+	cat > "${UDEV_DIR}/66-sdrplay.rules" <<'RULES'
+SUBSYSTEM=="usb",ENV{DEVTYPE}=="usb_device",ATTRS{idVendor}=="1df7",ATTRS{idProduct}=="2500",MODE:="0666"
+SUBSYSTEM=="usb",ENV{DEVTYPE}=="usb_device",ATTRS{idVendor}=="1df7",ATTRS{idProduct}=="3000",MODE:="0666"
+SUBSYSTEM=="usb",ENV{DEVTYPE}=="usb_device",ATTRS{idVendor}=="1df7",ATTRS{idProduct}=="3010",MODE:="0666"
+SUBSYSTEM=="usb",ENV{DEVTYPE}=="usb_device",ATTRS{idVendor}=="1df7",ATTRS{idProduct}=="3020",MODE:="0666"
+SUBSYSTEM=="usb",ENV{DEVTYPE}=="usb_device",ATTRS{idVendor}=="1df7",ATTRS{idProduct}=="3030",MODE:="0666"
+SUBSYSTEM=="usb",ENV{DEVTYPE}=="usb_device",ATTRS{idVendor}=="1df7",ATTRS{idProduct}=="3050",MODE:="0666"
+SUBSYSTEM=="usb",ENV{DEVTYPE}=="usb_device",ATTRS{idVendor}=="1df7",ATTRS{idProduct}=="3060",MODE:="0666"
+RULES
+	[ -n "${ROOT}" ] || ldconfig
+}
+
+build_soapy() { # extracted source dir
+	src=$1
+	if [ "${DRY}" = 1 ]; then say "would: cmake + make SoapySDRPlay3 ${SOAPY_VERSION}; install ${SOAPY_MODDIR}/libsdrPlaySupport.so"; return 0; fi
+	for t in cmake g++ make; do
+		command -v "${t}" >/dev/null 2>&1 || { say "Building SoapySDRPlay3 needs ${t}. Install it with: apt-get install cmake g++ make libsoapysdr-dev"; return 1; }
+	done
+	b=$(mktemp -d)
+	cmake -S "${src}" -B "${b}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+		-DLIBSDRPLAY_INCLUDE_DIRS="${ROOT}/usr/local/include" -DLIBSDRPLAY_LIBRARIES="${API_LIB}/libsdrplay_api.so" > "${b}/cmake.log" 2>&1 \
+		|| { say "SoapySDRPlay3 did not configure. See ${b}/cmake.log"; return 1; }
+	make -C "${b}" -j"$(nproc)" > "${b}/make.log" 2>&1 || { say "SoapySDRPlay3 did not build. See ${b}/make.log"; return 1; }
+	DESTDIR="${ROOT}" make -C "${b}" install > "${b}/install.log" 2>&1 || { say "SoapySDRPlay3 did not install. See ${b}/install.log"; return 1; }
+	say "SoapySDRPlay3 ${SOAPY_VERSION} installed: ${SOAPY_MODDIR}/libsdrPlaySupport.so"
+}
+
+start_service() {
+	if [ -n "${ROOT}" ] || [ "${DRY}" = 1 ] || ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
+		say "would: systemctl enable --now sdrplay (the SDRplay API service starts at boot)"
+		return 0
+	fi
+	udevadm control --reload-rules 2>/dev/null || true
+	systemctl daemon-reload
+	systemctl enable sdrplay >/dev/null 2>&1 || true
+	systemctl restart sdrplay >/dev/null 2>&1 || say "The SDRplay API service did not start. Try: sudo systemctl restart sdrplay"
+}
+
+remove_all() {
+	need_root
+	if [ -z "${ROOT}" ] && [ "${DRY}" != 1 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+		systemctl disable --now sdrplay >/dev/null 2>&1 || true
+	fi
+	run rm -f "${SYSTEMD_DIR}/sdrplay.service" "${UDEV_DIR}/66-sdrplay.rules" "${API_SVC_DIR}/sdrplay_apiService"
+	run rm -f "${API_LIB}"/libsdrplay_api.so "${API_LIB}"/libsdrplay_api.so.3 "${API_LIB}"/libsdrplay_api.so.3.15
+	run rm -f "${ROOT}/usr/local/include"/sdrplay_api*.h "${ROOT}${SOAPY_MODDIR}/libsdrPlaySupport.so"
+	[ -n "${ROOT}" ] || [ "${DRY}" = 1 ] || ldconfig
+	say "SDRplay API and SoapySDRPlay3 removed."
+}
+
+install_all() {
+	need_root
+	work=$(mktemp -d)
+	trap 'rm -rf "${work}"' EXIT
+	if api_installed; then
+		say "SDRplay API is already installed."
+	else
+		fetch "${API_URL}" "${work}/api.run" "${API_SHA}" "the SDRplay API ${API_VERSION} installer" || return 1
+		if [ "${DRY}" != 1 ]; then
+			mkdir -p "${work}/x"
+			sh "${work}/api.run" --nox11 --noexec --target "${work}/x" >/dev/null 2>&1 \
+				|| { say "Could not unpack SDRplay's installer."; return 1; }
+			[ -f "${work}/x/install_lib.sh" ] || { say "SDRplay's installer layout changed. Nothing was installed."; return 1; }
+			accept_license "${work}/x/sdrplay_license.txt" || return 1
+		else
+			say "would: unpack SDRplay's installer (not run interactively; its files go to SDRplay's default places)"
+			accept_license /dev/null || return 1
+		fi
+		install_api "${work}/x" || return 1
+		[ "${DRY}" = 1 ] || say "SDRplay API ${API_VERSION} installed."
+	fi
+	if soapy_installed; then
+		say "SoapySDRPlay3 is already installed."
+	else
+		fetch "${SOAPY_URL}" "${work}/soapy.tgz" "${SOAPY_SHA}" "SoapySDRPlay3 ${SOAPY_VERSION}" || return 1
+		if [ "${DRY}" != 1 ]; then
+			missing=""
+			for p in cmake g++ make libsoapysdr-dev soapysdr-tools libusb-1.0-0; do
+				dpkg -s "${p}" >/dev/null 2>&1 || missing="${missing} ${p}"
+			done
+			if [ -n "${missing}" ]; then
+				say "Installing build tools:${missing}"
+				apt-get install -y ${missing} >/dev/null 2>&1 || { say "Could not install:${missing}"; return 1; }
+			fi
+			tar -xzf "${work}/soapy.tgz" -C "${work}" || { say "Could not unpack SoapySDRPlay3."; return 1; }
+		fi
+		build_soapy "${work}/SoapySDRPlay3-soapy-sdrplay3-${SOAPY_VERSION}" || return 1
+	fi
+	start_service
+	say ""
+	status
+	say ""
+	say "Next: open SDR++ from the menu, choose \"SoapySDR\" as the source, pick the SDRplay radio and press play."
+}
+
+self_test() {
+	t=$(mktemp -d)
+	fail() { echo "sdrplay setup self-test: $*" >&2; rm -rf "${t}"; exit 1; }
+	printf '#!/bin/sh\nexit 1\n' > "${t}/lsusb-none"
+	printf '#!/bin/sh\necho "Bus 001 Device 004: ID 1df7:3010 SDRplay"\n' > "${t}/lsusb-yes"
+	chmod 755 "${t}/lsusb-none" "${t}/lsusb-yes"
+	mods=/usr/lib/x86_64-linux-gnu/SoapySDR/modules0.8
+	out=$(CYBERDECK_ROOT="${t}/root" CYBERDECK_LSUSB="${t}/lsusb-none" CYBERDECK_SOAPY_MODDIR=${mods} "$0" --status)
+	echo "${out}" | grep -q 'SDRplay API: not installed' || fail "status api: ${out}"
+	echo "${out}" | grep -q 'no SDRplay device found' || fail "status usb none: ${out}"
+	out=$(CYBERDECK_ROOT="${t}/root" CYBERDECK_LSUSB="${t}/lsusb-yes" CYBERDECK_SOAPY_MODDIR=${mods} "$0" --status)
+	echo "${out}" | grep -q 'SDRplay radio: connected' || fail "status usb yes"
+	out=$(CYBERDECK_ROOT="${t}/root" CYBERDECK_LSUSB="${t}/lsusb-none" "$0" --dry-run 2>&1) || fail "dry-run rc"
+	echo "${out}" | grep -q "would: download .*SDRplay_RSP_API-Linux-3.15.2.run" || fail "dry-run download: ${out}"
+	[ -e "${t}/root/opt/sdrplay_api" ] && fail "dry-run wrote files"
+	if [ -f /tmp/sdrapi/api.run ] && [ -f /tmp/sdrapi/sp3.tgz ]; then
+		CYBERDECK_ROOT="${t}/root" CYBERDECK_SDRPLAY_API_URL="file:///tmp/sdrapi/api.run" \
+			CYBERDECK_SOAPYSDRPLAY_URL="file:///tmp/sdrapi/sp3.tgz" CYBERDECK_LSUSB="${t}/lsusb-none" \
+			CYBERDECK_SOAPY_MODDIR=${mods} "$0" --accept-license > "${t}/install.log" 2>&1 \
+			|| { cat "${t}/install.log"; fail "install"; }
+		for f in opt/sdrplay_api/sdrplay_apiService usr/local/lib/libsdrplay_api.so etc/systemd/system/sdrplay.service \
+			etc/udev/rules.d/66-sdrplay.rules ${mods#/}/libsdrPlaySupport.so usr/local/include/sdrplay_api.h; do
+			[ -e "${t}/root/${f}" ] || fail "missing ${f}"
+		done
+		if [ -f /tmp/sdrapi/pkg/install_lib.sh ]; then
+			sed -n "/cat > \/etc\/udev\/rules.d\/66-sdrplay.rules/,/^EOF/p" /tmp/sdrapi/pkg/install_lib.sh | sed '1d;$d' > "${t}/vendor.rules"
+			cmp -s "${t}/vendor.rules" "${t}/root/etc/udev/rules.d/66-sdrplay.rules" || fail "udev rules differ from SDRplay's installer"
+		fi
+		out=$(CYBERDECK_ROOT="${t}/root" CYBERDECK_LSUSB="${t}/lsusb-none" CYBERDECK_SOAPY_MODDIR=${mods} "$0" --status)
+		echo "${out}" | grep -q 'SoapySDRPlay3 0.5.3 .* installed' || fail "status soapy: ${out}"
+		out=$(CYBERDECK_ROOT="${t}/root" CYBERDECK_SDRPLAY_API_URL="file:///nonexistent" CYBERDECK_SOAPYSDRPLAY_URL="file:///nonexistent" \
+			CYBERDECK_LSUSB="${t}/lsusb-none" CYBERDECK_SOAPY_MODDIR=${mods} "$0" 2>&1) || fail "rerun: ${out}"
+		echo "${out}" | grep -q 'SDRplay API is already installed' || fail "rerun api"
+		CYBERDECK_ROOT="${t}/root" CYBERDECK_SOAPY_MODDIR=${mods} "$0" --remove >/dev/null 2>&1 || fail remove
+		[ -e "${t}/root/opt/sdrplay_api/sdrplay_apiService" ] && fail "remove left the service"
+		[ -e "${t}/root${mods}/libsdrPlaySupport.so" ] && fail "remove left the module"
+		printf 'junk' > "${t}/junk"
+		out=$(CYBERDECK_ROOT="${t}/root2" CYBERDECK_SDRPLAY_API_URL="file://${t}/junk" "$0" --accept-license 2>&1) && fail "bad checksum accepted"
+		echo "${out}" | grep -q 'did not match the expected checksum' || fail "bad checksum message: ${out}"
+	else
+		echo "note: upstream files not cached; install path not exercised"
+	fi
+	rm -rf "${t}"
+	echo "sdrplay setup self-test passed"
+}
+
+cmd=install
+for a in "$@"; do
+	case "${a}" in
+		--dry-run) DRY=1 ;;
+		--accept-license) ACCEPT=1 ;;
+		--status|status) cmd=status ;;
+		--remove) cmd=remove ;;
+		--self-test) cmd=self-test ;;
+		--help|-h) sed -n '2,13p' "$0"; exit 0 ;;
+		*) echo "unknown option $a (see --help)" >&2; exit 2 ;;
+	esac
+done
+case "${cmd}" in
+	status) status ;;
+	remove) remove_all ;;
+	self-test) self_test ;;
+	install) install_all ;;
+esac

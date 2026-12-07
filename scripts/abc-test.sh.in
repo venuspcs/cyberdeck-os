@@ -1,0 +1,219 @@
+#!/bin/bash
+# Cyberdeck OS 2.1, private Rig test: (A) Waydroid, (B) GPSBabel window, (C) SDRplay.
+# Installs for YOUR user only (no sudo, nothing in /usr). System packages and SDRplay's driver are
+# only installed when YOU choose them in the tile or menu entry (password prompt with pkexec).
+# Status: pending your Rig check.
+#
+#   bash rc2-abc-test.sh --dry-run    show what it would add; changes nothing
+#   bash rc2-abc-test.sh              add (or refresh) the test copy
+#   bash rc2-abc-test.sh --undo       remove the test copy and its menu entries
+#
+# What it adds (all under your home folder; a list is kept for --undo):
+#   ~/.local/share/cyberdeck-abc-test/bin/   cyberdeck-waydroid, cyberdeck-sdrplay, cyberdeck-sdrplay-setup,
+#                                            Control Panel test copy with the 3 new tiles
+#   ~/.local/share/applications/cyberdeck-sdrplay.desktop                  (menu: SDRplay)
+#   ~/.local/share/applications/cyberdeck-waydroid-test.desktop            (menu: Android apps (Waydroid))
+#   ~/.local/share/applications/cyberdeck-control-panel-abc-test.desktop   (menu: Control Panel test copy)
+#   ~/.config/menus/applications-merged/cyberdeck-abc-navigate.menu        (GPSBabel under Navigate)
+# It does not touch the night-vision test copy or its Control Panel entry.
+set -u
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin:${PATH}
+MODE=install
+case "${1:-}" in
+	--dry-run|-n) MODE=dry ;;
+	--undo) MODE=undo ;;
+	--help|-h) sed -n '2,18p' "$0"; exit 0 ;;
+	"") ;;
+	*) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
+esac
+if [ "$(id -u)" -eq 0 ]; then
+	echo "Run this as your normal desktop user, without sudo: bash $0 ${1:-}" >&2
+	exit 1
+fi
+
+BASE=${HOME}/.local/share/cyberdeck-abc-test
+MANIFEST=${BASE}/MANIFEST
+APPS=${HOME}/.local/share/applications
+NAV_MENU=${HOME}/.config/menus/applications-merged/cyberdeck-abc-navigate.menu
+note() { echo "  - $*"; }
+plan() { echo "  would: $*"; }
+stop() { echo; echo "STOPPED: $*" >&2; exit 1; }
+
+refresh_menu() {
+	command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${APPS}" >/dev/null 2>&1 || true
+	command -v kbuildsycoca6 >/dev/null 2>&1 && timeout 180 kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+}
+
+remove_installed() {
+	if [ -f "${MANIFEST}" ]; then
+		while read -r f; do
+			[ -n "${f}" ] && [ -e "${f}" ] && rm -f -- "${f}" && note "removed ${f}"
+		done < "${MANIFEST}"
+	fi
+	# The system-wide files added later by rc2-inplace.sh use the same names; leave those alone.
+	rm -rf -- "${BASE}"
+}
+
+if [ "${MODE}" = undo ]; then
+	echo "Waydroid / GPSBabel / SDRplay Rig test: undo"
+	[ -f "${MANIFEST}" ] || echo "  (no test copy is installed)"
+	remove_installed
+	refresh_menu
+	echo "Done. The test copy and its menu entries are removed."
+	echo "Anything you installed with a password stays: Waydroid, GPSBabel, SDR++, the SDRplay API and SoapySDRPlay3."
+	echo "Nothing else was changed. If you installed SDRplay's driver and want it removed, say so and I'll make a removal step."
+	exit 0
+fi
+
+PAY=$(mktemp -d); trap 'rm -rf "${PAY}"' EXIT
+sed -n '/^__CYBERDECK_PAYLOAD__$/,$p' "$0" | sed '1d' | base64 -d | tar -xzf - -C "${PAY}" \
+	|| stop "the payload inside this script is damaged (download it again and check the sha256)."
+
+echo "Waydroid / GPSBabel / SDRplay Rig test on $(hostname), $(date)"
+[ "${MODE}" = dry ] && echo "DRY RUN: nothing will be changed."
+echo "Status: pending your Rig check"
+echo
+echo "Checks:"
+missing=""
+for c in konsole pkexec kdialog python3 curl; do
+	command -v "${c}" >/dev/null 2>&1 && note "${c}: found" || { note "${c}: MISSING"; missing="${missing} ${c}"; }
+done
+python3 -c 'import PyQt6.QtWidgets' 2>/dev/null && note "PyQt6: found (Control Panel)" || { note "PyQt6: MISSING"; missing="${missing} python3-pyqt6"; }
+[ -f "${CYBERDECK_UI_LIB:-/usr/lib/cyberdeck/cyberdeck_ui.py}" ] && note "Cyberdeck RC2 Control Panel library: found" || { note "Cyberdeck RC2 Control Panel library: MISSING (run rc2-inplace.sh first)"; missing="${missing} rc2"; }
+echo "  - session: ${XDG_SESSION_TYPE:-unknown}"
+echo "  - Waydroid package: $(command -v waydroid >/dev/null 2>&1 && echo installed || echo 'not installed (the Waydroid tile offers to install it)')"
+if grep -qw binder /proc/filesystems 2>/dev/null || ls /dev/binderfs/binder /dev/binder >/dev/null 2>&1 || modprobe -n binder_linux >/dev/null 2>&1; then
+	echo "  - Android binder support in the kernel: yes"
+else
+	echo "  - Android binder support in the kernel: no (Waydroid would explain this in plain words)"
+fi
+echo "  - GPSBabel window (gpsbabelfe): $(command -v gpsbabelfe >/dev/null 2>&1 && echo installed || echo 'not installed (install it with a password: Install Extras > Navigate > GPSBabel, or pkexec apt-get install -y gpsbabel-gui)')"
+echo "  - SDR++ app: $(command -v sdrpp >/dev/null 2>&1 && echo installed || echo 'not installed (Install Extras > Radio > SDR++)')"
+[ -n "${missing}" ] && [ "${MODE}" != dry ] && stop "missing:${missing}"
+
+B=${BASE}/bin
+WD=${B}/cyberdeck-waydroid
+SP=${B}/cyberdeck-sdrplay
+SETUP=${B}/cyberdeck-sdrplay-setup
+CP=${B}/cyberdeck-control-panel
+put() { # src dest mode
+	if [ "${MODE}" = dry ]; then plan "install ${2}"; return 0; fi
+	install -D -m "$3" "$1" "$2" || stop "could not install ${2}"
+	echo "$2" >> "${MANIFEST}"
+}
+
+echo
+echo "Add the test copy (your user only):"
+if [ "${MODE}" != dry ]; then
+	if [ -f "${MANIFEST}" ]; then
+		echo "  Refreshing the test copy that is already there:"
+		while read -r f; do [ -n "${f}" ] && rm -f -- "${f}"; done < "${MANIFEST}"
+	fi
+	mkdir -p "${BASE}"; : > "${MANIFEST}"
+elif [ -f "${MANIFEST}" ]; then
+	plan "refresh the test copy that is already there"
+fi
+put "${PAY}/cyberdeck-waydroid" "${WD}" 0755
+put "${PAY}/cyberdeck-sdrplay-setup" "${SETUP}" 0755
+if [ "${MODE}" = dry ]; then
+	plan "install ${SP} (SDRplay entry -> ${SETUP}, run through /bin/sh with pkexec)"
+	plan "install ${CP} (Control Panel test copy: Waydroid -> ${WD}, SDRplay -> ${SP}, GPSBabel -> gpsbabelfe)"
+else
+	sed -e "s|^SETUP=.*|SETUP=\${CYBERDECK_SDRPLAY_SETUP:-${SETUP}}|" "${PAY}/cyberdeck-sdrplay" > "${PAY}/sp" \
+		&& put "${PAY}/sp" "${SP}" 0755
+	grep -qF "CYBERDECK_SDRPLAY_SETUP:-${SETUP}" "${SP}" || stop "the SDRplay test entry does not point at the test setup"
+	sed -e "s|\"/usr/bin/cyberdeck-waydroid open\"|\"${WD} open\"|" \
+	    -e "s|\"/usr/bin/cyberdeck-sdrplay\"|\"${SP}\"|" "${PAY}/cyberdeck-control-panel" > "${PAY}/cp" \
+		&& put "${PAY}/cp" "${CP}" 0755
+	grep -qF "${WD} open" "${CP}" && grep -qF "\"${SP}\"" "${CP}" || stop "the Control Panel test copy does not point at the test helpers"
+fi
+
+# SDRplay menu entry (the shipped one is installed system-wide later).
+sed -e "s|^Exec=.*|Exec=${SP}|" "${PAY}/cyberdeck-sdrplay.desktop" > "${PAY}/sp.desktop"
+put "${PAY}/sp.desktop" "${APPS}/cyberdeck-sdrplay.desktop" 0644
+# Visible Waydroid entry for the test (the shipped cyberdeck-waydroid.desktop is hidden so it does
+# not duplicate upstream Waydroid's own entry once Waydroid is installed).
+cat > "${PAY}/wd.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=Android apps (Waydroid)
+Comment=Install and start Waydroid. Needs a Wayland session.
+Exec=${WD} open
+Icon=waydroid
+Terminal=false
+Categories=Game;
+D
+put "${PAY}/wd.desktop" "${APPS}/cyberdeck-waydroid-test.desktop" 0644
+if [ -f /usr/share/applications/cyberdeck-control-panel.desktop ]; then
+	sed -e "s|^Exec=.*|Exec=${CP}|" -e 's|^Name=\(.*\)$|Name=\1 (Waydroid/GPSBabel/SDRplay test)|' /usr/share/applications/cyberdeck-control-panel.desktop > "${PAY}/cp.desktop"
+else
+	printf '[Desktop Entry]\nType=Application\nName=Cyberdeck OS Control Panel (Waydroid/GPSBabel/SDRplay test)\nExec=%s\nIcon=preferences-system\nCategories=Settings;System;\n' "${CP}" > "${PAY}/cp.desktop"
+fi
+put "${PAY}/cp.desktop" "${APPS}/cyberdeck-control-panel-abc-test.desktop" 0644
+# GPSBabel under Navigate, for this user (same rule as the shipped Navigate menu).
+mkdir -p "${PAY}/menus"
+cat > "${PAY}/menus/nav.menu" <<'M'
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<Menu>
+	<Name>Applications</Name>
+	<Menu>
+		<Name>Education</Name>
+		<Include>
+			<Filename>gpsbabel.desktop</Filename>
+		</Include>
+	</Menu>
+</Menu>
+M
+put "${PAY}/menus/nav.menu" "${NAV_MENU}" 0644
+
+if [ "${MODE}" = dry ]; then
+	plan "refresh the app menu (update-desktop-database, kbuildsycoca6)"
+	echo
+	echo "SDRplay status on this machine (read-only):"
+	sh "${PAY}/cyberdeck-sdrplay-setup" --status | sed 's/^/  /'
+	echo
+	echo "Waydroid check on this machine (dry run, nothing started):"
+	sh "${PAY}/cyberdeck-waydroid" open --dry-run </dev/null 2>&1 | sed 's/^/  /'
+	echo
+	echo "Dry run finished: nothing was changed."
+	exit 0
+fi
+refresh_menu
+note "app menu refreshed"
+
+echo
+echo "SDRplay status on this machine (read-only):"
+sh "${SETUP}" --status | sed 's/^/  /'
+
+cat <<TXT
+
+Added. Please try, and tell me what you see (password prompts appear only when you choose to install):
+
+  A. Waydroid (Android apps)
+     Menu: "Android apps (Waydroid)", or Control Panel (menu: "Cyberdeck OS Control Panel
+     (Waydroid/GPSBabel/SDRplay test)") -> Software -> "Android apps (Waydroid)".
+     Expected: if Waydroid is missing it asks to install it from Debian backports (password).
+     Then Waydroid's own window opens; the first time it offers to download Android (about 1 GB).
+     If the session is not Wayland or the kernel has no binder, it says so in plain words and stops.
+  B. GPSBabel
+     Control Panel test copy -> Cyberdeck tools -> "GPSBabel", or menu Navigate -> GPSBabel.
+     Expected: GPSBabel's own window opens. If the tile is greyed out "(not installed)", install it:
+       pkexec apt-get install -y gpsbabel-gui
+     then run this script again (refreshes the menu) or log out and back in.
+  C. SDRplay (no radio needed)
+     Menu: "SDRplay", or Control Panel test copy -> Cyberdeck tools -> "SDRplay".
+     Expected: a Konsole window with the status, including
+       "SDRplay radio: no SDRplay device found (plug it in with a USB cable when you want to listen)"
+     and a menu 1) Install or repair  2) Open SDR++  3) Close. No crash.
+     Choose 1 only if you want the driver: SDRplay's licence is shown; answer y to accept (password).
+     Device support is provided by the official SDRplay API/SoapySDRPlay3 driver (no hardware on hand during testing).
+
+  Terminal checks (read-only):
+    ${WD} status
+    ${WD} open --dry-run
+    ${SETUP} --status
+Remove the test copy with:  bash $0 --undo
+TXT
+exit 0
+__CYBERDECK_PAYLOAD__

@@ -41,6 +41,11 @@ put control-panel/cyberdeck-windows-picker usr/bin/cyberdeck-windows-picker 0755
 put firstboot/cyberdeck-windows-picker.desktop usr/share/applications/cyberdeck-windows-picker.desktop 0644
 put firstboot/cyberdeck-windows-picker-autostart.desktop etc/xdg/autostart/cyberdeck-windows-picker-autostart.desktop 0644
 put firstboot/cyberdeck-nightvision usr/bin/cyberdeck-nightvision 0755
+put firstboot/cyberdeck-waydroid usr/bin/cyberdeck-waydroid 0755
+put firstboot/cyberdeck-waydroid.desktop usr/share/applications/cyberdeck-waydroid.desktop 0644
+put firstboot/cyberdeck-sdrplay-setup usr/sbin/cyberdeck-sdrplay-setup 0755
+put firstboot/cyberdeck-sdrplay usr/bin/cyberdeck-sdrplay 0755
+put firstboot/cyberdeck-sdrplay.desktop usr/share/applications/cyberdeck-sdrplay.desktop 0644
 put control-panel/cyberdeck-nightvision-tray usr/bin/cyberdeck-nightvision-tray 0755
 put firstboot/cyberdeck-nightvision.desktop usr/share/applications/cyberdeck-nightvision.desktop 0644
 put firstboot/cyberdeck-nightvision.desktop usr/share/kglobalaccel/cyberdeck-nightvision.desktop 0644

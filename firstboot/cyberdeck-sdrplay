@@ -1,0 +1,55 @@
+#!/bin/sh
+# Cyberdeck OS: SDRplay tile / menu entry. Shows the SDRplay status in plain words and offers
+# to install the upstream SDRplay API + SoapySDRPlay3 (cyberdeck-sdrplay-setup) or open SDR++.
+# Read-only unless you choose "Install". Runs in Konsole so the output and the licence stay visible.
+#   cyberdeck-sdrplay            status + menu (install / open SDR++ / close)
+#   cyberdeck-sdrplay --status   print the status only
+#   cyberdeck-sdrplay --self-test
+set -u
+SETUP=${CYBERDECK_SDRPLAY_SETUP:-/usr/sbin/cyberdeck-sdrplay-setup}
+
+if [ "${1:-}" = --self-test ]; then
+	t=$(mktemp -d)
+	printf '#!/bin/sh\necho "status-ok $*"\n' > "${t}/setup"; chmod 755 "${t}/setup"
+	out=$(CYBERDECK_SDRPLAY_SETUP="${t}/setup" "$0" --status)
+	rm -rf "${t}"
+	echo "${out}" | grep -q 'status-ok --status' || { echo "sdrplay entry self-test: ${out}" >&2; exit 1; }
+	echo "sdrplay entry self-test passed"
+	exit 0
+fi
+
+# Re-open in Konsole when started from a tile or the menu.
+if [ ! -t 1 ] && [ -z "${CYBERDECK_IN_KONSOLE:-}" ] && command -v konsole >/dev/null 2>&1; then
+	exec konsole --hold -e env CYBERDECK_IN_KONSOLE=1 "$0" "$@"
+fi
+
+"${SETUP}" --status
+[ "${1:-}" = --status ] && exit 0
+echo
+echo "Device support is provided by the official SDRplay API/SoapySDRPlay3 driver (no hardware on hand during testing)."
+echo
+echo "  1) Install or repair SDRplay support (SDRplay's licence is shown first; asks for your password)"
+echo "  2) Open SDR++"
+echo "  3) Close"
+printf 'Choose 1, 2 or 3: '
+read -r choice || choice=3
+case "${choice}" in
+	1)
+		# pkexec only runs programs owned by root, so a user-folder copy of the setup (Rig test
+		# copy) is run through /bin/sh.
+		if [ "$(id -u)" -eq 0 ]; then "${SETUP}"
+		elif [ -O "${SETUP}" ] && [ "$(stat -c %u "${SETUP}" 2>/dev/null)" != 0 ]; then pkexec /bin/sh "${SETUP}"
+		else pkexec "${SETUP}"; fi
+		echo
+		"${SETUP}" --status
+		;;
+	2)
+		if command -v sdrpp >/dev/null 2>&1; then
+			setsid sdrpp >/dev/null 2>&1 &
+			echo "SDR++ started. In SDR++, set the source to SoapySDR and choose the SDRplay radio."
+		else
+			echo "SDR++ is not installed. Install Extras > Radio > SDR++ adds it."
+		fi
+		;;
+	*) ;;
+esac

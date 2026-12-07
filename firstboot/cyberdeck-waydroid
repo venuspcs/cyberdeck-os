@@ -1,0 +1,158 @@
+#!/bin/sh
+# Cyberdeck OS: one-click Waydroid (Android apps) setup and launcher.
+# Uses upstream Waydroid as-is (Debian 13 backports package) and Waydroid's own first-launch
+# window (it asks to download Android the first time, about 1 GB). This helper only:
+#   - installs Waydroid from Debian backports if it is missing (asks for the password with pkexec),
+#   - explains in plain words when the desktop is not Wayland, or the kernel has no Android (binder) support,
+#   - opens Waydroid (or stops it).
+#   cyberdeck-waydroid [open|stop|status]    open is the default
+#   cyberdeck-waydroid --self-test
+set -u
+
+WAYDROID=${CYBERDECK_WAYDROID_BIN:-waydroid}
+PROC_FS=${CYBERDECK_PROC_FILESYSTEMS:-/proc/filesystems}
+CONF=${CYBERDECK_WAYDROID_CONF:-/var/lib/waydroid/waydroid.cfg}
+ROOTFS_IMG=${CYBERDECK_WAYDROID_ROOTFS:-/var/lib/waydroid/images/system.img}
+MODPROBE=${CYBERDECK_MODPROBE:-modprobe}
+DRY=0
+
+say() { printf '%s\n' "$*"; }
+
+have_gui() { [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && command -v kdialog >/dev/null 2>&1; }
+
+dialog() { # title text
+	if have_gui; then
+		kdialog --title "$1" --msgbox "$2" >/dev/null 2>&1 && return 0
+	fi
+	printf '%s\n\n%s\n' "$1" "$2"
+}
+
+ask_yes() { # title text -> 0 yes
+	if have_gui; then
+		kdialog --title "$1" --yesno "$2" >/dev/null 2>&1
+		return
+	fi
+	[ -t 0 ] || return 1
+	printf '%s\n\n%s\n' "$1" "$2"
+	printf 'Continue? [y/N] '
+	read -r a || a=n
+	case "${a}" in y|Y|yes|YES) return 0 ;; esac
+	return 1
+}
+
+session_is_wayland() {
+	[ "${XDG_SESSION_TYPE:-}" = wayland ] || [ -n "${WAYLAND_DISPLAY:-}" ]
+}
+
+binder_available() {
+	grep -qw binder "${PROC_FS}" 2>/dev/null && return 0
+	ls /dev/binderfs/binder /dev/binder >/dev/null 2>&1 && return 0
+	"${MODPROBE}" -n binder_linux >/dev/null 2>&1 && return 0
+	return 1
+}
+
+installed() { command -v "${WAYDROID}" >/dev/null 2>&1; }
+initialized() { [ -f "${CONF}" ] && [ -f "${ROOTFS_IMG}" ]; }
+
+install_waydroid() {
+	if [ "${DRY}" = 1 ]; then say "would: pkexec apt-get install -y -t trixie-backports waydroid"; return 0; fi
+	if command -v konsole >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+		konsole --hold -e pkexec /bin/sh -c 'apt-get update; apt-get install -y -t trixie-backports waydroid'
+	else
+		pkexec /bin/sh -c 'apt-get update; apt-get install -y -t trixie-backports waydroid'
+	fi
+	installed
+}
+
+preflight() {
+	if ! session_is_wayland; then
+		dialog "Waydroid needs Wayland" "Waydroid (Android apps) only works in a Wayland session.
+Log out, and on the login screen pick \"Plasma (Wayland)\", then open Waydroid again."
+		return 1
+	fi
+	if ! binder_available; then
+		dialog "Android support missing in the kernel" "This kernel does not have the Android binder driver that Waydroid needs.
+Debian 13's normal kernel includes it as a module (binder_linux). If you use another kernel,
+install one with binder support. Nothing was changed."
+		return 1
+	fi
+	return 0
+}
+
+open_waydroid() {
+	# Check Wayland and binder before offering to install anything.
+	preflight || return 1
+	if ! installed; then
+		if [ "${DRY}" = 1 ]; then
+			say "would: ask to install Waydroid from Debian 13 backports"
+		else
+			ask_yes "Set up Waydroid" "Waydroid runs Android apps on this computer.
+It is not installed yet. Install it now from Debian 13 backports (about 100 MB)?
+The first start then downloads Android (about 1 GB). You will be asked for your password." || return 0
+		fi
+		install_waydroid || { dialog "Waydroid" "Waydroid did not install. Check the internet connection and try again."; return 1; }
+	fi
+	if [ "${DRY}" = 1 ]; then say "would: ${WAYDROID} first-launch"; return 0; fi
+	# Upstream first-launch: shows Waydroid's own setup window if Android is not downloaded yet,
+	# otherwise starts the session and shows the Android screen.
+	exec "${WAYDROID}" first-launch
+}
+
+stop_waydroid() {
+	installed || { say "Waydroid is not installed."; return 0; }
+	if [ "${DRY}" = 1 ]; then say "would: ${WAYDROID} session stop"; return 0; fi
+	"${WAYDROID}" session stop >/dev/null 2>&1 || true
+	say "Waydroid stopped."
+}
+
+status_waydroid() {
+	if ! installed; then say "Waydroid: not installed"; else
+		if initialized; then say "Waydroid: installed, Android downloaded"; else say "Waydroid: installed, Android not downloaded yet (opens on first start)"; fi
+	fi
+	if session_is_wayland; then say "Desktop session: Wayland (OK)"; else say "Desktop session: ${XDG_SESSION_TYPE:-unknown} (Waydroid needs Wayland)"; fi
+	if binder_available; then say "Android binder driver: available"; else say "Android binder driver: NOT available"; fi
+}
+
+self_test() {
+	t=$(mktemp -d)
+	fail() { echo "waydroid helper self-test: $*" >&2; exit 1; }
+	mkdir -p "${t}/bin"
+	cat > "${t}/bin/waydroid" <<'S'
+#!/bin/sh
+echo "waydroid $*" >> "${WD_LOG}"
+S
+	printf '#!/bin/sh\nexit 1\n' > "${t}/bin/modprobe-no"
+	chmod 755 "${t}/bin/"*
+	: > "${t}/fs-binder"; printf 'nodev\tbinder\n' > "${t}/fs-binder"
+	: > "${t}/fs-none"; printf 'ext4\n' > "${t}/fs-none"
+	export WD_LOG="${t}/log" CYBERDECK_WAYDROID_BIN="${t}/bin/waydroid" CYBERDECK_MODPROBE="${t}/bin/modprobe-no" \
+		CYBERDECK_WAYDROID_CONF="${t}/none.cfg" CYBERDECK_WAYDROID_ROOTFS="${t}/none.img"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" status)
+	echo "${out}" | grep -q 'Waydroid: installed, Android not downloaded yet' || fail "status installed: ${out}"
+	echo "${out}" | grep -q 'Android binder driver: available' || fail "binder"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" XDG_SESSION_TYPE=x11 "$0" status)
+	echo "${out}" | grep -q 'needs Wayland' || fail "x11 status: ${out}"
+	echo "${out}" | grep -q 'binder driver: NOT available' || fail "binder missing status"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" open --dry-run)
+	echo "${out}" | grep -q 'would: .*waydroid first-launch' || fail "open dry-run: ${out}"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=x11 KDIALOG_NO=1 "$0" open 2>&1)
+	[ -f "${t}/log" ] && fail "opened Waydroid on X11"
+	out=$(CYBERDECK_WAYDROID_BIN="${t}/bin/missing" CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" open --dry-run </dev/null 2>&1 || true)
+	echo "${out}" | grep -q 'would: pkexec apt-get install -y -t trixie-backports waydroid' || fail "not-installed dry-run: ${out}"
+	echo "${out}" | grep -q "first-launch" || fail "dry-run open: ${out}"
+	[ -f "${t}/log" ] && fail "dry-run started Waydroid"
+	touch "${t}/none.cfg" "${t}/none.img"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" status)
+	echo "${out}" | grep -q 'Waydroid: installed, Android downloaded' || fail "initialized status: ${out}"
+	rm -rf "${t}"
+	echo "waydroid helper self-test passed"
+}
+
+for a in "$@"; do [ "${a}" = --dry-run ] && DRY=1; done
+case "${1:-open}" in
+	--self-test) self_test ;;
+	open|--dry-run) open_waydroid ;;
+	stop) stop_waydroid ;;
+	status) status_waydroid ;;
+	*) echo "usage: cyberdeck-waydroid [open|stop|status] [--dry-run] | --self-test" >&2; exit 2 ;;
+esac

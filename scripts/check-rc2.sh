@@ -47,7 +47,7 @@ has firstboot/cyberdeck-nomad-setup 'cyberdeck-nvidia-container-toolkit'
 # Install Extras rows.
 for id in android-studio github copilot esphome esptool-js esp-flasher waydroid gnucash kmymoney homebank \
 	money-manager-ex firefly-iii qalculate kcalc octave gnuplot r-base pspp gpxsee qgroundcontrol gpsbabel seeker \
-	k3b k3b-utilities qflipper sdrpp gqrx sdrconnect gnuradio sigdigger qspectrumanalyzer; do
+	k3b k3b-utilities qflipper sdrpp gqrx sdrconnect sdrplay gnuradio sigdigger qspectrumanalyzer; do
 	awk -F'\t' -v id="${id}" '$2 == id { f = 1 } END { exit !f }' branding/image/extras-catalog.txt \
 		|| fail "extras catalog lacks ${id}"
 done

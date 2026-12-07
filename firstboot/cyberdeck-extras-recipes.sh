@@ -247,11 +247,29 @@ YML
 	recipe_web_shortcut firefly-iii "Firefly III" "http://127.0.0.1:${FIREFLY_PORT}" "Office;Finance;" "Personal finance manager (runs in Docker on this computer only)" accessories-calculator
 }
 
+# 2.1: Waydroid from Debian 13 backports (upstream Waydroid; backports is NotAutomatic).
+recipe_waydroid() {
+	recipe_run apt-get install -y -t trixie-backports waydroid
+	echo "Waydroid: open \"Waydroid\" from the menu or the Control Panel once to download Android (about 1 GB). Needs a Wayland session."
+}
+
+# 2.1: SDRplay support. The SDRplay API is proprietary and its licence must be read and accepted by
+# the person, so Install Extras only adds the SDR app (SDR++) and the SDRplay menu entry; the
+# "SDRplay" entry (menu or Control Panel) then shows the licence and installs SDRplay's own API
+# service plus SoapySDRPlay3 through cyberdeck-sdrplay-setup.
+recipe_sdrplay() {
+	recipe_apt sdrpp
+	recipe_desktop sdrplay "SDRplay" "/usr/bin/cyberdeck-sdrplay" radio "AudioVideo;HamRadio;" "Check SDRplay support, install the official SDRplay API and SoapySDRPlay3 driver, or open SDR++" true
+	echo "SDRplay: open \"SDRplay\" from the menu or the Control Panel to read SDRplay's licence and finish the driver install."
+}
+
 install_recipe() {
 	case "$1" in
 		sigdigger) recipe_sigdigger ;;
 		esp-flasher) recipe_esp_flasher ;;
 		sdrconnect) recipe_sdrconnect ;;
+		waydroid) recipe_waydroid ;;
+		sdrplay) recipe_sdrplay ;;
 		seeker) recipe_seeker ;;
 		qspectrumanalyzer) recipe_qspectrumanalyzer ;;
 		esphome) recipe_esphome ;;
@@ -268,6 +286,8 @@ recipe_installed() {
 		sigdigger) [ -x "${CYBERDECK_APPS_DIR}/sigdigger/SigDigger.AppImage" ] ;;
 		esp-flasher) [ -x "${CYBERDECK_APPS_DIR}/esp-flasher/ESP-Flasher" ] ;;
 		sdrconnect) [ -x "${CYBERDECK_APPS_DIR}/sdrconnect/SDRconnect" ] ;;
+		waydroid) command -v waydroid >/dev/null 2>&1 ;;
+		sdrplay) [ -x /opt/sdrplay_api/sdrplay_apiService ] && [ -f /usr/lib/x86_64-linux-gnu/SoapySDR/modules0.8/libsdrPlaySupport.so ] ;;
 		seeker) [ -f /opt/seeker/seeker.py ] ;;
 		qspectrumanalyzer) [ -x /usr/local/bin/qspectrumanalyzer ] ;;
 		esphome) [ -x /usr/local/bin/esphome ] ;;

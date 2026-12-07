@@ -10,6 +10,7 @@
 			<Filename>org.gpxsee.GPXSee.desktop</Filename>
 			<Filename>org.mavlink.qgroundcontrol.desktop</Filename>
 			<Filename>seeker.desktop</Filename>
+			<Filename>gpsbabel.desktop</Filename>
 		</Include>
 		<Exclude>
 			<Filename>qFlipper.desktop</Filename>

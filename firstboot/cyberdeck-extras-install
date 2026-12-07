@@ -511,9 +511,6 @@ install_pkg() {
 		# notice (cyberdeck-steam-notice, autostart) tells the person to wait.
 		run_cmd touch /var/lib/cyberdeck/steam-first-launch-notice || true
 	fi
-	if [ "${pkg}" = waydroid ]; then
-		echo "Waydroid: open it from the menu once to download Android (about 1 GB). Needs a Wayland session."
-	fi
 	if [ "${pkg}" = windows-launchers ]; then
 		install_windows_launcher_shortcut || echo "warning: the Windows launcher desktop shortcut was not added" >&2
 	fi
@@ -878,7 +875,7 @@ PY
 	# RC2: every new Install Extras row installs in a dry run (recipes, flatpaks, apt).
 	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt"
 	export CYBERDECK_EXTRAS_CATALOG
-	for id in android-studio github copilot esphome esptool-js esp-flasher waydroid gnucash kmymoney homebank money-manager-ex firefly-iii qalculate kcalc octave gnuplot r-base pspp gpxsee qgroundcontrol gpsbabel seeker k3b k3b-utilities qflipper sdrpp gqrx sdrconnect gnuradio sigdigger qspectrumanalyzer; do
+	for id in android-studio github copilot esphome esptool-js esp-flasher waydroid gnucash kmymoney homebank money-manager-ex firefly-iii qalculate kcalc octave gnuplot r-base pspp gpxsee qgroundcontrol gpsbabel seeker k3b k3b-utilities qflipper sdrpp gqrx sdrconnect sdrplay gnuradio sigdigger qspectrumanalyzer; do
 		out=$(have_flatpak() { return 0; }; flatpak_present() { return 1; }; install_pkg "${id}" 2>&1) || { echo "dry run of ${id} failed: ${out}" >&2; exit 1; }
 	done
 	out=$(install_pkg seeker); printf '%s\n' "${out}" | grep -q '47298d99d81b7746a1abb0bfff4dd89e6eb25ec7' || { echo "Seeker is not pinned" >&2; exit 1; }
