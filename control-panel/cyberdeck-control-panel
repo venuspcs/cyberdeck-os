@@ -3,9 +3,13 @@
 
 One simple, touch-friendly hub for the common system settings and the Cyberdeck tools.
 Every tile opens the real KDE setting or Cyberdeck tool; the only setting changed here directly is
-the Night vision tile (on/off button and a 1-5 strength slider). --nightvision focuses that slider. A tile whose program is not installed is greyed out and says so.
+the Night vision tile (on/off button and a 1-5 strength slider). --nightvision focuses that slider. A tile whose program is not installed is greyed out and says so, unless the app can be
+installed from the tile (GPSBabel): then it says "(tap to install)" and installs it. Programs are
+looked up as given, on PATH, then in known user test folders (KNOWN_LOCATIONS).
 """
 import os
+import shutil
+import shlex
 import sys
 
 sys.path.insert(0, "/usr/lib/cyberdeck")
@@ -13,6 +17,60 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cyberdeck_ui import STYLE, which, launch  # noqa: E402
 
 MANUAL = "/usr/share/doc/cyberdeck-os/Cyberdeck-OS-Manual.pdf"
+
+# Programs that may live in a user test folder instead of /usr/bin (private Rig tests).
+# Looked up only when the command is not found as given.
+KNOWN_LOCATIONS = [
+    "~/.local/share/cyberdeck-nv-test/bin",
+    "~/.local/share/cyberdeck-abc-test/bin",
+    "~/.local/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+]
+
+
+def resolve(program):
+    """Absolute path of a program: as given, on PATH, then in KNOWN_LOCATIONS. None if missing."""
+    if os.path.isabs(program):
+        if os.access(program, os.X_OK):
+            return program
+    elif shutil.which(program):
+        return shutil.which(program)
+    name = os.path.basename(program)
+    for d in KNOWN_LOCATIONS:
+        cand = os.path.join(os.path.expanduser(d), name)
+        if os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def resolve_command(cmd):
+    """Rewrite the program of a command line to where it really is (keeps its arguments)."""
+    parts = shlex.split(cmd)
+    if not parts:
+        return None
+    found = resolve(parts[0])
+    if not found:
+        return None
+    return " ".join([shlex.quote(found)] + [shlex.quote(p) for p in parts[1:]])
+
+
+# Tiles whose app can be installed from a tile when missing: label -> apt package.
+INSTALLABLE = {
+    "GPSBabel": "gpsbabel-gui",
+}
+
+
+def install_command(package, then=None):
+    """Install an apt package with a password prompt, in Konsole so the progress stays visible.
+    If `then` is given, it is started afterwards when the package is installed."""
+    inner = f"pkexec apt-get install -y {shlex.quote(package)}"
+    if then:
+        inner += f" && {then}"
+    if shutil.which("konsole"):
+        return "konsole --hold -e sh -c " + shlex.quote(inner)
+    return "sh -c " + shlex.quote(inner)
+
 
 # (section, label, command, fallback command or None)
 TILES = [
@@ -64,7 +122,7 @@ def nightvision_tile(cmd, parent):
     from PyQt6.QtCore import Qt, QTimer
     from PyQt6.QtWidgets import QFrame, QLabel, QPushButton, QSlider, QVBoxLayout
 
-    nv = cmd.split()[0]
+    nv = resolve(cmd.split()[0]) or cmd.split()[0]
     box = QFrame(parent)
     box.setObjectName("nvtile")
     box.setStyleSheet("QFrame#nvtile { border: 2px solid #00cff0; border-radius: 14px; }")
@@ -87,7 +145,7 @@ def nightvision_tile(cmd, parent):
     label.setStyleSheet("font-size: 12pt;")
     for w in (btn, slider, label):
         v.addWidget(w)
-    if not which(cmd):
+    if not os.access(nv, os.X_OK):
         btn.setText("Night vision\n(not installed)")
         btn.setEnabled(False)
         slider.setEnabled(False)
@@ -125,10 +183,11 @@ def nightvision_tile(cmd, parent):
 
 
 def tile_command(cmd, fallback):
-    if which(cmd):
-        return cmd
-    if fallback and which(fallback):
-        return fallback
+    found = resolve_command(cmd)
+    if found:
+        return found
+    if fallback:
+        return resolve_command(fallback)
     return None
 
 
@@ -195,11 +254,29 @@ def main():
             n += 1
             continue
         real = tile_command(cmd, fallback)
-        btn = QPushButton(label if real else f"{label}\n(not installed)")
-        btn.setEnabled(real is not None)
+        installable = (not real) and label in INSTALLABLE
+        if real:
+            text = label
+        elif installable:
+            text = f"{label}\n(tap to install)"
+        else:
+            text = f"{label}\n(not installed)"
+        btn = QPushButton(text)
+        btn.setEnabled(real is not None or installable)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
 
-        def go(_=False, c=real, name=label):
+        def go(_=False, c=real, name=label, inst=installable, button=btn):
+            if inst and not c:
+                pkg = INSTALLABLE[name]
+                answer = QMessageBox.question(
+                    root, "Cyberdeck OS",
+                    f"{name} is not installed yet.\n\nInstall it now? You will be asked for your password.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+                if not launch(install_command(pkg, then=cmd)):
+                    QMessageBox.warning(root, "Cyberdeck OS", f"{name} could not be installed.")
+                return
             if not c or not launch(c):
                 QMessageBox.warning(root, "Cyberdeck OS", f"{name} could not be opened.")
         btn.clicked.connect(go)

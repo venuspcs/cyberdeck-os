@@ -11,6 +11,8 @@
 #   cyberdeck-sdrplay-setup            install / check (run as root, or through pkexec)
 #   cyberdeck-sdrplay-setup --status   plain-language status, no changes, no root needed
 #   cyberdeck-sdrplay-setup --accept-license   accept SDRplay's licence without the prompt
+#   --with-sdrpp / --no-sdrpp   install SDR++ too / skip it (default: ask)
+#   Log: /var/log/cyberdeck-sdrplay-setup.log; SoapySDRPlay3 build logs: /var/lib/cyberdeck/sdrplay-build/
 #   cyberdeck-sdrplay-setup --dry-run  show what would be done
 #   cyberdeck-sdrplay-setup --remove   remove the SDRplay API and the SoapySDRPlay3 module
 #   cyberdeck-sdrplay-setup --self-test
@@ -28,12 +30,33 @@ API_LIB=${ROOT}/usr/local/lib
 API_SVC_DIR=${ROOT}/opt/sdrplay_api
 SYSTEMD_DIR=${ROOT}/etc/systemd/system
 UDEV_DIR=${ROOT}/etc/udev/rules.d
-SOAPY_MODDIR=${CYBERDECK_SOAPY_MODDIR:-$(pkg-config --variable=modulesdir SoapySDR 2>/dev/null || echo /usr/lib/x86_64-linux-gnu/SoapySDR/modules0.8)}
+# Debian's SoapySDR.pc has no "modulesdir" variable: pkg-config then prints nothing and succeeds,
+# so an empty answer must fall back to SoapySDR's default folder (this caused a false
+# "SoapySDRPlay3: not installed" on the Rig).
+if [ -n "${CYBERDECK_SOAPY_MODDIR:-}" ]; then
+	SOAPY_MODDIR=${CYBERDECK_SOAPY_MODDIR}
+else
+	SOAPY_MODDIR=$(pkg-config --variable=modulesdir SoapySDR 2>/dev/null || true)
+	if [ -z "${SOAPY_MODDIR}" ]; then
+		multiarch=$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true)
+		[ -n "${multiarch}" ] || multiarch=$(ls -d /usr/lib/*-linux-gnu 2>/dev/null | head -n 1 | sed 's|.*/||')
+		[ -n "${multiarch}" ] || multiarch=x86_64-linux-gnu
+		SOAPY_MODDIR=/usr/lib/${multiarch}/SoapySDR/modules0.8
+	fi
+fi
 LSUSB=${CYBERDECK_LSUSB:-lsusb}
+BUILD_DIR=${CYBERDECK_SOAPY_BUILD_DIR:-/var/lib/cyberdeck/sdrplay-build}
 DRY=0
 ACCEPT=0
+SDRPP=ask
 
-say() { printf '%s\n' "$*"; }
+LOG=${CYBERDECK_SDRPLAY_LOG:-/var/log/cyberdeck-sdrplay-setup.log}
+log() {
+	[ -n "${ROOT}" ] && return 0          # tests: no log
+	[ "$(id -u)" -eq 0 ] || return 0
+	printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "${LOG}" 2>/dev/null || true
+}
+say() { printf '%s\n' "$*"; log "$*"; }
 run() {
 	if [ "${DRY}" = 1 ]; then printf 'would:'; printf ' %s' "$@"; printf '\n'; return 0; fi
 	"$@"
@@ -154,13 +177,26 @@ build_soapy() { # extracted source dir
 	for t in cmake g++ make; do
 		command -v "${t}" >/dev/null 2>&1 || { say "Building SoapySDRPlay3 needs ${t}. Install it with: apt-get install cmake g++ make libsoapysdr-dev"; return 1; }
 	done
-	b=$(mktemp -d)
+	b="${ROOT}${BUILD_DIR}"
+	rm -rf "${b}"; mkdir -p "${b}"
 	cmake -S "${src}" -B "${b}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
 		-DLIBSDRPLAY_INCLUDE_DIRS="${ROOT}/usr/local/include" -DLIBSDRPLAY_LIBRARIES="${API_LIB}/libsdrplay_api.so" > "${b}/cmake.log" 2>&1 \
-		|| { say "SoapySDRPlay3 did not configure. See ${b}/cmake.log"; return 1; }
-	make -C "${b}" -j"$(nproc)" > "${b}/make.log" 2>&1 || { say "SoapySDRPlay3 did not build. See ${b}/make.log"; return 1; }
-	DESTDIR="${ROOT}" make -C "${b}" install > "${b}/install.log" 2>&1 || { say "SoapySDRPlay3 did not install. See ${b}/install.log"; return 1; }
+		|| { soapy_failed "prepare its build (configure)" "${b}/cmake.log"; return 1; }
+	make -C "${b}" -j"$(nproc)" > "${b}/make.log" 2>&1 || { soapy_failed "build" "${b}/make.log"; return 1; }
+	DESTDIR="${ROOT}" make -C "${b}" install > "${b}/install.log" 2>&1 || { soapy_failed "install" "${b}/install.log"; return 1; }
+	[ -f "${ROOT}${SOAPY_MODDIR}/libsdrPlaySupport.so" ] \
+		|| { soapy_failed "put its file in ${SOAPY_MODDIR}" "${b}/install.log"; return 1; }
 	say "SoapySDRPlay3 ${SOAPY_VERSION} installed: ${SOAPY_MODDIR}/libsdrPlaySupport.so"
+}
+
+soapy_failed() { # step log
+	say ""
+	say "SoapySDRPlay3 could not ${1}. The SDRplay API is installed, but SDR++ cannot use an"
+	say "SDRplay radio until SoapySDRPlay3 is installed. Choose \"Install or repair\" again to retry."
+	say "Details are saved in $2 and ${LOG}."
+	say "Last lines:"
+	tail -n 8 "$2" 2>/dev/null | sed 's/^/    /'
+	log "SoapySDRPlay3 failure details: $2"
 }
 
 start_service() {
@@ -184,6 +220,45 @@ remove_all() {
 	run rm -f "${ROOT}/usr/local/include"/sdrplay_api*.h "${ROOT}${SOAPY_MODDIR}/libsdrPlaySupport.so"
 	[ -n "${ROOT}" ] || [ "${DRY}" = 1 ] || ldconfig
 	say "SDRplay API and SoapySDRPlay3 removed."
+}
+
+# SDR++ is the SDR app used with SDRplay radios (Debian 13 backports). Ask before installing it.
+sdrpp_available() {
+	apt-cache policy sdrpp 2>/dev/null | awk '/Candidate:/ { c=$2 } END { exit !(c != "" && c != "(none)") }'
+}
+
+ask_tty() { # question -> 0 yes
+	( : < /dev/tty ) 2>/dev/null || return 1
+	exec 4< /dev/tty
+	printf '%s [y/N] ' "$1"
+	read -r a <&4 || a=n
+	exec 4<&-
+	case "${a}" in y|Y|yes|YES) return 0 ;; esac
+	return 1
+}
+
+offer_sdrpp() {
+	if command -v sdrpp >/dev/null 2>&1; then say "SDR++ app: installed"; return 0; fi
+	if [ "${DRY}" = 1 ] || [ -n "${ROOT}" ]; then say "would: ask to install SDR++ (Debian 13 backports)"; return 0; fi
+	if [ "${SDRPP:-ask}" = no ]; then say "SDR++ not installed (add it later: Install Extras > Radio > SDR++)."; return 0; fi
+	if [ "${SDRPP:-ask}" = ask ]; then
+		echo
+		say "SDR++ is the app you listen with. It is not installed."
+		if ! ask_tty "Install SDR++ now from Debian 13 backports (about 30 MB)?"; then
+			say "SDR++ not installed. You can add it later: Install Extras > Radio > SDR++."
+			return 0
+		fi
+	fi
+	if ! sdrpp_available; then
+		say "SDR++ is not available from this computer's software sources. Add it with Install Extras > Radio > SDR++."
+		return 0
+	fi
+	if apt-get install -y -t trixie-backports sdrpp > "${work}/sdrpp.log" 2>&1 && command -v sdrpp >/dev/null 2>&1; then
+		say "SDR++ installed."
+	else
+		say "SDR++ did not install. The SDRplay driver is still installed. Last lines (also in ${LOG}):"
+		tail -n 5 "${work}/sdrpp.log" 2>/dev/null | while IFS= read -r l; do say "    ${l}"; done
+	fi
 }
 
 install_all() {
@@ -225,6 +300,7 @@ install_all() {
 		build_soapy "${work}/SoapySDRPlay3-soapy-sdrplay3-${SOAPY_VERSION}" || return 1
 	fi
 	start_service
+	offer_sdrpp
 	say ""
 	status
 	say ""
@@ -282,10 +358,12 @@ for a in "$@"; do
 	case "${a}" in
 		--dry-run) DRY=1 ;;
 		--accept-license) ACCEPT=1 ;;
+		--with-sdrpp) SDRPP=yes ;;
+		--no-sdrpp) SDRPP=no ;;
 		--status|status) cmd=status ;;
 		--remove) cmd=remove ;;
 		--self-test) cmd=self-test ;;
-		--help|-h) sed -n '2,13p' "$0"; exit 0 ;;
+		--help|-h) sed -n '2,16p' "$0"; exit 0 ;;
 		*) echo "unknown option $a (see --help)" >&2; exit 2 ;;
 	esac
 done

@@ -8,7 +8,7 @@ mkdir -p "${out}"
 stage=$(mktemp -d); trap 'rm -rf "${stage}"' EXIT
 cp "${ROOT}/firstboot/cyberdeck-waydroid" "${ROOT}/firstboot/cyberdeck-sdrplay" \
 	"${ROOT}/firstboot/cyberdeck-sdrplay-setup" "${ROOT}/firstboot/cyberdeck-sdrplay.desktop" \
-	"${ROOT}/control-panel/cyberdeck-control-panel" "${stage}/"
+	"${ROOT}/control-panel/cyberdeck-control-panel" "${ROOT}/firstboot/cyberdeck-extras-gui" "${ROOT}/firstboot/cyberdeck-catalog.sh" "${ROOT}/firstboot/cyberdeck-extras-recipes.sh" "${stage}/"
 cp "${ROOT}/scripts/abc-test.sh.in" "${out}/rc2-abc-test.sh"
 tar --sort=name --mtime='2026-01-01 00:00Z' --owner=0 --group=0 --numeric-owner -C "${stage}" -czf - . | base64 -w 76 >> "${out}/rc2-abc-test.sh"
 chmod 0755 "${out}/rc2-abc-test.sh"

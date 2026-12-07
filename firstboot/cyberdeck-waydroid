@@ -13,7 +13,10 @@ WAYDROID=${CYBERDECK_WAYDROID_BIN:-waydroid}
 PROC_FS=${CYBERDECK_PROC_FILESYSTEMS:-/proc/filesystems}
 CONF=${CYBERDECK_WAYDROID_CONF:-/var/lib/waydroid/waydroid.cfg}
 ROOTFS_IMG=${CYBERDECK_WAYDROID_ROOTFS:-/var/lib/waydroid/images/system.img}
-MODPROBE=${CYBERDECK_MODPROBE:-modprobe}
+MODPROBE=${CYBERDECK_MODPROBE:-}
+MODULES_DIR=${CYBERDECK_MODULES_DIR:-/lib/modules/$(uname -r)}
+BOOT_CONFIG=${CYBERDECK_BOOT_CONFIG:-/boot/config-$(uname -r)}
+BINDER_CONF=${CYBERDECK_BINDER_CONF:-/etc/modules-load.d/cyberdeck-binder.conf}
 DRY=0
 
 say() { printf '%s\n' "$*"; }
@@ -44,22 +47,46 @@ session_is_wayland() {
 	[ "${XDG_SESSION_TYPE:-}" = wayland ] || [ -n "${WAYLAND_DISPLAY:-}" ]
 }
 
-binder_available() {
+# modprobe lives in /usr/sbin, which a normal user's PATH does not include.
+find_modprobe() {
+	if [ -n "${MODPROBE}" ]; then echo "${MODPROBE}"; return 0; fi
+	for m in /usr/sbin/modprobe /sbin/modprobe; do
+		[ -x "${m}" ] && { echo "${m}"; return 0; }
+	done
+	command -v modprobe 2>/dev/null
+}
+
+binder_loaded() {
 	grep -qw binder "${PROC_FS}" 2>/dev/null && return 0
 	ls /dev/binderfs/binder /dev/binder >/dev/null 2>&1 && return 0
-	"${MODPROBE}" -n binder_linux >/dev/null 2>&1 && return 0
+	return 1
+}
+
+# Available = loaded, or the binder_linux module file is installed for this kernel (any
+# compression), or this kernel's config has it built in or as a module, or modprobe knows it.
+binder_available() {
+	binder_loaded && return 0
+	for f in "${MODULES_DIR}"/kernel/drivers/android/binder_linux.ko*; do
+		[ -e "${f}" ] && return 0
+	done
+	grep -Eq '^CONFIG_ANDROID_BINDER_IPC=[ym]' "${BOOT_CONFIG}" 2>/dev/null && return 0
+	mp=$(find_modprobe)
+	[ -n "${mp}" ] && "${mp}" -n binder_linux >/dev/null 2>&1 && return 0
 	return 1
 }
 
 installed() { command -v "${WAYDROID}" >/dev/null 2>&1; }
 initialized() { [ -f "${CONF}" ] && [ -f "${ROOTFS_IMG}" ]; }
 
+# Root part of the install (inside pkexec): load binder_linux now and at every boot.
+BINDER_SETUP="mkdir -p /etc/modules-load.d; printf 'binder_linux\n' > '${BINDER_CONF}'; modprobe binder_linux 2>/dev/null || /usr/sbin/modprobe binder_linux 2>/dev/null || true; "
+
 install_waydroid() {
-	if [ "${DRY}" = 1 ]; then say "would: pkexec apt-get install -y -t trixie-backports waydroid"; return 0; fi
+	if [ "${DRY}" = 1 ]; then say "would: pkexec apt-get install -y -t trixie-backports waydroid"; say "would: load the Android binder driver and load it at boot (${BINDER_CONF})"; return 0; fi
 	if command -v konsole >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-		konsole --hold -e pkexec /bin/sh -c 'apt-get update; apt-get install -y -t trixie-backports waydroid'
+		konsole --hold -e pkexec /bin/sh -c "${BINDER_SETUP}apt-get update; apt-get install -y -t trixie-backports waydroid"
 	else
-		pkexec /bin/sh -c 'apt-get update; apt-get install -y -t trixie-backports waydroid'
+		pkexec /bin/sh -c "${BINDER_SETUP}apt-get update; apt-get install -y -t trixie-backports waydroid"
 	fi
 	installed
 }
@@ -144,6 +171,25 @@ S
 	touch "${t}/none.cfg" "${t}/none.img"
 	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" status)
 	echo "${out}" | grep -q 'Waydroid: installed, Android downloaded' || fail "initialized status: ${out}"
+	# Rig case: binder_linux is a module that is not loaded, /dev/binder* missing, and modprobe is not
+	# on the user's PATH. The module file (any compression) or the kernel config must count.
+	mkdir -p "${t}/mods/kernel/drivers/android" "${t}/empty-mods"
+	: > "${t}/boot-m"; printf 'CONFIG_ANDROID_BINDER_IPC=m\n' > "${t}/boot-m"
+	: > "${t}/boot-n"; printf '# CONFIG_ANDROID_BINDER_IPC is not set\n' > "${t}/boot-n"
+	for ext in ko ko.xz ko.zst ko.gz; do
+		rm -f "${t}/mods/kernel/drivers/android/"*
+		: > "${t}/mods/kernel/drivers/android/binder_linux.${ext}"
+		out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/mods" CYBERDECK_BOOT_CONFIG="${t}/boot-n" PATH=/usr/bin:/bin "$0" status)
+		echo "${out}" | grep -q 'Android binder driver: available' || fail "module file .${ext}: ${out}"
+	done
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/empty-mods" CYBERDECK_BOOT_CONFIG="${t}/boot-m" PATH=/usr/bin:/bin "$0" status)
+	echo "${out}" | grep -q 'Android binder driver: available' || fail "kernel config =m: ${out}"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/empty-mods" CYBERDECK_BOOT_CONFIG="${t}/boot-n" CYBERDECK_MODPROBE=/nonexistent "$0" status)
+	echo "${out}" | grep -q 'binder driver: NOT available' || fail "no binder anywhere: ${out}"
+	printf '#!/bin/sh\nexit 0\n' > "${t}/bin/modprobe-yes"; chmod 755 "${t}/bin/modprobe-yes"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/empty-mods" CYBERDECK_BOOT_CONFIG="${t}/none" CYBERDECK_MODPROBE="${t}/bin/modprobe-yes" "$0" status)
+	echo "${out}" | grep -q 'Android binder driver: available' || fail "modprobe -n: ${out}"
+	case "$(find_modprobe)" in *modprobe*) ;; *) fail "find_modprobe" ;; esac
 	rm -rf "${t}"
 	echo "waydroid helper self-test passed"
 }

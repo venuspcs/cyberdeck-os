@@ -96,6 +96,7 @@ WD=${B}/cyberdeck-waydroid
 SP=${B}/cyberdeck-sdrplay
 SETUP=${B}/cyberdeck-sdrplay-setup
 CP=${B}/cyberdeck-control-panel
+EX=${B}/cyberdeck-extras-gui
 put() { # src dest mode
 	if [ "${MODE}" = dry ]; then plan "install ${2}"; return 0; fi
 	install -D -m "$3" "$1" "$2" || stop "could not install ${2}"
@@ -115,6 +116,9 @@ elif [ -f "${MANIFEST}" ]; then
 fi
 put "${PAY}/cyberdeck-waydroid" "${WD}" 0755
 put "${PAY}/cyberdeck-sdrplay-setup" "${SETUP}" 0755
+put "${PAY}/cyberdeck-extras-gui" "${EX}" 0755
+put "${PAY}/cyberdeck-catalog.sh" "${B}/cyberdeck-catalog.sh" 0644
+put "${PAY}/cyberdeck-extras-recipes.sh" "${B}/cyberdeck-extras-recipes.sh" 0644
 if [ "${MODE}" = dry ]; then
 	plan "install ${SP} (SDRplay entry -> ${SETUP}, run through /bin/sh with pkexec)"
 	plan "install ${CP} (Control Panel test copy: Waydroid -> ${WD}, SDRplay -> ${SP}, GPSBabel -> gpsbabelfe)"
@@ -123,9 +127,10 @@ else
 		&& put "${PAY}/sp" "${SP}" 0755
 	grep -qF "CYBERDECK_SDRPLAY_SETUP:-${SETUP}" "${SP}" || stop "the SDRplay test entry does not point at the test setup"
 	sed -e "s|\"/usr/bin/cyberdeck-waydroid open\"|\"${WD} open\"|" \
-	    -e "s|\"/usr/bin/cyberdeck-sdrplay\"|\"${SP}\"|" "${PAY}/cyberdeck-control-panel" > "${PAY}/cp" \
+	    -e "s|\"/usr/bin/cyberdeck-sdrplay\"|\"${SP}\"|" \
+	    -e "s|\"cyberdeck-extras-gui\"|\"${EX}\"|" "${PAY}/cyberdeck-control-panel" > "${PAY}/cp" \
 		&& put "${PAY}/cp" "${CP}" 0755
-	grep -qF "${WD} open" "${CP}" && grep -qF "\"${SP}\"" "${CP}" || stop "the Control Panel test copy does not point at the test helpers"
+	grep -qF "${WD} open" "${CP}" && grep -qF "\"${SP}\"" "${CP}" && grep -qF "\"${EX}\"" "${CP}" || stop "the Control Panel test copy does not point at the test helpers"
 fi
 
 # SDRplay menu entry (the shipped one is installed system-wide later).
@@ -198,16 +203,24 @@ Added. Please try, and tell me what you see (password prompts appear only when y
      If the session is not Wayland or the kernel has no binder, it says so in plain words and stops.
   B. GPSBabel
      Control Panel test copy -> Cyberdeck tools -> "GPSBabel", or menu Navigate -> GPSBabel.
-     Expected: GPSBabel's own window opens. If the tile is greyed out "(not installed)", install it:
-       pkexec apt-get install -y gpsbabel-gui
-     then run this script again (refreshes the menu) or log out and back in.
+     Expected: GPSBabel's own window opens. If it is not installed, the tile says
+     "GPSBabel (tap to install)": tap it, answer Yes, enter your password; GPSBabel's window opens
+     after the install.
   C. SDRplay (no radio needed)
      Menu: "SDRplay", or Control Panel test copy -> Cyberdeck tools -> "SDRplay".
      Expected: a Konsole window with the status, including
        "SDRplay radio: no SDRplay device found (plug it in with a USB cable when you want to listen)"
      and a menu 1) Install or repair  2) Open SDR++  3) Close. No crash.
-     Choose 1 only if you want the driver: SDRplay's licence is shown; answer y to accept (password).
+     Choose 1 to install or repair: SDRplay's licence is shown; answer y to accept (password).
+     It also installs SoapySDRPlay3 and then asks whether to install SDR++ (answer y).
+     Afterwards the status should say "SoapySDRPlay3 0.5.3 ... installed". If not, it explains why in
+     plain words; details are in /var/log/cyberdeck-sdrplay-setup.log and /var/lib/cyberdeck/sdrplay-build/.
      Device support is provided by the official SDRplay API/SoapySDRPlay3 driver (no hardware on hand during testing).
+
+  D. Night vision tile in the Control Panel test copy: should show the on/off button and the 1-5
+     slider (not "(not installed)") when night vision is installed, including the night-vision test copy.
+  E. Install Extras: Control Panel test copy -> Software -> "Install Extras" opens the list
+     (GnuCash is ticked by default).
 
   Terminal checks (read-only):
     ${WD} status

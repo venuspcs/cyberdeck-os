@@ -361,6 +361,7 @@ install -m 0755 "${ROOT}/firstboot/cyberdeck-nightvision" "${I}/usr/bin/cyberdec
 # 2.1: Waydroid helper, SDRplay setup (upstream SDRplay API + SoapySDRPlay3) and SDRplay menu entry.
 install -m 0755 "${ROOT}/firstboot/cyberdeck-waydroid" "${I}/usr/bin/cyberdeck-waydroid"
 install -m 0644 "${ROOT}/firstboot/cyberdeck-waydroid.desktop" "${I}/usr/share/applications/cyberdeck-waydroid.desktop"
+install -D -m 0644 "${ROOT}/branding/image/cyberdeck-binder.conf" "${I}/etc/modules-load.d/cyberdeck-binder.conf"
 install -m 0755 "${ROOT}/firstboot/cyberdeck-sdrplay-setup" "${I}/usr/sbin/cyberdeck-sdrplay-setup"
 install -m 0755 "${ROOT}/firstboot/cyberdeck-sdrplay" "${I}/usr/bin/cyberdeck-sdrplay"
 install -m 0644 "${ROOT}/firstboot/cyberdeck-sdrplay.desktop" "${I}/usr/share/applications/cyberdeck-sdrplay.desktop"

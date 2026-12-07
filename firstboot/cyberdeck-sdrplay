@@ -28,7 +28,7 @@ fi
 echo
 echo "Device support is provided by the official SDRplay API/SoapySDRPlay3 driver (no hardware on hand during testing)."
 echo
-echo "  1) Install or repair SDRplay support (SDRplay's licence is shown first; asks for your password)"
+echo "  1) Install or repair SDRplay support: SDRplay API + SoapySDRPlay3 + SDR++ (SDRplay's licence is shown first; asks for your password)"
 echo "  2) Open SDR++"
 echo "  3) Close"
 printf 'Choose 1, 2 or 3: '
@@ -37,9 +37,18 @@ case "${choice}" in
 	1)
 		# pkexec only runs programs owned by root, so a user-folder copy of the setup (Rig test
 		# copy) is run through /bin/sh.
-		if [ "$(id -u)" -eq 0 ]; then "${SETUP}"
-		elif [ -O "${SETUP}" ] && [ "$(stat -c %u "${SETUP}" 2>/dev/null)" != 0 ]; then pkexec /bin/sh "${SETUP}"
-		else pkexec "${SETUP}"; fi
+		# One step: the driver, SoapySDRPlay3, and (if wanted) SDR++.
+		extra=""
+		if ! command -v sdrpp >/dev/null 2>&1; then
+			printf 'Also install SDR++ (the app you listen with) in the same step? [Y/n] '
+			read -r yn || yn=n
+			case "${yn}" in n|N|no|NO) extra="--no-sdrpp" ;; *) extra="--with-sdrpp" ;; esac
+		fi
+		# pkexec only runs programs owned by root, so a user-folder copy of the setup (Rig test
+		# copy) is run through /bin/sh.
+		if [ "$(id -u)" -eq 0 ]; then "${SETUP}" ${extra}
+		elif [ -O "${SETUP}" ] && [ "$(stat -c %u "${SETUP}" 2>/dev/null)" != 0 ]; then pkexec /bin/sh "${SETUP}" ${extra}
+		else pkexec "${SETUP}" ${extra}; fi
 		echo
 		"${SETUP}" --status
 		;;

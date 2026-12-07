@@ -69,6 +69,30 @@ if [ "${1:-}" = "--self-test" ]; then
 	printf 'vlc\n' > "${t}/inst"
 	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst" "$0" --list | grep -q '^vlc	.*\[already installed\]' || { echo "an installed app is not marked" >&2; exit 1; }
 	grep -q '^gimp	.*already installed' "${t}/rows" && { echo "gimp marked installed with an empty package list" >&2; exit 1; }
+	# kdialog must never get an item that starts with "-" (it reads it as an option and exits).
+	mkdir -p "${t}/bin"
+	cat > "${t}/bin/kdialog" <<'K'
+#!/bin/sh
+endopts=0
+for a in "$@"; do
+	if [ ${endopts} -eq 0 ] && [ "$a" = "--" ]; then endopts=1; continue; fi
+	if [ ${endopts} -eq 0 ]; then
+		case "$a" in
+			--separate-output|--checklist|--error|--warningyesno|--title) continue ;;
+			-*) echo "kdialog: Unknown options: $a" >&2; exit 1 ;;
+		esac
+	fi
+	printf '%s\n' "$a" >> "${KD_ARGS}"
+done
+K
+	chmod 755 "${t}/bin/kdialog"
+	: > "${t}/kd"
+	PATH="${t}/bin:${PATH}" KD_ARGS="${t}/kd" CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/none" "$0" > "${t}/out" 2> "${t}/err" </dev/null || true
+	grep -q "Unknown options" "${t}/err" && { echo "kdialog got an item starting with '-': $(grep 'Unknown options' "${t}/err")" >&2; exit 1; }
+	[ "$(grep -c . "${t}/kd")" -gt 30 ] || { echo "the checklist arguments did not reach kdialog" >&2; exit 1; }
+	grep -q '^━*$' "${t}/kd" && grep -q '^━━━━━━━━━━━━━━━━━━━━━━━━━━━━$' "${t}/kd" || { echo "divider row missing" >&2; exit 1; }
+	# GnuCash starts checked
+	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/none" "$0" --list | grep -q '^gnucash	.*	on$' || { echo "GnuCash is not checked by default" >&2; exit 1; }
 	rm -rf "${t}"
 	echo "extras gui self-test passed"
 	exit 0
@@ -97,7 +121,7 @@ fi
 # One row per app: tag, label, state (tab separated). "Everything in Full" comes first, set
 # apart from the app groups by a divider line above and below it. Divider rows have tags that
 # start with __sep and are dropped from the picked list, so selecting one does nothing.
-sep_label="------------------------------------------------------------"
+sep_label="━━━━━━━━━━━━━━━━━━━━━━━━━━━━"   # must not start with "-" (kdialog reads that as an option)
 gui_rows() {
 	rows=$(mktemp)
 	cyberdeck_catalog_load > "${rows}"
@@ -119,8 +143,9 @@ gui_rows() {
 			preset|disabled|bundle) continue ;;
 		esac
 		# Artex starts checked. Its testing-only warning still has to be accepted.
+		# GnuCash starts checked too: the "I came from Windows" window offers it (Quicken -> GnuCash).
 		state=off
-		[ "${package}" = artex ] && state=on
+		case "${package}" in artex|gnucash) state=on ;; esac
 		shown="${category}: ${label}"
 		if [ -n "${size}" ]; then
 			shown="${shown} (${size})"
@@ -162,7 +187,22 @@ if [ $# -le 6 ]; then
 fi
 # --separate-output gives one bare name per line. Without it kdialog
 # quotes each name and the installer finds no catalog entry.
-picked=$(kdialog --separate-output --checklist "${prompt}" "$@" --title "Install Extras") || exit 0
+# "--" ends kdialog's options, so no item can be read as an option. If kdialog still fails,
+# say so instead of closing silently.
+err=$(mktemp)
+picked=$(kdialog --separate-output --title "Install Extras" --checklist "${prompt}" -- "$@" 2>"${err}")
+rc=$?
+if [ "${rc}" -ne 0 ]; then
+	if [ -s "${err}" ]; then
+		cat "${err}" >&2
+		kdialog --error "Install Extras could not open its list.
+
+$(cat "${err}")" --title "Install Extras" || true
+	fi
+	rm -f "${err}"
+	exit 0   # cancelled (no error text), or reported above
+fi
+rm -f "${err}"
 picked=$(printf '%s\n' "${picked}" | drop_separators)
 list=""
 ack=""
