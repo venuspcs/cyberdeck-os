@@ -75,6 +75,13 @@ firstboot/cyberdeck-steam-notice --self-test
 firstboot/cyberdeck-nvidia-container-toolkit --self-test
 firstboot/cyberdeck-nomad-autoinstall --self-test
 firstboot/cyberdeck-menu-refresh --self-test
+firstboot/cyberdeck-nightvision --self-test
+bash -n scripts/nightvision-test.sh.in
+for f in cyberdeck-nightvision cyberdeck-nightvision-tray CyberdeckNightVision.colors kglobalaccel/cyberdeck-nightvision.desktop autostart/cyberdeck-nightvision-tray.desktop; do
+	grep -qF -- "${f}" build/amd64/auto/config || fail "auto/config does not install ${f}"
+done
+grep -q '^_launch=Meta+Shift+N' branding/image/kglobalshortcutsrc || fail "night vision shortcut missing"
+grep -q '"Night vision"' control-panel/cyberdeck-control-panel || fail "Control Panel lacks the Night vision tile"
 firstboot/cyberdeck-nvidia-flatpak-gl --self-test
 if python3 -c 'import PyQt6.QtWidgets' 2>/dev/null; then
 	QT_QPA_PLATFORM=offscreen control-panel/cyberdeck-control-panel --self-test

@@ -40,6 +40,13 @@ put firstboot/cyberdeck-control-panel.desktop usr/share/applications/cyberdeck-c
 put control-panel/cyberdeck-windows-picker usr/bin/cyberdeck-windows-picker 0755
 put firstboot/cyberdeck-windows-picker.desktop usr/share/applications/cyberdeck-windows-picker.desktop 0644
 put firstboot/cyberdeck-windows-picker-autostart.desktop etc/xdg/autostart/cyberdeck-windows-picker-autostart.desktop 0644
+put firstboot/cyberdeck-nightvision usr/bin/cyberdeck-nightvision 0755
+put control-panel/cyberdeck-nightvision-tray usr/bin/cyberdeck-nightvision-tray 0755
+put firstboot/cyberdeck-nightvision.desktop usr/share/applications/cyberdeck-nightvision.desktop 0644
+put firstboot/cyberdeck-nightvision.desktop usr/share/kglobalaccel/cyberdeck-nightvision.desktop 0644
+put firstboot/cyberdeck-nightvision-tray.desktop etc/xdg/autostart/cyberdeck-nightvision-tray.desktop 0644
+put branding/image/color-schemes/CyberdeckNightVision.colors usr/share/color-schemes/CyberdeckNightVision.colors 0644
+put branding/image/kglobalshortcutsrc etc/xdg/kglobalshortcutsrc 0644
 put branding/image/menu/kf5-education.directory usr/local/share/desktop-directories/kf5-education.directory 0644
 put branding/image/menu/cyberdeck-navigate.menu etc/xdg/menus/applications-merged/cyberdeck-navigate.menu 0644
 put branding/image/Cyberdeck-OS-Manual.pdf usr/share/doc/cyberdeck-os/Cyberdeck-OS-Manual.pdf 0644

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Night Vision
+GenericName=Red night mode
+Comment=Toggle a dim red screen that keeps your night vision (Meta+Shift+N)
+Exec=/usr/bin/cyberdeck-nightvision toggle
+Icon=weather-clear-night
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=night;red;dim;dark;astronomy;tactical;
+StartupNotify=false
+X-KDE-Shortcuts=Meta+Shift+N
+X-KDE-StartupNotify=false

@@ -355,6 +355,14 @@ install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-picker.desktop" "${I}/usr/s
 install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-picker-autostart.desktop" "${I}/etc/xdg/autostart/cyberdeck-windows-picker-autostart.desktop"
 install -m 0644 "${ROOT}/branding/image/menu/kf5-education.directory" "${I}/usr/local/share/desktop-directories/kf5-education.directory"
 install -m 0644 "${ROOT}/branding/image/menu/cyberdeck-navigate.menu" "${I}/etc/xdg/menus/applications-merged/cyberdeck-navigate.menu"
+# 2.1 item 1: night-vision mode (toggle, tray icon, Meta+Shift+N, red colour scheme).
+mkdir -p "${I}/usr/share/color-schemes" "${I}/usr/share/kglobalaccel"
+install -m 0755 "${ROOT}/firstboot/cyberdeck-nightvision" "${I}/usr/bin/cyberdeck-nightvision"
+install -m 0755 "${ROOT}/control-panel/cyberdeck-nightvision-tray" "${I}/usr/bin/cyberdeck-nightvision-tray"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/share/applications/cyberdeck-nightvision.desktop"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/share/kglobalaccel/cyberdeck-nightvision.desktop"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision-tray.desktop" "${I}/etc/xdg/autostart/cyberdeck-nightvision-tray.desktop"
+install -m 0644 "${ROOT}/branding/image/color-schemes/CyberdeckNightVision.colors" "${I}/usr/share/color-schemes/CyberdeckNightVision.colors"
 chmod 755 config/includes.chroot_after_packages/usr/sbin/* \
 	config/includes.chroot_after_packages/usr/bin/* \
 	config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm \

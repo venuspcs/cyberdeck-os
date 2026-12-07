@@ -1,0 +1,82 @@
+#!/usr/bin/python3
+"""Night vision tray toggle: a moon in the system tray. Click toggles; red when on."""
+import os
+import subprocess
+import sys
+
+NV = os.environ.get("CYBERDECK_NV_BIN", "/usr/bin/cyberdeck-nightvision")
+STATE = os.environ.get("CYBERDECK_NV_STATE") or os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "cyberdeck", "nightvision")
+
+
+def is_on():
+    return os.path.exists(os.path.join(STATE, "active"))
+
+
+def self_test():
+    assert os.path.basename(NV).startswith("cyberdeck-nightvision")
+    assert STATE.endswith(os.path.join("cyberdeck", "nightvision"))
+    print("night vision tray self-test passed")
+
+
+def main():
+    from PyQt6.QtCore import QTimer, Qt
+    from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+    from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    app.setApplicationName("Night vision")
+    app.setDesktopFileName("cyberdeck-nightvision")
+    if not QSystemTrayIcon.isSystemTrayAvailable():
+        print("no system tray; use the Control Panel or Meta+Shift+N", file=sys.stderr)
+        return 0
+
+    def icon(on):
+        pm = QPixmap(64, 64)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(220, 30, 20) if on else QColor(0, 207, 240))
+        p.drawEllipse(8, 8, 48, 48)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        p.drawEllipse(24, 2, 44, 44)
+        p.end()
+        return QIcon(pm)
+
+    tray = QSystemTrayIcon()
+    menu = QMenu()
+    act = QAction()
+    menu.addAction(act)
+    menu.addSeparator()
+    quit_act = QAction("Hide this icon (until next login)")
+    menu.addAction(quit_act)
+    tray.setContextMenu(menu)
+
+    def refresh():
+        on = is_on()
+        tray.setIcon(icon(on))
+        tray.setToolTip("Night vision is ON (click to turn off)" if on else "Night vision is off (click to turn on)")
+        act.setText("Turn night vision off" if on else "Turn night vision on")
+
+    def toggle():
+        subprocess.run([NV, "toggle"], check=False)
+        refresh()
+
+    act.triggered.connect(toggle)
+    quit_act.triggered.connect(app.quit)
+    tray.activated.connect(lambda r: toggle() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
+    timer = QTimer()
+    timer.timeout.connect(refresh)
+    timer.start(2000)
+    refresh()
+    tray.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        self_test()
+        sys.exit(0)
+    sys.exit(main())

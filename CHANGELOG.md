@@ -21,6 +21,12 @@ Public AMD64 pre-release (Full and Lite). Built and checked in CI. Real hardware
 - Fixes from the first real RC1.2 -> RC2 upgrade (the Rig, Full, NVIDIA):
   - The NVIDIA Flatpak GL helper passed `#1000` to runuser ("user #1000 does not exist"). It now resolves the user name from getent, then SUDO_USER, then uid 1000, and skips cleanly when the extension is already installed. The upgrade ships the fixed helper before its apt step, because the apt hook runs it.
   - The Ghidra menu entry did not appear until `kbuildsycoca6 --noincremental` was run. The new `cyberdeck-menu-refresh` runs update-desktop-database and kbuildsycoca6 as each desktop user. It runs at the end of the upgrade and of every Install Extras run, and the image build runs update-desktop-database after it adds desktop files.
+- **Night-vision mode (2.1 item 1, private Rig test first).** `cyberdeck-nightvision on|off|toggle|status [--dry-run]` runs as the desktop user. Turning it on:
+  - saves the current Night Light keys (kwinrc `NightColor`), colour scheme and per-display brightness (`org.kde.ScreenBrightness`);
+  - forces Night Light to Constant at 1000 K and applies the red-on-black `CyberdeckNightVision` colour scheme;
+  - dims each display KDE can control to 20 %.
+
+  Off restores exactly what was saved. It is available from a Control Panel tile ("Night vision", System), a tray icon (`cyberdeck-nightvision-tray`, autostart), the Meta+Shift+N global shortcut (kglobalaccel desktop file and kglobalshortcutsrc) and the app menu. `scripts/build-nightvision-test.sh` builds `rc2-nightvision-test.sh`, a user-only installer for the Rig test with `--dry-run` and `--undo`. Real hardware: UNTESTED.
 - CI: `scripts/check-rc2.sh` (source wiring, package lists, catalog rows, upgrade checksum and the new self-tests).
 
 ## Release Candidate 1.2 (v0.7.0-rc1.2), Homestead
