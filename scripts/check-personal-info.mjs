@@ -34,6 +34,8 @@ const ALLOW_LINE = [
   /10\.0\.0\.0\/8/g,
   /172\.16\.0\.0\/12/g,
   /127\.0\.0\.1/g,
+  // Docker's default bridge gateway (shared Ollama bridge). Not a personal network.
+  /172\.17\.0\.1/g,
   // Route-parser doubles in firstboot/docker-egress.test.sh. Not a network.
   /192\.168\.1\.1/g,
   /192\.168\.12\.1/g,

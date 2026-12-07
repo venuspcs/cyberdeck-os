@@ -1,0 +1,9 @@
+[Unit]
+Description=Cyberdeck OS: Docker-to-host Ollama bridge
+Requires=cyberdeck-ollama-bridge.socket
+After=cyberdeck-ollama-bridge.socket ollama.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:11434
+PrivateTmp=yes
+DynamicUser=yes

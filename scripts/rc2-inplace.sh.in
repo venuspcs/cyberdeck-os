@@ -1,0 +1,223 @@
+#!/bin/bash
+# Cyberdeck OS RC1.2 -> RC2 in-place upgrade.
+# Real hardware: UNTESTED until it is confirmed on a real machine.
+#
+#   sudo bash rc2-inplace.sh              run the upgrade (needs the network)
+#   bash rc2-inplace.sh --dry-run         show the plan for this machine, change nothing (no root)
+#   sudo bash rc2-inplace.sh --no-nomad   skip the Project Nomad / shared Ollama step
+#   bash rc2-inplace.sh --help
+#
+# What it does, in order (safe to run again; log: /var/log/cyberdeck-rc2-upgrade.log):
+#   1. Checks this is Cyberdeck OS rc1.2 (or an rc2 run that stopped early), Debian 13, amd64.
+#   2. Relabels the system rc2. Originals are kept in /var/backups/cyberdeck-rc2/.
+#   3. Installs the RC2 files: Install Extras (new Development, Games, Office, Math, Navigate,
+#      Utilities, Multimedia and Radio rows), the Control Panel, "I came from Windows",
+#      Convert to MP4, the Steam first-launch notice, the home-folder owner fix, the shared
+#      Ollama bridge, Nomad auto-install and the NVIDIA Container Toolkit helper.
+#   4. Packages both editions now ship: openjdk-25-jdk (Ghidra 12.2), okular (the manual),
+#      cheese, ffmpeg, LibreOffice Writer/Calc/Impress + Plasma integration, python3-pyqt6,
+#      and VS Code (code, from Microsoft's repository). Removes the duplicate
+#      /usr/local/share/applications/code.desktop.
+#   5. Ghidra (if installed) starts with Java 25.
+#   6. Gives ~/.local/share/applications (and the other desktop folders) back to their owner.
+#   7. Project Nomad (if set up): one shared host Ollama (stops nomad_ollama), then installs
+#      every Nomad app except Vaultwarden. NVIDIA + Docker: NVIDIA Container Toolkit.
+# It does NOT change the kernel, the boot loader, partitions, LUKS or your files. Never reboots.
+set -u
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+BACKUP=/var/backups/cyberdeck-rc2
+LOG=/var/log/cyberdeck-rc2-upgrade.log
+STATE=/var/lib/cyberdeck
+
+DRY=0; NONOMAD=0
+for arg in "$@"; do
+	case "${arg}" in
+		--dry-run|-n) DRY=1 ;;
+		--no-nomad) NONOMAD=1 ;;
+		--help|-h) sed -n '2,25p' "$0"; exit 0 ;;
+		*) echo "Unknown option: ${arg} (see --help)" >&2; exit 2 ;;
+	esac
+done
+if [ "${DRY}" = 0 ] && [ "$(id -u)" -ne 0 ]; then
+	echo "Run this with sudo:   sudo bash $0" >&2
+	echo "Or preview it:        bash $0 --dry-run" >&2
+	exit 1
+fi
+if [ "${DRY}" = 0 ]; then
+	mkdir -p "$(dirname "${LOG}")"
+	exec > >(tee -a "${LOG}") 2>&1
+	chmod 0644 "${LOG}" 2>/dev/null || true
+fi
+
+STEPNO=0
+step() { STEPNO=$((STEPNO + 1)); echo; echo "==== Step ${STEPNO}: $* ===="; }
+note() { echo "  - $*"; }
+warn() { echo "  ! $*"; }
+plan() { echo "  would: $*"; }
+die() { echo; echo "STOPPED: $*" >&2; echo "Log: ${LOG}" >&2; exit 1; }
+installed_pkg() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]; }
+
+PAYDIR=$(mktemp -d)
+trap 'rm -rf "${PAYDIR}"' EXIT
+sed -n '/^__CYBERDECK_PAYLOAD__$/,$p' "$0" | sed '1d' | base64 -d | tar -xzf - -C "${PAYDIR}" \
+	|| die "the payload inside this script is damaged (re-download it and check the sha256)."
+
+echo "Cyberdeck OS RC2 in-place upgrade on $(hostname), $(date)"
+[ "${DRY}" = 1 ] && echo "DRY RUN: nothing will be changed."
+echo "Real hardware: UNTESTED"
+
+step "Check this machine is Cyberdeck OS rc1.2"
+[ -f /etc/os-release ] || die "no /etc/os-release"
+OSID=$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"')
+VID=$(sed -n 's/^VERSION_ID=//p' /etc/os-release | tr -d '"')
+CODENAME=$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release | tr -d '"')
+echo "  ID=${OSID} VERSION_ID=${VID} codename=${CODENAME} arch=$(dpkg --print-architecture)"
+[ "${OSID}" = cyberdeck ] || die "this is not Cyberdeck OS (ID=${OSID})."
+[ "$(dpkg --print-architecture)" = amd64 ] || die "this upgrade is for amd64 only."
+[ "${CODENAME}" = trixie ] || die "this is not a Debian 13 (trixie) base."
+case "${VID}" in
+	rc1.2) note "RC1.2: expected starting point." ;;
+	rc2) note "already labeled rc2. This run applies whatever is still missing." ;;
+	rc1) die "this is RC1/RC1.1. Run rc1.2-inplace.sh first (from the v0.7.0-rc1.2 release), then this." ;;
+	*) die "VERSION_ID is '${VID}'. This upgrade is for RC1.2. Stopping." ;;
+esac
+PROFILE=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)
+note "edition: ${PROFILE}"
+root_free=$(df -Pm / | awk 'NR==2 { print $4 }')
+echo "  free space on /: ${root_free} MB"
+if [ "${DRY}" = 0 ]; then
+	[ "${root_free}" -ge 3000 ] || die "/ has ${root_free} MB free; need 3000 MB (LibreOffice, Java 25, VS Code)."
+fi
+
+step "Relabel the system as Release Candidate 2"
+relabel() {
+	f=$1
+	[ -f "${f}" ] || return 0
+	real=$(readlink -f "${f}")
+	[ -f "${real}" ] || return 0
+	tmp=$(mktemp)
+	sed -e 's/Release Candidate 1\.2/Release Candidate 2/g' \
+	    -e 's/=rc1\.2$/=rc2/' \
+	    -e 's/"rc1\.2"/"rc2"/g' \
+	    -e 's/\bRC1\.2\b/RC2/g' \
+	    "${real}" > "${tmp}"
+	if cmp -s "${tmp}" "${real}"; then rm -f "${tmp}"; return 0; fi
+	if [ "${DRY}" = 1 ]; then plan "relabel ${real}"; rm -f "${tmp}"; return 0; fi
+	dest="${BACKUP}/files${real}"
+	if [ ! -e "${dest}" ]; then mkdir -p "$(dirname "${dest}")"; cp -a "${real}" "${dest}"; fi
+	cat "${tmp}" > "${real}"; rm -f "${tmp}"
+	note "relabeled ${real}"
+}
+for f in /usr/lib/os-release /etc/lsb-release /etc/issue /etc/issue.net /etc/motd \
+	/etc/xdg/kcm-about-distrorc /etc/xdg/plasma-welcomerc /etc/cyberdeck/version \
+	/usr/share/plymouth/themes/cyberdeck/cyberdeck.plymouth /usr/share/plymouth/themes/cyberdeck/cyberdeck.script \
+	/usr/share/grub/themes/cyberdeck/theme.txt /usr/share/grub/themes/cyberdeck/optional/theme.txt; do
+	relabel "${f}"
+done
+
+step "Install the RC2 files"
+install_file() {
+	rel=$1; mode=$2
+	src=${PAYDIR}/${rel}; dest=/${rel}
+	[ -f "${src}" ] || die "payload is missing ${rel}"
+	if [ -f "${dest}" ] && cmp -s "${src}" "${dest}"; then note "${dest}: already RC2"; return 0; fi
+	if [ "${DRY}" = 1 ]; then plan "install ${dest}"; return 0; fi
+	if [ -f "${dest}" ] && [ ! -e "${BACKUP}/files${dest}" ]; then mkdir -p "$(dirname "${BACKUP}/files${dest}")"; cp -a "${dest}" "${BACKUP}/files${dest}"; fi
+	install -D -m "${mode}" "${src}" "${dest}"
+	note "installed ${dest}"
+}
+while read -r rel mode; do
+	[ -n "${rel}" ] && install_file "${rel}" "${mode}"
+done < "${PAYDIR}/MANIFEST"
+if [ "${DRY}" = 0 ]; then
+	systemctl daemon-reload 2>/dev/null || true
+	systemctl enable cyberdeck-home-perms.service >/dev/null 2>&1 || true
+fi
+
+step "Packages both editions ship in RC2"
+PKGS="openjdk-25-jdk okular cheese ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-plasma libreoffice-kf6 python3-pyqt6"
+missing=""
+for p in ${PKGS}; do installed_pkg "${p}" || missing="${missing} ${p}"; done
+if [ -z "${missing}" ]; then
+	note "all installed"
+elif [ "${DRY}" = 1 ]; then
+	plan "apt-get install${missing}"
+else
+	apt-get update 2>&1 | tail -n 2
+	# shellcheck disable=SC2086
+	apt-get install -y ${missing} || die "apt could not install:${missing}"
+fi
+if [ "${DRY}" = 1 ]; then
+	installed_pkg code || plan "add Microsoft's VS Code source and apt-get install code"
+	[ -e /usr/local/share/applications/code.desktop ] && plan "remove the duplicate /usr/local/share/applications/code.desktop"
+else
+	if ! installed_pkg code; then
+		# shellcheck disable=SC1091
+		. /usr/lib/cyberdeck/apt-source.sh
+		cyberdeck_fetch_key https://packages.microsoft.com/keys/microsoft.asc /etc/apt/keyrings/microsoft.gpg
+		cyberdeck_ensure_apt_source vscode packages.microsoft.com/repos/code "Types: deb
+URIs: https://packages.microsoft.com/repos/code
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/microsoft.gpg"
+		apt-get update 2>&1 | tail -n 1
+		apt-get install -y code || die "VS Code (code) did not install."
+	fi
+	if [ -e /usr/local/share/applications/code.desktop ]; then
+		mkdir -p "${BACKUP}/files/usr/local/share/applications"
+		mv /usr/local/share/applications/code.desktop "${BACKUP}/files/usr/local/share/applications/code.desktop"
+		note "removed the duplicate VS Code launcher"
+	fi
+	note "VS Code: $(dpkg-query -W -f='${Version}' code 2>/dev/null)"
+fi
+
+step "Ghidra starts with Java 25"
+if [ -f /usr/share/applications/ghidra.desktop ]; then
+	if grep -q 'java-25-openjdk' /usr/share/applications/ghidra.desktop; then
+		note "already set"
+	elif [ "${DRY}" = 1 ]; then
+		plan "Exec=env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 /opt/ghidra/ghidraRun"
+	else
+		sed -i 's|^Exec=/opt/ghidra/ghidraRun$|Exec=env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 /opt/ghidra/ghidraRun|' /usr/share/applications/ghidra.desktop
+		note "Ghidra menu entry uses Java 25"
+	fi
+else
+	note "Ghidra is not installed (Install Extras > AI > ghidra)"
+fi
+
+step "Give desktop folders back to their owners"
+if [ "${DRY}" = 1 ]; then
+	for h in /home/*; do
+		[ -d "${h}/.local/share/applications" ] && [ "$(stat -c %u "${h}/.local/share/applications")" = 0 ] && plan "chown ${h}/.local/share/applications"
+	done
+	true
+else
+	/usr/sbin/cyberdeck-home-perms || warn "the home-folder owner fix reported a problem"
+fi
+
+step "Project Nomad: one shared Ollama, every app except Vaultwarden"
+if [ "${NONOMAD}" = 1 ]; then
+	note "skipped (--no-nomad)"
+elif [ ! -f "${STATE}/nomad.done" ]; then
+	note "Project Nomad is not set up here. Project Nomad Setup does this when you run it."
+elif [ "${DRY}" = 1 ]; then
+	plan "enable cyberdeck-ollama-bridge.socket, point Nomad at the host Ollama, remove nomad_ollama"
+	plan "install every Nomad app except Vaultwarden (cyberdeck-nomad-autoinstall)"
+else
+	systemctl enable --now ollama.service >/dev/null 2>&1 || warn "the host ollama.service did not start"
+	/usr/sbin/cyberdeck-nomad-autoinstall || warn "some Nomad apps did not install; run: sudo cyberdeck-nomad-autoinstall"
+fi
+if lspci -nn 2>/dev/null | grep -Ei 'VGA|3D controller|Display controller' | grep -qi nvidia && command -v docker >/dev/null 2>&1; then
+	if [ "${DRY}" = 1 ]; then plan "install the NVIDIA Container Toolkit"; else /usr/sbin/cyberdeck-nvidia-container-toolkit || warn "NVIDIA Container Toolkit did not install"; fi
+fi
+
+step "Done"
+if [ "${DRY}" = 1 ]; then echo "Dry run finished: nothing was changed."; exit 0; fi
+echo "Cyberdeck OS is now labeled Release Candidate 2. Log out and back in so the menu picks up the"
+echo "Control Panel, I came from Windows, Convert to MP4 and the Navigate menu."
+echo "Real hardware: UNTESTED. Please report what works and what does not."
+exit 0
+__CYBERDECK_PAYLOAD__

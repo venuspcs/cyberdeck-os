@@ -1,0 +1,18 @@
+#!/bin/sh
+# Run Seeker (thewhiteh4t/seeker) from a private copy in your home folder.
+# Seeker writes its logs and results next to itself, and /opt/seeker is read-only.
+# Port 8097: Nomad admin already uses 8080 on this computer.
+set -eu
+src=/opt/seeker
+dst=${XDG_DATA_HOME:-${HOME}/.local/share}/cyberdeck-seeker
+if [ ! -f "${src}/seeker.py" ]; then
+	echo "Seeker is not installed. Open Install Extras > Navigate > Seeker." >&2
+	exit 1
+fi
+mkdir -p "${dst}"
+cp -a -u "${src}/." "${dst}/"
+rm -rf "${dst}/.git"
+echo "Seeker - use it only on your own devices or with the other person's permission."
+echo "Local server: http://127.0.0.1:${SEEKER_PORT:-8097}"
+cd "${dst}"
+exec python3 seeker.py -p "${SEEKER_PORT:-8097}" "$@"

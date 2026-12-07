@@ -1,0 +1,76 @@
+#!/bin/sh
+# Dolphin right-click > Convert to MP4. H.264 (libx264, CRF 23, preset fast) + AAC 128k,
+# +faststart, yuv420p so X/Twitter and phones accept it. Never overwrites a file: the
+# output gets " (converted)" or " (converted 2)"... when the name is taken.
+# A popup says when each file is done.
+set -u
+
+popup() {
+	if command -v kdialog >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+		kdialog --title "Convert to MP4" --passivepopup "$1" 8 >/dev/null 2>&1 && return 0
+	fi
+	if command -v notify-send >/dev/null 2>&1; then
+		notify-send -a "Convert to MP4" "Convert to MP4" "$1" >/dev/null 2>&1 && return 0
+	fi
+	printf '%s\n' "$1"
+}
+
+# Prints a path that does not exist yet.
+free_name() {
+	dir=$1
+	stem=$2
+	cand="${dir}/${stem}.mp4"
+	[ -e "${cand}" ] || { printf '%s\n' "${cand}"; return 0; }
+	cand="${dir}/${stem} (converted).mp4"
+	[ -e "${cand}" ] || { printf '%s\n' "${cand}"; return 0; }
+	n=2
+	while [ -e "${dir}/${stem} (converted ${n}).mp4" ]; do
+		n=$((n + 1))
+	done
+	printf '%s\n' "${dir}/${stem} (converted ${n}).mp4"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	t=$(mktemp -d)
+	[ "$(free_name "${t}" clip)" = "${t}/clip.mp4" ] || exit 1
+	: > "${t}/clip.mp4"
+	[ "$(free_name "${t}" clip)" = "${t}/clip (converted).mp4" ] || exit 1
+	: > "${t}/clip (converted).mp4"
+	[ "$(free_name "${t}" clip)" = "${t}/clip (converted 2).mp4" ] || exit 1
+	grep -q -- '-n ' "$0" || exit 1
+	grep -q 'libx264' "$0" && grep -q 'crf 23' "$0" && grep -q 'preset fast' "$0" && grep -q 'b:a 128k' "$0" && grep -q '+faststart' "$0" || exit 1
+	rm -rf "${t}"
+	echo "convert-mp4 self-test passed"
+	exit 0
+fi
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+	popup "ffmpeg is not installed, so nothing was converted."
+	exit 1
+fi
+[ $# -gt 0 ] || { echo "usage: cyberdeck-convert-mp4 VIDEO..." >&2; exit 2; }
+
+failed=0
+for in in "$@"; do
+	[ -f "${in}" ] || { popup "Not a file: ${in}"; failed=1; continue; }
+	dir=$(dirname -- "${in}")
+	base=$(basename -- "${in}")
+	stem=${base%.*}
+	[ -n "${stem}" ] || stem=${base}
+	out=$(free_name "${dir}" "${stem}")
+	popup "Converting ${base}..."
+	# -n: never overwrite, even if a file appears in the meantime.
+	if ffmpeg -hide_banner -nostdin -loglevel error -n -i "${in}" \
+		-map 0:v:0 -map 0:a:0? \
+		-c:v libx264 -crf 23 -preset fast -pix_fmt yuv420p \
+		-c:a aac -b:a 128k \
+		-movflags +faststart \
+		"${out}"; then
+		popup "Done: $(basename -- "${out}")"
+	else
+		rm -f -- "${out}.part" 2>/dev/null || true
+		popup "Could not convert ${base}."
+		failed=1
+	fi
+done
+exit "${failed}"

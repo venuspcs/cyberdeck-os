@@ -266,7 +266,9 @@ if [ -f "$B/grub/theme.txt" ]; then
 	fi
 fi
 install -m 0644 "$B/plasma-welcomerc" /etc/xdg/plasma-welcomerc
-install -m 0644 "$B/applications/code.desktop" /usr/local/share/applications/code.desktop
+# RC2: no custom VS Code launcher. The code package's own launcher is the only one
+# (RC1.2 showed two VS Code entries, one pointing at a missing /usr/share/code/code).
+rm -f /usr/local/share/applications/code.desktop
 
 install -m 0644 "$B/cyberdeck-flatpak-update.service" /etc/systemd/system/cyberdeck-flatpak-update.service
 install -m 0644 "$B/cyberdeck-flatpak-update.timer" /etc/systemd/system/cyberdeck-flatpak-update.timer
@@ -562,4 +564,26 @@ if [ "${1:-}" = "--packages" ]; then
 	systemctl mask nginx.service || true
 	systemctl enable fail2ban.service || true
 	fi
+	# shellcheck disable=SC1091
+	. /usr/lib/cyberdeck/apt-source.sh
+	# RC2: VS Code ships in both editions (the code package from Microsoft's repository),
+	# not just a shortcut. One source file, the same one Install Extras uses.
+	cyberdeck_fetch_key https://packages.microsoft.com/keys/microsoft.asc /etc/apt/keyrings/microsoft.gpg
+	cyberdeck_ensure_apt_source vscode \
+		packages.microsoft.com/repos/code \
+		"Types: deb
+URIs: https://packages.microsoft.com/repos/code
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/microsoft.gpg"
+	if ! dpkg -s code >/dev/null 2>&1; then
+		apt-get update
+		apt-get install -y code
+	fi
+	if ! dpkg -s code >/dev/null 2>&1 || [ ! -x /usr/share/code/code ]; then
+		echo "VS Code (code) did not install in the image." >&2
+		exit 1
+	fi
+	rm -f /usr/local/share/applications/code.desktop
 fi

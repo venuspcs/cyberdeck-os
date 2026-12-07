@@ -52,6 +52,9 @@ jobs:
           else
             tag="${GITHUB_REF_NAME}"
             case "${tag}" in
+              v0.7.0-rc2)
+                title='Cyberdeck OS Release Candidate 2 (Homestead)'
+                ;;
               v0.7.0-rc1.2)
                 title='Cyberdeck OS Release Candidate 1.2 (Homestead)'
                 ;;
@@ -248,6 +251,15 @@ jobs:
             cp "${up}/rc1.2-inplace.sh" "${up}/rc1.2-inplace.sh.sha256" .
             cp "${up}/README.md" rc1.2-upgrade-README.md
             assets+=(rc1.2-inplace.sh rc1.2-inplace.sh.sha256 rc1.2-upgrade-README.md)
+          fi
+          if [ "${TAG}" = "v0.7.0-rc2" ]; then
+            notes="${GITHUB_WORKSPACE}/docs/releases/rc2.md"
+            up="${GITHUB_WORKSPACE}/docs/releases/rc2-upgrade"
+            (cd "${up}" && sha256sum -c rc2-inplace.sh.sha256)
+            cp "${up}/rc2-inplace.sh" "${up}/rc2-inplace.sh.sha256" .
+            cp "${up}/README.md" rc2-upgrade-README.md
+            cp "${GITHUB_WORKSPACE}/branding/image/Cyberdeck-OS-Manual.pdf" Cyberdeck-OS-Manual-RC2.pdf
+            assets+=(rc2-inplace.sh rc2-inplace.sh.sha256 rc2-upgrade-README.md Cyberdeck-OS-Manual-RC2.pdf)
           fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
             # A rerun must not rename the release or flip it back to a draft.

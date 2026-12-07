@@ -6,7 +6,12 @@ The system is a Debian 13 live and installable OS. Its job is to run Project Nom
 
 A plain-language overview of the project, the public downloads, tested hardware, and what comes next is in [docs/OVERVIEW.md](docs/OVERVIEW.md).
 
-**Status: Beta 3.2 (`v0.6.2-beta3.2`) is the current public pre-release.** It is a Full and a Lite image. It has been built and checked in CI only and has not been tested on real hardware. The published pre-release is [Beta 3.2, v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). [Beta 3.1, v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) stays available as the previous pre-release. [Beta 3 (Scythe), v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Beta 1 (Plow) and Alpha 3 (Hatchet) stay up as earlier images.
+**Status: Release Candidate 2 (`v0.7.0-rc2`, Homestead) is the current public pre-release.** It is a Full and a Lite image for AMD64. It has been built and checked in CI; real hardware is UNTESTED. The published pre-release is [Release Candidate 2, v0.7.0-rc2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2). [Release Candidate 1.2, v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) stays available as the previous pre-release. Older betas stay up as earlier images.
+
+## Release Candidate 2
+
+[Release Candidate 2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2) adds the Cyberdeck OS Control Panel, an "I came from Windows" picker, Convert to MP4 in Dolphin, Java 25, Okular, Cheese, ffmpeg, LibreOffice and VS Code in both editions, 31 new Install Extras apps (including a new Radio category and Navigate), Project Nomad auto-install with one shared Ollama, and the NVIDIA Container Toolkit on Full. Details: [docs/releases/rc2.md](docs/releases/rc2.md) and [CHANGELOG.md](CHANGELOG.md). RC1.2 machines upgrade in place with `rc2-inplace.sh` ([docs/releases/rc2-upgrade](docs/releases/rc2-upgrade/README.md)). Do not treat boot, the installer, graphics, NVIDIA, touch, sound, radios or Waydroid as confirmed on real hardware.
+
 
 ## Beta 3.2
 
@@ -56,7 +61,7 @@ The published download is **Beta 3.2**, [v0.6.2-beta3.2](https://github.com/venu
 
 ## Install
 
-Download the parts for the image you want from [Beta 3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2): `cyberdeck-os-amd64-lite.hybrid.iso.part-aa` (about 1.8 GB, one file; Lite is under 1900M) or `cyberdeck-os-amd64-full.hybrid.iso.part-aa` to `part-ad` (about 7.2 GB joined), plus `SHA256SUMS`. Join and verify steps are in [docs/releases/beta3.2.md](docs/releases/beta3.2.md).
+Download the parts for the image you want from [Release Candidate 2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2): every `cyberdeck-os-amd64-lite.hybrid.iso.part-*` or `cyberdeck-os-amd64-full.hybrid.iso.part-*` file, plus `SHA256SUMS`. Join and verify steps are in [docs/releases/rc2.md](docs/releases/rc2.md).
 
 Linux, in the folder that contains the parts (Lite shown; use `full` for the other image):
 

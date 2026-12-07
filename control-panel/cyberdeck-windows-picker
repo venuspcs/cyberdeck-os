@@ -1,0 +1,249 @@
+#!/usr/bin/python3
+"""I came from Windows (Cyberdeck OS RC2).
+
+First-run and menu app. It can
+  * set a Windows-like panel (Windows 10: start menu left, or Windows 11: centered),
+    double-click to open files, and keeps a backup so "Undo" puts the old layout back;
+  * map familiar Windows apps to their Linux equivalents: Open the Linux app, or Get it
+    through Install Extras when it is not installed yet.
+Nothing changes until you press a button. It never needs root except Install Extras' own
+password prompt.
+"""
+import datetime
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/cyberdeck")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cyberdeck_ui import STYLE, which, launch  # noqa: E402
+
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")))
+DONE = os.path.join(CONFIG, "cyberdeck", "windows-picker.done")
+APPLETS = os.path.join(CONFIG, "plasma-org.kde.plasma.desktop-appletsrc")
+BACKUP_DIR = os.path.join(CONFIG, "cyberdeck", "windows-picker-backup")
+
+# Windows app -> (Linux app, command, Install Extras id or None)
+APP_MAP = [
+    ("Microsoft Word", "LibreOffice Writer", "libreoffice --writer", "libreoffice"),
+    ("Microsoft Excel", "LibreOffice Calc", "libreoffice --calc", "libreoffice"),
+    ("Microsoft PowerPoint", "LibreOffice Impress", "libreoffice --impress", "libreoffice"),
+    ("Notepad", "Kate", "kate", None),
+    ("Paint", "Krita", "krita", "krita"),
+    ("Photoshop", "GIMP", "gimp", "gimp"),
+    ("File Explorer", "Dolphin", "dolphin", None),
+    ("Task Manager", "System Monitor", "plasma-systemmonitor", None),
+    ("Control Panel / Settings", "Cyberdeck Control Panel", "cyberdeck-control-panel", None),
+    ("Microsoft Store", "Discover", "plasma-discover", None),
+    ("Edge", "Google Chrome", "google-chrome-stable", None),
+    ("Command Prompt / PowerShell", "Konsole", "konsole", None),
+    ("Snipping Tool", "Spectacle", "spectacle", None),
+    ("Calculator", "KCalc", "kcalc", "kcalc"),
+    ("Photos", "Gwenview", "gwenview", "everyday-apps"),
+    ("Adobe Reader", "Okular", "okular", None),
+    ("Camera", "Cheese", "cheese", None),
+    ("Windows Media Player", "VLC", "vlc", "vlc"),
+    ("7-Zip / WinRAR", "PeaZip", "flatpak run io.github.peazip.PeaZip", "peazip"),
+    ("Visual Studio Code", "Visual Studio Code", "code", None),
+    ("Quicken", "GnuCash", "gnucash", "gnucash"),
+    ("Rufus", "balenaEtcher", "balena-etcher", "etcher"),
+    ("Steam", "Steam", "flatpak run com.valvesoftware.Steam", "steam"),
+    ("Windows programs (.exe)", "Bottles", "flatpak run com.usebottles.bottles", "bottles"),
+]
+
+# Plasma scripting (evaluateScript). Panels are replaced; the old file is backed up first.
+_COMMON = """
+var old = panels(); for (var i = 0; i < old.length; ++i) { old[i].remove(); }
+var p = new Panel; p.location = "bottom"; p.height = Math.round(gridUnit * 2.6);
+"""
+LAYOUTS = {
+    "win10": _COMMON + """
+p.addWidget("org.kde.plasma.kickoff"); p.addWidget("org.kde.plasma.icontasks");
+p.addWidget("org.kde.plasma.marginsseparator"); p.addWidget("org.kde.plasma.systemtray");
+p.addWidget("org.kde.plasma.digitalclock"); p.addWidget("org.kde.plasma.showdesktop");
+""",
+    "win11": _COMMON + """
+p.addWidget("org.kde.plasma.panelspacer"); p.addWidget("org.kde.plasma.kickoff");
+p.addWidget("org.kde.plasma.icontasks"); p.addWidget("org.kde.plasma.panelspacer");
+p.addWidget("org.kde.plasma.systemtray"); p.addWidget("org.kde.plasma.digitalclock");
+p.addWidget("org.kde.plasma.showdesktop");
+""",
+}
+
+
+def qdbus():
+    for q in ("qdbus6", "qdbus-qt6", "qdbus"):
+        if shutil.which(q):
+            return q
+    return None
+
+
+def backup_layout():
+    if not os.path.exists(APPLETS):
+        return None
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dst = os.path.join(BACKUP_DIR, f"appletsrc-{stamp}")
+    shutil.copy2(APPLETS, dst)
+    return dst
+
+
+def latest_backup():
+    if not os.path.isdir(BACKUP_DIR):
+        return None
+    files = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith("appletsrc-"))
+    return os.path.join(BACKUP_DIR, files[0]) if files else None  # oldest = before first change
+
+
+def apply_layout(kind):
+    q = qdbus()
+    if not q:
+        return False, "qdbus6 is not installed, so the panel was not changed."
+    backup_layout()
+    r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell",
+                        "org.kde.PlasmaShell.evaluateScript", LAYOUTS[kind]],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return False, r.stderr.strip() or "Plasma did not accept the layout."
+    # Windows habit: double-click opens files and folders.
+    kw = shutil.which("kwriteconfig6") or shutil.which("kwriteconfig5")
+    if kw:
+        subprocess.run([kw, "--file", "kdeglobals", "--group", "KDE", "--key", "SingleClick", "false"])
+    return True, "Done. Your old panel is saved; Undo puts it back."
+
+
+def undo_layout():
+    b = latest_backup()
+    if not b:
+        return False, "There is no saved layout to put back."
+    shutil.copy2(b, APPLETS)
+    subprocess.run(["systemctl", "--user", "restart", "plasma-plasmashell.service"])
+    return True, "Your original panel is back."
+
+
+def mark_done():
+    os.makedirs(os.path.dirname(DONE), exist_ok=True)
+    with open(DONE, "w") as f:
+        f.write(datetime.datetime.now().isoformat() + "\n")
+
+
+def self_test():
+    names = [w for w, _, _, _ in APP_MAP]
+    assert len(names) == len(set(names)), "duplicate Windows names"
+    for need in ("Microsoft Word", "Microsoft Excel", "File Explorer", "Task Manager", "Notepad", "Microsoft Store"):
+        assert need in names, need
+    for k, js in LAYOUTS.items():
+        assert js.count("(") == js.count(")"), k
+        assert "org.kde.plasma.kickoff" in js and "org.kde.plasma.icontasks" in js, k
+    assert "panelspacer" in LAYOUTS["win11"] and "panelspacer" not in LAYOUTS["win10"]
+    cat = "/usr/share/cyberdeck/extras-catalog.txt"
+    here = os.path.dirname(os.path.abspath(__file__))
+    repo_cat = os.path.join(here, "..", "branding", "image", "extras-catalog.txt")
+    cat = repo_cat if os.path.exists(repo_cat) else cat
+    if os.path.exists(cat):
+        ids = {l.split("\t")[1] for l in open(cat) if "\t" in l and not l.startswith("#")}
+        bad = [x for _, _, _, x in APP_MAP if x and x not in ids]
+        assert not bad, f"Install Extras ids not in the catalog: {bad}"
+    print("windows picker self-test passed")
+
+
+def main():
+    if "--self-test" in sys.argv:
+        self_test()
+        return 0
+    first_run = "--first-run" in sys.argv
+    if first_run:
+        if os.path.exists(DONE) or os.path.isdir("/run/live/medium"):
+            return 0
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel,
+                                 QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("I came from Windows")
+    app.setDesktopFileName("cyberdeck-windows-picker")
+    app.setStyleSheet(STYLE)
+    w = QWidget()
+    w.setWindowTitle("I came from Windows")
+    v = QVBoxLayout(w)
+    t = QLabel("I came from Windows")
+    t.setObjectName("title")
+    s = QLabel("Make Cyberdeck OS feel familiar. Nothing changes until you tap a button.")
+    s.setObjectName("subtitle")
+    s.setWordWrap(True)
+    v.addWidget(t)
+    v.addWidget(s)
+
+    head = QLabel("1. Taskbar and Start menu")
+    head.setObjectName("section")
+    v.addWidget(head)
+    row = QHBoxLayout()
+    for kind, label in (("win10", "Windows 10 style\n(Start menu on the left)"),
+                        ("win11", "Windows 11 style\n(centered taskbar)")):
+        b = QPushButton(label)
+
+        def do(_=False, k=kind):
+            ok, msg = apply_layout(k)
+            (QMessageBox.information if ok else QMessageBox.warning)(w, "I came from Windows", msg)
+        b.clicked.connect(do)
+        row.addWidget(b)
+    ub = QPushButton("Undo\n(put my old panel back)")
+
+    def undo(_=False):
+        ok, msg = undo_layout()
+        (QMessageBox.information if ok else QMessageBox.warning)(w, "I came from Windows", msg)
+    ub.clicked.connect(undo)
+    row.addWidget(ub)
+    v.addLayout(row)
+
+    head2 = QLabel("2. Your Windows apps on Cyberdeck OS")
+    head2.setObjectName("section")
+    v.addWidget(head2)
+    body = QWidget()
+    g = QGridLayout(body)
+    g.setSpacing(10)
+    for i, (win, lin, cmd, extra) in enumerate(APP_MAP):
+        a = QLabel(win)
+        b = QLabel("→  " + lin)
+        b.setStyleSheet("color: #00cff0;")
+        if which(cmd):
+            btn = QPushButton("Open")
+            btn.clicked.connect(lambda _=False, c=cmd: launch(c))
+        elif extra:
+            btn = QPushButton("Get it")
+            btn.setObjectName("primary")
+            btn.clicked.connect(lambda _=False, x=extra: launch(
+                f"konsole --hold -e pkexec /usr/sbin/cyberdeck-extras-install {x}"))
+        else:
+            btn = QPushButton("Not installed")
+            btn.setEnabled(False)
+        btn.setStyleSheet("min-height: 60px; min-width: 150px;")
+        g.addWidget(a, i, 0)
+        g.addWidget(b, i, 1)
+        g.addWidget(btn, i, 2)
+    sc = QScrollArea()
+    sc.setWidgetResizable(True)
+    sc.setWidget(body)
+    v.addWidget(sc)
+    bottom = QHBoxLayout()
+    done = QPushButton("Close" if not first_run else "Done - don't show this again")
+    done.setObjectName("primary")
+    done.clicked.connect(lambda: (mark_done(), w.close()))
+    bottom.addStretch(1)
+    bottom.addWidget(done)
+    v.addLayout(bottom)
+    w.resize(1000, 860)
+    if "--screenshot" in sys.argv:
+        w.show()
+        app.processEvents()
+        w.grab().save(sys.argv[sys.argv.index("--screenshot") + 1])
+        return 0
+    if first_run:
+        mark_done()  # shown once, even if closed with the window button
+    w.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

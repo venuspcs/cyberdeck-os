@@ -1,0 +1,18 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- Cyberdeck OS RC2: Navigate (the renamed Education menu) gets the Install Extras
+     Navigate apps; qFlipper is in Utilities only. -->
+<Menu>
+	<Name>Applications</Name>
+	<Menu>
+		<Name>Education</Name>
+		<Include>
+			<Filename>org.gpxsee.GPXSee.desktop</Filename>
+			<Filename>org.mavlink.qgroundcontrol.desktop</Filename>
+			<Filename>seeker.desktop</Filename>
+		</Include>
+		<Exclude>
+			<Filename>qFlipper.desktop</Filename>
+		</Exclude>
+	</Menu>
+</Menu>

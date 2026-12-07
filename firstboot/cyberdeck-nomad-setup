@@ -304,16 +304,19 @@ apply_nomad_meshtastic() {
 		mysql -unomad_user nomad \
 		|| echo "Could not update NOMAD's Meshtastic link yet." >&2
 }
-use_host_ollama=0
-if ollama_port_busy; then
-	use_host_ollama=1
-	echo "Something is already listening on 127.0.0.1:11434."
-	echo "That is the host Ollama AIME uses. Nomad will not start nomad_ollama."
-	echo "Open WebUI and Nomad will use http://host.docker.internal:11434."
-	echo "AIME keeps using http://127.0.0.1:11434 and does not look for a second Ollama."
-else
-	echo "Port 11434 is free. Nomad will start its own Ollama on 127.0.0.1:11434."
+# RC2: one shared Ollama for Artex, AIME and Nomad. The host ollama.service (GPU-capable,
+# 127.0.0.1:11434) is the only one. Nomad and Open WebUI reach it as host.docker.internal
+# through cyberdeck-ollama-bridge.socket. nomad_ollama is never started, so port 11434
+# cannot clash (RC1.2: "bind 0.0.0.0:11434: address already in use").
+if [ ! -x /usr/bin/ollama ] && [ -x /usr/sbin/cyberdeck-ollama-install ]; then
+	echo "Installing the shared host Ollama (Lite does not ship it)."
+	/usr/sbin/cyberdeck-ollama-install || echo "ERROR: the host Ollama did not install." >&2
 fi
+systemctl enable --now ollama.service >/dev/null 2>&1 || true
+systemctl enable --now cyberdeck-ollama-bridge.socket >/dev/null 2>&1 || true
+use_host_ollama=1
+echo "Nomad and Open WebUI use the shared host Ollama (http://host.docker.internal:11434)."
+echo "AIME and Artex use the same Ollama on http://127.0.0.1:11434."
 render_nomad_compose /usr/share/cyberdeck/nomad-compose.yml.in "$use_host_ollama" \
 	"$app_key" "$db_pass" "$root_pass" > /library/nomad/compose.yml
 supply_template=/usr/share/cyberdeck/nomad-supply.yml.in
@@ -334,6 +337,10 @@ display_pci() {
 
 if display_pci | grep -qi nvidia; then
 	echo "-------- NVIDIA --------"
+	# RC2: Docker apps get the GPU through the NVIDIA Container Toolkit (Full and Lite+Nomad).
+	if [ -x /usr/sbin/cyberdeck-nvidia-container-toolkit ]; then
+		/usr/sbin/cyberdeck-nvidia-container-toolkit || echo "ERROR: NVIDIA Container Toolkit install failed" >&2
+	fi
 	echo "An NVIDIA GPU is present."
 	ver=$(apt-cache policy nvidia-driver | awk '/Candidate:/{print $2; exit}')
 	echo "Debian nvidia-driver candidate: ${ver:-none}"
@@ -550,6 +557,10 @@ if ask_yes "$start_prompt"; then
 			|| echo "Nomad admin is up. The model registration call failed. Retry it from the Nomad page."
 		# NOMAD has seeded its services table by now. Point the Supply Depot tiles at their ports.
 		supply_retile_when_seeded 24 || true
+		# RC2: install every Nomad app except Vaultwarden, on the shared Ollama.
+		if [ -x /usr/sbin/cyberdeck-nomad-autoinstall ]; then
+			/usr/sbin/cyberdeck-nomad-autoinstall || echo "Some Nomad apps did not install. Run: sudo cyberdeck-nomad-autoinstall" >&2
+		fi
 	else
 		echo "ERROR: Nomad admin did not become ready on 127.0.0.1:8080 within 3 minutes."
 	fi

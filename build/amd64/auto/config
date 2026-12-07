@@ -150,7 +150,7 @@ cp "${ROOT}/branding/image/udev/80-cyberdeck-meshtastic.rules" \
 	config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
-cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
+cp "${ROOT}/control-panel/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
 cp "${ROOT}/firstboot/cyberdeck-zram" config/includes.chroot_after_packages/usr/bin/cyberdeck-zram
 cp "${ROOT}/firstboot/cyberdeck-zram.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-zram.desktop
 install -m 0755 "${ROOT}/firstboot/cyberdeck-zram-apply" config/includes.chroot_after_packages/usr/libexec/cyberdeck/zram-apply
@@ -329,6 +329,32 @@ cp "${ROOT}/firstboot/cyberdeck-multiwan.service" config/includes.chroot_after_p
 cp "${ROOT}/firstboot/cyberdeck-multiwan.timer" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.timer
 ln -sfn ../cyberdeck-multiwan.timer config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants/cyberdeck-multiwan.timer
 cp "${ROOT}/firstboot/cyberdeck-theme.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-theme.desktop
+# Release Candidate 2.
+I=config/includes.chroot_after_packages
+mkdir -p "${I}/usr/lib/cyberdeck" "${I}/usr/bin" "${I}/usr/sbin" "${I}/etc/xdg/autostart" \
+	"${I}/usr/share/kio/servicemenus" "${I}/usr/share/applications" "${I}/usr/share/cyberdeck" \
+	"${I}/etc/systemd/system/multi-user.target.wants" "${I}/usr/local/share/desktop-directories" \
+	"${I}/etc/xdg/menus/applications-merged"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-extras-recipes.sh" "${I}/usr/lib/cyberdeck/extras-recipes.sh"
+for f in cyberdeck-open-web cyberdeck-seeker cyberdeck-esphome-dashboard cyberdeck-convert-mp4 cyberdeck-steam-notice; do
+	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/bin/${f}"
+done
+for f in cyberdeck-home-perms cyberdeck-nvidia-container-toolkit cyberdeck-nomad-autoinstall; do
+	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/sbin/${f}"
+done
+install -m 0644 "${ROOT}/firstboot/cyberdeck-home-perms.service" "${I}/etc/systemd/system/cyberdeck-home-perms.service"
+ln -sfn ../cyberdeck-home-perms.service "${I}/etc/systemd/system/multi-user.target.wants/cyberdeck-home-perms.service"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-ollama-bridge.socket" "${I}/etc/systemd/system/cyberdeck-ollama-bridge.socket"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-ollama-bridge.service" "${I}/etc/systemd/system/cyberdeck-ollama-bridge.service"
+install -m 0644 "${ROOT}/branding/image/nvidia-container-toolkit-keyring.gpg" "${I}/usr/share/cyberdeck/nvidia-container-toolkit-keyring.gpg"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-steam-notice.desktop" "${I}/etc/xdg/autostart/cyberdeck-steam-notice.desktop"
+install -m 0644 "${ROOT}/branding/image/servicemenus/cyberdeck-convert-to-mp4.desktop" "${I}/usr/share/kio/servicemenus/cyberdeck-convert-to-mp4.desktop"
+install -m 0644 "${ROOT}/control-panel/cyberdeck_ui.py" "${I}/usr/lib/cyberdeck/cyberdeck_ui.py"
+install -m 0755 "${ROOT}/control-panel/cyberdeck-windows-picker" "${I}/usr/bin/cyberdeck-windows-picker"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-picker.desktop" "${I}/usr/share/applications/cyberdeck-windows-picker.desktop"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-picker-autostart.desktop" "${I}/etc/xdg/autostart/cyberdeck-windows-picker-autostart.desktop"
+install -m 0644 "${ROOT}/branding/image/menu/kf5-education.directory" "${I}/usr/local/share/desktop-directories/kf5-education.directory"
+install -m 0644 "${ROOT}/branding/image/menu/cyberdeck-navigate.menu" "${I}/etc/xdg/menus/applications-merged/cyberdeck-navigate.menu"
 chmod 755 config/includes.chroot_after_packages/usr/sbin/* \
 	config/includes.chroot_after_packages/usr/bin/* \
 	config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm \

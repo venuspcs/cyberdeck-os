@@ -1,6 +1,6 @@
 # Cyberdeck OS Lite. Live desktop, installer, and repair tools.
 # No browser except Brave (installed from Brave's apt repository).
-# No Nomad, no office suite, no games, no Flatpak.
+# No Nomad, no games, no Flatpak by default. RC2 adds LibreOffice Writer, Calc and Impress.
 live-boot
 live-config
 live-config-systemd
@@ -128,3 +128,19 @@ oxygen-sounds
 xinput-calibrator
 xinput
 gnupg
+
+# Release Candidate 2 (both editions). Lite is a smaller download, not a smaller feature set.
+# Ghidra 12.2 needs Java 25; okular opens the Cyberdeck OS Manual; LibreOffice Writer, Calc and
+# Impress with the Plasma integration; Cheese webcam; ffmpeg for Convert to MP4; PyQt6 for the
+# Control Panel and the "I came from Windows" picker. VS Code (code) is installed from
+# Microsoft's repository by cyberdeck-apply-image.
+openjdk-25-jdk
+okular
+cheese
+ffmpeg
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+libreoffice-plasma
+libreoffice-kf6
+python3-pyqt6

@@ -114,6 +114,13 @@ cyberdeck_catalog_installed() {
 				*) _dpkg_all ${_s} ;;
 			esac
 			;;
+		recipe)
+			if command -v recipe_installed >/dev/null 2>&1; then
+				recipe_installed "${_s}"
+			else
+				return 1
+			fi
+			;;
 		*) return 1 ;;
 	esac
 }

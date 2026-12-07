@@ -1,7 +1,7 @@
 # Install Extras catalog. One source for the installer pages and Install Extras.
 # Tab-separated columns:
 # category, package, label, method, source, size, license, url, description, requires, status, section
-# method: existing, apt, or flatpak. status blank means selectable.
+# method: existing, apt, flatpak, binary-deb, aime-flatpak, recipe (RC2), bundle or preset. status blank means selectable.
 # status planned or disabled is not offered and the installer refuses it.
 # section names the installer page (packagechooser@section). Blank means Install Extras only.
 # requires is space-separated, for example apt:steam-devices.
@@ -35,6 +35,38 @@ Preset	minimal	Minimal / Low-Power	preset					No extra apps. Power defaults are 
 Preset	max-everything	Max Everything	preset					Every selectable extra except Artex. If both presets are checked, this one wins.			presets
 AI	aime	AIME (Offline AI Agent)	aime-flatpak	io.github.venuspcs.AIME	Large download	MIT	https://github.com/venuspcs/cyberdeck-os	Private offline AI assistant. Downloads the newest published AIME release and verifies its sha256. Not preinstalled.			aitools
 Toolkit	cyberdeck-toolkit	Cyberdeck Toolkit (repair, hardware, security)	apt	nmap tcpdump netcat-openbsd wireshark tshark aircrack-ng hashcat john hydra nikto smartmontools nvme-cli hdparm memtester stress-ng testdisk gddrescue gpart foremost ntfs-3g exfatprogs dosfstools lshw hwinfo usbutils pciutils dmidecode fio iperf3 htop	Large download		https://github.com/venuspcs/cyberdeck-os	Pen-testing, hardware-testing and OS-repair tools. Installs from Debian. Not preinstalled.			toolkit
+# Release Candidate 2 additions (Lite and Full). method recipe = firstboot/cyberdeck-extras-recipes.sh.
+Development	android-studio	Android Studio	flatpak	com.google.AndroidStudio	Very large download	Apache-2.0	https://developer.android.com/studio	Google's Android app IDE (Flathub).			
+Development	github	GitHub Desktop + gh CLI	flatpak	io.github.shiftey.Desktop	~150 MB	MIT	https://github.com/shiftkey/desktop	GitHub Desktop for Linux (Flathub) and the gh command-line tool.	apt:gh		
+Development	copilot	GitHub Copilot (VS Code extension)	recipe	copilot	~60 MB		https://github.com/features/copilot	Copilot and Copilot Chat in VS Code for your account. Needs a GitHub account with Copilot.			
+Development	esphome	ESPHome	recipe	esphome	~200 MB	MIT/GPL-3.0	https://esphome.io	ESPHome (pipx). The dashboard opens in your browser on this computer only.			
+Development	esptool-js	esptool-js (web flasher)	recipe	esptool-js		Apache-2.0	https://espressif.github.io/esptool-js/	Menu shortcut to Espressif's web flasher. Opens in Chrome (WebSerial).			
+Development	esp-flasher	ESP Flasher (Jason2866)	recipe	esp-flasher	200 MB	MIT	https://github.com/Jason2866/ESP_Flasher	Desktop flasher for Tasmota and other ESP32/ESP8266 firmware. Pinned v4.8.1.			
+Games	waydroid	Waydroid (Android apps)	apt	waydroid	~1 GB after first start	GPL-3.0	https://waydroid.net	Android in a container. Downloads Android on first start. Needs Wayland.			
+Office	gnucash	GnuCash	apt	gnucash	Large download	GPL-2.0	https://gnucash.org	Double-entry accounting for home and small business.			
+Office	kmymoney	KMyMoney	apt	kmymoney		GPL-2.0	https://kmymoney.org	KDE personal finance manager.			
+Office	homebank	HomeBank	apt	homebank		GPL-2.0	https://www.gethomebank.org	Simple personal budget and accounts.			
+Office	money-manager-ex	Money Manager Ex	flatpak	org.moneymanagerex.MMEX		GPL-2.0	https://moneymanagerex.org	Easy personal finance (Flathub).			
+Office	firefly-iii	Firefly III	recipe	firefly-iii	Large download (Docker)	AGPL-3.0	https://www.firefly-iii.org	Self-hosted finance manager in Docker on 127.0.0.1:8095, with a menu shortcut. Installs Docker if needed.			
+Math	qalculate	Qalculate! (GTK)	apt	qalculate-gtk		GPL-2.0	https://qalculate.github.io	Powerful calculator with units and currencies.			
+Math	kcalc	KCalc	apt	kcalc		GPL-2.0	https://apps.kde.org/kcalc/	KDE scientific calculator.			
+Math	octave	GNU Octave	apt	octave	Large download	GPL-3.0	https://octave.org	MATLAB-style numerical computing.			
+Math	gnuplot	gnuplot	apt	gnuplot		gnuplot	http://www.gnuplot.info	Plots and graphs from data and formulas.			
+Math	r-base	R	apt	r-base	Large download	GPL-2.0	https://www.r-project.org	Statistics language and environment.			
+Math	pspp	PSPP	apt	pspp		GPL-3.0	https://www.gnu.org/software/pspp/	Statistics (free SPSS alternative).			
+Navigate	gpxsee	GPXSee	flatpak	org.gpxsee.GPXSee		GPL-3.0	https://www.gpxsee.org	GPS track and map viewer (GPX, KML, FIT...).			
+Navigate	qgroundcontrol	QGroundControl	flatpak	org.mavlink.qgroundcontrol	Large download	Apache-2.0/GPL-3.0	https://qgroundcontrol.com	Drone ground station for PX4 and ArduPilot (native Linux; used instead of Mission Planner).			
+Navigate	gpsbabel	GPSBabel	apt	gpsbabel		GPL-2.0	https://www.gpsbabel.org	Convert GPS waypoints, tracks and routes between formats (command line: gpsbabel).			
+Navigate	seeker	Seeker (thewhiteh4t)	recipe	seeker		MIT	https://github.com/thewhiteh4t/seeker	Location test tool. Use only on your own devices or with permission. Pinned commit, runs on 127.0.0.1:8097.			
+Multimedia	k3b	K3b (disc burning)	apt	k3b		GPL-2.0	https://apps.kde.org/k3b/	Burn and copy CDs, DVDs and Blu-ray.			
+Utilities	k3b-utilities	K3b (disc burning)	apt	k3b		GPL-2.0	https://apps.kde.org/k3b/	Burn and copy CDs, DVDs and Blu-ray (same app as under Multimedia).			
+Utilities	qflipper	qFlipper	existing	qflipper		GPL-3.0	https://flipperzero.one/update	Flipper Zero updater. Already in Lite and Full; listed here only.			
+Radio	sdrpp	SDR++	apt	sdrpp		GPL-3.0	https://www.sdrpp.org	Fast multi-radio SDR receiver (Debian 13 backports).			
+Radio	gqrx	Gqrx SDR	apt	gqrx-sdr		GPL-3.0	https://www.gqrx.dk	SDR receiver for RTL-SDR, HackRF, Airspy and more.			
+Radio	sdrconnect	SDRconnect	recipe	sdrconnect	170 MB	Proprietary (free)	https://www.sdrplay.com/sdrconnect/	SDRplay's receiver software. Pinned download; SDRplay's licence applies.			
+Radio	gnuradio	GNU Radio	apt	gnuradio	Large download	GPL-3.0	https://www.gnuradio.org	Signal processing toolkit and GNU Radio Companion.			
+Radio	sigdigger	SigDigger	recipe	sigdigger	77 MB	GPL-3.0	https://github.com/BatchDrake/SigDigger	Signal analyzer (AppImage v0.3.0, pinned).			
+Radio	qspectrumanalyzer	QSpectrumAnalyzer	recipe	qspectrumanalyzer	~100 MB	GPL-3.0	https://github.com/xmikos/qspectrumanalyzer	Spectrum analyzer for SDRs (pipx, soapy_power backend).			
 # Full edition apps. Lite is a smaller download, not a smaller feature set: every app that Full
 # has preinstalled (and every Full-only Install Extras app) is offered here so Lite can add it.
 # On Full these show as already installed. Bundle rows (method bundle) expand to the category

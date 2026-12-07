@@ -3,27 +3,28 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Count 7 /Kids [11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R] >>
+<< /Type /Pages /Count 9 /Kids [13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R] >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 4 0 obj
-<< /Length 1984 >>
+<< /Length 1985 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-(Cyberdeck OS Beta 3 \(Scythe\)) '
+(Cyberdeck OS Release Candidate 2 \(Homestead\)) '
 (How-To guide) '
 () '
 (README.md) '
 () '
 (Cyberdeck OS How-To guide) '
 () '
-(Status: written for Beta 3.2. The chapters below match this image. They are not a) '
-(substitute for the specification.) '
+(Status: written for Release Candidate 2 \(chapter "What's new in Release Candidate 2" has) '
+(the RC2 changes\). The chapters below match this image. They are not a substitute for the) '
+(specification.) '
 () '
 (This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.) '
 () '
@@ -45,6 +46,101 @@ BT
 (8. [Drives and Project Nomad]\(drives.md\)) '
 (9. [Meshtastic]\(meshtastic.md\)) '
 (10. [Ham and SDR tools]\(ham-tools.md\)) '
+(11. [Phone Link]\(phone-link.md\)) '
+() '
+(whats-new-rc2.md) '
+() '
+(What's new in Release Candidate 2) '
+() '
+(Real hardware: UNTESTED. Everything in this chapter was built and checked in CI, and some) '
+(of it in a virtual machine only. Report what works and what does not on GitHub issues.) '
+() '
+(Cyberdeck OS Control Panel) '
+() '
+(Open it from the app menu \(Settings > Cyberdeck OS Control Panel\). Big buttons, made for) '
+(touch. It opens the settings you need most: Display, Network, Sound, Power, Updates,) '
+(Install Extras, "I came from Windows", Artex, AIME, Project Nomad, Project Nomad Setup,) '
+(Backups \(snapshots\) and this manual. A button for an app that is not installed is greyed) '
+(out and says how to get it.) '
+() '
+ET
+endstream
+endobj
+5 0 obj
+<< /Length 2456 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
+(I came from Windows) '
+() '
+(Starts once after your first login on an installed system \(not on the live USB\), and is in) '
+(the app menu any time. Pick a Windows 10 or Windows 11 style taskbar. Your current layout) '
+(is saved first, and Undo puts it back. The second tab lists the Windows apps you know and) '
+(the Linux app that does the same job, with an Open button, or a Get it button that opens) '
+(Install Extras.) '
+() '
+(Convert to MP4) '
+() '
+(In Dolphin, right-click one or more video files and pick Convert to MP4. The new file is) '
+(saved next to the original \(H.264, AAC sound, ready for the web\). It never overwrites) '
+(anything: if the name is taken, it adds "\(converted\)". A popup tells you when it is done.) '
+() '
+(Apps in both editions) '
+() '
+(Lite and Full now both have: Java 25 \(Ghidra 12.2 needs it\), Okular \(reads this manual\),) '
+(Cheese \(webcam\), ffmpeg, LibreOffice Writer, Calc and Impress, and VS Code. The duplicate) '
+(VS Code menu entry is gone.) '
+() '
+(Install Extras: new apps) '
+() '
+(- Development: Android Studio, GitHub Desktop and the gh command, GitHub Copilot for VS) '
+(Code, ESPHome \(run cyberdeck-esphome-dashboard for the web dashboard\), ESP Web Tools) '
+(\(esptool-js, opens in the browser\), ESP-Flasher.) '
+(- Games: Waydroid \(Android apps; needs a Wayland session, run "waydroid init" once\).) '
+(- Office: GnuCash, KMyMoney, HomeBank, Money Manager Ex, Firefly III \(runs in Docker at) '
+(http://127.0.0.1:8095, this computer only\).) '
+(- Math: Qalculate, KCalc, GNU Octave, gnuplot, R, PSPP.) '
+(- Navigate \(was Education in the app menu\): GPXSee, QGroundControl, GPSBabel \(command) '
+(line\), Seeker.) '
+(- Utilities: qFlipper, K3b. Multimedia: K3b.) '
+(- Radio \(new\): SDR++, Gqrx, SDRconnect, GNU Radio, SigDigger, QSpectrumAnalyzer.) '
+() '
+(Steam) '
+() '
+(The first time Steam starts it downloads and updates itself, which can take several) '
+(minutes with no window. A one-time notice now says so.) '
+() '
+(Project Nomad) '
+() '
+(Project Nomad Setup now installs every Nomad app for you except Vaultwarden \(install that) '
+(one yourself from the Nomad page if you want it\). Artex, AIME and Nomad share one Ollama) '
+(on this computer, so models are downloaded once and nothing fights over port 11434. On) '
+(Full with an NVIDIA card, the NVIDIA Container Toolkit is installed so Docker apps can use) '
+(the GPU.) '
+() '
+(Home folder fix) '
+ET
+endstream
+endobj
+6 0 obj
+<< /Length 2375 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
+() '
+(If an installer ever left ~/.local/share/applications owned by root \(menu entries you) '
+(could not change\), it is fixed at every boot and after Install Extras.) '
+() '
+(Upgrading from RC1.2) '
+() '
+(Download rc2-inplace.sh and rc2-inplace.sh.sha256 from the RC2 release, check it with) '
+(sha256sum -c rc2-inplace.sh.sha256, preview it with bash rc2-inplace.sh --dry-run, then) '
+(run sudo bash rc2-inplace.sh. It never reboots and does not change the kernel or boot) '
+(loader.) '
 () '
 (install.md) '
 () '
@@ -63,16 +159,6 @@ BT
 (Calamares asks for the account password. See [Disk encryption]\(encryption.md\).) '
 () '
 (The boot menu title is Cyberdeck OS Beta 3.2. It lists the 7.3 backports kernel, the) '
-ET
-endstream
-endobj
-5 0 obj
-<< /Length 2425 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (Debian 13 6.12 kernel, and a Safe graphics line \(nomodeset, Plasma on X11\). An NVIDIA card) '
 (boots the 6.12 kernel, which is the one the packaged driver builds against. The finish) '
 (screen says to remove the USB drive, then restart.) '
@@ -93,6 +179,16 @@ BT
 (Nomad Setup are on the installed desktop, and in the menu during the live session. Nomad) '
 (Setup does not auto-start on the live desktop.) '
 () '
+ET
+endstream
+endobj
+7 0 obj
+<< /Length 2280 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (The desktop uses Daybreak or Nightwatch from the clock. The manual icon is on the desktop.) '
 (The Conky HUD shows CPU, battery, and network when those devices exist. System sounds use) '
 (the Ocean theme. On AC the power profile is Performance, on battery it is Balanced, and on) '
@@ -121,16 +217,6 @@ BT
 (the package installed.) '
 () '
 (Flatpak updates run from a daily timer. Discover shows package and Flatpak updates. Apt) '
-ET
-endstream
-endobj
-6 0 obj
-<< /Length 2196 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (takes a Snapper snapshot before it changes packages.) '
 () '
 (Google Chrome, Docker CE, Brave, Signal, VS Code, VirtualBox, and Grok Bot update from) '
@@ -151,6 +237,16 @@ BT
 (If the 7.3 kernel will not boot or Wi-Fi will not associate, choose the 6.12 kernel line) '
 (instead of a snapshot. That kernel stays installed next to the backports kernel.) '
 () '
+ET
+endstream
+endobj
+8 0 obj
+<< /Length 2499 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
 (maintenance.md) '
@@ -179,16 +275,6 @@ BT
 (colors. Nightwatch is every other time, with the BreezeDark colors. GTK follows that) '
 (change: gtk-theme is Breeze or Breeze-Dark, color-scheme is default or prefer-dark, and) '
 (~/.config/gtk-3.0/settings.ini and gtk-4.0/settings.ini get the same theme name and) '
-ET
-endstream
-endobj
-7 0 obj
-<< /Length 2125 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (gtk-application-prefer-dark-theme. Apps that follow the system, including Electron, then) '
 (match the desktop.) '
 () '
@@ -209,6 +295,16 @@ BT
 () '
 (systemd-timesyncd is installed and enabled. System Settings can turn NTP on. If it still) '
 (says it cannot change NTP, run timedatectl set-ntp true.) '
+ET
+endstream
+endobj
+9 0 obj
+<< /Length 2334 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 () '
 (Manual) '
 () '
@@ -237,16 +333,6 @@ BT
 () '
 (Adding software) '
 () '
-ET
-endstream
-endobj
-8 0 obj
-<< /Length 2316 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (Status: written for Beta 3.2.) '
 () '
 (Debian packages install with apt. The host sources are Debian 13 \(main, contrib, non-free,) '
@@ -263,6 +349,21 @@ BT
 (games set, RetroArch, PeaZip, GitHub Desktop, Brave, Signal, VS Code, VirtualBox, and Grok) '
 (Bot install when the machine is online. Open Install Extras or wait for its timer. They) '
 (are not copied into the ISO because of size or license.) '
+() '
+(Install Extras reads one list, extras-catalog.txt. As of RC1.2 the installer has no Extras) '
+(pages, so every extra is installed from the Install Extras app on the desktop. Putting) '
+(that same list in the Cyberdeck apt repository has to wait until the repository signing) '
+ET
+endstream
+endobj
+10 0 obj
+<< /Length 2265 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
+(key can be used. The key is not in this repository.) '
 () '
 (Kismet, SpeedCrunch, FoxtrotGPS, Briar, and VeraCrypt are not in Debian 13 and this image) '
 (does not add an unsigned repository for them.) '
@@ -295,16 +396,6 @@ BT
 (drives.md) '
 () '
 (Drives and Project Nomad) '
-ET
-endstream
-endobj
-9 0 obj
-<< /Length 2842 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 () '
 (Status: written for Beta 3.2.) '
 () '
@@ -320,6 +411,16 @@ BT
 (It also starts the Supply Depot apps except Vaultwarden: Kiwix \(8090\), Kolibri, Flatnotes,) '
 (CyberChef, Stirling PDF, File Browser, Calibre Web, IT Tools, Excalidraw, Homebox,) '
 (Jellyfin \(8490\), LibreTranslate, and the Meshtastic Web container \(9445\). MeshCore Web is) '
+ET
+endstream
+endobj
+11 0 obj
+<< /Length 2615 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (not installed. The meshtasticd web page itself is https://localhost:9443. Accept its) '
 (certificate once. Each image is pulled on its own, with retries, and a failure is listed) '
 (at the end instead of cancelling the others. Their data directories are under) '
@@ -353,75 +454,87 @@ BT
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
 (ham-tools.md) '
+() '
+(Ham and SDR tools) '
+() '
+(Status: written for Beta 3.2.) '
+() '
+(The full image includes GQRX, WSJT-X, Fldigi, JS8Call, Pat, Dire Wolf, Xastir, and gpsd.) '
+(FoxtrotGPS is not in Debian 13, so it is not installed. Debian's CHIRP package is not) '
+(installed: its RepeaterBook query returns 401. CHIRP-next is an optional installer and) '
+(Install Extras choice \(com.chirpmyradio.chirp on Flathub\). It has no UV-32 entry. Baofeng) '
+(UV-32 owners pick UV-17ProGPS. Map tiles you add yourself belong under /library.) '
+() '
+(Serial consoles for radios and boards use minicom, picocom, or screen. Arduino IDE and) '
+(PlatformIO install with the Install Extras. KiCad does too.) '
+() '
+(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 ET
 endstream
 endobj
-10 0 obj
-<< /Length 554 >>
+12 0 obj
+<< /Length 36 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
 () '
-(Ham and SDR tools) '
-() '
-(Status: written for Beta 3.2.) '
-() '
-(The full image includes GQRX, WSJT-X, Fldigi, CHIRP, JS8Call, Pat, Dire Wolf, Xastir, and) '
-(gpsd. FoxtrotGPS is not in Debian 13, so it is not installed. Map tiles you add yourself) '
-(belong under /library.) '
-() '
-(Serial consoles for radios and boards use minicom, picocom, or screen. Arduino IDE and) '
-(PlatformIO install with the Install Extras. KiCad does too.) '
-() '
-(This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
-() '
 ET
 endstream
 endobj
-11 0 obj
+13 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-12 0 obj
+14 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-13 0 obj
+15 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-14 0 obj
+16 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-15 0 obj
+17 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-16 0 obj
+18 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
-17 0 obj
+19 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 10 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+21 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 12 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
 xref
-0 18
+0 22
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000158 00000 n 
-0000000228 00000 n 
-0000002264 00000 n 
-0000004741 00000 n 
-0000006989 00000 n 
-0000009166 00000 n 
-0000011534 00000 n 
-0000014428 00000 n 
-0000015034 00000 n 
-0000015161 00000 n 
-0000015288 00000 n 
-0000015415 00000 n 
-0000015542 00000 n 
-0000015669 00000 n 
-0000015796 00000 n 
-trailer << /Size 18 /Root 1 0 R >>
+0000000172 00000 n 
+0000000242 00000 n 
+0000002279 00000 n 
+0000004787 00000 n 
+0000007214 00000 n 
+0000009546 00000 n 
+0000012097 00000 n 
+0000014483 00000 n 
+0000016801 00000 n 
+0000019469 00000 n 
+0000019556 00000 n 
+0000019683 00000 n 
+0000019810 00000 n 
+0000019937 00000 n 
+0000020064 00000 n 
+0000020191 00000 n 
+0000020318 00000 n 
+0000020446 00000 n 
+0000020574 00000 n 
+trailer << /Size 22 /Root 1 0 R >>
 startxref
-15924
+20702
 %%EOF

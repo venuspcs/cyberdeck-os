@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=I came from Windows (first run)
+Exec=/usr/bin/cyberdeck-windows-picker --first-run
+NoDisplay=true
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;

@@ -41,6 +41,22 @@ _load_apt_repair() {
 }
 _load_apt_repair
 
+# RC2 recipes (AppImages, tarballs, pipx, web shortcuts, Firefly III, Seeker...).
+_load_recipes() {
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	if [ -f "${here}/cyberdeck-extras-recipes.sh" ]; then
+		# shellcheck source=/dev/null
+		. "${here}/cyberdeck-extras-recipes.sh"
+	elif [ -f /usr/lib/cyberdeck/extras-recipes.sh ]; then
+		# shellcheck source=/dev/null
+		. /usr/lib/cyberdeck/extras-recipes.sh
+	else
+		echo "missing extras recipes library" >&2
+		return 1
+	fi
+}
+_load_recipes
+
 record_failure() {
 	pkg=$1
 	out=$2
@@ -476,6 +492,7 @@ install_pkg() {
 		flatpak) install_flatpak "${source}" ;;
 		aime-flatpak) install_aime ;;
 		binary-deb) install_binary_deb "${source}" "${pkg}" ;;
+		recipe) install_recipe "${source}" ;;
 		preset)
 			echo "preset ${pkg} is recorded by the installer and is not a package"
 			;;
@@ -489,6 +506,14 @@ install_pkg() {
 			note_nvidia_gl "${pkg}"
 			;;
 	esac
+	if [ "${pkg}" = steam ]; then
+		# RC2: the first Steam start downloads about 500 MB with no window. A one-time
+		# notice (cyberdeck-steam-notice, autostart) tells the person to wait.
+		run_cmd touch /var/lib/cyberdeck/steam-first-launch-notice || true
+	fi
+	if [ "${pkg}" = waydroid ]; then
+		echo "Waydroid: open it from the menu once to download Android (about 1 GB). Needs a Wayland session."
+	fi
 	if [ "${pkg}" = windows-launchers ]; then
 		install_windows_launcher_shortcut || echo "warning: the Windows launcher desktop shortcut was not added" >&2
 	fi
@@ -573,7 +598,14 @@ install_windows_launcher_shortcut() {
 		echo "Windows launcher shortcut needs the desktop user" >&2
 		return 1
 	fi
-	install -d -m 0755 "${home_dir}/.local/share/applications" "${home_dir}/.local/share/cyberdeck"
+	# Never leave a folder in the home directory owned by root (RC2 fix).
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid:-}" ]; then
+		for _d in "${home_dir}/.local" "${home_dir}/.local/share" "${home_dir}/.local/share/applications" "${home_dir}/.local/share/cyberdeck"; do
+			[ -d "${_d}" ] || install -d -m 0755 -o "${uid}" -g "${uid}" "${_d}"
+		done
+	else
+		install -d -m 0755 "${home_dir}/.local/share/applications" "${home_dir}/.local/share/cyberdeck"
+	fi
 	install -m 0644 "${desktop}" "${home_dir}/.local/share/applications/cyberdeck-windows-launchers.desktop"
 	install -m 0644 "${readme}" "${home_dir}/.local/share/cyberdeck/windows-launchers.txt"
 	if [ "$(id -u)" -eq 0 ] && [ -n "${uid:-}" ]; then
@@ -616,7 +648,7 @@ pkg_needs_root() {
 	method=$(cyberdeck_catalog_field "${pkg}" method || true)
 	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
 	case "${method}" in
-		existing|apt|binary-deb) return 0 ;;
+		existing|apt|binary-deb|recipe) return 0 ;;
 		flatpak|aime-flatpak) have_flatpak || return 0 ;;
 	esac
 	case "${reqs}" in
@@ -843,6 +875,15 @@ PY
 	tk=$(install_pkg cyberdeck-toolkit)
 	printf '%s\n' "${tk}" | grep -q 'apt-get install -y nmap'
 	printf '%s\n' "${tk}" | grep -q 'testdisk'
+	# RC2: every new Install Extras row installs in a dry run (recipes, flatpaks, apt).
+	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt"
+	export CYBERDECK_EXTRAS_CATALOG
+	for id in android-studio github copilot esphome esptool-js esp-flasher waydroid gnucash kmymoney homebank money-manager-ex firefly-iii qalculate kcalc octave gnuplot r-base pspp gpxsee qgroundcontrol gpsbabel seeker k3b k3b-utilities qflipper sdrpp gqrx sdrconnect gnuradio sigdigger qspectrumanalyzer; do
+		out=$(have_flatpak() { return 0; }; flatpak_present() { return 1; }; install_pkg "${id}" 2>&1) || { echo "dry run of ${id} failed: ${out}" >&2; exit 1; }
+	done
+	out=$(install_pkg seeker); printf '%s\n' "${out}" | grep -q '47298d99d81b7746a1abb0bfff4dd89e6eb25ec7' || { echo "Seeker is not pinned" >&2; exit 1; }
+	out=$(install_pkg sigdigger); printf '%s\n' "${out}" | grep -q 'sha256 7ae8d8d5' || { echo "SigDigger is not pinned" >&2; exit 1; }
+	out=$(install_pkg github); printf '%s\n' "${out}" | grep -q 'apt-get install -y gh' || { echo "gh CLI not installed with GitHub Desktop" >&2; exit 1; }
 	echo "extras install self-test passed"
 	exit 0
 fi
@@ -946,6 +987,10 @@ mok_notice() {
 	echo "Open \"Set up VirtualBox for Secure Boot\" in the menu (it explains each click), or run in a terminal:"
 	echo "  sudo cyberdeck-secureboot-sign --enroll"
 }
+# RC2: never leave a root-owned folder in a home directory.
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ -x /usr/sbin/cyberdeck-home-perms ]; then
+	/usr/sbin/cyberdeck-home-perms >> "${log}" 2>&1 || true
+fi
 if [ -n "${failed}" ]; then
 	echo "Some extras did not install:${failed}"
 	mok_notice

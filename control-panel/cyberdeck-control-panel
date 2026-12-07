@@ -1,0 +1,127 @@
+#!/usr/bin/python3
+"""Cyberdeck OS Control Panel (RC2).
+
+One simple, touch-friendly hub for the common system settings and the Cyberdeck tools.
+Every tile opens the real KDE setting or Cyberdeck tool; nothing here changes the system
+by itself. A tile whose program is not installed is greyed out and says so.
+"""
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/cyberdeck")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cyberdeck_ui import STYLE, which, launch  # noqa: E402
+
+MANUAL = "/usr/share/doc/cyberdeck-os/Cyberdeck-OS-Manual.pdf"
+
+# (section, label, command, fallback command or None)
+TILES = [
+    ("System", "Display", "kcmshell6 kcm_kscreen", None),
+    ("System", "Network", "kcmshell6 kcm_networkmanagement", None),
+    ("System", "Sound", "kcmshell6 kcm_pulseaudio", None),
+    ("System", "Power", "kcmshell6 kcm_powerdevilprofilesconfig", None),
+    ("System", "Bluetooth", "kcmshell6 kcm_bluetooth", None),
+    ("System", "Touchscreen", "/usr/bin/cyberdeck-touch-input", None),
+    ("System", "Compressed memory", "/usr/bin/cyberdeck-zram", None),
+    ("System", "All settings", "systemsettings", None),
+    ("Software", "Updates", "plasma-discover --mode update", None),
+    ("Software", "Install Extras", "cyberdeck-extras-gui", None),
+    ("Software", "I came from Windows", "cyberdeck-windows-picker", None),
+    ("Cyberdeck tools", "AIME", "/usr/bin/cyberdeck-aime-open", None),
+    ("Cyberdeck tools", "Artex", "/usr/bin/cyberdeck-artex-open", None),
+    ("Cyberdeck tools", "Project Nomad", "xdg-open https://127.0.0.1:8443", None),
+    ("Cyberdeck tools", "Nomad Setup", "konsole --hold -e pkexec /usr/sbin/cyberdeck-nomad-setup --force", None),
+    ("Cyberdeck tools", "Backups (snapshots)",
+     "btrfs-assistant", "konsole --hold -e sh -c 'echo Cyberdeck OS snapshots:; pkexec snapper list'"),
+    ("Cyberdeck tools", "Manual", f"okular {MANUAL}", f"xdg-open {MANUAL}"),
+]
+
+
+def tile_command(cmd, fallback):
+    if which(cmd):
+        return cmd
+    if fallback and which(fallback):
+        return fallback
+    return None
+
+
+def self_test():
+    sections = [t[0] for t in TILES]
+    labels = [t[1] for t in TILES]
+    need = ["Display", "Network", "Sound", "Power", "Updates", "Install Extras",
+            "Artex", "AIME", "Project Nomad", "Backups (snapshots)", "Manual"]
+    missing = [n for n in need if n not in labels]
+    assert not missing, f"Control Panel is missing tiles: {missing}"
+    assert len(set(labels)) == len(labels), "duplicate tiles"
+    assert sections, "no sections"
+    print("control panel self-test passed")
+
+
+def main():
+    if "--self-test" in sys.argv:
+        self_test()
+        return 0
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import (QApplication, QGridLayout, QLabel, QMessageBox,
+                                 QPushButton, QScrollArea, QVBoxLayout, QWidget)
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("Cyberdeck Control Panel")
+    app.setDesktopFileName("cyberdeck-control-panel")
+    app.setStyleSheet(STYLE)
+
+    root = QWidget()
+    root.setWindowTitle("Cyberdeck OS Control Panel")
+    outer = QVBoxLayout(root)
+    title = QLabel("Cyberdeck OS Control Panel")
+    title.setObjectName("title")
+    sub = QLabel("Tap a tile. Each one opens the real setting or tool.")
+    sub.setObjectName("subtitle")
+    outer.addWidget(title)
+    outer.addWidget(sub)
+
+    body = QWidget()
+    lay = QVBoxLayout(body)
+    cols = 4
+    current = None
+    grid = None
+    n = 0
+    for section, label, cmd, fallback in TILES:
+        if section != current:
+            current = section
+            head = QLabel(section)
+            head.setObjectName("section")
+            lay.addWidget(head)
+            grid = QGridLayout()
+            grid.setSpacing(14)
+            lay.addLayout(grid)
+            n = 0
+        real = tile_command(cmd, fallback)
+        btn = QPushButton(label if real else f"{label}\n(not installed)")
+        btn.setEnabled(real is not None)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        def go(_=False, c=real, name=label):
+            if not c or not launch(c):
+                QMessageBox.warning(root, "Cyberdeck OS", f"{name} could not be opened.")
+        btn.clicked.connect(go)
+        grid.addWidget(btn, n // cols, n % cols)
+        n += 1
+    lay.addStretch(1)
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(body)
+    outer.addWidget(scroll)
+    if "--screenshot" in sys.argv:
+        root.resize(1100, 820)
+        root.show()
+        app.processEvents()
+        root.grab().save(sys.argv[sys.argv.index("--screenshot") + 1])
+        return 0
+    root.resize(1100, 820)
+    root.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

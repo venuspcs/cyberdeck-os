@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=I came from Windows
+Comment=Windows-like taskbar and your Windows apps' Linux equivalents
+Exec=/usr/bin/cyberdeck-windows-picker
+Icon=preferences-desktop
+Terminal=false
+Categories=Settings;System;
+Keywords=windows;taskbar;start menu;word;excel;

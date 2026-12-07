@@ -1,0 +1,107 @@
+#!/bin/sh
+# RC2: Project Nomad installs every app except Vaultwarden, and uses the one shared host Ollama.
+#  1. Tell Nomad admin its AI Assistant is the host Ollama (http://host.docker.internal:11434,
+#     reached through cyberdeck-ollama-bridge.socket). Nomad then never starts nomad_ollama,
+#     so there is no "bind 0.0.0.0:11434: address already in use".
+#  2. Every Nomad service that is not installed yet is installed through Nomad's own API,
+#     except Vaultwarden and Ollama. Services the Supply Depot already runs are marked installed.
+# Safe to run again. Needs Nomad admin on 127.0.0.1:8080.
+set -u
+ADMIN=${CYBERDECK_NOMAD_ADMIN:-http://127.0.0.1:8080}
+OLLAMA_FOR_CONTAINERS=${CYBERDECK_NOMAD_OLLAMA_URL:-http://host.docker.internal:11434}
+SKIP_RE='^nomad_(vaultwarden|ollama)$'
+
+# Supply Depot container names that differ from Nomad's service names.
+container_for() {
+	case "$1" in
+		nomad_calibreweb) echo nomad_calibre_web ;;
+		nomad_translate) echo nomad_libretranslate ;;
+		nomad_kolibri_2) echo nomad_kolibri ;;
+		*) echo "$1" ;;
+	esac
+}
+
+# stdin: services JSON (tests). stdout: "name installed(0|1)" lines.
+parse_services() {
+	python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+rows = d if isinstance(d, list) else (d.get("services") or d.get("data") or [])
+for r in rows:
+    n = r.get("service_name")
+    if n:
+        print(n, 1 if r.get("installed") in (True, 1, "1", "true") else 0)
+'
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	out=$(printf '%s' '[{"service_name":"nomad_vaultwarden","installed":false},{"service_name":"nomad_cyberchef","installed":true},{"service_name":"nomad_jellyfin","installed":0}]' | parse_services)
+	[ "$(printf '%s\n' "${out}" | grep -c .)" = 3 ] || { echo "parse failed" >&2; exit 1; }
+	printf '%s\n' "${out}" | grep -qx 'nomad_jellyfin 0' || exit 1
+	printf 'nomad_vaultwarden\nnomad_ollama\n' | grep -Ev "${SKIP_RE}" | grep -q . && { echo "skip list broken" >&2; exit 1; }
+	[ "$(container_for nomad_calibreweb)" = nomad_calibre_web ] || exit 1
+	echo "nomad autoinstall self-test passed"
+	exit 0
+fi
+
+[ "$(id -u)" -eq 0 ] || { echo "Run as root." >&2; exit 1; }
+command -v docker >/dev/null 2>&1 || { echo "Docker is not installed." >&2; exit 1; }
+
+# 0. The bridge so containers can reach the host Ollama; allow only Docker networks to it.
+systemctl enable --now cyberdeck-ollama-bridge.socket >/dev/null 2>&1 || echo "warning: the Ollama bridge socket did not start" >&2
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
+	ufw allow in from 172.16.0.0/12 to 172.17.0.1 port 11434 proto tcp comment 'Docker apps to host Ollama' >/dev/null 2>&1 || true
+fi
+
+i=0
+until curl -fsS -o /dev/null --max-time 5 "${ADMIN}/api/system/services"; do
+	i=$((i + 1))
+	[ "${i}" -lt 36 ] || { echo "Nomad admin is not answering on ${ADMIN}." >&2; exit 1; }
+	sleep 5
+done
+
+failed=""
+echo "-------- shared Ollama --------"
+if curl -fsS --max-time 30 -H 'Content-Type: application/json' \
+	-d "{\"remoteUrl\":\"${OLLAMA_FOR_CONTAINERS}\"}" "${ADMIN}/api/ollama/configure-remote" >/dev/null; then
+	echo "Nomad's AI Assistant uses the host Ollama (${OLLAMA_FOR_CONTAINERS})."
+	docker rm -f nomad_ollama >/dev/null 2>&1 || true
+else
+	echo "Nomad could not reach the host Ollama through ${OLLAMA_FOR_CONTAINERS}." >&2
+	failed="${failed} ai-assistant(shared-ollama)"
+fi
+
+cred=/library/nomad/credentials
+db_pass=$(awk -F= '$1=="NOMAD_DB_PASSWORD" { print substr($0, index($0, "=") + 1); exit }' "${cred}" 2>/dev/null || true)
+mark_installed() {
+	[ -n "${db_pass}" ] || return 1
+	printf "UPDATE services SET installed = 1, installation_status = 'idle' WHERE service_name = '%s';\n" "$1" |
+		docker exec -i -e MYSQL_PWD="${db_pass}" nomad_mysql mysql -unomad_user nomad
+}
+
+echo "-------- Nomad apps (everything except Vaultwarden) --------"
+# GET /api/system/services lists installed apps only, so read the whole table.
+list=$(docker exec -e MYSQL_PWD="${db_pass}" nomad_mysql mysql -N -B -unomad_user nomad \
+	-e "SELECT service_name, IF(installed, 1, 0) FROM services" 2>/dev/null | tr '\t' ' ') || list=""
+[ -n "${list}" ] || { echo "Could not read Nomad's app list." >&2; exit 1; }
+printf '%s\n' "${list}" | while read -r name inst; do
+	printf '%s\n' "${name}" | grep -Eq "${SKIP_RE}" && continue
+	[ "${inst}" = 1 ] && { echo "ok ${name} (installed)"; continue; }
+	c=$(container_for "${name}")
+	if docker ps -a --format '{{.Names}}' | grep -qx "${c}"; then
+		mark_installed "${name}" && echo "ok ${name} (Supply Depot container ${c})" && continue
+	fi
+	if curl -fsS --max-time 60 -H 'Content-Type: application/json' \
+		-d "{\"service_name\":\"${name}\"}" "${ADMIN}/api/system/services/install" >/dev/null; then
+		echo "installing ${name} (Nomad pulls it in the background)"
+	else
+		echo "FAILED to start the install of ${name}" >&2
+		echo "${name}" >> /var/lib/cyberdeck/nomad-autoinstall.failed
+	fi
+done
+if [ -s /var/lib/cyberdeck/nomad-autoinstall.failed ] || [ -n "${failed}" ]; then
+	echo "Some Nomad apps did not start installing:${failed} $(tr '\n' ' ' < /var/lib/cyberdeck/nomad-autoinstall.failed 2>/dev/null)"
+	rm -f /var/lib/cyberdeck/nomad-autoinstall.failed
+	exit 1
+fi
+echo "Every Nomad app except Vaultwarden is installed or installing."

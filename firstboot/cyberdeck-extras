@@ -102,6 +102,13 @@ ${sudo_home}"
 if dpkg -s grok-bot >/dev/null 2>&1; then
 	fix_grok_bot
 fi
+# RC2: Full with an NVIDIA GPU gets the NVIDIA Container Toolkit so Docker apps (Project Nomad,
+# Artex) can use the GPU. Lite gets it when Project Nomad is set up.
+if [ "$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)" != lite ] && [ -x /usr/sbin/cyberdeck-nvidia-container-toolkit ]; then
+	/usr/sbin/cyberdeck-nvidia-container-toolkit || echo "NVIDIA Container Toolkit did not install; Project Nomad Setup tries again."
+fi
+# RC2: never leave a root-owned folder in a home directory.
+[ -x /usr/sbin/cyberdeck-home-perms ] && /usr/sbin/cyberdeck-home-perms || true
 if command -v cyberdeck_apt_finish >/dev/null 2>&1; then
 	cyberdeck_apt_finish
 fi

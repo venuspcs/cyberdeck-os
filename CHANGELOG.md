@@ -2,6 +2,24 @@
 
 Notes for published images and work toward the next one.
 
+## Release Candidate 2 (v0.7.0-rc2), Homestead
+
+Public AMD64 pre-release (Full and Lite). Built and checked in CI. Real hardware: UNTESTED.
+
+- Version strings: Release Candidate 2 (`rc2`, tag `v0.7.0-rc2`).
+- **Both editions:** `openjdk-25-jdk` (Ghidra 12.2; Ghidra's launcher sets `JAVA_HOME` to Java 25, and Install Extras no longer installs openjdk-21), `okular`, `cheese`, `ffmpeg`, LibreOffice Writer/Calc/Impress with `libreoffice-plasma` (and `libreoffice-kf6` on Lite), `python3-pyqt6`, and VS Code as the `code` package from Microsoft's repository (installed by `cyberdeck-apply-image --packages` for both profiles; the build fails if it is missing). The duplicate `/usr/local/share/applications/code.desktop` is removed.
+- **Cyberdeck OS Control Panel** (`control-panel/cyberdeck-control-panel`, PyQt6, touch-sized tiles, cyan #00cff0 / orange #f39a1e): Display, Network, Sound, Power, Updates, Install Extras, I came from Windows, AIME, Artex, Project Nomad, Nomad Setup, Backups, Manual. Shown in the menu (Settings).
+- **I came from Windows** (`cyberdeck-windows-picker`): Windows 10 / 11 style panel layouts with backup and Undo, and a Windows-app to Linux-app map with Open / Get it (Install Extras). First run once after the first login on an installed system; always in the menu.
+- **Convert to MP4** Dolphin service menu (`/usr/share/kio/servicemenus/cyberdeck-convert-to-mp4.desktop`, `cyberdeck-convert-mp4`): libx264 CRF 23 preset fast, yuv420p, AAC 128k, `+faststart`; `ffmpeg -n` and a free-name rule so it never overwrites; kdialog / notify-send popup when done.
+- **Install Extras:** 31 new rows and a `recipe` method (`/usr/lib/cyberdeck/extras-recipes.sh`) for pinned downloads and pipx/Docker apps. Development: Android Studio, GitHub Desktop + gh, Copilot for VS Code, ESPHome (pipx), esptool-js (web shortcut), ESP-Flasher (Jason2866, v4.8.1 pinned). Games: Waydroid. Office: GnuCash, KMyMoney, HomeBank, Money Manager Ex, Firefly III (Docker, 127.0.0.1:8095). Math: Qalculate, KCalc, Octave, gnuplot, R, PSPP. Navigate: GPXSee, QGroundControl, GPSBabel, Seeker (thewhiteh4t/seeker, pinned commit, port 8097). Utilities: qFlipper, K3b. Multimedia: K3b. Radio: SDR++, Gqrx, SDRconnect, GNU Radio, SigDigger (v0.3.0 pinned), QSpectrumAnalyzer.
+- KDE menu: Education is renamed Navigate (`kf5-education.directory` override and an applications-merged menu); qFlipper is listed under Utilities only.
+- **Project Nomad:** setup always uses one host Ollama (127.0.0.1:11434) shared by Artex, AIME and Nomad; containers reach it through `cyberdeck-ollama-bridge.socket` on the Docker bridge gateway, so there is no 11434 clash. `cyberdeck-nomad-autoinstall` points Nomad at the host Ollama and installs every Nomad service except Vaultwarden. `cyberdeck-nvidia-container-toolkit` (fingerprint-checked NVIDIA repo) runs on Full with an NVIDIA GPU and from Nomad setup.
+- **Steam:** one-time first-launch notice (`cyberdeck-steam-notice`, autostart).
+- **Home folders:** `cyberdeck-home-perms` (boot service, end of every Install Extras run, and the upgrade) gives root-owned `~/.local/share/applications` and other desktop folders back to their owner; it never follows symlinks. Windows-launcher folders are created with the user as owner.
+- Manual: new chapter "What's new in Release Candidate 2"; PDF regenerated and attached to the release.
+- In-place upgrade RC1.2 -> RC2: `scripts/build-upgrade-rc2.sh <dir>` builds `rc2-inplace.sh` (relabel, RC2 files, packages, VS Code, Ghidra Java 25, home-folder fix, Nomad shared Ollama and auto-install, NVIDIA Container Toolkit). No kernel or boot loader changes. Checked with `--dry-run` only.
+- CI: `scripts/check-rc2.sh` (source wiring, package lists, catalog rows, upgrade checksum and the new self-tests).
+
 ## Release Candidate 1.2 (v0.7.0-rc1.2), Homestead
 
 Private AMD64 test build (Full and Lite). Not published. Built and checked in CI only; not tested on real hardware.

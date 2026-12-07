@@ -13,17 +13,20 @@ cfg_file="$root/build/amd64/auto/config"
 for name in gparted testdisk smartmontools e2fsprogs dosfstools ntfs-3g konsole dolphin kate network-manager wpasupplicant wireless-regdb cracklib-runtime plasma-discover packagekit kde-spectacle kde-config-gtk-style kde-config-screenlocker pipewire pipewire-pulse pipewire-alsa wireplumber plasma-pa alsa-utils alsa-ucm-conf firmware-sof-signed powerdevil kscreen bluedevil kinfocenter xdg-desktop-portal-kde plasma-systemmonitor maliit-keyboard iproute2 systemd-zram-generator calamares desktop-file-utils; do
 	printf '%s\n' "$lite" | grep -qx "$name"
 done
-if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|libreoffice|vlc|flatpak|podman)$'; then
+if printf '%s\n' "$lite" | grep -Eq '^(firefox-esr|chromium|vlc|flatpak|podman)$'; then
 	echo 'lite list still has a removed package' >&2
 	exit 1
 fi
 printf '%s\n' "$full" | grep -qx libreoffice
 printf '%s\n' "$full" | grep -qx libreoffice-kf6
 printf '%s\n' "$(cat "$here/ci.list.chroot")" | grep -qx libreoffice-kf6
-if printf '%s\n' "$lite" | grep -qx libreoffice-kf6; then
-	echo 'Lite must not install LibreOffice' >&2
-	exit 1
-fi
+# RC2: both editions ship these (Lite parity; Ghidra 12.2 needs Java 25; the manual opens in Okular).
+for name in openjdk-25-jdk okular cheese libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-plasma python3-pyqt6; do
+	printf '%s\n' "$lite" | grep -qx "$name" || { echo "Lite must ship $name (RC2)" >&2; exit 1; }
+	printf '%s\n' "$full" | grep -qx "$name" || { echo "Full must ship $name (RC2)" >&2; exit 1; }
+done
+printf '%s\n' "$lite" | grep -qx ffmpeg || { echo "Lite must ship ffmpeg (Convert to MP4)" >&2; exit 1; }
+printf '%s\n' "$full" | grep -qx ffmpeg || { echo "Full must ship ffmpeg (Convert to MP4)" >&2; exit 1; }
 printf '%s\n' "$full" | grep -qx vlc
 printf '%s\n' "$boot" | grep -qx shim-signed
 printf '%s\n' "$boot" | grep -qx grub-efi-ia32-bin

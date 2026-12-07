@@ -9,9 +9,9 @@ windowPlacement: center
 strings:
     productName: "Cyberdeck OS"
     shortProductName: "Cyberdeck OS"
-    version: "Release Candidate 1.2"
-    shortVersion: "rc1.2"
-    versionedName: "Cyberdeck OS Release Candidate 1.2"
+    version: "Release Candidate 2"
+    shortVersion: "rc2"
+    versionedName: "Cyberdeck OS Release Candidate 2"
     shortVersionedName: "Cyberdeck OS"
     bootloaderEntryName: "Cyberdeck OS"
     productUrl: "https://github.com/venuspcs/cyberdeck-os"

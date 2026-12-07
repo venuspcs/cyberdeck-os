@@ -19,6 +19,14 @@ _load_catalog_lib() {
 	return 1
 }
 _load_catalog_lib
+# RC2: the recipes library tells which recipe apps are already installed.
+for _r in "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/cyberdeck-extras-recipes.sh" /usr/lib/cyberdeck/extras-recipes.sh; do
+	if [ -f "${_r}" ]; then
+		# shellcheck source=/dev/null
+		. "${_r}"
+		break
+	fi
+done
 
 # kdialog prints the picked tags; remove the divider rows.
 drop_separators() { grep -v '^__sep' || true; }

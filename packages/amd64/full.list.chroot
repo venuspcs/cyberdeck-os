@@ -21,3 +21,12 @@ wsjtx
 fldigi
 meshtasticd
 libnss3-tools
+# Release Candidate 2 (same additions as Lite).
+openjdk-25-jdk
+okular
+cheese
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+libreoffice-plasma
+python3-pyqt6
