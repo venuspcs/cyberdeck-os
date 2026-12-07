@@ -25,6 +25,8 @@ put branding/image/servicemenus/cyberdeck-convert-to-mp4.desktop usr/share/kio/s
 put firstboot/cyberdeck-steam-notice usr/bin/cyberdeck-steam-notice 0755
 put firstboot/cyberdeck-steam-notice.desktop etc/xdg/autostart/cyberdeck-steam-notice.desktop 0644
 put firstboot/cyberdeck-home-perms usr/sbin/cyberdeck-home-perms 0755
+put firstboot/cyberdeck-menu-refresh usr/sbin/cyberdeck-menu-refresh 0755
+put firstboot/cyberdeck-nvidia-flatpak-gl usr/sbin/cyberdeck-nvidia-flatpak-gl 0755
 put firstboot/cyberdeck-home-perms.service etc/systemd/system/cyberdeck-home-perms.service 0644
 put firstboot/cyberdeck-ollama-bridge.socket etc/systemd/system/cyberdeck-ollama-bridge.socket 0644
 put firstboot/cyberdeck-ollama-bridge.service etc/systemd/system/cyberdeck-ollama-bridge.service 0644

@@ -18,6 +18,9 @@ Public AMD64 pre-release (Full and Lite). Built and checked in CI. Real hardware
 - **Home folders:** `cyberdeck-home-perms` (boot service, end of every Install Extras run, and the upgrade) gives root-owned `~/.local/share/applications` and other desktop folders back to their owner; it never follows symlinks. Windows-launcher folders are created with the user as owner.
 - Manual: new chapter "What's new in Release Candidate 2"; PDF regenerated and attached to the release.
 - In-place upgrade RC1.2 -> RC2: `scripts/build-upgrade-rc2.sh <dir>` builds `rc2-inplace.sh` (relabel, RC2 files, packages, VS Code, Ghidra Java 25, home-folder fix, Nomad shared Ollama and auto-install, NVIDIA Container Toolkit). No kernel or boot loader changes. Checked with `--dry-run` only.
+- Fixes from the first real RC1.2 -> RC2 upgrade (the Rig, Full, NVIDIA):
+  - The NVIDIA Flatpak GL helper passed `#1000` to runuser ("user #1000 does not exist"). It now resolves the user name from getent, then SUDO_USER, then uid 1000, and skips cleanly when the extension is already installed. The upgrade ships the fixed helper before its apt step, because the apt hook runs it.
+  - The Ghidra menu entry did not appear until `kbuildsycoca6 --noincremental` was run. The new `cyberdeck-menu-refresh` runs update-desktop-database and kbuildsycoca6 as each desktop user. It runs at the end of the upgrade and of every Install Extras run, and the image build runs update-desktop-database after it adds desktop files.
 - CI: `scripts/check-rc2.sh` (source wiring, package lists, catalog rows, upgrade checksum and the new self-tests).
 
 ## Release Candidate 1.2 (v0.7.0-rc1.2), Homestead

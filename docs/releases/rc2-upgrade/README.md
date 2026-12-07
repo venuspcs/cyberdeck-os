@@ -37,4 +37,8 @@ There is one option: `--no-nomad` skips the Project Nomad / shared Ollama step.
    - Every Nomad app except Vaultwarden is installed.
    - On an NVIDIA machine with Docker, the NVIDIA Container Toolkit is installed.
 
+8. It refreshes the app menu: `update-desktop-database`, then `kbuildsycoca6 --noincremental` as each desktop user, so new entries such as Ghidra show up without logging out.
+
+The fixed NVIDIA Flatpak GL helper is installed in step 3, before apt runs. It now runs flatpak as the desktop user's name, not `#1000`, and it skips the extension when that is already installed.
+
 It does not touch the kernel, GRUB, partitions, LUKS or your files.

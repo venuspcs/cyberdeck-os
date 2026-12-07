@@ -22,6 +22,9 @@
 #   6. Gives ~/.local/share/applications (and the other desktop folders) back to their owner.
 #   7. Project Nomad (if set up): one shared host Ollama (stops nomad_ollama), then installs
 #      every Nomad app except Vaultwarden. NVIDIA + Docker: NVIDIA Container Toolkit.
+#   8. Refreshes the app menu (update-desktop-database, and kbuildsycoca6 --noincremental as
+#      each desktop user) so new entries such as Ghidra show up without logging out.
+#   The NVIDIA Flatpak GL helper is updated first: it runs from an apt hook during step 4.
 # It does NOT change the kernel, the boot loader, partitions, LUKS or your files. Never reboots.
 set -u
 export DEBIAN_FRONTEND=noninteractive
@@ -36,7 +39,7 @@ for arg in "$@"; do
 	case "${arg}" in
 		--dry-run|-n) DRY=1 ;;
 		--no-nomad) NONOMAD=1 ;;
-		--help|-h) sed -n '2,25p' "$0"; exit 0 ;;
+		--help|-h) sed -n '2,28p' "$0"; exit 0 ;;
 		*) echo "Unknown option: ${arg} (see --help)" >&2; exit 2 ;;
 	esac
 done
@@ -212,6 +215,13 @@ else
 fi
 if lspci -nn 2>/dev/null | grep -Ei 'VGA|3D controller|Display controller' | grep -qi nvidia && command -v docker >/dev/null 2>&1; then
 	if [ "${DRY}" = 1 ]; then plan "install the NVIDIA Container Toolkit"; else /usr/sbin/cyberdeck-nvidia-container-toolkit || warn "NVIDIA Container Toolkit did not install"; fi
+fi
+
+step "Refresh the app menu"
+if [ "${DRY}" = 1 ]; then
+	/bin/sh "${PAYDIR}/usr/sbin/cyberdeck-menu-refresh" --dry-run | sed 's/^RUN /  would: /'
+else
+	/usr/sbin/cyberdeck-menu-refresh || warn "the app menu refresh reported a problem; log out and back in"
 fi
 
 step "Done"

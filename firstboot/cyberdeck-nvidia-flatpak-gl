@@ -49,22 +49,63 @@ write_marker() {
 	printf 'scope=%s\nuid=%s\nbranch=%s\n' "${scope}" "${uid}" "${branch}" > "${marker}"
 }
 
+# runuser does not accept "#<uid>"; it needs a user name. Resolve it from the uid (getent),
+# then SUDO_USER, then the first normal user (uid 1000).
+user_name() {
+	_n=""
+	[ -n "${1:-}" ] && _n=$(getent passwd "$1" 2>/dev/null | cut -d: -f1)
+	[ -n "${_n}" ] || _n=${SUDO_USER:-}
+	[ "${_n}" = root ] && _n=""
+	[ -n "${_n}" ] || _n=$(getent passwd 1000 2>/dev/null | cut -d: -f1)
+	printf '%s\n' "${_n}"
+}
+
+# Already installed (either scope)? Then there is nothing to do.
+extension_installed() {
+	branch=$1
+	uid=$2
+	ref="org.freedesktop.Platform.GL.nvidia-${branch}"
+	[ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ] && return 1
+	command -v flatpak >/dev/null 2>&1 || return 1
+	flatpak info --system "${ref}//1.4" >/dev/null 2>&1 && return 0
+	if [ "$(id -u)" -eq 0 ]; then
+		name=$(user_name "${uid}")
+		[ -n "${name}" ] && runuser -u "${name}" -- flatpak info --user "${ref}//1.4" >/dev/null 2>&1 && return 0
+	else
+		flatpak info --user "${ref}//1.4" >/dev/null 2>&1 && return 0
+	fi
+	return 1
+}
+
 install_extensions() {
 	branch=$1
 	scope=$2
 	uid=$3
 	echo "NVIDIA Flatpak GL: host driver branch ${branch}, scope ${scope}"
+	if extension_installed "${branch}" "${uid}"; then
+		write_marker "${scope}" "${uid}" "${branch}"
+		echo "NVIDIA Flatpak GL: ${branch} is already installed; nothing to do"
+		return 0
+	fi
+	user=""
+	if [ "${scope}" = user ] && [ "$(id -u)" -eq 0 ]; then
+		user=$(user_name "${uid}")
+		if [ -z "${user}" ]; then
+			echo "NVIDIA Flatpak GL: no desktop user found for a user install; using the system scope"
+			scope=system
+		fi
+	fi
 	flag=--system
 	[ "${scope}" = user ] && flag=--user
 	run_flatpak() {
-		if [ "${scope}" = user ] && [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ]; then
+		if [ "${scope}" = user ] && [ -n "${user}" ]; then
 			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
-				printf 'RUN runuser -u #%s --' "${uid}"
+				printf 'RUN runuser -u %s --' "${user}"
 				printf ' %s' "$@"
 				printf '\n'
 				return 0
 			fi
-			runuser -u "#${uid}" -- "$@"
+			runuser -u "${user}" -- "$@"
 			return
 		fi
 		if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
@@ -139,7 +180,7 @@ if [ "${1:-}" = "--self-test" ]; then
 #!/bin/sh
 printf '%s\n' "$*" >> "$CYBERDECK_NVIDIA_FLATPAK_LOG"
 case "$1" in
-	install) exit 1 ;;
+	info|install) exit 1 ;;
 esac
 exit 0
 EOF
@@ -175,6 +216,31 @@ EOF
 		echo "offline apt hook still called flatpak" >&2
 		exit 1
 	fi
+	# runuser needs a user name, never "#<uid>" (RC2 Rig log: "user #1000 does not exist").
+	test "$(user_name "$(id -u)")" = "$(id -un)"
+	if grep -q 'runuser -u "#[$]' "$0"; then
+		echo "runuser is still given #uid" >&2
+		exit 1
+	fi
+	# Already installed: write the marker and do not call flatpak install.
+	cat > "${tmp}/bin/flatpak" <<'EOF2'
+#!/bin/sh
+printf '%s\n' "$*" >> "$CYBERDECK_NVIDIA_FLATPAK_LOG"
+case "$1" in
+	info) exit 0 ;;
+	install) exit 1 ;;
+esac
+exit 0
+EOF2
+	: > "${CYBERDECK_NVIDIA_FLATPAK_LOG}"
+	rm -f "${CYBERDECK_NVIDIA_GL_MARKER}"
+	out=$("$0" --selected steam)
+	case "${out}" in *"already installed"*) ;; *) echo "installed extension was not detected: ${out}" >&2; exit 1 ;; esac
+	if grep -q '^install' "${CYBERDECK_NVIDIA_FLATPAK_LOG}"; then
+		echo "installed extension was installed again" >&2
+		exit 1
+	fi
+	grep -q 'branch=550-163-01' "${CYBERDECK_NVIDIA_GL_MARKER}"
 	grep -q 'timeout' "${CYBERDECK_NVIDIA_GL_HOOK:-$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)/branding/image/99cyberdeck-nvidia-flatpak}"
 	rm -rf "${tmp}"
 	echo "nvidia flatpak gl self-test passed"

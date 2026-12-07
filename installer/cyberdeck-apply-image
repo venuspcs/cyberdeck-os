@@ -586,4 +586,11 @@ Signed-By: /etc/apt/keyrings/microsoft.gpg"
 		exit 1
 	fi
 	rm -f /usr/local/share/applications/code.desktop
+	# RC2: rebuild the desktop-file cache after every desktop file is in place. KDE's own
+	# menu cache (kbuildsycoca6) is built per user at first login; installed apps added
+	# later refresh it through cyberdeck-menu-refresh.
+	if command -v update-desktop-database >/dev/null 2>&1; then
+		update-desktop-database -q /usr/share/applications || true
+		[ -d /usr/local/share/applications ] && update-desktop-database -q /usr/local/share/applications || true
+	fi
 fi

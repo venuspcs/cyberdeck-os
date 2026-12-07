@@ -991,6 +991,10 @@ mok_notice() {
 if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ -x /usr/sbin/cyberdeck-home-perms ]; then
 	/usr/sbin/cyberdeck-home-perms >> "${log}" 2>&1 || true
 fi
+# RC2: new menu entries (for example Ghidra) show up without logging out.
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ -x /usr/sbin/cyberdeck-menu-refresh ]; then
+	/usr/sbin/cyberdeck-menu-refresh >> "${log}" 2>&1 || true
+fi
 if [ -n "${failed}" ]; then
 	echo "Some extras did not install:${failed}"
 	mok_notice

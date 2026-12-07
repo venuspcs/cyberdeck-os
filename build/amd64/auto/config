@@ -339,7 +339,7 @@ install -m 0644 "${ROOT}/firstboot/cyberdeck-extras-recipes.sh" "${I}/usr/lib/cy
 for f in cyberdeck-open-web cyberdeck-seeker cyberdeck-esphome-dashboard cyberdeck-convert-mp4 cyberdeck-steam-notice; do
 	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/bin/${f}"
 done
-for f in cyberdeck-home-perms cyberdeck-nvidia-container-toolkit cyberdeck-nomad-autoinstall; do
+for f in cyberdeck-home-perms cyberdeck-nvidia-container-toolkit cyberdeck-nomad-autoinstall cyberdeck-menu-refresh; do
 	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/sbin/${f}"
 done
 install -m 0644 "${ROOT}/firstboot/cyberdeck-home-perms.service" "${I}/etc/systemd/system/cyberdeck-home-perms.service"

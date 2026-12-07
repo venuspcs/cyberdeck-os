@@ -19,7 +19,7 @@ RC2 is a public pre-release for AMD64, in Full and Lite.
   - Radio (new): SDR++, Gqrx, SDRconnect, GNU Radio, SigDigger, QSpectrumAnalyzer.
 - **Project Nomad** setup installs every Nomad app except Vaultwarden. Artex, AIME and Nomad share one Ollama, so there is no port 11434 clash. Full with an NVIDIA card gets the NVIDIA Container Toolkit.
 - **Steam** shows a one-time notice on its first launch, so the long silent self-update doesn't look like a hang.
-- **Fixes:** installers can no longer leave `~/.local/share/applications` owned by root, and it is repaired at boot if they did.
+- **Fixes:** installers can no longer leave `~/.local/share/applications` owned by root, and it is repaired at boot if they did. New menu entries (for example Ghidra) show up right away. The NVIDIA Flatpak GL step runs as the real desktop user, and it skips the extension when that is already installed.
 - **Manual:** updated for RC2 (new "What's new in Release Candidate 2" chapter). It's attached here as Cyberdeck-OS-Manual-RC2.pdf.
 
 ## Tested how
