@@ -128,7 +128,8 @@ else
 	grep -qF "CYBERDECK_SDRPLAY_SETUP:-${SETUP}" "${SP}" || stop "the SDRplay test entry does not point at the test setup"
 	sed -e "s|\"/usr/bin/cyberdeck-waydroid open\"|\"${WD} open\"|" \
 	    -e "s|\"/usr/bin/cyberdeck-sdrplay\"|\"${SP}\"|" \
-	    -e "s|\"cyberdeck-extras-gui\"|\"${EX}\"|" "${PAY}/cyberdeck-control-panel" > "${PAY}/cp" \
+	    -e "s|\"cyberdeck-extras-gui\"|\"${EX}\"|" \
+	    -e "s|/usr/bin/cyberdeck-extras-gui|${EX}|g" "${PAY}/cyberdeck-control-panel" > "${PAY}/cp" \
 		&& put "${PAY}/cp" "${CP}" 0755
 	grep -qF "${WD} open" "${CP}" && grep -qF "\"${SP}\"" "${CP}" && grep -qF "\"${EX}\"" "${CP}" || stop "the Control Panel test copy does not point at the test helpers"
 fi
