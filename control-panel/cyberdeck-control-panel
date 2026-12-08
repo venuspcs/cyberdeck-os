@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Cyberdeck OS Control Panel (RC2).
+"""Cyberdeck OS Control Panel (Version 1.0).
 
 One simple, touch-friendly hub for the common system settings and the Cyberdeck tools.
 Every tile opens the real KDE setting or Cyberdeck tool; the only setting changed here directly is

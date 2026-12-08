@@ -1,6 +1,6 @@
 # Adding software
 
-**Status: written for Beta 3.2.**
+**Status: written for Version 1.0.**
 
 Debian packages install with apt. The host sources are Debian 13 (main, contrib, non-free, non-free-firmware), updates, security, and backports. Do not add Ubuntu, Sid, or Testing.
 
@@ -8,7 +8,7 @@ These are already in the full image: the network tools (nmap, zenmap, Wireshark,
 
 GIMP, Krita, Kdenlive, Audacity, OBS Studio, Calibre, KiCad, Arduino, PlatformIO, the KDE games set, RetroArch, PeaZip, GitHub Desktop, Brave, Signal, VS Code, VirtualBox, and Grok Bot install when the machine is online. Open **Install Extras** or wait for its timer. They are not copied into the ISO because of size or license.
 
-Install Extras reads one list, `extras-catalog.txt`. As of RC1.2 the installer has no Extras pages, so every extra is installed from the Install Extras app on the desktop. Putting that same list in the Cyberdeck apt repository has to wait until the repository signing key can be used. The key is not in this repository.
+Install Extras reads one list, `extras-catalog.txt`. The installer has no Extras pages, so every extra is installed from the Install Extras app on the desktop. Putting that same list in the Cyberdeck apt repository has to wait until the repository signing key can be used. The key is not in this repository.
 
 Kismet, SpeedCrunch, FoxtrotGPS, Briar, and VeraCrypt are not in Debian 13 and this image does not add an unsigned repository for them.
 

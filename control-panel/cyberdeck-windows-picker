@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""I came from Windows (Cyberdeck OS RC2).
+"""I came from Windows (Cyberdeck OS Version 1.0).
 
 First-run and menu app. It can
   * set a Windows-like panel (Windows 10: start menu left, or Windows 11: centered),

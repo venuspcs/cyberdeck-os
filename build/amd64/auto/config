@@ -17,6 +17,12 @@ case "${PROFILE}" in
 		exit 1
 		;;
 esac
+# ISO volume label (32 characters at most): one per edition, so a stick shows which one it is.
+case "${PROFILE}" in
+	lite) ISO_VOLUME="CYBERDECK_OS_1_0_LITE" ;;
+	full) ISO_VOLUME="CYBERDECK_OS_1_0_FULL" ;;
+	*) ISO_VOLUME="CYBERDECK_OS_1_0_CI" ;;
+esac
 
 mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/etc/cyberdeck \
@@ -60,7 +66,7 @@ mkdir -p config/package-lists \
 	config/hooks/normal
 
 printf '%s\n' "${PROFILE}" > config/includes.chroot_after_packages/etc/cyberdeck/profile
-git -C "${ROOT}" rev-parse --short HEAD > config/includes.chroot_after_packages/etc/cyberdeck/commit
+{ git -C "${ROOT}" rev-parse --short HEAD 2>/dev/null || cat "${ROOT}/COMMIT-ID" 2>/dev/null || echo unknown; } > config/includes.chroot_after_packages/etc/cyberdeck/commit
 
 # Firmware, signed boot, and old GPU drivers. Every AMD64 profile.
 cp "${ROOT}/packages/amd64/boot.list.chroot" config/package-lists/boot.list.chroot
@@ -329,7 +335,7 @@ cp "${ROOT}/firstboot/cyberdeck-multiwan.service" config/includes.chroot_after_p
 cp "${ROOT}/firstboot/cyberdeck-multiwan.timer" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.timer
 ln -sfn ../cyberdeck-multiwan.timer config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants/cyberdeck-multiwan.timer
 cp "${ROOT}/firstboot/cyberdeck-theme.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-theme.desktop
-# Release Candidate 2.
+# Version 1.0 additions.
 I=config/includes.chroot_after_packages
 mkdir -p "${I}/usr/lib/cyberdeck" "${I}/usr/bin" "${I}/usr/sbin" "${I}/etc/xdg/autostart" \
 	"${I}/usr/share/kio/servicemenus" "${I}/usr/share/applications" "${I}/usr/share/cyberdeck" \
@@ -427,7 +433,7 @@ lb config noauto \
 	--iso-application "Cyberdeck OS" \
 	--iso-preparer "Cyberdeck OS live-build" \
 	--iso-publisher "Cyberdeck OS maintainers" \
-	--iso-volume "CYBERDECKOS" \
+	--iso-volume "${ISO_VOLUME}" \
 	--image-name "cyberdeck-os-amd64" \
 	--bootappend-live "boot=live components username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
 	--bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nosplash nomodeset username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \

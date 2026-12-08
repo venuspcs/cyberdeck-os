@@ -250,7 +250,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 
 ## 4. Boot the computer
 
-Plug the USB in, then power on. Open the one-time boot menu and choose the USB. It may show up as the brand of the stick, as `CYBERDECKOS`, or as UEFI: the stick name.
+Plug the USB in, then power on. Open the one-time boot menu and choose the USB. It may show up as the brand of the stick, as `CYBERDECK_OS_1_0_FULL` or `CYBERDECK_OS_1_0_LITE`, or as UEFI: the stick name.
 
 Tap the key as soon as the logo appears. Tap it again if the computer boots the internal disk. Keys differ by model. The table is the one-time **boot menu**. Firmware setup is a different screen, usually Del, F2, or F10 (HP).
 
@@ -331,7 +331,7 @@ Booting the USB does not install anything. It starts a live desktop. Your intern
 
 **Back up first.** Copy personal files off the computer before you confirm the install. Erase disk deletes every partition on the drive you select. Install alongside keeps the other system and resizes its partition, and that resize can still leave the other system unable to boot. If Windows is encrypted, save the BitLocker recovery key before you start.
 
-1. At the menu titled **Cyberdeck OS Beta 2 (Harrow)**, choose a **Live system** line. The menu prints the live account: user `cyberdeck`, password `cyberdeck`. It lists the 7.3 kernel, the 6.12 kernel, and **Safe graphics**. On an NVIDIA card, use the 6.12 line. Safe graphics is the line that still reaches a desktop when the normal driver does not.
+1. At the menu titled **Cyberdeck OS Version 1.0**, choose a **Live system** line. The menu prints the live account: user `cyberdeck`, password `cyberdeck`. It lists the 7.3 kernel, the 6.12 kernel, and **Safe graphics**. On an NVIDIA card, use the 6.12 line. Safe graphics is the line that still reaches a desktop when the normal driver does not.
 2. Wait for the desktop. The live session logs in by itself as `cyberdeck`. The greeter name is Cyberdeck. On NVIDIA the session is Plasma on X11. On AMD and Intel it is Plasma on Wayland. That account can use `sudo`. This password is only for the live session.
 3. Open **Install Cyberdeck OS** on the desktop or in the application menu. That starts Calamares.
 4. Walk through Welcome, location, keyboard, partitions, and the user account for the **installed** system. Read the summary. The disk is written when you confirm.

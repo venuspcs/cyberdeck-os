@@ -8,6 +8,8 @@ A plain-language overview of the project, the public downloads, tested hardware,
 
 **Status: Release Candidate 2 (`v0.7.0-rc2`, Homestead) is the current public pre-release.** It is a Full and a Lite image for AMD64. It has been built and checked in CI; real hardware is UNTESTED. The published pre-release is [Release Candidate 2, v0.7.0-rc2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2). [Release Candidate 1.2, v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) stays available as the previous pre-release. Older betas stay up as earlier images.
 
+**Next: Version 1.0.** Version 1.0 is a private build that is still being tested on real hardware. It is not published yet. Everything on the installed system says Version 1.0: Full and Lite, Chrome as the default browser (Brave stays installed), and the circuit theme. The sections below describe the releases that are already public.
+
 ## Release Candidate 2
 
 [Release Candidate 2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2) adds the Cyberdeck OS Control Panel, an "I came from Windows" picker, Convert to MP4 in Dolphin, Java 25, Okular, Cheese, ffmpeg, LibreOffice and VS Code in both editions, 31 new Install Extras apps (including a new Radio category and Navigate), Project Nomad auto-install with one shared Ollama, and the NVIDIA Container Toolkit on Full. Details: [docs/releases/rc2.md](docs/releases/rc2.md) and [CHANGELOG.md](CHANGELOG.md). RC1.2 machines upgrade in place with `rc2-inplace.sh` ([docs/releases/rc2-upgrade](docs/releases/rc2-upgrade/README.md)). Do not treat boot, the installer, graphics, NVIDIA, touch, sound, radios or Waydroid as confirmed on real hardware.

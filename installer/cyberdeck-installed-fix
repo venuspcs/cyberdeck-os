@@ -3,16 +3,16 @@
 # The live banner and any saved GRUB entry must not survive.
 set -u
 
-banner='Cyberdeck OS Beta 2 (Harrow) \n \l'
+banner='Cyberdeck OS Version 1.0 \n \l'
 printf '%s\n' "${banner}" >/etc/issue
 printf '%s\n' "${banner}" >/etc/issue.net
-printf '%s\n' 'Cyberdeck OS Beta 2 (Harrow)' >/etc/motd
+printf '%s\n' 'Cyberdeck OS Version 1.0' >/etc/motd
 for f in /etc/issue /etc/issue.net /etc/motd; do
 	if [ -f "${f}" ]; then
 		sed -i -e '/[Ll]ive user/d' -e '/password cyberdeck/d' "${f}" || true
 	fi
 done
-if ! grep -q 'Harrow' /etc/issue 2>/dev/null; then
+if ! grep -q 'Version 1.0' /etc/issue 2>/dev/null; then
 	printf '%s\n' "${banner}" >/etc/issue
 fi
 

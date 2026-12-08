@@ -1,11 +1,11 @@
-# One file for the Beta 3 identity. Scripts and the image copy these strings.
-# Release Candidate 3 (Homestead). The tag is v0.7.0-rc3 (private build, not published). Do not publish it until hardware testing is done.
+# One file for the Version 1.0 identity. Scripts and the image copy these strings.
+# Cyberdeck OS Version 1.0.
 CYBERDECK_NAME="Cyberdeck OS"
-CYBERDECK_VERSION="Release Candidate 3"
-CYBERDECK_VERSION_ID=rc3
-CYBERDECK_VARIANT="Release Candidate 3"
-CYBERDECK_BUILD=rc3
-CYBERDECK_PRETTY="Cyberdeck OS Release Candidate 3"
+CYBERDECK_VERSION="Version 1.0"
+CYBERDECK_VERSION_ID=1.0
+CYBERDECK_VARIANT="Version 1.0"
+CYBERDECK_BUILD=1.0
+CYBERDECK_PRETTY="Cyberdeck OS Version 1.0"
 CYBERDECK_HOME_URL="https://github.com/venuspcs/cyberdeck-os"
 CYBERDECK_SUPPORT_URL="https://github.com/venuspcs/cyberdeck-os"
 CYBERDECK_BUG_URL="https://github.com/venuspcs/cyberdeck-os/issues"

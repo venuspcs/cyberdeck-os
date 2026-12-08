@@ -2,6 +2,18 @@
 
 Notes for published images and work toward the next one.
 
+## Version 1.0
+
+Private build. Not published. Real hardware: UNTESTED until confirmed on the maintainer's machines.
+
+- Version strings: every user-visible label now says Version 1.0 (`VERSION_ID=1.0`, os-release, lsb-release, issue, motd, About This System, Calamares, GRUB and live boot menu titles, Plymouth, live SDDM banner, manual). The old release-candidate and beta labels and the Homestead codename are gone from the image. Older entries below stay as history.
+- Both editions: Google Chrome is the default browser. Brave stays installed as the fallback. Chrome downloads about 2 minutes after the first online boot, so live sessions open links in Brave until then.
+- Install Extras: the preset row is now "Install All Suggested Apps" (it still shows the full list before installing).
+- Installer slideshow: circuit splash with the Cyberdeck OS logo.
+- Installed systems no longer get the old Beta 2 banner in `/etc/issue`, `/etc/issue.net` and `/etc/motd` from `cyberdeck-installed-fix`; they say Version 1.0.
+- Manual: the chapter "What's new in Release Candidate 2" is now "What's new in Version 1.0"; PDF and ODT regenerated.
+- ISO files from the 1.0 build script are named `Cyberdeck-OS-1.0-full.iso` and `Cyberdeck-OS-1.0-lite.iso`, with the volume labels `CYBERDECK_OS_1_0_FULL` and `CYBERDECK_OS_1_0_LITE`.
+
 ## Release Candidate 2 (v0.7.0-rc2), Homestead
 
 Public AMD64 pre-release (Full and Lite). Built and checked in CI. Real hardware: UNTESTED.

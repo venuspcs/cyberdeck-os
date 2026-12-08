@@ -4,7 +4,7 @@ set -u
 conky_bin=${CYBERDECK_CONKY:-/usr/bin/conky}
 
 conky_missing_notice() {
-	msg="Conky is not installed, so the status HUD cannot start. Install the conky-all package, or run the RC1.2 upgrade."
+	msg="Conky is not installed, so the status HUD cannot start. Install the conky-all package."
 	echo "cyberdeck-conky-toggle: ${msg}" >&2
 	if command -v notify-send >/dev/null 2>&1; then
 		notify-send -a "Cyberdeck OS" "Conky HUD" "${msg}" || true

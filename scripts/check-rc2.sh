@@ -6,9 +6,9 @@ cd "${ROOT}"
 fail() { echo "check-rc2: $*" >&2; exit 1; }
 has() { grep -qF -- "$2" "$1" || fail "$1 is missing: $2"; }
 
-has version/cyberdeck-os.version 'CYBERDECK_VERSION_ID=rc3'
-has branding/image/os-release 'VERSION_ID=rc3'
-has scripts/build-amd64.sh 'Cyberdeck OS Release Candidate 3'
+has version/cyberdeck-os.version 'CYBERDECK_VERSION_ID=1.0'
+has branding/image/os-release 'VERSION_ID=1.0'
+has scripts/build-amd64.sh 'Cyberdeck OS Version 1.0'
 has .github/workflows/release.yml 'v0.7.0-rc2)'
 has .github/workflows/release.yml 'docs/releases/rc2.md'
 [ -f docs/releases/rc2.md ] || fail "docs/releases/rc2.md missing"

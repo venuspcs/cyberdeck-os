@@ -1,4 +1,4 @@
-"""Shared look for the Cyberdeck OS RC2 apps (Control Panel, I came from Windows).
+"""Shared look for the Cyberdeck OS Version 1.0 apps (Control Panel, I came from Windows).
 
 Neon cyan #00cff0 and orange #f39a1e on near-black, large touch targets (>= 96 px).
 """

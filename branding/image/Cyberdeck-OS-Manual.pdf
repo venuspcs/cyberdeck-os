@@ -9,22 +9,21 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 4 0 obj
-<< /Length 1985 >>
+<< /Length 1953 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-(Cyberdeck OS Release Candidate 3 \(Homestead\)) '
+(Cyberdeck OS Version 1.0) '
 (How-To guide) '
 () '
 (README.md) '
 () '
 (Cyberdeck OS How-To guide) '
 () '
-(Status: written for Release Candidate 2 \(chapter "What's new in Release Candidate 2" has) '
-(the RC2 changes\). The chapters below match this image. They are not a substitute for the) '
-(specification.) '
+(Status: written for Version 1.0 \(chapter "What's new in Version 1.0" lists the changes\).) '
+(The chapters below match this image. They are not a substitute for the specification.) '
 () '
 (This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.) '
 () '
@@ -48,9 +47,9 @@ BT
 (10. [Ham and SDR tools]\(ham-tools.md\)) '
 (11. [Phone Link]\(phone-link.md\)) '
 () '
-(whats-new-rc2.md) '
+(whats-new.md) '
 () '
-(What's new in Release Candidate 2) '
+(What's new in Version 1.0) '
 () '
 (Real hardware: UNTESTED. Everything in this chapter was built and checked in CI, and some) '
 (of it in a virtual machine only. Report what works and what does not on GitHub issues.) '
@@ -63,17 +62,17 @@ BT
 (Backups \(snapshots\) and this manual. A button for an app that is not installed is greyed) '
 (out and says how to get it.) '
 () '
+(I came from Windows) '
 ET
 endstream
 endobj
 5 0 obj
-<< /Length 2456 >>
+<< /Length 2437 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-(I came from Windows) '
 () '
 (Starts once after your first login on an installed system \(not on the live USB\), and is in) '
 (the app menu any time. Pick a Windows 10 or Windows 11 style taskbar. Your current layout) '
@@ -121,32 +120,50 @@ BT
 (the GPU.) '
 () '
 (Home folder fix) '
+() '
 ET
 endstream
 endobj
 6 0 obj
-<< /Length 2375 >>
+<< /Length 2391 >>
 stream
 BT
 /F1 11 Tf
 50 780 Td
 14 TL
-() '
 (If an installer ever left ~/.local/share/applications owned by root \(menu entries you) '
 (could not change\), it is fixed at every boot and after Install Extras.) '
 () '
-(Upgrading from RC1.2) '
+(Browser) '
 () '
-(Download rc2-inplace.sh and rc2-inplace.sh.sha256 from the RC2 release, check it with) '
-(sha256sum -c rc2-inplace.sh.sha256, preview it with bash rc2-inplace.sh --dry-run, then) '
-(run sudo bash rc2-inplace.sh. It never reboots and does not change the kernel or boot) '
-(loader.) '
+(Google Chrome is the default web browser. Brave stays installed, so you can switch back to) '
+(it in System Settings > Default Applications. Chrome comes from Google's own download, not) '
+(from inside the ISO, so it installs about two minutes after the first time you are online.) '
+(Until then, links open in Brave. A live USB session forgets Chrome when you power off, so) '
+(it downloads again on the next live boot.) '
+() '
+(Install All Suggested Apps) '
+() '
+(In Install Extras, the row "Install All Suggested Apps" ticks the whole suggested list. It) '
+(shows every app by name, with the count, before anything installs, and Back returns you to) '
+(the checklist.) '
+() '
+(Look and feel) '
+() '
+(The boot menu, boot and shutdown screens, login screen, lock screen and wallpaper share) '
+(the circuit picture, with Cyberdeck OS Light and Dark colour schemes. The installer shows) '
+(the Cyberdeck OS circuit splash.) '
+() '
+(Installing Version 1.0) '
+() '
+(Version 1.0 is installed from the ISO \(Full or Lite\). It is not an upgrade script for) '
+(older test builds.) '
 () '
 (install.md) '
 () '
 (Installing) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (Download the ISO from GitHub Releases. Join the parts if the release split the file, check) '
 (SHA256, then write the USB. Secure Boot can stay on. The full walk-through is) '
@@ -158,10 +175,20 @@ BT
 (alongside needs a GPT disk with free space. Manual partitioning is the advanced path.) '
 (Calamares asks for the account password. See [Disk encryption]\(encryption.md\).) '
 () '
-(The boot menu title is Cyberdeck OS Beta 3.2. It lists the 7.3 backports kernel, the) '
+(The boot menu title is Cyberdeck OS Version 1.0. It lists the 7.3 backports kernel, the) '
 (Debian 13 6.12 kernel, and a Safe graphics line \(nomodeset, Plasma on X11\). An NVIDIA card) '
 (boots the 6.12 kernel, which is the one the packaged driver builds against. The finish) '
 (screen says to remove the USB drive, then restart.) '
+ET
+endstream
+endobj
+7 0 obj
+<< /Length 2336 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
@@ -169,7 +196,7 @@ BT
 () '
 (Live use) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (The live user is cyberdeck with password cyberdeck. The boot menu prints that password.) '
 (The account can use sudo without a password. SDDM shows Cyberdeck, not "Debian Live user",) '
@@ -179,23 +206,13 @@ BT
 (Nomad Setup are on the installed desktop, and in the menu during the live session. Nomad) '
 (Setup does not auto-start on the live desktop.) '
 () '
-ET
-endstream
-endobj
-7 0 obj
-<< /Length 2280 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (The desktop uses Daybreak or Nightwatch from the clock. The manual icon is on the desktop.) '
 (The Conky HUD shows CPU, battery, and network when those devices exist. System sounds use) '
 (the Ocean theme. On AC the power profile is Performance, on battery it is Balanced, and on) '
 (low battery it is Power Saver.) '
 () '
 (The live firewall drops incoming traffic and allows outgoing traffic. Chrome installs) '
-(itself when the network is up. The larger Alpha 3 apps install from Install Extras or the) '
+(itself when the network is up. The larger apps install from Install Extras or the) '
 (background timer.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
@@ -204,13 +221,13 @@ BT
 () '
 (Updates) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (unattended-upgrades installs Debian security and stable updates. It does not reboot the) '
 (machine for you. Backports stay available for the kernel, Mesa, and most firmware.) '
 (firmware-mediatek stays on Debian 13.) '
 () '
-(A Beta 3.2 install already has the Cyberdeck apt repository. cyberdeck-archive-keyring) '
+(A Version 1.0 install already has the Cyberdeck apt repository. cyberdeck-archive-keyring) '
 (owns the source file and the pin, so Cyberdeck packages win over Debian when both ship the) '
 (same name. An older machine adds the repository with the steps in) '
 ([docs/apt-repo.md]\(../apt-repo.md\). Do not paste a second cyberdeck.sources over the one) '
@@ -220,6 +237,16 @@ BT
 (takes a Snapper snapshot before it changes packages.) '
 () '
 (Google Chrome, Docker CE, Brave, Signal, VS Code, VirtualBox, and Grok Bot update from) '
+ET
+endstream
+endobj
+8 0 obj
+<< /Length 2170 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (their own signed repositories after Install Extras has added those repositories.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
@@ -228,7 +255,7 @@ BT
 () '
 (Repair and rollback) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (At the installed GRUB menu, the advanced or main list includes snapshot entries from) '
 (grub-btrfs after apt has taken a snapshot. Booting a snapshot returns the Btrfs root to) '
@@ -237,23 +264,13 @@ BT
 (If the 7.3 kernel will not boot or Wi-Fi will not associate, choose the 6.12 kernel line) '
 (instead of a snapshot. That kernel stays installed next to the backports kernel.) '
 () '
-ET
-endstream
-endobj
-8 0 obj
-<< /Length 2499 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
 (maintenance.md) '
 () '
 (Maintaining the OS and Nomad) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (Wi-Fi) '
 () '
@@ -278,6 +295,16 @@ BT
 (gtk-application-prefer-dark-theme. Apps that follow the system, including Electron, then) '
 (match the desktop.) '
 () '
+ET
+endstream
+endobj
+9 0 obj
+<< /Length 2142 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (Choosing a dark color scheme or a dark global theme turns auto day/night off. The colors) '
 (you picked stay as they are. The wallpaper is set to Nightwatch) '
 (\(/usr/share/wallpapers/cyberdeck/nightwatch.jpg\) once, and GTK is set to Breeze-Dark so) '
@@ -295,16 +322,6 @@ BT
 () '
 (systemd-timesyncd is installed and enabled. System Settings can turn NTP on. If it still) '
 (says it cannot change NTP, run timedatectl set-ntp true.) '
-ET
-endstream
-endobj
-9 0 obj
-<< /Length 2334 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 () '
 (Manual) '
 () '
@@ -333,9 +350,19 @@ BT
 () '
 (Adding software) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (Debian packages install with apt. The host sources are Debian 13 \(main, contrib, non-free,) '
+ET
+endstream
+endobj
+10 0 obj
+<< /Length 2477 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 (non-free-firmware\), updates, security, and backports. Do not add Ubuntu, Sid, or Testing.) '
 () '
 (These are already in the full image: the network tools \(nmap, zenmap, Wireshark, tcpdump,) '
@@ -350,20 +377,10 @@ BT
 (Bot install when the machine is online. Open Install Extras or wait for its timer. They) '
 (are not copied into the ISO because of size or license.) '
 () '
-(Install Extras reads one list, extras-catalog.txt. As of RC1.2 the installer has no Extras) '
-(pages, so every extra is installed from the Install Extras app on the desktop. Putting) '
-(that same list in the Cyberdeck apt repository has to wait until the repository signing) '
-ET
-endstream
-endobj
-10 0 obj
-<< /Length 2265 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
-(key can be used. The key is not in this repository.) '
+(Install Extras reads one list, extras-catalog.txt. The installer has no Extras pages, so) '
+(every extra is installed from the Install Extras app on the desktop. Putting that same) '
+(list in the Cyberdeck apt repository has to wait until the repository signing key can be) '
+(used. The key is not in this repository.) '
 () '
 (Kismet, SpeedCrunch, FoxtrotGPS, Briar, and VeraCrypt are not in Debian 13 and this image) '
 (does not add an unsigned repository for them.) '
@@ -377,7 +394,7 @@ BT
 () '
 (Other systems with Distrobox) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (The image includes Distrobox and Podman. Use them when a program is packaged for Ubuntu or) '
 (Arch.) '
@@ -394,10 +411,20 @@ BT
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
 () '
 (drives.md) '
+ET
+endstream
+endobj
+11 0 obj
+<< /Length 2868 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 () '
 (Drives and Project Nomad) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (Project Nomad Setup asks where /library lives, writes it to fstab by UUID, and orders) '
 (Docker after that mount. It then starts Nomad admin on port 8080 of this computer, with no) '
@@ -411,16 +438,6 @@ BT
 (It also starts the Supply Depot apps except Vaultwarden: Kiwix \(8090\), Kolibri, Flatnotes,) '
 (CyberChef, Stirling PDF, File Browser, Calibre Web, IT Tools, Excalidraw, Homebox,) '
 (Jellyfin \(8490\), LibreTranslate, and the Meshtastic Web container \(9445\). MeshCore Web is) '
-ET
-endstream
-endobj
-11 0 obj
-<< /Length 2615 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 (not installed. The meshtasticd web page itself is https://localhost:9443. Accept its) '
 (certificate once. Each image is pulled on its own, with retries, and a failure is listed) '
 (at the end instead of cancelling the others. Their data directories are under) '
@@ -439,7 +456,7 @@ BT
 () '
 (Meshtastic) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (meshtasticd is installed from the Meshtastic repository configured for Debian 13. It) '
 (starts when a USB radio is plugged in, and it stays off \(it does not fail boot\) when no) '
@@ -448,16 +465,26 @@ BT
 (certificate once. The TCP API listens on port 4403. Both ports are reachable from this) '
 (computer and from the local network, and the firewall drops them from the public internet.) '
 (The Supply Depot Meshtastic Web container, if you install it, is on port 9445 so it does) '
-(not take 9443. MeshCore Web is not installed. The registry would not serve that image;) '
-(Beta 2 will try again. Vaultwarden is left out on purpose.) '
+(not take 9443. MeshCore Web is not installed. The registry would not serve that image; a) '
+(later update will try again. Vaultwarden is left out on purpose.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
+ET
+endstream
+endobj
+12 0 obj
+<< /Length 820 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+14 TL
 () '
 (ham-tools.md) '
 () '
 (Ham and SDR tools) '
 () '
-(Status: written for Beta 3.2.) '
+(Status: written for Version 1.0.) '
 () '
 (The full image includes GQRX, WSJT-X, Fldigi, JS8Call, Pat, Dire Wolf, Xastir, and gpsd.) '
 (FoxtrotGPS is not in Debian 13, so it is not installed. Debian's CHIRP package is not) '
@@ -469,16 +496,6 @@ BT
 (PlatformIO install with the Install Extras. KiCad does too.) '
 () '
 (This guide is licensed under [CC BY 4.0]\(../../LICENSE-docs\).) '
-ET
-endstream
-endobj
-12 0 obj
-<< /Length 36 >>
-stream
-BT
-/F1 11 Tf
-50 780 Td
-14 TL
 () '
 ET
 endstream
@@ -517,24 +534,24 @@ xref
 0000000058 00000 n 
 0000000172 00000 n 
 0000000242 00000 n 
-0000002279 00000 n 
-0000004787 00000 n 
-0000007214 00000 n 
-0000009546 00000 n 
-0000012097 00000 n 
-0000014483 00000 n 
-0000016801 00000 n 
-0000019469 00000 n 
-0000019556 00000 n 
-0000019683 00000 n 
-0000019810 00000 n 
-0000019937 00000 n 
-0000020064 00000 n 
-0000020191 00000 n 
-0000020318 00000 n 
-0000020446 00000 n 
-0000020574 00000 n 
+0000002247 00000 n 
+0000004736 00000 n 
+0000007179 00000 n 
+0000009567 00000 n 
+0000011789 00000 n 
+0000013983 00000 n 
+0000016513 00000 n 
+0000019434 00000 n 
+0000020306 00000 n 
+0000020433 00000 n 
+0000020560 00000 n 
+0000020687 00000 n 
+0000020814 00000 n 
+0000020941 00000 n 
+0000021068 00000 n 
+0000021196 00000 n 
+0000021324 00000 n 
 trailer << /Size 22 /Root 1 0 R >>
 startxref
-20702
+21452
 %%EOF

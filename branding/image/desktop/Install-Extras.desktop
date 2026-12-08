@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Install Extras
-Comment=Download the large Beta 2 applications
+Comment=Download the large applications
 Exec=cyberdeck-extras-gui
 Icon=system-software-install
 Terminal=false

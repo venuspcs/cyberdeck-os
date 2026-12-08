@@ -1,4 +1,4 @@
-# What's new in Release Candidate 2
+# What's new in Version 1.0
 
 Real hardware: UNTESTED. Everything in this chapter was built and checked in CI, and some of it in a virtual machine only. Report what works and what does not on GitHub issues.
 
@@ -40,6 +40,18 @@ Project Nomad Setup now installs every Nomad app for you except Vaultwarden (ins
 
 If an installer ever left ~/.local/share/applications owned by root (menu entries you could not change), it is fixed at every boot and after Install Extras.
 
-## Upgrading from RC1.2
+## Browser
 
-Download rc2-inplace.sh and rc2-inplace.sh.sha256 from the RC2 release, check it with sha256sum -c rc2-inplace.sh.sha256, preview it with bash rc2-inplace.sh --dry-run, then run sudo bash rc2-inplace.sh. It never reboots and does not change the kernel or boot loader.
+Google Chrome is the default web browser. Brave stays installed, so you can switch back to it in System Settings > Default Applications. Chrome comes from Google's own download, not from inside the ISO, so it installs about two minutes after the first time you are online. Until then, links open in Brave. A live USB session forgets Chrome when you power off, so it downloads again on the next live boot.
+
+## Install All Suggested Apps
+
+In Install Extras, the row "Install All Suggested Apps" ticks the whole suggested list. It shows every app by name, with the count, before anything installs, and Back returns you to the checklist.
+
+## Look and feel
+
+The boot menu, boot and shutdown screens, login screen, lock screen and wallpaper share the circuit picture, with Cyberdeck OS Light and Dark colour schemes. The installer shows the Cyberdeck OS circuit splash.
+
+## Installing Version 1.0
+
+Version 1.0 is installed from the ISO (Full or Lite). It is not an upgrade script for older test builds.

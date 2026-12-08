@@ -1,6 +1,6 @@
 # Cyberdeck OS How-To guide
 
-**Status: written for Release Candidate 2 (chapter "What's new in Release Candidate 2" has the RC2 changes).** The chapters below match this image. They are not a substitute for the specification.
+**Status: written for Version 1.0 (chapter "What's new in Version 1.0" lists the changes).** The chapters below match this image. They are not a substitute for the specification.
 
 This guide ships on the desktop as a PDF and an ODT file. Okular opens the PDF.
 
