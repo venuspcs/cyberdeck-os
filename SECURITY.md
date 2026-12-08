@@ -8,7 +8,7 @@ Cyberdeck OS publishes AMD64 pre-releases. Fixes are best-effort on the current 
 | Alpha 3 (Hatchet), [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3) | Public pre-release. The files stay up until Beta 3 ships |
 | Beta 2 (Harrow) | No public ISO |
 | Beta 3 (Scythe), planned `v0.6.0-beta3` | In progress. No ISO yet |
-| AIME `aime-v*` | Separate from the OS ISO. Latest published tag is [aime-v1.0.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.2) |
+| AIME `aime-v*` | Separate from the OS ISO. The latest published AIME release is [aime-v1.2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0) |
 
 ## Reporting a vulnerability
 
