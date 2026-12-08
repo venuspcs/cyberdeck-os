@@ -2,6 +2,20 @@
 
 Notes for published images and work toward the next one.
 
+## Version 1.0 (v1.0.0)
+
+Published 8 December 2026 for AMD64, Full and Lite. No codename. Both ISOs were built on the maintainer's machine from tag `v1.0.0`. Full is installed and running on the maintainer's desktop (RTX 3060 Ti); other hardware is untested.
+
+- Every user-visible label says Version 1.0 (os-release `VERSION_ID=1.0`, About This System, Calamares, GRUB and live boot menus, Plymouth, SDDM, issue and motd, manual).
+- Google Chrome is the default browser on both editions; Brave stays installed as the fallback.
+- Circuit theme on GRUB, Plymouth, the live boot menu, SDDM, the lock screen and the installer slideshow.
+- Built in since Release Candidate 1.2: the Cyberdeck OS Control Panel, the "I came from Windows" picker, Convert to MP4, adjustable night-vision mode (levels 1-5, tray moon, Control Panel slider), the Waydroid, GPSBabel and SDRplay helpers, Java 25 for Ghidra, and VS Code.
+- Install Extras: the preset row is "Install All Suggested Apps" (it shows the full list first), AIME installs per user and is offered as an update when a newer release is out, and downloads during the ISO build retry on network resets.
+- Audio: the Lite ISO adds `pulseaudio-utils` and `libcanberra-pulse` (AIME voice and the KDE sound test). Full does not have them yet: `sudo apt install pulseaudio-utils libcanberra-pulse`. Some desktops default to the S/PDIF output; pick HDMI or headphones in Sound settings. Version 1.1 will pick a connected output.
+- Files: `Cyberdeck-OS-1.0-full.iso` (7,779,889,152 bytes, four parts) and `Cyberdeck-OS-1.0-lite.iso` (2,715,615,232 bytes, two parts).
+  - Full SHA256: `f7d9accd8b8d9cfa2d3764729ebe24ba18a61fbcb2bb85e698438beefddf06c0`
+  - Lite SHA256: `a25b022d92dd502048276f1450da048e74bbb948b1a5a979a22819ae14e7390f`
+
 ## Release Candidate 1 (v0.7.0-rc1), Homestead
 
 Private AMD64 test build (Full and Lite). Not published. Built and checked in CI only; not tested on real hardware. ARM64 and Raspberry Pi images are deferred until AMD64 reaches Version 1.0.0.

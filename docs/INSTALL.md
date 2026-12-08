@@ -1,10 +1,12 @@
 # Install Cyberdeck OS
 
-Cyberdeck OS is a Debian 13 live system for 64-bit PCs (AMD64). The image file is one hybrid ISO, `cyberdeck-os-amd64-lite.hybrid.iso`. It boots on UEFI and on legacy BIOS, and it can install to a disk with Calamares. The desktop icon is **Install Cyberdeck OS**.
+Cyberdeck OS is a Debian 13 live system for 64-bit PCs (AMD64). Version 1.0 has two hybrid ISOs, `Cyberdeck-OS-1.0-full.iso` and `Cyberdeck-OS-1.0-lite.iso`. They boot on UEFI and on legacy BIOS, and it can install to a disk with Calamares. The desktop icon is **Install Cyberdeck OS**.
 
-**Cyberdeck OS V1 (Coming 12/8/2026).** Until then, the latest public download is Release Candidate 1.2 (Homestead), the previous release candidate, pre-release tag [`v0.7.0-rc1.2`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). It has two images, **Full** (about 7.2 GB joined) and **Lite** (about 2.1 GB joined). [Beta 3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2) stays available as the previous pre-release. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Beta 1 (Plow) stays at `v0.4.0-beta1` and Alpha 3 (Hatchet) at `v0.3.0-alpha3`. The commands below use the Lite file names. For Full, replace `lite` with `full`. Full has four parts (`part-aa` to `part-ad`). Lite for RC1.2 has two (`part-aa` and `part-ab`).
+**Cyberdeck OS 1.0 is out.** The latest download is [Version 1.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0), tag [`v1.0.0`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0), published 8 December 2026. It has two images, **Full** (about 7.8 GB joined) and **Lite** (about 2.7 GB joined). Both ISOs were built on the maintainer's machine. Full is installed and running on the maintainer's desktop (RTX 3060 Ti); other hardware is untested. [Release Candidate 1.2 (Homestead)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) stays available as the previous release candidate.
 
-GitHub Release files are limited to 2 GB, so both images are split. Full is `cyberdeck-os-amd64-full.hybrid.iso.part-aa` to `part-ad`. Lite is `cyberdeck-os-amd64-lite.hybrid.iso.part-aa` and `part-ab`. `SHA256SUMS` covers each part and both joined ISOs. The joined Lite ISO hash is `1176300f80a3cb62cfc92c86efc628709040b60e53d49006766211c2dc99a381`. The joined Full ISO hash is `fac9ad4eda20107f71cdafc4324f57bc1d398328ee2a6c9eb64f6ad2e378c491`. Check the parts you downloaded, then join them, then run `sha256sum -c --ignore-missing SHA256SUMS`.
+The Lite ISO adds `pulseaudio-utils` and `libcanberra-pulse` so AIME's voice and the KDE sound test work. Full does not have them yet; on Full run `sudo apt install pulseaudio-utils libcanberra-pulse` if AIME's voice is silent.
+
+GitHub Release files are limited to 2 GB, so both images are split. Full is `Cyberdeck-OS-1.0-full.iso.part-aa` to `part-ad`. Lite is `Cyberdeck-OS-1.0-lite.iso.part-aa` and `part-ab`. `SHA256SUMS` covers each part and both joined ISOs. The joined Lite ISO hash is `a25b022d92dd502048276f1450da048e74bbb948b1a5a979a22819ae14e7390f`. The joined Full ISO hash is `f7d9accd8b8d9cfa2d3764729ebe24ba18a61fbcb2bb85e698438beefddf06c0`. Check the parts you downloaded, then join them, then run `sha256sum -c --ignore-missing SHA256SUMS`.
 
 Use a USB drive of **16 GB or larger** for Full, and **4 GB or larger** for Lite. Writing the USB erases that drive.
 
@@ -32,21 +34,21 @@ Check the hash before you write the USB. If it does not match, download again. D
 
 Open [the Releases page](https://github.com/venuspcs/cyberdeck-os/releases).
 
-Alpha 3 is published there as a pre-release, tag `v0.3.0-alpha3`. Download every `part-*` file and `SHA256SUMS`. The build writes `cyberdeck-os-amd64-lite.hybrid.iso`; the release splits that file because GitHub allows 2 GB per asset.
+Version 1.0 is published there, tag `v1.0.0`. Download every `part-*` file and `SHA256SUMS`. The 1.0 build writes `Cyberdeck-OS-1.0-full.iso` and `Cyberdeck-OS-1.0-lite.iso`; the release splits both because GitHub allows 2 GB per asset.
 
 Join the parts before you check the ISO hash or write the USB.
 
 Linux:
 
 ```sh
-cat cyberdeck-os-amd64-lite.hybrid.iso.part-* > cyberdeck-os-amd64-lite.hybrid.iso
+cat Cyberdeck-OS-1.0-lite.iso.part-* > Cyberdeck-OS-1.0-lite.iso
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 Windows Command Prompt, in the folder that contains the parts:
 
 ```bat
-copy /b cyberdeck-os-amd64-lite.hybrid.iso.part-aa+cyberdeck-os-amd64-lite.hybrid.iso.part-ab cyberdeck-os-amd64-lite.hybrid.iso
+copy /b Cyberdeck-OS-1.0-lite.iso.part-aa+Cyberdeck-OS-1.0-lite.iso.part-ab Cyberdeck-OS-1.0-lite.iso
 ```
 
 Add further `+part-ac` names if the release has more than two parts. Then compare `Get-FileHash` with the ISO line in `SHA256SUMS`. Also check each part's own line in `SHA256SUMS` before joining if a download was interrupted.
@@ -75,7 +77,7 @@ The ISO is a single file. The only archive around it is that artifact zip.
 Extract the zip first (see below), then open PowerShell in the folder that contains both files. The hash must match the first field in `SHA256SUMS`. Letter case does not matter.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-lite.hybrid.iso
+Get-FileHash -Algorithm SHA256 .\Cyberdeck-OS-1.0-lite.iso
 Get-Content .\SHA256SUMS
 ```
 
@@ -83,7 +85,7 @@ Or let PowerShell compare them:
 
 ```powershell
 $expected = (Get-Content -Raw .\SHA256SUMS).Trim().Split(" ", [System.StringSplitOptions]::RemoveEmptyEntries)[0].ToLower()
-$actual = (Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-lite.hybrid.iso).Hash.ToLower()
+$actual = (Get-FileHash -Algorithm SHA256 .\Cyberdeck-OS-1.0-lite.iso).Hash.ToLower()
 if ($actual -eq $expected) { "MATCH" } else { "NOT A MATCH" }
 ```
 
@@ -100,7 +102,7 @@ shasum -a 256 -c SHA256SUMS
 You want a line ending in `OK`. To print the hash yourself:
 
 ```sh
-shasum -a 256 cyberdeck-os-amd64-lite.hybrid.iso
+shasum -a 256 Cyberdeck-OS-1.0-lite.iso
 ```
 
 Compare that hash with the hash in `SHA256SUMS`.
@@ -116,7 +118,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 A good file prints:
 
 ```text
-cyberdeck-os-amd64-lite.hybrid.iso: OK
+Cyberdeck-OS-1.0-lite.iso: OK
 ```
 
 ## 2. Unzip the download
@@ -149,7 +151,7 @@ If a later `` `<version>` `` release is split, that page lists the real part nam
 Windows Command Prompt, with the parts in one folder:
 
 ```bat
-copy /b <first-part>+<second-part>+<third-part> cyberdeck-os-amd64-lite.hybrid.iso
+copy /b <first-part>+<second-part>+<third-part> Cyberdeck-OS-1.0-lite.iso
 ```
 
 7-Zip on Windows, macOS, or Linux: put every part in the same folder, right-click the **first** part, and extract. Or:
@@ -161,7 +163,7 @@ copy /b <first-part>+<second-part>+<third-part> cyberdeck-os-amd64-lite.hybrid.i
 Linux and macOS can also concatenate parts that were split as raw pieces:
 
 ```sh
-cat <first-part> <second-part> <third-part> > cyberdeck-os-amd64-lite.hybrid.iso
+cat <first-part> <second-part> <third-part> > Cyberdeck-OS-1.0-lite.iso
 ```
 
 Then check `SHA256SUMS` against the joined ISO before you write the USB.
@@ -176,7 +178,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 
 1. Download Rufus from [rufus.ie](https://rufus.ie/) and start it.
 2. **Device:** your USB drive.
-3. **Boot selection:** `cyberdeck-os-amd64-lite.hybrid.iso`.
+3. **Boot selection:** `Cyberdeck-OS-1.0-lite.iso`.
 4. When Rufus asks how to write the image, choose **DD Image mode**.
 5. In DD Image mode, Rufus copies the hybrid image unchanged. The **Partition scheme** box does not change the result. That image already boots UEFI and legacy BIOS.
 6. If you stay in **ISO Image mode** instead, the partition scheme does matter: **GPT** for UEFI, **MBR** for legacy BIOS/CSM. Prefer DD Image mode for this ISO.
@@ -193,7 +195,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 
 1. Download Ventoy from [ventoy.net](https://www.ventoy.net/).
 2. Install Ventoy onto the USB. That step erases the drive. Install the UEFI option, the BIOS option, or both, to match the computers you boot.
-3. When the install finishes, copy `cyberdeck-os-amd64-lite.hybrid.iso` onto the large Ventoy data partition, like any other file. You can copy other ISOs beside it.
+3. When the install finishes, copy `Cyberdeck-OS-1.0-lite.iso` onto the large Ventoy data partition, like any other file. You can copy other ISOs beside it.
 4. Boot the USB and pick Cyberdeck OS from the Ventoy menu.
 
 ### Linux `dd`
@@ -215,7 +217,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 4. Write the whole disk (`sdb`), not a partition (`sdb1`). Replace `sdX` with the name you read from `lsblk`:
 
    ```sh
-   sudo dd if=cyberdeck-os-amd64-lite.hybrid.iso of=/dev/sdX bs=4M status=progress conv=fsync
+   sudo dd if=Cyberdeck-OS-1.0-lite.iso of=/dev/sdX bs=4M status=progress conv=fsync
    sudo sync
    ```
 
@@ -239,7 +241,7 @@ Use the `.hybrid.iso` file, after the checksum matches.
 4. Write to the raw device `rdiskN` (faster than `diskN`):
 
    ```sh
-   sudo dd if=cyberdeck-os-amd64-lite.hybrid.iso of=/dev/rdiskN bs=4m
+   sudo dd if=Cyberdeck-OS-1.0-lite.iso of=/dev/rdiskN bs=4m
    ```
 
 5. When `dd` finishes:
