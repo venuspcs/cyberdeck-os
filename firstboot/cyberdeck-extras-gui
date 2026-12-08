@@ -164,6 +164,55 @@ K
 	done
 	# Installed Artex/GnuCash are not ticked by default; uninstalled they are.
 	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --list | grep -q '^gnucash	.*	on$' && { echo "installed GnuCash is ticked by default" >&2; exit 1; }
+	# Preset confirmation: preset row label says so; OK on a ticked preset opens a second window
+	# listing the apps by name with the count and Install / Back; Back returns to the checklist
+	# with the preset still ticked; Install starts the install with the resolved list.
+	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --list >/dev/null
+	cat > "${t}/bin/kdialog" <<'K'
+#!/bin/sh
+mode=other
+for a in "$@"; do case "$a" in --checklist) mode=checklist ;; --yesno) mode=yesno ;; esac; done
+if [ "$mode" = checklist ]; then
+	n=$(cat "${KD_DIR}/cn" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${KD_DIR}/cn"
+	while [ $# -gt 0 ]; do
+		[ "$1" = everything-in-full ] && printf 'checklist%s preset-state=%s label=%s\n' "$n" "$3" "$2" >> "${KD_DIR}/log"
+		shift
+	done
+	echo everything-in-full
+	exit 0
+fi
+if [ "$mode" = yesno ]; then
+	n=$(cat "${KD_DIR}/yn" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${KD_DIR}/yn"
+	printf '%s\n' "$*" > "${KD_DIR}/yesno$n"
+	[ "$n" = 1 ] && exit 1   # Back
+	exit 0                   # Install
+fi
+exit 0
+K
+	printf '#!/bin/sh\necho "konsole $*" >> "${KD_DIR}/log"\n' > "${t}/bin/konsole"
+	printf '#!/bin/sh\necho "pkexec $*" >> "${KD_DIR}/log"\n' > "${t}/bin/pkexec"
+	chmod 755 "${t}/bin/kdialog" "${t}/bin/konsole" "${t}/bin/pkexec"
+	mkdir -p "${t}/kd2"
+	PATH="${t}/bin:${PATH}" KD_DIR="${t}/kd2" CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" </dev/null >/dev/null 2>&1 || { echo "preset confirmation flow failed" >&2; exit 1; }
+	grep -q 'checklist1 preset-state=off label=★ Everything in Full (shows the full list before installing)' "${t}/kd2/log" || { echo "preset row label does not say it shows the full list" >&2; cat "${t}/kd2/log" >&2; exit 1; }
+	grep -q 'checklist2 preset-state=on ' "${t}/kd2/log" || { echo "Back did not return to the checklist with the preset ticked" >&2; exit 1; }
+	[ -f "${t}/kd2/yesno2" ] || { echo "no confirmation window after the second OK" >&2; exit 1; }
+	grep -q -- '--yes-label Install --no-label Back' "${t}/kd2/yesno1" || { echo "confirmation window lacks Install / Back" >&2; exit 1; }
+	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --preset-selection > "${t}/preset"
+	_want_n=$(grep -c . "${t}/preset")
+	grep -q "will install ${_want_n} apps:" "${t}/kd2/yesno1" || { echo "confirmation window count is not ${_want_n}" >&2; exit 1; }
+	while read -r id; do
+		_nm=$(CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" sh -c ". '${root}/firstboot/cyberdeck-catalog.sh'; cyberdeck_catalog_field '$id' label")
+		grep -qF ". ${_nm}" "${t}/kd2/yesno1" || { echo "confirmation window does not list ${id} (${_nm})" >&2; exit 1; }
+	done < "${t}/preset"
+	grep -q '^konsole .*--install-terminal' "${t}/kd2/log" || grep -q '^pkexec ' "${t}/kd2/log" || { echo "Install did not start the install step" >&2; exit 1; }
+	_started=$(grep -E '^(konsole|pkexec) ' "${t}/kd2/log" | head -1)
+	for id in artex gnucash gimp nomad everything-in-full; do
+		case " ${_started} " in *" ${id} "*) echo "install step got ${id}, which must not be installed" >&2; exit 1 ;; esac
+	done
+	for id in $(cat "${t}/preset"); do
+		case " ${_started} " in *" ${id} "*) ;; *) echo "install step is missing ${id}" >&2; exit 1 ;; esac
+	done
 	rm -rf "${t}"
 	echo "extras gui self-test passed"
 	exit 0
@@ -257,35 +306,113 @@ if [ ! -f "${catalog}" ]; then
 	kdialog --error "The Install Extras list is missing (${catalog})." --title "Install Extras" || true
 	exit 1
 fi
-list_file=$(mktemp)
-gui_rows > "${list_file}"
-set --
-while IFS=$(printf '\t') read -r tag shown state; do
-	set -- "$@" "${tag}" "${shown}" "${state}"
-done < "${list_file}"
-rm -f "${list_file}"
-if [ $# -le 6 ]; then
-	kdialog --error "The Install Extras list is empty." --title "Install Extras" || true
-	exit 1
-fi
-# --separate-output gives one bare name per line. Without it kdialog
-# quotes each name and the installer finds no catalog entry.
-# "--" ends kdialog's options, so no item can be read as an option. If kdialog still fails,
-# say so instead of closing silently.
-err=$(mktemp)
-picked=$(kdialog --separate-output --title "Install Extras" --checklist "${prompt}" -- "$@" 2>"${err}")
-rc=$?
-if [ "${rc}" -ne 0 ]; then
-	if [ -s "${err}" ]; then
-		cat "${err}" >&2
-		kdialog --error "Install Extras could not open its list.
+# Preset rows (bundles such as "Everything in Full"): kdialog cannot tick the other rows when a
+# preset is ticked, so after OK a second window lists what the preset will install, with
+# Install / Back. Back returns to the checklist with the same ticks.
+is_preset_row() {
+	case "$(cyberdeck_catalog_field "$1" method 2>/dev/null || true)" in bundle|preset) return 0 ;; esac
+	return 1
+}
+
+preset_label_note=" (shows the full list before installing)"
+
+# Plain display name of an app for the confirmation list.
+app_display_name() {
+	_n=$(cyberdeck_catalog_field "$1" label 2>/dev/null || true)
+	[ -n "${_n}" ] || _n=$1
+	printf '%s' "${_n}"
+}
+
+# Text of the confirmation window for the resolved list (one id per line on stdin).
+confirm_text() {
+	_ids=$(cat)
+	_n=0
+	_lines=""
+	for _id in ${_ids}; do
+		_n=$((_n + 1))
+		_lines="${_lines}
+  ${_n}. $(app_display_name "${_id}")"
+	done
+	if [ "${_n}" -eq 1 ]; then _word=app; else _word=apps; fi
+	printf '%s will install %s %s:%s\n\nNothing is installed until you choose Install.' "${preset_name}" "${_n}" "${_word}" "${_lines}"
+}
+
+# Rows for the checklist. $1 = file with tags that were ticked last time (Back), or empty.
+checklist_rows() {
+	gui_rows | while IFS=$(printf '\t') read -r _tag _shown _state; do
+		if is_preset_row "${_tag}"; then
+			case "${_shown}" in *"${preset_label_note}"*) ;; *) _shown="${_shown}${preset_label_note}" ;; esac
+		fi
+		if [ -n "${1:-}" ] && [ -f "$1" ]; then
+			case "${_tag}" in
+				__sep*) ;;
+				*) if grep -qx -- "${_tag}" "$1"; then _state=on; else _state=off; fi ;;
+			esac
+		fi
+		printf '%s\t%s\t%s\n' "${_tag}" "${_shown}" "${_state}"
+	done
+}
+
+back_file=""
+while :; do
+	list_file=$(mktemp)
+	checklist_rows "${back_file}" > "${list_file}"
+	set --
+	while IFS=$(printf '\t') read -r tag shown state; do
+		set -- "$@" "${tag}" "${shown}" "${state}"
+	done < "${list_file}"
+	rm -f "${list_file}"
+	if [ $# -le 6 ]; then
+		kdialog --error "The Install Extras list is empty." --title "Install Extras" || true
+		exit 1
+	fi
+	# --separate-output gives one bare name per line. Without it kdialog
+	# quotes each name and the installer finds no catalog entry.
+	# "--" ends kdialog's options, so no item can be read as an option. If kdialog still fails,
+	# say so instead of closing silently.
+	err=$(mktemp)
+	raw=$(kdialog --separate-output --title "Install Extras" --checklist "${prompt}" -- "$@" 2>"${err}")
+	rc=$?
+	if [ "${rc}" -ne 0 ]; then
+		if [ -s "${err}" ]; then
+			cat "${err}" >&2
+			kdialog --error "Install Extras could not open its list.
 
 $(cat "${err}")" --title "Install Extras" || true
+		fi
+		rm -f "${err}"
+		[ -n "${back_file}" ] && rm -f "${back_file}"
+		exit 0   # cancelled (no error text), or reported above
 	fi
 	rm -f "${err}"
-	exit 0   # cancelled (no error text), or reported above
-fi
-rm -f "${err}"
+	raw=$(printf '%s\n' "${raw}" | drop_separators)
+	preset_name=""
+	for _t in ${raw}; do
+		if is_preset_row "${_t}"; then
+			preset_name=$(cyberdeck_catalog_field "${_t}" label 2>/dev/null || printf '%s' "${_t}")
+			break
+		fi
+	done
+	if [ -n "${preset_name}" ]; then
+		resolved=$(printf '%s\n' "${raw}" | resolve_picks)
+		if [ -z "${resolved}" ]; then
+			kdialog --msgbox "Every app that ${preset_name} would install is already installed. Nothing to do." --title "Install Extras" || true
+			[ -n "${back_file}" ] && rm -f "${back_file}"
+			exit 0
+		fi
+		text=$(printf '%s\n' "${resolved}" | confirm_text)
+		if kdialog --yesno "${text}" --title "Install Extras" --yes-label "Install" --no-label "Back" -- 2>/dev/null; then
+			break
+		fi
+		# Back: show the checklist again with the same ticks.
+		[ -n "${back_file}" ] || back_file=$(mktemp)
+		printf '%s\n' "${raw}" > "${back_file}"
+		continue
+	fi
+	break
+done
+[ -n "${back_file}" ] && rm -f "${back_file}"
+picked=${raw}
 picked=$(printf '%s\n' "${picked}" | drop_separators | resolve_picks)
 list=""
 ack=""
