@@ -1,6 +1,6 @@
 # Cyberdeck OS specification
 
-**Status: public pre-release on AMD64.** The published pre-release is Release Candidate 1.2 (Homestead), [`v0.7.0-rc1.2`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). Beta 3.2, `v0.6.2-beta3.2`, stays available as the previous pre-release. Beta 3 (Scythe), `v0.6.0-beta3`, stays available as the previous stable beta. See the [README](../README.md) and [ROADMAP](ROADMAP.md).
+**Status: Cyberdeck OS V1 (Coming 12/8/2026).** The latest public download is Release Candidate 1.2 (Homestead), the previous release candidate, [`v0.7.0-rc1.2`](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). Beta 3.2, `v0.6.2-beta3.2`, stays available as the previous pre-release. Beta 3 (Scythe), `v0.6.0-beta3`, stays available as the previous stable beta. See the [README](../README.md) and [ROADMAP](ROADMAP.md).
 
 The product requirements in this document are the locked baseline for the first images. The implementer notes at the end list build choices that are still open. Those notes do not replace the requirements above them. The AMD64 live-build configuration lives under `build/amd64/`. Other architectures are still only reserved directories.
 
@@ -282,7 +282,7 @@ The guide is an outline plus chapter stubs in [docs/guide/](guide/README.md). It
 - Each release includes SHA256 checksums.
 - A file larger than 2 GB is also mirrored on SourceForge.
 - GitHub Actions builds the images.
-- A numbered release carries a codename taken from homestead tools. Version 1.0 is **Axe**. The version and the codename are part of the release title and of the OS identity the user can read on the system. Pre-1.0 images use a version number only. Later codenames are chosen when that release is cut and written into the release notes.
+- Alpha, Beta and Release Candidate builds carry a codename taken from homestead tools. Version 1.0 has no codename. Pre-1.0 images use a version number only. Later codenames are chosen when that release is cut and written into the release notes.
 
 No workflow file is committed in the planning pass. A workflow that cannot produce an image would look like a build system that does not exist.
 
