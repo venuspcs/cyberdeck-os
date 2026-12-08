@@ -121,7 +121,16 @@ if [ -d "${B}/look-and-feel/org.cyberdeck.desktop" ]; then
 	cp -a "${B}/look-and-feel/org.cyberdeck.desktop/." "${lnf}/"
 	if [ -d /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents ]; then
 		for sub in splash logout osd; do
+			# Circuit theme: Cyberdeck ships its own splash (circuit background). Keep it.
+			if [ "${sub}" = splash ] && [ -f "${B}/look-and-feel/org.cyberdeck.desktop/contents/splash/Splash.qml" ]; then
+				breeze_busy=/usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents/splash/images/busywidget.svgz
+				if [ -f "${breeze_busy}" ] && [ ! -e "${lnf}/contents/splash/images/busywidget.svgz" ]; then
+					cp "${breeze_busy}" "${lnf}/contents/splash/images/busywidget.svgz"
+				fi
+				continue
+			fi
 			if [ -d "/usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents/${sub}" ]; then
+				rm -rf "${lnf}/contents/${sub}"
 				ln -sfn "../../org.kde.breeze.desktop/contents/${sub}" "${lnf}/contents/${sub}"
 			fi
 		done

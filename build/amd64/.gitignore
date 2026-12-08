@@ -23,3 +23,4 @@ config/hooks/normal/1*.hook.chroot
 config/hooks/normal/5*.hook.chroot
 config/hooks/normal/8*.hook.chroot
 config/hooks/normal/9*.hook.chroot
+config/includes.binary/

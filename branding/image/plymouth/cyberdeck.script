@@ -1,13 +1,40 @@
-Window.SetBackgroundTopColor(0.10, 0.22, 0.32);
-Window.SetBackgroundBottomColor(0.04, 0.10, 0.14);
+# Circuit background from the veteranprepper.org blog (branding/circuit/). Used for boot
+# and shutdown. The fallback colour is the dark board of that picture (~#01050a).
+Window.SetBackgroundTopColor(0.004, 0.02, 0.04);
+Window.SetBackgroundBottomColor(0.004, 0.02, 0.04);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+
+wallpaper.image = Image("background.png");
+img_w = wallpaper.image.GetWidth();
+img_h = wallpaper.image.GetHeight();
+
+# Cover-scale so the picture fills the screen, then center it.
+scale_w = screen_w / img_w;
+scale_h = screen_h / img_h;
+if (scale_w > scale_h) {
+	scale = scale_w;
+} else {
+	scale = scale_h;
+}
+scaled_w = img_w * scale;
+scaled_h = img_h * scale;
+wallpaper.image = wallpaper.image.Scale(scaled_w, scaled_h);
+wallpaper.sprite = Sprite(wallpaper.image);
+wallpaper.sprite.SetX(screen_w / 2 - scaled_w / 2);
+wallpaper.sprite.SetY(screen_h / 2 - scaled_h / 2);
+wallpaper.sprite.SetZ(-100);
 
 logo.image = Image("logo.png");
 logo.sprite = Sprite(logo.image);
+logo.sprite.SetZ(1);
 logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
 logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 80);
 
 title.image = Image.Text("Cyberdeck OS RC2", 1, 1, 1);
 title.sprite = Sprite(title.image);
+title.sprite.SetZ(1);
 title.sprite.SetX(Window.GetWidth() / 2 - title.image.GetWidth() / 2);
 title.sprite.SetY(Window.GetHeight() / 2 + logo.image.GetHeight() / 2 - 60);
 

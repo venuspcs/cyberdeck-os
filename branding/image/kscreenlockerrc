@@ -6,5 +6,5 @@ Smartcard=false
 WallpaperPlugin=org.kde.image
 
 [Greeter][Wallpaper][org.kde.image][General]
-Image=/usr/share/cyberdeck/branding/wallpapers/daybreak.jpg
+Image=/usr/share/wallpapers/cyberdeck-circuit/contents/images_dark/3840x2160.jpg
 FillMode=2

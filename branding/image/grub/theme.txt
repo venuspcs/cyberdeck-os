@@ -1,6 +1,6 @@
 # Installed-system GRUB theme. The live ISO uses branding/grub-theme.txt.
 desktop-image: "background.png"
-desktop-color: "#102028"
+desktop-color: "#01050a"
 title-text: ""
 title-color: "#ffffff"
 message-color: "#e8eef2"
@@ -26,7 +26,7 @@ terminal-font: "Unifont Regular 16"
     height = 22
     align = "center"
     font = "Unifont Regular 16"
-    color = "#d7e6ee"
+    color = "#e0a85c"
 }
 
 + boot_menu {
@@ -37,9 +37,9 @@ terminal-font: "Unifont Regular 16"
     menu_pixmap_style = "menu_*.png"
     selected_item_pixmap_style = "select_*.png"
     item_font = "Unifont Regular 16"
-    item_color = "#e8eef2"
+    item_color = "#dbe6ec"
     selected_item_font = "Unifont Regular 16"
-    selected_item_color = "#102028"
+    selected_item_color = "#ffffff"
     item_height = 28
     item_padding = 6
     item_spacing = 4
@@ -54,9 +54,9 @@ terminal-font: "Unifont Regular 16"
     width = 64%
     height = 20
     font = "Unifont Regular 16"
-    text_color = "#102028"
-    fg_color = "#d7e6ee"
-    bg_color = "#7d9aa8"
-    border_color = "#d7e6ee"
+    text_color = "#ffffff"
+    fg_color = "#1f6f8b"
+    bg_color = "#0b131b"
+    border_color = "#4fc3dc"
     text = "@TIMEOUT_NOTIFICATION_SHORT@"
 }

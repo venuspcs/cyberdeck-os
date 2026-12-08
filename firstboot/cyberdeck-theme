@@ -12,8 +12,14 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-DAY_WALL = "/usr/share/wallpapers/cyberdeck/daybreak.jpg"
-NIGHT_WALL = "/usr/share/wallpapers/cyberdeck/nightwatch.jpg"
+# Circuit theme: Light circuit by day, Dark circuit at night (the blog circuit background).
+# Daybreak and Nightwatch stay installed as wallpaper choices.
+CIRCUIT = "/usr/share/wallpapers/cyberdeck-circuit/contents"
+DAY_WALL = CIRCUIT + "/images/3840x2160.jpg"
+NIGHT_WALL = CIRCUIT + "/images_dark/3840x2160.jpg"
+LOCK_WALL = NIGHT_WALL
+DAY_SCHEME = "CyberdeckOSLight"
+NIGHT_SCHEME = "CyberdeckOSDark"
 CONF = Path("/etc/cyberdeck/theme.conf")
 
 
@@ -100,7 +106,7 @@ def choice():
     hour, minute, zone = current_clock()
     which = slot(hour, minute, day, night)
     wall = DAY_WALL if which == "day" else NIGHT_WALL
-    scheme = "BreezeLight" if which == "day" else "BreezeDark"
+    scheme = DAY_SCHEME if which == "day" else NIGHT_SCHEME
     return which, wall, scheme, hour, minute, zone
 
 
@@ -145,7 +151,10 @@ def theme_decision(scheme, look, applied_scheme, seen_look, auto, clock_which):
     if auto not in ("on", "off"):
         auto = "on"
     look_became_dark = is_dark_name(look) and look != seen_look
-    scheme_became_dark = is_dark_name(scheme) and scheme != applied_scheme
+    # The daemon's own night schemes are not a user choice: CyberdeckOSDark now, and
+    # BreezeDark from before the circuit theme (an upgrade leaves BreezeDark in place).
+    own_night = scheme == "BreezeDark" and applied_scheme == "BreezeDark"
+    scheme_became_dark = is_dark_name(scheme) and scheme != applied_scheme and not own_night
     if look_became_dark or scheme_became_dark:
         return {
             "auto": "off",
@@ -167,7 +176,7 @@ def theme_decision(scheme, look, applied_scheme, seen_look, auto, clock_which):
             "seen_look": look,
         }
     wall = DAY_WALL if clock_which == "day" else NIGHT_WALL
-    applied = "BreezeLight" if clock_which == "day" else "BreezeDark"
+    applied = DAY_SCHEME if clock_which == "day" else NIGHT_SCHEME
     return {
         "auto": "on",
         "apply_scheme": applied,
@@ -309,7 +318,9 @@ def apply_desktop(wall, scheme):
         subprocess.run(["plasma-apply-colorscheme", scheme], check=False)
     if not wall:
         return
-    apply_lock_wallpaper(config_home() / ".config" / "kscreenlockerrc", wall)
+    # Circuit theme: the lock screen (white clock and password text) always uses the Dark
+    # circuit picture, also by day when the desktop is Light.
+    apply_lock_wallpaper(config_home() / ".config" / "kscreenlockerrc", LOCK_WALL)
     apply_lock_and_browser(wall)
 
 

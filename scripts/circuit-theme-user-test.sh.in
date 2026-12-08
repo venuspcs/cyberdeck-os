@@ -1,0 +1,232 @@
+#!/bin/bash
+# Cyberdeck OS circuit theme: user-level test (before RC3). No sudo needed.
+# Real hardware: UNTESTED until it is confirmed on a real machine.
+#
+#   bash rc2-circuit-theme-user-test.sh             apply for YOUR desktop user (safe to run again)
+#   bash rc2-circuit-theme-user-test.sh --dry-run   show what it would change; changes nothing
+#   bash rc2-circuit-theme-user-test.sh --revert    put your previous settings back
+#
+# What it changes, only in your home folder:
+#   Wallpapers      ~/.local/share/wallpapers/cyberdeck-circuit/  ("Cyberdeck Circuit", Light + Dark)
+#   Colours         ~/.local/share/color-schemes/CyberdeckOSLight.colors and CyberdeckOSDark.colors
+#   Splash          ~/.local/share/plasma/look-and-feel/org.cyberdeck.desktop/  (Dark circuit + logo),
+#                   and ~/.config/ksplashrc Theme=org.cyberdeck.desktop
+#   Lock screen     your ~/.config/kscreenlockerrc -> Dark circuit
+#   Desktop         Light circuit + Cyberdeck OS Light by day, Dark circuit + Cyberdeck OS Dark at night
+#   Day/night       the running cyberdeck-theme --watch (root's /usr/bin copy, old wallpapers) is
+#                   paused for your user and replaced by a user copy that uses the circuit theme.
+#                   Nothing in /usr is changed. Log out and back in to start the system copy again.
+# Your originals are saved in ~/.local/share/cyberdeck-circuit-test/backup/ for --revert.
+#
+# Needs sudo (system-wide; RC3 ships them, so this script only lists them):
+#   GRUB boot menu, Plymouth boot/shutdown splash, SDDM login screen, and the system lock default.
+# The window closes by itself when it works; on a problem it waits for Enter.
+set -u
+export PATH=/usr/bin:/bin:${PATH}
+
+MODE=apply
+for arg in "$@"; do
+	case "${arg}" in
+		--dry-run|-n) MODE=dry ;;
+		--revert|--undo) MODE=revert ;;
+		--help|-h) awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"; exit 0 ;;
+		*) echo "Unknown option: ${arg} (see --help)" >&2; exit 2 ;;
+	esac
+done
+if [ "$(id -u)" -eq 0 ] && [ -z "${CYBERDECK_CIRCUIT_ALLOW_ROOT:-}" ]; then
+	echo "This is the user-level test: run it as your normal desktop user, without sudo." >&2
+	exit 1
+fi
+
+DATA=${XDG_DATA_HOME:-${HOME}/.local/share}
+CONF=${XDG_CONFIG_HOME:-${HOME}/.config}
+BASE=${DATA}/cyberdeck-circuit-test
+BACKUP=${BASE}/backup
+WALL_PKG=${DATA}/wallpapers/cyberdeck-circuit
+LNF=${DATA}/plasma/look-and-feel/org.cyberdeck.desktop
+LIGHT_WALL=${WALL_PKG}/contents/images/3840x2160.jpg
+DARK_WALL=${WALL_PKG}/contents/images_dark/3840x2160.jpg
+
+note() { echo "  - $*"; }
+plan() { echo "  would: $*"; }
+step() { echo; echo "==== $* ===="; }
+WARNED=0
+warn() { echo "  ! $*"; WARNED=1; }
+die() {
+	echo; echo "STOPPED: $*" >&2
+	if [ -t 0 ] && [ -z "${CYBERDECK_NO_HOLD:-}" ]; then printf '\nPress Enter to close this window. '; read -r _ || true; fi
+	exit 1
+}
+NOSESSION=0
+if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then NOSESSION=1; fi
+
+save_orig() {   # save a home file/dir once, before the first change (rel to HOME)
+	rel=$1
+	[ "${MODE}" = dry ] && return 0
+	mkdir -p "${BACKUP}/files"
+	if [ -e "${BACKUP}/files/${rel}" ] || [ -L "${BACKUP}/files/${rel}" ] || grep -qxF "${rel}" "${BACKUP}/added" 2>/dev/null; then return 0; fi
+	if [ -e "${HOME}/${rel}" ] || [ -L "${HOME}/${rel}" ]; then
+		mkdir -p "$(dirname "${BACKUP}/files/${rel}")"; cp -a "${HOME}/${rel}" "${BACKUP}/files/${rel}"
+	else
+		echo "${rel}" >> "${BACKUP}/added"
+	fi
+}
+put_dir() {   # put_dir <payload-rel-dir> <dest-abs-dir>
+	src=${PAY}/$1; dest=$2; rel=${dest#"${HOME}"/}
+	[ -d "${src}" ] || die "payload is missing $1"
+	if [ -d "${dest}" ] && [ ! -L "${dest}" ] && diff -rq "${src}" "${dest}" >/dev/null 2>&1; then return 0; fi
+	if [ "${MODE}" = dry ]; then plan "install ~/${rel}/"; return 0; fi
+	save_orig "${rel}"
+	rm -rf "${dest}"; mkdir -p "${dest}"
+	cp -a "${src}/." "${dest}/" || die "could not write ~/${rel}"
+	chmod -R u=rwX,go=rX "${dest}"
+}
+put_file() {   # put_file <payload-rel> <dest-abs> [mode]
+	src=${PAY}/$1; dest=$2; rel=${dest#"${HOME}"/}
+	[ -f "${src}" ] || die "payload is missing $1"
+	if [ -f "${dest}" ] && cmp -s "${src}" "${dest}"; then return 0; fi
+	if [ "${MODE}" = dry ]; then plan "install ~/${rel}"; return 0; fi
+	save_orig "${rel}"
+	install -D -m "${3:-0644}" "${src}" "${dest}" || die "could not write ~/${rel}"
+}
+cfg_get() { kreadconfig6 --file "$1" --group "$2" ${3:+--group "$3"} ${4:+--group "$4"} --key "$5" 2>/dev/null; }
+
+start_user_daemon() {
+	[ "${NOSESSION}" = 0 ] || return 0
+	pkill -u "$(id -u)" -f '/usr/bin/cyberdeck-theme --watch' 2>/dev/null || true
+	pkill -u "$(id -u)" -f "${BASE}/cyberdeck-theme --watch" 2>/dev/null || true
+	sleep 1
+	"${BASE}/cyberdeck-theme" >/dev/null 2>&1 || true
+	setsid -f "${BASE}/cyberdeck-theme" --watch >/dev/null 2>&1 < /dev/null || true
+}
+
+sudo_list() {
+	step "Needs sudo (not changed by this script; RC3 ships all of these)"
+	echo "  1. GRUB boot menu:   /usr/share/grub/themes/cyberdeck/ (Dark circuit, blue menu), then:  sudo update-grub"
+	echo "  2. Plymouth boot and shutdown splash:  /usr/share/plymouth/themes/cyberdeck/ (+ background.png),"
+	echo "     then:  sudo update-initramfs -u -k all    (Lite has no Plymouth installed, so no boot splash there)"
+	echo "  3. SDDM login screen:  background= in /usr/share/sddm/themes/breeze/theme.conf and theme.conf.user"
+	echo "     -> /usr/share/wallpapers/cyberdeck-circuit/contents/images_dark/3840x2160.jpg"
+	echo "  4. System lock default:  Image= in /etc/xdg/kscreenlockerrc -> the same Dark circuit picture"
+	echo "     (your own lock screen is already set by this script)"
+	echo "  The system-wide script for these is rc2-circuit-theme-test.sh (sudo), in the same source commit."
+}
+
+# ---- payload ----------------------------------------------------------------------
+PAY=$(mktemp -d); trap 'rm -rf "${PAY}"' EXIT
+sed -n '/^__CYBERDECK_PAYLOAD__$/,$p' "$0" | sed '1d' | base64 -d | tar -xzf - -C "${PAY}" \
+	|| die "the payload inside this script is damaged (download it again and check the sha256)."
+
+echo "Cyberdeck OS circuit theme, user-level test for ${USER:-$(id -un)} on $(hostname), $(date)"
+echo "Real hardware: UNTESTED"
+[ "${MODE}" = dry ] && echo "DRY RUN: nothing will be changed."
+
+# ==================================================================================
+if [ "${MODE}" = revert ]; then
+	[ -d "${BACKUP}" ] || { echo "Nothing to revert: this user-level test was not applied."; exit 0; }
+	step "Put your previous settings back"
+	pkill -u "$(id -u)" -f "${BASE}/cyberdeck-theme --watch" 2>/dev/null || true
+	if [ -f "${BACKUP}/added" ]; then
+		while read -r rel; do [ -n "${rel}" ] || continue; rm -rf -- "${HOME}/${rel}"; note "removed ~/${rel}"; done < "${BACKUP}/added"
+	fi
+	spl=${LNF#"${HOME}"/}
+	for rel in "${spl}" "${WALL_PKG#"${HOME}"/}"; do
+		if [ -e "${BACKUP}/files/${rel}" ] || [ -L "${BACKUP}/files/${rel}" ]; then
+			rm -rf -- "${HOME:?}/${rel}"; cp -a "${BACKUP}/files/${rel}" "${HOME}/${rel}"; note "restored ~/${rel}"
+		fi
+	done
+	if [ -d "${BACKUP}/files" ]; then
+		( cd "${BACKUP}/files" && find . \( -type f -o -type l \) -print ) | sed 's#^\./##' | while read -r rel; do
+			case "${rel}" in "${spl}"|"${spl}"/*|"${WALL_PKG#"${HOME}"/}"|"${WALL_PKG#"${HOME}"/}"/*) continue ;; esac
+			mkdir -p "$(dirname "${HOME}/${rel}")"; rm -f -- "${HOME}/${rel}"
+			cp -a "${BACKUP}/files/${rel}" "${HOME}/${rel}" && note "restored ~/${rel}"
+		done
+	fi
+	if [ -f "${BACKUP}/session-state" ] && [ "${NOSESSION}" = 0 ]; then
+		# shellcheck disable=SC1090
+		. "${BACKUP}/session-state"
+		[ -n "${OLD_SCHEME:-}" ] && plasma-apply-colorscheme "${OLD_SCHEME}" >/dev/null 2>&1 || true
+		[ -n "${OLD_WALL:-}" ] && [ -f "${OLD_WALL}" ] && plasma-apply-wallpaperimage "${OLD_WALL}" >/dev/null 2>&1 || true
+		note "desktop: colour scheme ${OLD_SCHEME:-?}"
+	fi
+	rm -rf -- "${BASE}"
+	# empty folders this test created
+	for d in "${LNF}/contents" "${LNF}" "${DATA}/plasma/look-and-feel" "${DATA}/plasma" "${DATA}/wallpapers" "${DATA}/color-schemes"; do
+		rmdir -- "${d}" 2>/dev/null || true
+	done
+	if [ "${NOSESSION}" = 0 ] && [ -x /usr/bin/cyberdeck-theme ]; then
+		/usr/bin/cyberdeck-theme >/dev/null 2>&1 || true
+		setsid -f /usr/bin/cyberdeck-theme-daemon >/dev/null 2>&1 < /dev/null || true
+		note "the system day/night theme is watching again"
+	fi
+	step "Done"
+	echo "Your previous settings are back. Log out and back in to see the old splash."
+	[ "${WARNED}" = 0 ] || die "finished, but with the warnings above."
+	exit 0
+fi
+
+# ==================================================================================
+step "Wallpapers and colour schemes"
+put_dir wallpapers/cyberdeck-circuit "${WALL_PKG}"
+put_file color-schemes/CyberdeckOSLight.colors "${DATA}/color-schemes/CyberdeckOSLight.colors"
+put_file color-schemes/CyberdeckOSDark.colors "${DATA}/color-schemes/CyberdeckOSDark.colors"
+note "Cyberdeck Circuit (Light + Dark), Cyberdeck OS Light / Dark colour schemes"
+
+step "Splash after login"
+put_dir splash "${LNF}/contents/splash"
+put_file lnf-metadata.json "${LNF}/metadata.json"
+busy=/usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents/splash/images/busywidget.svgz
+if [ "${MODE}" != dry ] && [ -f "${busy}" ] && [ ! -f "${LNF}/contents/splash/images/busywidget.svgz" ]; then
+	cp "${busy}" "${LNF}/contents/splash/images/busywidget.svgz"
+fi
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+	cur=$(cfg_get ksplashrc KSplash "" "" Theme)
+	if [ "${cur}" != org.cyberdeck.desktop ]; then
+		if [ "${MODE}" = dry ]; then plan "set ksplashrc [KSplash] Theme=org.cyberdeck.desktop"
+		else save_orig ".config/ksplashrc"; kwriteconfig6 --file ksplashrc --group KSplash --key Theme org.cyberdeck.desktop; fi
+	fi
+fi
+note "Cyberdeck splash: Dark circuit + logo (next login)"
+
+step "Lock screen"
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+	cur=$(kreadconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image 2>/dev/null)
+	if [ "${cur}" != "${DARK_WALL}" ]; then
+		if [ "${MODE}" = dry ]; then plan "set your lock screen to the Dark circuit"
+		else
+			save_orig ".config/kscreenlockerrc"
+			kwriteconfig6 --file kscreenlockerrc --group Greeter --key WallpaperPlugin org.kde.image
+			kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "${DARK_WALL}"
+		fi
+	fi
+fi
+note "your lock screen: Dark circuit"
+
+step "Day/night theme (user copy)"
+put_file cyberdeck-theme "${BASE}/cyberdeck-theme" 0755
+if [ "${MODE}" = dry ]; then
+	plan "pause the system cyberdeck-theme --watch for your user and start the user copy"
+elif [ "${NOSESSION}" = 1 ]; then
+	note "no desktop session here; run this from a terminal in your desktop to apply it now"
+else
+	if [ ! -f "${BACKUP}/session-state" ]; then
+		old_scheme=$(cfg_get kdeglobals General "" "" ColorScheme)
+		old_wall=$(sed -n 's#^Image=\(file://\)\{0,1\}##p' "${CONF}/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null | head -n 1)
+		printf 'OLD_SCHEME=%q\nOLD_WALL=%q\n' "${old_scheme}" "${old_wall}" > "${BACKUP}/session-state"
+	fi
+	start_user_daemon
+	note "applied for now: Light circuit + Cyberdeck OS Light by day, Dark at night"
+fi
+
+sudo_list
+
+step "Done"
+echo "User-level circuit theme applied. What to check (UNTESTED on real hardware until you confirm):"
+echo "  - Desktop: Light circuit by day, Dark circuit at night, with matching colours."
+echo "  - Lock screen (Meta+L): Dark circuit."
+echo "  - Log out and in: the splash after login is the Dark circuit with the Cyberdeck logo."
+echo "  - Settings > Wallpaper shows \"Cyberdeck Circuit\"; Settings > Colours shows the two schemes."
+echo "Undo: bash $0 --revert"
+[ "${WARNED}" = 0 ] || die "finished, but with the warnings above."
+exit 0
+__CYBERDECK_PAYLOAD__

@@ -371,6 +371,8 @@ install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/shar
 install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/share/kglobalaccel/cyberdeck-nightvision.desktop"
 install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision-tray.desktop" "${I}/etc/xdg/autostart/cyberdeck-nightvision-tray.desktop"
 install -m 0644 "${ROOT}/branding/image/color-schemes/CyberdeckNightVision.colors" "${I}/usr/share/color-schemes/CyberdeckNightVision.colors"
+install -m 0644 "${ROOT}/branding/image/color-schemes/CyberdeckOSLight.colors" "${I}/usr/share/color-schemes/CyberdeckOSLight.colors"
+install -m 0644 "${ROOT}/branding/image/color-schemes/CyberdeckOSDark.colors" "${I}/usr/share/color-schemes/CyberdeckOSDark.colors"
 chmod 755 config/includes.chroot_after_packages/usr/sbin/* \
 	config/includes.chroot_after_packages/usr/bin/* \
 	config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm \
@@ -434,6 +436,12 @@ lb config noauto \
 mkdir -p config/bootloaders/grub-pc/live-theme
 cp "${ROOT}/branding/grub-theme.txt" config/bootloaders/grub-pc/live-theme/theme.txt
 cp "${ROOT}/branding/splash.svg" config/bootloaders/splash.svg
+# Circuit theme: the live boot menu background is the Dark circuit picture. includes.binary runs
+# before the binary_bootloader_splash stage, which renders splash.svg only when no splash.png is
+# there yet, so this splash.png is kept. BIOS GRUB and isolinux use it; Secure Boot EFI keeps its text menu.
+mkdir -p config/includes.binary/boot/grub config/includes.binary/isolinux
+install -m 0644 "${ROOT}/branding/circuit/splash-live-1024x768.png" config/includes.binary/boot/grub/splash.png
+install -m 0644 "${ROOT}/branding/circuit/splash-live-1024x768.png" config/includes.binary/isolinux/splash.png
 # 1024x768 and a 15 second menu, on the live ISO.
 if [ -f config/bootloaders/grub-pc/config.cfg ]; then
 	sed -i \

@@ -153,6 +153,20 @@ if [ -f "$B/wallpapers/daybreak-2560x1600.jpg" ]; then
 	install -m 0644 "$B/wallpapers/daybreak-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
 	install -m 0644 "$B/wallpapers/nightwatch-2560x1600.jpg" /usr/share/wallpapers/cyberdeck/nightwatch-2560x1600.jpg
 fi
+# Circuit theme (default): Light and Dark circuit wallpapers in one Plasma package
+# (images = Light, images_dark = Dark; Plasma picks Dark with a dark colour scheme),
+# plus the matching Cyberdeck OS Light / Dark colour schemes.
+if [ -d "$B/wallpapers/cyberdeck-circuit" ]; then
+	rm -rf /usr/share/wallpapers/cyberdeck-circuit
+	mkdir -p /usr/share/wallpapers/cyberdeck-circuit
+	cp -a "$B/wallpapers/cyberdeck-circuit/." /usr/share/wallpapers/cyberdeck-circuit/
+fi
+install -d -m 0755 /usr/share/color-schemes
+for cs in CyberdeckOSLight CyberdeckOSDark; do
+	if [ -f "$B/color-schemes/${cs}.colors" ]; then
+		install -m 0644 "$B/color-schemes/${cs}.colors" "/usr/share/color-schemes/${cs}.colors"
+	fi
+done
 # Optional art. These paths are not the Daybreak, Nightwatch, GRUB, Plymouth, or SDDM defaults.
 if [ -d "$B/wallpapers/optional/site-background" ]; then
 	rm -rf /usr/share/wallpapers/cyberdeck-site-background
@@ -181,10 +195,10 @@ if [ -d "$B/sddm/optional" ]; then
 		install -m 0644 "$B/sddm/optional/theme.conf.sitebg" /usr/share/sddm/themes/breeze/theme.conf.sitebg
 	fi
 fi
-# Breeze login screen: Cyberdeck wallpaper instead of KDE's stock one.
+# Breeze login screen: Dark circuit wallpaper instead of KDE's stock one.
 if [ -d /usr/share/sddm/themes/breeze ]; then
-	bg=/usr/share/wallpapers/cyberdeck/daybreak-2560x1600.jpg
-	[ -f "$bg" ] || bg=/usr/share/wallpapers/cyberdeck/daybreak.jpg
+	bg=/usr/share/wallpapers/cyberdeck-circuit/contents/images_dark/3840x2160.jpg
+	[ -f "$bg" ] || bg=/usr/share/wallpapers/cyberdeck/nightwatch.jpg
 	printf '[General]\nbackground=%s\ntype=image\n' "$bg" > /usr/share/sddm/themes/breeze/theme.conf.user
 fi
 rm -f /usr/share/images/desktop-base/desktop-background
@@ -194,7 +208,7 @@ if [ -f /usr/share/sddm/themes/breeze/theme.conf ]; then
 	if [ ! -f /usr/share/sddm/themes/breeze/theme.conf ]; then
 		cp /usr/share/sddm/themes/breeze/theme.conf.debian /usr/share/sddm/themes/breeze/theme.conf
 	fi
-	sed -i 's|^background=.*|background=/usr/share/wallpapers/cyberdeck/daybreak.jpg|' \
+	sed -i 's|^background=.*|background=/usr/share/wallpapers/cyberdeck-circuit/contents/images_dark/3840x2160.jpg|' \
 		/usr/share/sddm/themes/breeze/theme.conf
 	sed -i 's|^logo=.*|logo=/usr/share/cyberdeck/branding/logo.png|' \
 		/usr/share/sddm/themes/breeze/theme.conf || true
@@ -203,6 +217,7 @@ fi
 install -m 0644 "$B/plymouth/cyberdeck.plymouth" /usr/share/plymouth/themes/cyberdeck/cyberdeck.plymouth
 install -m 0644 "$B/plymouth/cyberdeck.script" /usr/share/plymouth/themes/cyberdeck/cyberdeck.script
 install -m 0644 "$B/logo.png" /usr/share/plymouth/themes/cyberdeck/logo.png
+install -m 0644 "$B/plymouth/background.png" /usr/share/plymouth/themes/cyberdeck/background.png
 if [ -x /usr/sbin/cyberdeck-debrand ]; then
 	/usr/sbin/cyberdeck-debrand
 fi
