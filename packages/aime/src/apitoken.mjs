@@ -9,8 +9,22 @@ export function runtimeDir() {
   const base = process.env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `aime-runtime-${process.getuid?.() ?? process.uid}`)
   const dir = path.join(base, 'aime')
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-  try { fs.chmodSync(dir, 0o700) } catch { /* tmpfs may already be 0700 */ }
+  // The /tmp fallback is a predictable name any user can create first. Refuse a folder this user does not own.
+  if (!process.env.XDG_RUNTIME_DIR) assertOwnDir(base)
+  const st = fs.lstatSync(dir)
+  if (st.isDirectory() && !st.isSymbolicLink() && st.uid === process.getuid?.()) {
+    try { fs.chmodSync(dir, 0o700) } catch { /* checked below */ }
+  }
+  assertOwnDir(dir)
   return dir
+}
+
+// True directory (not a link), owned by this user. Windows has no uid, so the check is skipped there.
+export function assertOwnDir(dir, uid = process.getuid?.()) {
+  const st = fs.lstatSync(dir)
+  if (!st.isDirectory()) throw new Error(`AIME runtime folder is not a directory: ${dir}`)
+  if (uid != null && st.uid !== uid) throw new Error(`AIME runtime folder belongs to another user: ${dir}`)
+  if (uid != null && (st.mode & 0o077) !== 0) throw new Error(`AIME runtime folder is open to other users (mode ${(st.mode & 0o777).toString(8)}): ${dir}`)
 }
 
 export function tokenPath() {

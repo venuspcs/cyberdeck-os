@@ -38,7 +38,7 @@ ok('save_anyway_prompt' in gui, 'the add dialog asks before saving an unreachabl
 ok("peer.get('status') or 'Not answering'" in gui, 'each saved peer shows a status')
 ok("'Test'" in gui and "'Remove'" in gui, 'each saved peer has Test and Remove')
 ok('Name of this machine' in gui, 'Settings can rename this machine')
-ok('Version 1.0.10' in gui and "UpdatePanel('1.0.10'" in gui, 'About says 1.0.10')
+ok('Version 1.2.0' in gui and "UpdatePanel('1.2.0'" in gui, 'About says 1.2.0')
 ok('if not yes: continue' in gui and 'apply_peer_setup' in gui, 'a moved peer is updated only after Yes')
 sample = 'ab' * 32
 ok(sample not in gui, 'the window source has no pairing code')

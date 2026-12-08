@@ -5,7 +5,7 @@ import os from 'node:os'; import { execFileSync } from 'node:child_process'; imp
 import http from 'node:http'
 import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
 import { Router, isAgentModel } from './router.mjs'; import { Peers, loadAvg, statusForSaved } from './peers.mjs'
-import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, peerTargetError, ownLanAddresses, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid } from './guard.mjs'
+import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, peerTargetError, ownLanAddresses, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid, peerCompletionAllowed, agentModelId as startsAgentJob } from './guard.mjs'
 import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch, clearHandshakeFailures, lockedOutPeers, peerFailureKind, peerResultMessage } from './peerlink.mjs'
 import { discoveryOwnAddresses, keyFingerprint, scanLan, scanResponse, startBeacon } from './peerscan.mjs'
@@ -153,7 +153,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.0.10', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.2.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -697,7 +697,7 @@ function bearerOk(header, key) {
 // The browser page at / receives an HttpOnly cookie. It counts only on a same-origin
 // fetch, so another local process still needs the bearer token.
 const browserCookie = req => req.headers['sec-fetch-site'] === 'same-origin' && tokenEquals(cookieValue(req.headers.cookie, 'aime_session'), sessionToken())
-const authed = req => !req.socket.remoteAddress || bearerMatches(req.headers.authorization, sessionToken()) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken()) || browserCookie(req)
+const authed = req => req.aimeUnix === true || bearerMatches(req.headers.authorization, sessionToken()) || bearerMatches(req.headers['x-aime-token'] ? `Bearer ${req.headers['x-aime-token']}` : '', sessionToken()) || browserCookie(req)
 
 async function v1Models() {
   const all = await router.allModels()
@@ -739,6 +739,10 @@ async function agentCompletion(b, res) {
   const waiting = latest(j => j.status === 'pending')
   const dlM = t1.match(/^\/?(?:go\s+)?(?:download|pull)(?:\s+(?:ok|yes|it|now))?(?:\s+(\d+|[\w.:\/-]+))?\s*[.!]*$/i)
   const choice = dlM ? null : goRequest(t1)
+  // A spoken turn never approves a plan, a download or a change of models: the microphone also hears videos and other people.
+  // There is no setting that turns this off.
+  const spoken = b.aime_voice === true
+  if (spoken && waiting && (choice || dlM)) return replyText(b, res, 'There is a plan waiting for you. I do not approve it by voice. Type go, or use the button.')
   if (waiting && (choice || dlM)) {
     const dl = dlM ? (dlM[1] && /^\d+$/.test(dlM[1]) ? +dlM[1] : dlM[1] && !/^(ok|yes|it|now)$/i.test(dlM[1]) ? dlM[1] : 1) : null
     if (choice?.model) {
@@ -750,7 +754,8 @@ async function agentCompletion(b, res) {
     else decide(waiting, decision)
     return followJob(waiting, b, res, true, true)
   }
-  if (!waiting && goRequest(t1)) {
+  if (spoken && !waiting && goRequest(t1) && taskFromOffer(b.messages, t1)) return replyText(b, res, 'I do not start a build by voice. Type go, or use the button.')
+  if (!spoken && !waiting && goRequest(t1)) {
     const offered = taskFromOffer(b.messages, t1)
     if (offered) {
       const projectName = wantsNewProject(offered) || wantsNewProject(t1) ? offered.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || name : name
@@ -761,7 +766,7 @@ async function agentCompletion(b, res) {
   }
   const exM = t1.length <= 80 && t1.match(/^\/?(?:exclude|without|skip|don'?t use|do not use)\s+(.+?)\s*[.!]*$/i)
   const exNames = exM ? exM[1].split(/\s*(?:,|\band\b|\s)\s*/i).filter(Boolean) : []
-  if (exM && exNames.length && exNames.every(n => /^[\w.:\/-]+$/.test(n))) {
+  if (!spoken && exM && exNames.length && exNames.every(n => /^[\w.:\/-]+$/.test(n))) {
     if (waiting && waiting.task) {                      // re-plan the pending job without those models
       const old = waiting; await cancelJob(old, `replaced: excluding ${exNames.join(', ')}`)
       const nj = await startJob({ project: old.project, task: old.task, exclude: [...(old.exclude || []), ...exNames] })
@@ -883,10 +888,10 @@ async function handle(req, res, surface) {
       if (!peerHostAllowed(cfg, req.socket.remoteAddress)) return send(res, 403, { error: 'forbidden' })
       if (!peerPathAllowed(p, { remoteJobs: cfg.peer?.remoteJobs === true })) return send(res, 404, { error: 'not found' })
     } else {
-      const gate = localGate({ method: req.method, path: p, remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
+      const gate = localGate({ method: req.method, path: p, unix: req.aimeUnix === true, remoteAddress: req.socket.remoteAddress, host: req.headers.host, origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'] })
       if (!gate.ok) return send(res, gate.status, { error: gate.error })
       if (req.method === 'OPTIONS') return send(res, 403, { error: 'forbidden origin' })
-      if (req.socket.remoteAddress) {
+      if (req.aimeUnix !== true) {
         const uid = readClientUid(req.socket.remotePort, req.socket.localPort)
         const mine = process.getuid?.()
         if (uid != null && mine != null && uid !== mine) return send(res, 403, { error: 'forbidden' })
@@ -928,9 +933,16 @@ async function handle(req, res, surface) {
       if (xWriteBlocked(req.method, p, req.headers)) return send(res, 403, { error: 'confirm this in the AIME window' })
       return handleX(x, req, res, url, () => body(req), send, cfg.listen.port)
     }
-    if (p === '/v1/models') return send(res, 200, await v1Models())
+    const peerJobs = surface !== 'peer' || cfg.peer?.remoteJobs === true
+    if (p === '/v1/models') {
+      const list = await v1Models()
+      if (!peerJobs) list.data = list.data.filter(m => !startsAgentJob(m.id))
+      return send(res, 200, list)
+    }
     if (p === '/v1/chat/completions' && req.method === 'POST') {
       const b = await body(req)
+      // With remote jobs off, a peer gets plain model chat only, never an agent job.
+      if (surface === 'peer' && !peerCompletionAllowed(b.model, { remoteJobs: cfg.peer?.remoteJobs === true })) return send(res, 403, { error: { message: 'remote jobs are off on this machine' } })
       if (isAgentModel(b.model)) return agentCompletion(b, res)
       const ctrl = bindAbort(req, res)
       return router.proxyChat(b, res, { admit: model => admitLocalModel(model), signal: ctrl.signal })
@@ -1271,7 +1283,8 @@ server.listen(cfg.listen.port, LOCAL_HOST, () => {
 })
 const sockPath = socketPath()
 try { fs.unlinkSync(sockPath) } catch { /* first start */ }
-const localSock = http.createServer((req, res) => handle(req, res, 'local'))
+// Only this listener marks a request as the Unix socket. The socket file is 0600, so the kernel has already checked the user.
+const localSock = http.createServer((req, res) => { req.aimeUnix = true; handle(req, res, 'local') })
 localSock.listen(sockPath, () => { try { fs.chmodSync(sockPath, 0o600) } catch { /* mode flag */ } })
 const stop = () => { for (const j of jobs.values()) if (isActive(j)) saveJob(j); peers.stop(); server.close(); peerSrv?.close(); try { beacon?.close() } catch { /* ignore */ }; process.exit(0) }
 process.on('SIGINT', stop); process.on('SIGTERM', stop)

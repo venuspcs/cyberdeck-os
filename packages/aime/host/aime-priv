@@ -7,6 +7,10 @@ set -eu
 
 if [ "$(id -u)" -eq 0 ]; then
 	unset AIME_PRIV_TEST AIME_PM AIME_SWAPS AIME_HAVE_OLLAMA
+	# sudo keeps the caller's PATH on a system with no secure_path. Root looks only in the system folders.
+	PATH=/usr/sbin:/usr/bin:/sbin:/bin
+	export PATH
+	unset IFS ENV BASH_ENV CDPATH
 fi
 if [ "${AIME_PRIV_TEST:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
 	echo "aime-priv must run as root (via pkexec, or via the remembered-password allowlist)." >&2
@@ -16,6 +20,45 @@ fi
 chmod_nofollow() {
 	# chmod(1) follows a swapped symlink. Python does not.
 	python3 -c 'import os,sys; os.chmod(sys.argv[1], 0o700, follow_symlinks=False)' "$1"
+}
+
+# Create (or take over an empty) folder NAME inside PARENT for UID. The parent is opened once and
+# everything after that goes through the open handle, so swapping a folder on the way for a link
+# after the checks above changes nothing. Exits 3 on any refusal.
+make_owned_dir() {
+	python3 -I - "$1" "$2" "$3" <<'PYEOF'
+import os, stat, sys
+parent, name, uid = sys.argv[1], sys.argv[2], int(sys.argv[3])
+def refuse(why):
+    sys.stderr.write('aime-priv: ' + why + '\n'); sys.exit(3)
+if not name or '/' in name or name in ('.', '..'):
+    refuse('refused path')
+flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+try:
+    pfd = os.open(parent, flags)
+except OSError:
+    refuse('parent is not a directory')
+# The handle must still be the folder that was checked, not something moved into its place.
+if os.path.realpath('/proc/self/fd/%d' % pfd) != parent:
+    refuse('the parent folder changed while it was being checked')
+try:
+    os.mkdir(name, 0o700, dir_fd=pfd)
+    made = True
+except FileExistsError:
+    made = False
+except OSError as e:
+    refuse('could not create the folder: ' + e.strerror)
+try:
+    fd = os.open(name, flags, dir_fd=pfd)
+except OSError:
+    refuse('refusing a symlink' if not made else 'the new folder was replaced')
+if not stat.S_ISDIR(os.fstat(fd).st_mode):
+    refuse('not a directory')
+if os.listdir(fd):
+    refuse('directory is not empty; refusing to take ownership')
+os.fchown(fd, uid, uid)
+os.fchmod(fd, 0o700)
+PYEOF
 }
 
 usage() {
@@ -315,17 +358,7 @@ EOF
 			"$home"/*|/media/"$user"/*|/run/media/"$user"/*|/mnt/*) ;;
 			*) echo "aime-priv: refusing a path outside this user's folders" >&2; exit 3 ;;
 		esac
-		if [ -e "$full" ]; then
-			[ -d "$full" ] && [ ! -L "$full" ] || { echo "aime-priv: not a directory" >&2; exit 3; }
-			[ -z "$(ls -A "$full")" ] || { echo "aime-priv: directory is not empty; refusing to take ownership" >&2; exit 3; }
-			chown --no-dereference "$uid:$uid" "$full"
-			chmod_nofollow "$full"
-		else
-			mkdir -m 0700 "$full"
-			[ ! -L "$full" ] || { echo "aime-priv: refusing a symlink" >&2; exit 3; }
-			chown --no-dereference "$uid:$uid" "$full"
-			chmod_nofollow "$full"
-		fi
+		make_owned_dir "$parent" "$base" "$uid"
 		echo "prepared $full"
 		;;
 	container)

@@ -6,6 +6,7 @@ from . import data_dir
 
 MAX_TYPE = 500; MAX_SCROLL = 20
 KEY = re.compile(r'^(?:(?:ctrl|control|alt|shift|super|meta)\+)*(?:[A-Za-z0-9]|F\d{1,2}|Return|Enter|Escape|Esc|Tab|space|BackSpace|Delete|Home|End|Up|Down|Left|Right|Page_Up|Page_Down|Prior|Next)$', re.I)
+CONTROL_CHARS = re.compile(r'[\x00-\x1f\x7f\x85\u2028\u2029]')
 PREFIX = re.compile(r'^\s*(?:/do\b\s*:?|do\s*:|control\s*:)\s*', re.I)
 
 
@@ -28,7 +29,11 @@ def parse(text):
         v = n.group(1); kind = 'double' if v.startswith('double') else 'right' if v.startswith('right') else 'click' if v == 'click' else 'move'
         return {'do': kind, 'x': int(n.group(2)), 'y': int(n.group(3))}
     n = re.match(r'^type\s*:?\s*(.+)$', s, re.I | re.S)
-    if n: return {'do': 'type', 'text': n.group(1)} if len(n.group(1)) <= MAX_TYPE else ('error', f'that is too long to type in one go (limit {MAX_TYPE} characters)')
+    if n:
+        if len(n.group(1)) > MAX_TYPE: return ('error', f'that is too long to type in one go (limit {MAX_TYPE} characters)')
+        # A new line is typed as Enter, which would run whatever came before it. Enter is its own action: do: press Enter
+        if CONTROL_CHARS.search(n.group(1)): return ('error', 'I only type one line at a time, with no tabs or control characters. To press Enter, use: do: press Enter')
+        return {'do': 'type', 'text': n.group(1)}
     n = re.match(r'^press\s+(\S+)$', s, re.I)
     if n: return {'do': 'key', 'combo': n.group(1)} if KEY.match(n.group(1)) else ('error', f'I do not know the key "{n.group(1)}"')
     n = re.match(r'^scroll\s+(up|down)(?:\s+(\d+))?$', low)
@@ -42,11 +47,16 @@ def log_action(a):
     return describe(a)
 
 
+def visible(text):
+    """The text as it will be typed, all of it, with anything that is not a plain character spelled out."""
+    return CONTROL_CHARS.sub(lambda m: {'\n': '⏎', '\r': '⏎', '\t': '⇥'}.get(m.group(0), '\\x%02x' % ord(m.group(0))), text)
+
+
 def describe(a):
     d = a['do']
     if d in ('click', 'double', 'right'): return f'{ {"click": "Click", "double": "Double-click", "right": "Right-click"}[d] } at ({a["x"]}, {a["y"]})'
     if d == 'move': return f'Move the mouse to ({a["x"]}, {a["y"]})'
-    if d == 'type': return f'Type {len(a["text"])} characters: “{a["text"][:60]}{"…" if len(a["text"]) > 60 else ""}”'
+    if d == 'type': return f'Type {len(a["text"])} characters: “{visible(a["text"])}”'
     if d == 'key': return f'Press {a["combo"]}'
     if d == 'scroll': return f'Scroll {a["dir"]} {a["n"]} step(s)'
     return str(a)
@@ -135,6 +145,7 @@ def perform(a):
     """Run one already-approved action. Returns (ok, message). Never called without approval (see ControlGate)."""
     b, note = backend()
     if not b: return False, note
+    if a.get('do') == 'type' and (len(a.get('text') or '') > MAX_TYPE or CONTROL_CHARS.search(a.get('text') or '')): return False, 'refused: text is too long or has a line break'
     if b == 'test-recorder':
         with open(os.environ['AIME_CONTROL_FAKE'], 'a') as f: f.write(json.dumps(a) + '\n')
         return True, 'recorded'

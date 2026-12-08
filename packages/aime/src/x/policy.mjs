@@ -152,6 +152,12 @@ export function pageKind(url) {
   return 'other'
 }
 
+// The handle in a profile address. The page text is written by the account owner, so it is never the source.
+export function profileUser(url) {
+  if (pageKind(url) !== 'profile') return ''
+  return cleanUser(new URL(String(url)).pathname.replace(/^\/|\/$/g, ''))
+}
+
 export function handoffReason(url, title, text) {
   if (pageKind(url) === 'handoff') return 'X is showing a sign-in or check. The scan is stopped.'
   const blob = `${title || ''}\n${text || ''}`
@@ -238,9 +244,14 @@ export function observe(state, settings, obs, now = new Date(), rng = Math.rando
   }
   if (kind === 'profile') {
     const profile = obs.profile || {}
-    const username = cleanUser(profile.username) || cleanUser(obs.username)
+    const username = profileUser(url)
+    const claimed = cleanUser(profile.username)
     const depth = clampInt(obs.depth, 1, 2, 1)
     if (!username) return stop(s, log, 'Could not read this profile. The scan is stopped so it does not guess.', 'needs_human')
+    if (claimed && claimed.toLowerCase() !== username.toLowerCase()) {
+      s.needsHuman = `This page is @${username} and its text names @${claimed}. The scan is stopped so it does not act on the wrong account.`
+      return stop(s, log, s.needsHuman, 'needs_human')
+    }
     if (!s.seen.includes(username)) {
       if (s.viewsToday >= cfg.profileViewsPerDay) return stop(s, log, 'daily profile view cap', 'capped')
       s.viewsToday++

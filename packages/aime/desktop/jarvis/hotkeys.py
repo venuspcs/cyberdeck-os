@@ -1,14 +1,50 @@
 """Global hotkeys. Wayland gives apps no global key grabs, so a tiny KWin script owns the shortcuts and calls back into AIME over D-Bus
 (session bus, as the user). KWin reports presses only, so the talk key is press-to-start / press-again-or-pause-to-stop.
 Other desktops: the same keys work while an AIME window has focus; the tray and mini-window mic button always work."""
-import shutil, subprocess
-from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
+import os, shutil, subprocess
+from PyQt6.QtCore import QObject, pyqtClassInfo, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QKeySequence
-from PyQt6.QtDBus import QDBusConnection
+from PyQt6.QtDBus import QDBusAbstractAdaptor, QDBusConnection, QDBusMessage
 from . import kwin
 from .hotkey_script import LEGACY_SCRIPT, shortcut_scripts
 
-SERVICE = 'io.github.venuspcs.AIME'; PATH = '/Voice'
+SERVICE = 'io.github.venuspcs.AIME'; PATH = '/Voice'; INTERFACE = 'io.github.venuspcs.AIME.Voice'
+# The only methods on the bus. Nothing else on the Hotkeys object (deleteLater and the rest) is exported.
+EXPORTED = ('toggleListen', 'showTextBox', 'activateEyes')
+
+
+def caller_allowed(bus, msg, uid=None):
+    """True only when the D-Bus caller runs as this user. The session bus should already
+    guarantee that; this is the check if a proxy or a shared bus ever lets someone else in."""
+    try:
+        reply = bus.interface().serviceUid(msg.service())
+        return reply.isValid() and int(reply.value()) == (os.getuid() if uid is None else uid)
+    except Exception:
+        return False
+
+
+@pyqtClassInfo('D-Bus Interface', INTERFACE)
+class VoiceAdaptor(QDBusAbstractAdaptor):
+    """Exports exactly the three hotkey methods. A call from another user is ignored."""
+
+    def __init__(self, owner):
+        super().__init__(owner); self.owner = owner; self.setAutoRelaySignals(False); self.refused = 0
+
+    def _ok(self, msg):
+        if caller_allowed(QDBusConnection.sessionBus(), msg): return True
+        self.refused += 1; return False
+
+    @pyqtSlot(QDBusMessage)
+    def toggleListen(self, msg):
+        if self._ok(msg): self.owner.talk.emit()
+
+    @pyqtSlot(QDBusMessage)
+    def showTextBox(self, msg):
+        if self._ok(msg): self.owner.textbox.emit()
+
+    @pyqtSlot(QDBusMessage)
+    def activateEyes(self, msg):
+        if self._ok(msg): self.owner.eyes.emit()
 
 
 class Hotkeys(QObject):
@@ -16,20 +52,19 @@ class Hotkeys(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent); self.registered = False; self.loaded = False; self.script_names = []
+        self.adaptor = VoiceAdaptor(self)
 
-    @pyqtSlot()
+    # In-process callers (tray, mini window) use these directly. They are not on the bus.
     def toggleListen(self): self.talk.emit()
 
-    @pyqtSlot()
     def showTextBox(self): self.textbox.emit()
 
-    @pyqtSlot()
     def activateEyes(self): self.eyes.emit()
 
     def start(self, talk_seq, text_seq, eyes_seq=''):
         bus = QDBusConnection.sessionBus()
         if not self.registered and bus.isConnected():
-            bus.registerService(SERVICE); self.registered = bus.registerObject(PATH, self, QDBusConnection.RegisterOption.ExportAllSlots)
+            bus.registerService(SERVICE); self.registered = bus.registerObject(PATH, self, QDBusConnection.RegisterOption.ExportAdaptors)
         scripts = shortcut_scripts(talk_seq, text_seq, eyes_seq)
         kwin.unload_script(LEGACY_SCRIPT)
         for name, _js in scripts: kwin.unload_script(name)

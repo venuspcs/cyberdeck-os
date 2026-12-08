@@ -88,7 +88,7 @@ assert.match(audit, /source="user"/)
 const server = fs.readFileSync(new URL('../src/server.mjs', import.meta.url), 'utf8')
 assert.match(server, /withMemory\(CHAT_SYSTEM, notes\)/)
 assert.match(server, /withMemory\(voiceSystem\(\), notes\)/)
-assert.match(server, /version: '1\.0\.10'/)
+assert.match(server, /version: '1\.2\.0'/)
 assert.match(server, /maxgb/)
 
 console.log('PASS aime 1.0.7')
