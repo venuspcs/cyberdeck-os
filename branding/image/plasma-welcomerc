@@ -1,5 +1,5 @@
 [General]
-CustomIntroText=Cyberdeck OS Release Candidate 2. The live user is cyberdeck, password cyberdeck.
+CustomIntroText=Cyberdeck OS Release Candidate 3. The live user is cyberdeck, password cyberdeck.
 CustomIntroIcon=file:///usr/share/cyberdeck/branding/logo.png
 CustomIntroIconLink=https://github.com/venuspcs/cyberdeck-os
 CustomIntroIconCaption=Cyberdeck OS

@@ -23,7 +23,7 @@ terminal-font: "Unifont Regular 16"
 }
 
 + label {
-    text = "RC2"
+    text = "RC3"
     left = 0
     top = 6%+28
     width = 100%

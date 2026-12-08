@@ -9,8 +9,8 @@ check() {
 		fail=1
 	fi
 }
-check "$ROOT/branding/image/os-release" "Cyberdeck OS Release Candidate 2"
-check "$ROOT/branding/image/issue" "Cyberdeck OS Release Candidate 2"
+check "$ROOT/branding/image/os-release" "Cyberdeck OS Release Candidate 3"
+check "$ROOT/branding/image/issue" "Cyberdeck OS Release Candidate 3"
 check "$ROOT/branding/image/plymouth/cyberdeck.script" "SetDisplayPasswordFunction"
 if grep -q 'password cyberdeck' "$ROOT/branding/image/issue" "$ROOT/branding/image/issue.net" "$ROOT/branding/image/motd"; then
 	echo "installed banner still mentions the live password" >&2

@@ -27,7 +27,7 @@ chmod 440 /etc/sudoers.d/cyberdeck-live
 
 # The installed system must not keep this line. It is written only while
 # the live USB is running.
-printf '%s\n' "Cyberdeck OS Release Candidate 2. Live user ${USER_NAME}, password ${USER_NAME}. \\n \\l" \
+printf '%s\n' "Cyberdeck OS Release Candidate 3. Live user ${USER_NAME}, password ${USER_NAME}. \\n \\l" \
 	> /etc/issue
 cp /etc/issue /etc/issue.net
 
