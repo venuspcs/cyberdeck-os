@@ -72,7 +72,7 @@ Radio	qspectrumanalyzer	QSpectrumAnalyzer	recipe	qspectrumanalyzer	~100 MB	GPL-3
 # has preinstalled (and every Full-only Install Extras app) is offered here so Lite can add it.
 # On Full these show as already installed. Bundle rows (method bundle) expand to the category
 # named in source, minus rows with status nobundle. Checked by scripts/check-lite-parity.sh.
-Bundle	everything-in-full	★ Everything in Full	bundle	Full-edition	Very large download			Installs every app in the Full-edition group below (the apps Full has preinstalled or offers). Skips Project Nomad. On Full these are already installed.			
+Bundle	everything-in-full	★ Install All Suggested Apps	bundle	Full-edition	Very large download			Installs every app in the Full-edition group below (the apps Full has preinstalled or offers). Skips Project Nomad. On Full these are already installed.			
 Full-edition	libreoffice	LibreOffice	apt	libreoffice libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-kf6	Large download	MPL-2.0	https://www.libreoffice.org	Office suite: documents, spreadsheets, presentations.			
 Full-edition	vlc	VLC media player	apt	vlc		GPL-2.0	https://www.videolan.org/vlc/	Plays almost any video or audio file.			
 Full-edition	media-codecs	Media codecs (ffmpeg, GStreamer)	apt	ffmpeg gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly libavcodec-extra				Extra audio and video formats for every app.			

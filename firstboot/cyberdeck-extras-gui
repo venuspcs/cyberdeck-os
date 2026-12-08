@@ -197,7 +197,7 @@ K
 	chmod 755 "${t}/bin/kdialog" "${t}/bin/konsole" "${t}/bin/pkexec"
 	mkdir -p "${t}/kd2"
 	PATH="${t}/bin:${PATH}" KD_DIR="${t}/kd2" CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" </dev/null >/dev/null 2>&1 || { echo "preset confirmation flow failed" >&2; exit 1; }
-	grep -q 'checklist1 preset-state=off label=★ Everything in Full (shows the full list before installing)' "${t}/kd2/log" || { echo "preset row label does not say it shows the full list" >&2; cat "${t}/kd2/log" >&2; exit 1; }
+	grep -q 'checklist1 preset-state=off label=★ Install All Suggested Apps (shows the full list before installing)' "${t}/kd2/log" || { echo "preset row label does not say it shows the full list" >&2; cat "${t}/kd2/log" >&2; exit 1; }
 	grep -q 'checklist2 preset-state=on ' "${t}/kd2/log" || { echo "Back did not return to the checklist with the preset ticked" >&2; exit 1; }
 	[ -f "${t}/kd2/yesno2" ] || { echo "no confirmation window after the second OK" >&2; exit 1; }
 	grep -q -- '--yes-label Install --no-label Back' "${t}/kd2/yesno1" || { echo "confirmation window lacks Install / Back" >&2; exit 1; }
