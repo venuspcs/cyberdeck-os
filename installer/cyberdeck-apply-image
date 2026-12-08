@@ -5,6 +5,16 @@ set -eu
 
 B=/usr/share/cyberdeck/branding
 export DEBIAN_FRONTEND=noninteractive
+# Download helper: retries on network resets, removes partial files.
+# shellcheck source=/dev/null
+if [ -r /usr/lib/cyberdeck/net-retry.sh ]; then
+	. /usr/lib/cyberdeck/net-retry.sh
+fi
+if ! command -v cyberdeck_fetch >/dev/null 2>&1; then
+	# Helper missing (older image): one plain try, as before.
+	cyberdeck_fetch() { curl -fsSL -o "$2" "$1"; }
+	cyberdeck_retry_cmd() { "$@"; }
+fi
 
 printf '%s\n' cyberdeck > /etc/hostname
 if grep -q '^127\.0\.1\.1' /etc/hosts 2>/dev/null; then
@@ -547,8 +557,8 @@ if [ "${1:-}" = "--packages" ]; then
 	ollama_ver=v0.40.19
 	ollama_sha=8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f
 	ollama_tar=$(mktemp)
-	curl -fsSL -o "${ollama_tar}" \
-		"https://github.com/ollama/ollama/releases/download/${ollama_ver}/ollama-linux-amd64.tar.zst"
+	cyberdeck_fetch "https://github.com/ollama/ollama/releases/download/${ollama_ver}/ollama-linux-amd64.tar.zst" \
+		"${ollama_tar}"
 	echo "${ollama_sha}  ${ollama_tar}" | sha256sum -c -
 	rm -rf /usr/lib/ollama
 	zstd -d < "${ollama_tar}" | tar -xf - -C /usr

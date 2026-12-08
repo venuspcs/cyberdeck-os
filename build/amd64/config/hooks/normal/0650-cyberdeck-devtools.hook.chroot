@@ -6,6 +6,16 @@
 # is the Debian rockusb package, installed from the package list.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
+# Download helper: retries on network resets, removes partial files.
+# shellcheck source=/dev/null
+if [ -r /usr/lib/cyberdeck/net-retry.sh ]; then
+	. /usr/lib/cyberdeck/net-retry.sh
+fi
+if ! command -v cyberdeck_fetch >/dev/null 2>&1; then
+	# Helper missing (older image): one plain try, as before.
+	cyberdeck_fetch() { curl -fsSL -o "$2" "$1"; }
+	cyberdeck_retry_cmd() { "$@"; }
+fi
 
 install -d -m 0755 /opt/arduino-ide /usr/local/bin /usr/share/applications
 
@@ -16,10 +26,10 @@ cli_sha=321ee249f44c78053234fec0f36101092bc6021bf24939e15e0cc2449c5ed250
 
 tmp=$(mktemp -d)
 trap 'rm -rf "${tmp}"' EXIT
-curl -fsSL -o "${tmp}/arduino-ide.AppImage" "${ide_url}"
+cyberdeck_fetch "${ide_url}" "${tmp}/arduino-ide.AppImage"
 echo "${ide_sha}  ${tmp}/arduino-ide.AppImage" | sha256sum -c -
 install -m 0755 "${tmp}/arduino-ide.AppImage" /opt/arduino-ide/arduino-ide.AppImage
-curl -fsSL -o "${tmp}/arduino-cli.tar.gz" "${cli_url}"
+cyberdeck_fetch "${cli_url}" "${tmp}/arduino-cli.tar.gz"
 echo "${cli_sha}  ${tmp}/arduino-cli.tar.gz" | sha256sum -c -
 tar -xzf "${tmp}/arduino-cli.tar.gz" -C "${tmp}"
 cli=$(find "${tmp}" -type f -name arduino-cli -print -quit)
@@ -30,7 +40,8 @@ fi
 install -m 0755 "${cli}" /usr/local/bin/arduino-cli
 
 python3 -m venv /opt/cyberdeck-devtools
-/opt/cyberdeck-devtools/bin/pip install --disable-pip-version-check --no-cache-dir \
+cyberdeck_retry_cmd /opt/cyberdeck-devtools/bin/pip install --disable-pip-version-check --no-cache-dir \
+	--retries 5 --timeout 30 \
 	'platformio==6.2.0' 'ufbt==0.2.6'
 ln -sfn /opt/cyberdeck-devtools/bin/platformio /usr/local/bin/platformio
 ln -sfn /opt/cyberdeck-devtools/bin/pio /usr/local/bin/pio

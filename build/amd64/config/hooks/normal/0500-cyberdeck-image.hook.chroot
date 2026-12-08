@@ -3,6 +3,16 @@
 set -eu
 
 export DEBIAN_FRONTEND=noninteractive
+# Download helper: retries on network resets, removes partial files.
+# shellcheck source=/dev/null
+if [ -r /usr/lib/cyberdeck/net-retry.sh ]; then
+	. /usr/lib/cyberdeck/net-retry.sh
+fi
+if ! command -v cyberdeck_fetch >/dev/null 2>&1; then
+	# Helper missing (older image): one plain try, as before.
+	cyberdeck_fetch() { curl -fsSL -o "$2" "$1"; }
+	cyberdeck_retry_cmd() { "$@"; }
+fi
 
 if [ -d /etc/calamares/branding/debian ]; then
 	mkdir -p /etc/calamares/branding/cyberdeck
@@ -38,14 +48,23 @@ if [ "${profile}" != lite ] && command -v flatpak >/dev/null 2>&1; then
 	flatpak remote-add --if-not-exists --system flathub \
 		https://dl.flathub.org/repo/flathub.flatpakrepo
 	if [ "${profile}" = full ]; then
-		flatpak install -y --noninteractive --system flathub org.jellyfin.JellyfinDesktop
+		_n=0
+		until flatpak install -y --noninteractive --system flathub org.jellyfin.JellyfinDesktop; do
+			_n=$((_n + 1))
+			if [ "${_n}" -ge 5 ]; then
+				echo "Jellyfin Desktop Flatpak: install failed ${_n} times." >&2
+				exit 1
+			fi
+			echo "Jellyfin Desktop Flatpak: install failed (try ${_n} of 5). Waiting 10s and trying again..." >&2
+			sleep 10
+		done
 	fi
 fi
 
 if [ "${profile}" = lite ]; then
 	mkdir -p /etc/apt/keyrings
-	curl -fsSL -o /etc/apt/keyrings/brave-browser-archive-keyring.gpg \
-		https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+	cyberdeck_fetch https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+		/etc/apt/keyrings/brave-browser-archive-keyring.gpg
 	printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main' \
 		> /etc/apt/sources.list.d/brave-browser-release.list
 	apt-get update
@@ -80,7 +99,17 @@ if [ "${profile}" != lite ] && [ ! -x /usr/bin/grub-btrfsd ]; then
 	apt-get update
 	apt-get install -y --no-install-recommends git make ca-certificates
 	rm -rf /tmp/grub-btrfs
-	git clone --depth 1 https://github.com/Antynea/grub-btrfs.git /tmp/grub-btrfs
+	_n=0
+	until git clone --depth 1 https://github.com/Antynea/grub-btrfs.git /tmp/grub-btrfs; do
+		_n=$((_n + 1))
+		rm -rf /tmp/grub-btrfs
+		if [ "${_n}" -ge 5 ]; then
+			echo "grub-btrfs: git clone failed ${_n} times." >&2
+			exit 1
+		fi
+		echo "grub-btrfs: git clone failed (try ${_n} of 5). Waiting 10s and trying again..." >&2
+		sleep 10
+	done
 	make -C /tmp/grub-btrfs install
 	rm -rf /tmp/grub-btrfs
 fi

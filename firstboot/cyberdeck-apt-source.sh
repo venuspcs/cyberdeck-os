@@ -29,6 +29,15 @@ cyberdeck_clear_duplicate_sources_list() {
 		/etc/apt/sources.list.d/cyberdeck-backports.list
 }
 
+# shellcheck source=/dev/null
+if [ -r /usr/lib/cyberdeck/net-retry.sh ]; then
+	. /usr/lib/cyberdeck/net-retry.sh
+fi
+if ! command -v cyberdeck_fetch >/dev/null 2>&1; then
+	# Older images without the helper: one plain try, as before.
+	cyberdeck_fetch() { curl -fsSL -o "$2" "$1"; }
+fi
+
 cyberdeck_fetch_key() {
 	url="$1"
 	dest="$2"
@@ -37,13 +46,22 @@ cyberdeck_fetch_key() {
 	fi
 	mkdir -p "$(dirname "${dest}")"
 	tmp=$(mktemp)
+	# Download to a file first (with retries) so a dropped connection can never
+	# leave a half key. The dearmor step runs only on a complete download.
+	if ! cyberdeck_fetch "${url}" "${tmp}"; then
+		rm -f "${tmp}"
+		return 1
+	fi
 	case "${url}" in
 		*.gpg)
 			# Already a binary keyring. Dearmor would corrupt it.
-			curl -fsSL -o "${tmp}" "${url}" || { rm -f "${tmp}"; return 1; }
 			;;
 		*)
-			curl -fsSL "${url}" | gpg --dearmor > "${tmp}" || { rm -f "${tmp}"; return 1; }
+			if ! gpg --dearmor < "${tmp}" > "${tmp}.gpg"; then
+				rm -f "${tmp}" "${tmp}.gpg"
+				return 1
+			fi
+			mv "${tmp}.gpg" "${tmp}"
 			;;
 	esac
 	install -m 0644 "${tmp}" "${dest}"
