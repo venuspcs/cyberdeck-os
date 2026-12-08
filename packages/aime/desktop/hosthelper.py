@@ -8,17 +8,48 @@ on the local remember switch for install, update, and repair.
 from __future__ import annotations
 import base64
 import os
-import subprocess
+
+
+# Only folders that this user cannot write. The helper copied from here runs as root,
+# so an environment variable or a folder in the home directory must not choose it.
+SYSTEM_SHARES = ('/app/share/aime', '/usr/share/aime', '/usr/lib/aime/host')
+
+
+def _read_only_mount(path):
+    try:
+        return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+    except (OSError, AttributeError):
+        return False
+
+
+def trusted_share(folder):
+    """True when FOLDER and the helper files in it are real, root-owned (or on a read-only
+    mount such as the Flatpak /app) and not writable by group or others."""
+    import stat
+    paths = [folder, os.path.join(folder, 'aime-priv'), os.path.join(folder, 'io.github.venuspcs.AIME.policy')]
+    ro = _read_only_mount(folder)
+    for i, path in enumerate(paths):
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return False
+        if stat.S_ISLNK(st.st_mode):
+            return False
+        if i == 0 and not stat.S_ISDIR(st.st_mode):
+            return False
+        if i > 0 and not stat.S_ISREG(st.st_mode):
+            return False
+        if not ro and (st.st_uid != 0 or st.st_mode & 0o022):
+            return False
+    return True
 
 
 def bundled_dir():
-    env = os.environ.get('AIME_SHARE')
-    if env and os.path.isfile(os.path.join(env, 'aime-priv')):
-        return env
-    flatpak = '/app/share/aime'
-    if os.path.isfile(os.path.join(flatpak, 'aime-priv')):
-        return flatpak
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'host'))
+    """The first trusted system folder that carries the helper, or None."""
+    for folder in SYSTEM_SHARES:
+        if trusted_share(folder):
+            return folder
+    return None
 
 
 def build_setup_script(helper_text, policy_text):
@@ -45,31 +76,6 @@ chown root:root /usr/share/polkit-1/actions/io.github.venuspcs.AIME.policy
 '''
 
 
-def stage_script(script, *, spawn=None, dest_dir=None):
-    """Write the installer where the host can run it. Returns its path."""
-    if spawn is not None:
-        proc = spawn(script.encode())
-        path = (proc.stdout or b'').decode().strip().splitlines()[-1]
-        if proc.returncode != 0 or not path.startswith('/'):
-            raise RuntimeError('could not stage the installer on the host')
-        return path
-    folder = dest_dir or os.path.join(os.path.expanduser('~'), '.local', 'share', 'aime')
-    os.makedirs(folder, mode=0o700, exist_ok=True)
-    path = os.path.join(folder, 'setup-aime-priv.sh')
-    with open(path, 'w') as fh:
-        fh.write(script)
-    os.chmod(path, 0o700)
-    return path
-
-
-def host_spawn(script_bytes):
-    return subprocess.run(
-        ['flatpak-spawn', '--host', 'sh', '-c',
-         'd="$HOME/.local/share/aime"; mkdir -p "$d"; cat > "$d/setup-aime-priv.sh"; chmod 700 "$d/setup-aime-priv.sh"; printf "%s\\n" "$d/setup-aime-priv.sh"'],
-        input=script_bytes, capture_output=True, timeout=30,
-    )
-
-
 def install_purpose(script):
     """What the password dialog is for. The system prompt may only say /bin/sh."""
     import hashlib
@@ -89,7 +95,7 @@ def privileged_argv(script):
     return ['/bin/sh', '-c', script]
 
 
-def ensure_host_helper(run_privileged, *, present, in_flatpak=False, share=None, spawn=None, dest_dir=None):
+def ensure_host_helper(run_privileged, *, present, in_flatpak=False, share=None, dest_dir=None):
     """Install the helper if it is missing. Returns True when it is usable.
 
     run_privileged is called without a remembered password, so this step
@@ -98,7 +104,9 @@ def ensure_host_helper(run_privileged, *, present, in_flatpak=False, share=None,
     """
     if present():
         return True
-    folder = share or bundled_dir()
+    folder = share or bundled_dir()   # share is for tests only; the app never passes it
+    if not folder:
+        return False
     helper = os.path.join(folder, 'aime-priv')
     policy = os.path.join(folder, 'io.github.venuspcs.AIME.policy')
     if not (os.path.isfile(helper) and os.path.isfile(policy)):

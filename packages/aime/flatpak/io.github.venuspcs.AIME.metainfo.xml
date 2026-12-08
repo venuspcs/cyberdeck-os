@@ -9,6 +9,7 @@
   <launchable type="desktop-id">io.github.venuspcs.AIME.desktop</launchable>
   <url type="homepage">https://github.com/venuspcs/cyberdeck-os</url>
   <releases>
+    <release version="1.2.0" date="2026-12-07" type="stable"><description><p>Security hardening release: fixes 5 privately reported security issues in the local API, approval dialog, agent sandbox, voice/JARVIS inputs and peer link. Thanks to Nathan (nathan-v) for responsible disclosure. Details will follow in security advisories. All users should update.</p></description></release>
     <release version="1.0.10" date="2026-12-05" type="development"><description><p>The in-app updater can install a new bundle from inside the Flatpak. Ticking Check 3rd Party Sources searches in the background, shows a status line, and has a Search button. Unticking hides those rows. Recommended tools stay first.</p></description></release>
     <release version="1.0.9" date="2026-12-05" type="development"><description><p>A failed pairing handshake is forgotten after 10 minutes. Add peer checks the address and says what happened. Saved peers show whether they are connected, and a peer that moved asks before the address changes. Two machines with the same name show a warning.</p></description></release>
     <release version="1.0.8" date="2026-12-05" type="stable"><description><p>Pairing works with a code typed on both machines. An upgrade stops an older copy that is still using the port. JARVIS Mode starts on unless it was turned off.</p></description></release>

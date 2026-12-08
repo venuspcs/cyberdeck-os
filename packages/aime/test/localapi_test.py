@@ -9,7 +9,7 @@ import threading
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'desktop'))
 td = tempfile.mkdtemp()
 os.environ['XDG_RUNTIME_DIR'] = td
-os.makedirs(os.path.join(td, 'aime'))
+os.makedirs(os.path.join(td, 'aime'), mode=0o700); os.chmod(os.path.join(td, 'aime'), 0o700)  # the daemon makes it 0700; 1.2.0 refuses anything looser
 sock_path = os.path.join(td, 'aime', 'api.sock')
 seen = {}
 srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

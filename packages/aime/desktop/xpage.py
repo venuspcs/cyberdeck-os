@@ -21,14 +21,22 @@ EXTRACT_JS = r"""
   const title = document.title || ''
   const body = (document.body && document.body.innerText || '').slice(0, 4000)
   const cells = [...document.querySelectorAll('[data-testid="UserCell"]')].slice(0, 12).map(c => {
-    const handle = [...c.querySelectorAll('a')].map(a => (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]{1,15})$/)).map(m => m && m[1]).find(Boolean) || ''
+    // The handle comes from the cell's own profile link (the avatar link, which the name repeats), never from
+    // a link inside the bio text, which the account owner writes and can point at anyone.
+    const own = a => !a.closest('[data-testid="UserDescription"], [data-testid="userDescription"]')
+    const linkUser = a => ((a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]{1,15})$/) || [])[1] || ''
+    const avatar = c.querySelector('[data-testid^="UserAvatar-Container-"] a[href]')
+    const counts = {}
+    for (const a of c.querySelectorAll('a[href]')) { const u = own(a) && linkUser(a); if (u) counts[u] = (counts[u] || 0) + 1 }
+    const handle = (avatar && own(avatar) && linkUser(avatar)) || Object.keys(counts).find(u => counts[u] >= 2) || ''
     return { username: handle, text: (c.innerText || '').slice(0, 400) }
   })
   const name = document.querySelector('[data-testid="UserName"]')
   const desc = document.querySelector('[data-testid="UserDescription"]')
   const joined = document.querySelector('[data-testid="UserJoinDate"]')
   const nameText = name ? name.innerText : ''
-  const handle = (nameText.match(/@([A-Za-z0-9_]{1,15})/) || [])[1] || ''
+  // The handle comes from the address. The name text is written by the account owner and can hold any @name.
+  const handle = (location.pathname.match(/^\/([A-Za-z0-9_]{1,15})\/?$/) || [])[1] || ''
   return { href, title, body, cells, profile: { username: handle, displayName: nameText.slice(0, 80), bio: desc ? desc.innerText.slice(0, 500) : '', joined: joined ? joined.innerText.slice(0, 80) : '', incomplete: !handle } }
 })()
 """

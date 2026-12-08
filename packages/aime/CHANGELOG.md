@@ -1,5 +1,11 @@
 # AIME changelog
 
+## 1.2.0
+
+Security hardening release: fixes 5 privately reported security issues in the local API, approval dialog, agent sandbox, voice/JARVIS inputs and peer link. Thanks to Nathan ([nathan-v](https://github.com/nathan-v)) for responsible disclosure. Details will follow in security advisories. All users should update.
+
+1.2.0 still pairs with 1.0.x peers. Upgrade both when you can.
+
 ## 1.0.10
 
 - About → Download and install now runs Flatpak on the host, so the update works from inside the AIME Flatpak. The downloaded bundle is passed as a path the host can see. After a successful install or rollback, AIME tells you to restart.

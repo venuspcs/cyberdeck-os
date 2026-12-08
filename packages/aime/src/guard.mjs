@@ -151,6 +151,15 @@ export function peerTargetError(text, ownIps = ownLanAddresses(), { allowLoopbac
   if ((ownIps || []).map(item => ipv4(item)).includes(ip)) return 'That address is this computer.'
   return ''
 }
+// A peer may use this machine's models. It may not start an agent job here unless remote jobs are on:
+// "aime-agent/<project>", "aime" and "auto" all run a full agent job through agentCompletion.
+export function agentModelId(id) {
+  const text = String(id || '').trim()
+  return text === 'aime' || text === 'auto' || text.startsWith('aime-agent/')
+}
+export function peerCompletionAllowed(model, { remoteJobs = false } = {}) {
+  return remoteJobs === true || !agentModelId(model)
+}
 export function peerPathAllowed(p, { remoteJobs = false } = {}) {
   if (p === '/api/peer/info' || p === '/v1/models' || p === '/v1/chat/completions') return true
   if (remoteJobs && (p === '/api/jobs' || p.startsWith('/api/jobs/'))) return true
@@ -249,9 +258,12 @@ export function localGate(req) {
   return requestAllowed(req)
 }
 
+// A request with no remote address is only trusted when the listener that accepted it was the Unix socket.
+// A TCP client that resets its connection also shows no address, so the address alone proves nothing.
 export function requestAllowed(req) {
+  if (req.unix === true) return { ok: true }
   const remote = req.remoteAddress || ''
-  if (!remote) return { ok: true }
+  if (!remote) return { ok: false, status: 403, error: 'forbidden' }
   if (!isLoopback(remote)) return { ok: false, status: 403, error: 'forbidden' }
   if (!hostAllowed(req.host)) return { ok: false, status: 403, error: 'forbidden host' }
   if (!originAllowed(req.origin, req.host)) return { ok: false, status: 403, error: 'forbidden origin' }

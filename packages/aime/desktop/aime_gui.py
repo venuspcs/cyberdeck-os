@@ -189,7 +189,7 @@ def ensure_service():
     return False
 
 
-HELPER = os.environ.get('AIME_PRIV_HELPER', '/usr/libexec/aime/aime-priv')
+HELPER = '/usr/libexec/aime/aime-priv'
 HELPER_VERBS = frozenset({'update-flatpak', 'repair-flatpak', 'install-prereqs', 'prepare-storage', 'container', 'setup-zram', 'install-ollama'})
 
 def helper_argv(argv):
@@ -276,11 +276,32 @@ def run_privileged(argv, *, allow_remembered=False, user_action=False, purpose=N
     return code, out
 
 
+def agent_roots():
+    """The projects folder, which an agent job can write. A root command may not name a file in it."""
+    try: root = read_cfg().get('projectsRoot')
+    except Exception: root = None
+    return [root or os.path.expanduser('~/AIME-Projects')]
+
+
+def root_check(req):
+    """(argv, '') for a filed sudo/pkexec request that may be offered, or (None, why it can only be denied)."""
+    from trustexe import check_root_argv
+    if req.get('tool') in ('su', 'doas', 'sudoedit'): return None, 'This request uses a tool AIME will not run.'
+    return check_root_argv(req.get('argv') or [], shutil.which, agent_roots())
+
+
 def root_argv(req):
     """Turn a filed sudo/pkexec request into an absolute argv; None if it uses options we will not interpret or the program is not a system binary."""
-    from trustexe import resolve_root_argv
-    if req.get('tool') in ('su', 'doas', 'sudoedit'): return None
-    return resolve_root_argv(req.get('argv') or [], shutil.which)
+    return root_check(req)[0]
+
+
+def dev_tree():
+    """True only in a git checkout of the source. Test hooks are ignored in any installed copy,
+    including the Flatpak (/app) and install.sh (~/.local/opt/aime)."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    if here.startswith(('/app/', '/usr/', '/opt/')):
+        return False
+    return os.path.isdir(os.path.join(here, '..', '..', '..', '.git'))
 
 
 def read_cfg():
@@ -367,19 +388,42 @@ def install_signal_wakeup(app):
 
 # ---------------------------------------------------------------- root approval
 class RootDialog(QDialog):
+    """The whole command is shown. Approve stays off until the end of it has been on screen."""
     def __init__(self, parent, req):
         super().__init__(parent); self.setWindowTitle('AIME - approve a root action?'); self.setMinimumWidth(560)
-        argv = root_argv(req); self.argv = argv
+        from trustexe import command_size
+        argv, why_not = root_check(req); self.argv = argv; self.seen_end = False
         purpose = purpose_for_request(req); self.purpose = purpose
         v = QVBoxLayout(self)
         v.addWidget(QLabel('<b>%s</b>' % purpose['feature']))
         v.addWidget(QLabel(purpose['why']))
-        cmd = QPlainTextEdit(purpose['action'] if not argv else ' '.join(shlex.quote(x) for x in argv)); cmd.setReadOnly(True); cmd.setMaximumHeight(80)
-        cmd.setFont(QFont('monospace')); v.addWidget(cmd)
+        shown = argv or [str(req.get('tool') or ''), *map(str, req.get('argv') or [])]
+        cmd = QPlainTextEdit(' '.join(shlex.quote(x) for x in shown)); cmd.setReadOnly(True); cmd.setMinimumHeight(80); self.cmd = cmd
+        cmd.setFont(QFont('monospace')); v.addWidget(cmd, 1)
+        self.size_note = QLabel(command_size(shown)); v.addWidget(self.size_note)
         if argv: v.addWidget(QLabel('If you approve, <b>only this exact command</b> runs once, and your system will ask for your <b>administrator password now</b>.<br>Nothing is remembered: the next request asks again. AIME itself never holds root.'))
-        else: v.addWidget(QLabel('This request uses options AIME will not interpret, so it can only be denied. Run it yourself in a terminal if you really want it.'))
+        else:
+            note = QLabel(why_not + ' It can only be denied. Run it yourself in a terminal if you really want it.'); note.setWordWrap(True); v.addWidget(note)
         bb = QDialogButtonBox(); self.ok = bb.addButton('Approve and enter password', QDialogButtonBox.ButtonRole.AcceptRole); self.no = bb.addButton('Deny', QDialogButtonBox.ButtonRole.RejectRole)
-        self.ok.setEnabled(bool(argv)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        self.ok.setEnabled(False); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        bar = cmd.verticalScrollBar(); bar.valueChanged.connect(self.check_end); bar.rangeChanged.connect(self.check_end)
+
+    def showEvent(self, e):
+        super().showEvent(e); QTimer.singleShot(150, self.mark_shown)
+
+    def mark_shown(self):
+        self.laid_out = True; self.check_end()
+
+    def check_end(self, *_):
+        """Approve turns on once the last line of the command has been scrolled into view."""
+        if not getattr(self, 'laid_out', False): return
+        bar = self.cmd.verticalScrollBar()
+        if bar.value() >= bar.maximum(): self.seen_end = True
+        if bar.maximum() > 0 and not self.seen_end: self.size_note.setText(self.size_note.text().split('  ')[0] + '  Scroll to the end of the command to approve it.')
+        self.ok.setEnabled(bool(self.argv) and self.seen_end)
+
+    def accept(self):
+        if self.argv and self.seen_end: super().accept()
 
 
 # ---------------------------------------------------------------- main window
@@ -419,7 +463,7 @@ class Main(QMainWindow):
         self.render()
         self.timer = QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(2000); QTimer.singleShot(100, self.poll)
         QTimer.singleShot(600, self.maybe_offer_setup)  # status hint only; it does not open a dialog or a password prompt
-        if os.environ.get('AIME_GUI_SCRIPT'): QTimer.singleShot(2500, lambda: self.run_script(json.loads(os.environ['AIME_GUI_SCRIPT'])))   # test hook: drive the UI
+        if os.environ.get('AIME_GUI_SCRIPT') and dev_tree(): QTimer.singleShot(2500, lambda: self.run_script(json.loads(os.environ['AIME_GUI_SCRIPT'])))   # test hook: drive the UI
 
     def run_script(self, steps):
         if not steps: return
@@ -597,24 +641,13 @@ class Main(QMainWindow):
 
         def shot():
             try:
-                from jarvis.eyes.capture import grab
-                path = grab()
+                from jarvis import cfg as jcfg
+                from jarvis.eyes import capture, vision
+                from rebuild_ref import screenshot_reference
+                chosen['name'], chosen['shot'] = screenshot_reference(self.jv.j if self.jv else jcfg.load(), capture.grab, vision, capture.wipe)
             except Exception as exc:
                 QMessageBox.warning(d, 'AIME', str(exc)[:300])
                 return
-            text = ''
-            try:
-                from jarvis.eyes import vision
-                base = os.environ.get('OLLAMA_HOST', 'http://127.0.0.1:11434')
-                if not base.startswith('http'):
-                    base = 'http://' + base
-                have = vision.installed(base)
-                if have:
-                    text = vision.describe({}, base, have[0]['model'], path, 'Describe this screen so an app can be rebuilt from it. List the sections, labels, and colors. Do not invent extra pages.')
-            except Exception as exc:
-                text = 'A screenshot was taken. A vision model did not describe it (%s).' % str(exc)[:160]
-            chosen['shot'] = text or 'A screenshot was taken. Rebuild the layout it shows.'
-            chosen['name'] = os.path.basename(path)
             label.setText(chosen['name'])
 
         buttons = QHBoxLayout()
@@ -1202,7 +1235,7 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.0.10' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 1.2.0' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
@@ -1213,7 +1246,7 @@ class Main(QMainWindow):
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
         from update_ui import UpdatePanel
-        self.update_panel = UpdatePanel('1.0.10', w)
+        self.update_panel = UpdatePanel('1.2.0', w)
         v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')

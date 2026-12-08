@@ -7,6 +7,8 @@ import { hostCmd } from './deps.mjs'
 import { resolveBwrap, sandboxArgv, portalSandboxArgv, inFlatpak, hiddenDirs, probeArgs, probeClosed, PORTAL_ENV_KEYS, SANDBOX_REFUSAL, SANDBOX_LEAK } from './agentsandbox.mjs'
 import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
+import { runtimeDir } from './apitoken.mjs'
+import crypto from 'node:crypto'
 import { readMemoryNotes } from './memory.mjs'
 import { isRebuildRequest, REBUILD_RULES } from './rebuild.mjs'
 
@@ -60,21 +62,72 @@ export function wrapTask(task, project, admin = false) {
 // AIME runs dsh in its own private HOME/DSH_HOME so the agent only sees what AIME gives it. Otherwise the user's
 // global skills (~/.agents/skills, e.g. REA's) get advertised to every task, and weak models call them instead of working.
 // Projects that set "skills": ["rea"] get the host's skills + the REA MCP server back.
-export function isolatedEnv(project) {
-  const home = path.join(DATA_DIR, 'dsh-home'); fs.mkdirSync(path.join(home, '.dsh'), { recursive: true })
-  const bin = path.join(home, 'bin'); fs.mkdirSync(bin, { recursive: true })      // sudo/pkexec/su shims: agents never escalate
-  const shim = fileURLToPath(new URL('./rootshim.mjs', import.meta.url))
-  for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nexec "${process.execPath}" "${shim}" ${n} "$@"\n`, { mode: 0o755 })
-  const policy = fileURLToPath(new URL('./commandpolicy.mjs', import.meta.url))
-  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\nif [ "$1" = "-c" ]; then "${process.execPath}" "${policy}" "$2" || exit 126; fi\nexec /bin/bash "$@"\n`, { mode: 0o755 })
-  fs.writeFileSync(path.join(bin, 'flatpak-spawn'), AGENT_SPAWN_SHIM, { mode: 0o755 })
-  for (const n of ['chmod', 'chown', 'chgrp']) {
-    fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nif [ "$AIME_READ_ONLY" = 1 ]; then echo "AIME blocked a metadata change in read-only mode." >&2; exit 126; fi\nexec /bin/${n} "$@"\n`, { mode: 0o755 })
+// The agent can write some of these folders (the project, and the dsh home on the Flatpak path).
+// Nothing AIME creates there may follow a link the agent left behind.
+export function realDir(dir, { mode = 0o700, inside } = {}) {
+  let st = null
+  try { st = fs.lstatSync(dir) } catch { /* missing */ }
+  if (st && st.isSymbolicLink()) { fs.unlinkSync(dir); st = null }
+  if (st && !st.isDirectory()) throw new Error(`AIME refused ${dir}: it is not a folder`)
+  if (!st) fs.mkdirSync(dir, { mode })
+  st = fs.lstatSync(dir)
+  const uid = process.getuid?.()
+  if (!st.isDirectory() || st.isSymbolicLink() || (uid != null && st.uid !== uid)) throw new Error(`AIME refused ${dir}: it is not this user's folder`)
+  if (inside) {
+    const want = path.join(fs.realpathSync(inside), path.basename(dir))
+    if (fs.realpathSync(dir) !== want) throw new Error(`AIME refused ${dir}: it resolves outside ${inside}`)
   }
-  const real = os.homedir(), env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
+  return dir
+}
+
+// Replace FILE with new content. The old entry (file or link) is removed first and the new one
+// is created with O_EXCL, which never follows a link.
+export function writeFresh(file, content, mode = 0o600) {
+  try { fs.rmSync(file, { force: true, recursive: false }) } catch (e) {
+    if (e.code === 'EISDIR' || e.code === 'ERR_FS_EISDIR') fs.rmSync(file, { recursive: true, force: true })
+    else throw e
+  }
+  fs.writeFileSync(file, content, { mode, flag: 'wx' })
+  return file
+}
+
+// ~/.agents is linked in only when it is a real folder this user owns, not a link to somewhere else.
+export function agentsSource(home = os.homedir()) {
+  const dir = path.join(home, '.agents')
+  try {
+    const st = fs.lstatSync(dir)
+    const uid = process.getuid?.()
+    if (st.isSymbolicLink() || !st.isDirectory() || (uid != null && st.uid !== uid)) return ''
+    return dir
+  } catch { return '' }
+}
+
+// AIME runs dsh in its own private HOME/DSH_HOME so the agent only sees what AIME gives it. Otherwise the user's
+// global skills (~/.agents/skills, e.g. REA's) get advertised to every task, and weak models call them instead of working.
+// Projects that set "skills": ["rea"] get the host's skills + the REA MCP server back.
+export function isolatedEnv(project, { dataDir = DATA_DIR, realHome = os.homedir() } = {}) {
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+  const home = realDir(path.join(dataDir, 'dsh-home')); realDir(path.join(home, '.dsh'))
+  const bin = realDir(path.join(home, 'bin'))      // sudo/pkexec/su shims: agents never escalate
+  const shim = fileURLToPath(new URL('./rootshim.mjs', import.meta.url))
+  for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) writeFresh(path.join(bin, n), `#!/bin/sh\nexec "${process.execPath}" "${shim}" ${n} "$@"\n`, 0o755)
+  const policy = fileURLToPath(new URL('./commandpolicy.mjs', import.meta.url))
+  writeFresh(path.join(bin, 'bash'), `#!/bin/sh\nif [ "$1" = "-c" ]; then "${process.execPath}" "${policy}" "$2" || exit 126; fi\nexec /bin/bash "$@"\n`, 0o755)
+  writeFresh(path.join(bin, 'flatpak-spawn'), AGENT_SPAWN_SHIM, 0o755)
+  for (const n of ['chmod', 'chown', 'chgrp']) {
+    writeFresh(path.join(bin, n), `#!/bin/sh\nif [ "$AIME_READ_ONLY" = 1 ]; then echo "AIME blocked a metadata change in read-only mode." >&2; exit 126; fi\nexec /bin/${n} "$@"\n`, 0o755)
+  }
+  const env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
+  const link = path.join(home, '.agents')
+  fs.rmSync(link, { recursive: true, force: true })   // a link is removed, not followed
   if (project.skills?.includes('rea')) {
-    const link = path.join(home, '.agents'); try { fs.rmSync(link, { force: true }); fs.symlinkSync(path.join(real, '.agents'), link) } catch {}
-    try { fs.copyFileSync(path.join(real, '.dsh', 'cordis.patch.yml'), path.join(home, '.dsh', 'cordis.patch.yml')) } catch {}
+    const src = agentsSource(realHome)
+    if (src) { try { fs.symlinkSync(src, link) } catch { /* skills stay off */ } }
+    try {
+      const from = path.join(realHome, '.dsh', 'cordis.patch.yml')
+      const st = fs.lstatSync(from)
+      if (st.isFile() && !st.isSymbolicLink()) writeFresh(path.join(home, '.dsh', 'cordis.patch.yml'), fs.readFileSync(from), 0o600)
+    } catch { /* no patch */ }
   }
   return env
 }
@@ -146,16 +199,28 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
       watch(p, null)
       return
     }
-    const sock = path.join(project.dir, '.aime', 'llm.sock')
-    fs.mkdirSync(path.dirname(sock), { recursive: true })
     const flatpak = inFlatpak()
+    // bwrap: the bridge socket lives in a private folder under AIME's 0700 runtime folder, bound into the
+    // sandbox on its own, so the agent cannot point it anywhere. Flatpak: the portal needs a path the host
+    // sees the same way, so it stays in <project>/.aime, which is checked to be a real folder first.
+    let sockDir
+    try {
+      sockDir = flatpak ? realDir(path.join(project.dir, '.aime'), { inside: project.dir })
+        : realDir(path.join(runtimeDir(), 'agent-' + crypto.randomBytes(8).toString('hex')))
+    } catch (e) {
+      onEvent({ type: 'error', text: e.message })
+      resolve({ code: 127, final: e.message, toolCalls: 0 })
+      return
+    }
+    const sock = path.join(sockDir, 'llm.sock')
+    const privateSock = !flatpak
     const bwrap = flatpak ? '' : resolveBwrap()
     if (!flatpak && !bwrap) {
       onEvent({ type: 'error', text: SANDBOX_REFUSAL })
       resolve({ code: 127, final: SANDBOX_REFUSAL, toolCalls: 0 })
       return
     }
-    const envFile = flatpak ? path.join(project.dir, '.aime', 'agent-env') : ''
+    const envFile = flatpak ? path.join(sockDir, 'agent-env') : ''
     let handed = false
     let proxy = null
     const dropEnv = () => { if (!handed && envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } } }
@@ -167,14 +232,13 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
         if (flatpak) {
           const picked = {}
           for (const key of PORTAL_ENV_KEYS) if (env[key]) picked[key] = env[key]
-          fs.writeFileSync(envFile, JSON.stringify(picked), { mode: 0o600 })
-          try { fs.chmodSync(envFile, 0o600) } catch { /* mode flag */ }
+          writeFresh(envFile, JSON.stringify(picked), 0o600)
           const loader = fileURLToPath(new URL('./agent-env.mjs', import.meta.url))
           inner = [process.execPath, loader, envFile, '--', ...job]
         }
         const wrap = (c, a) => flatpak
           ? portalSandboxArgv(c, a, { projectDir: project.dir, socketPath: proxy ? sock : '', homeDir: env.HOME })
-          : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
+          : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, binds: privateSock && proxy ? [sockDir] : [], bwrap })
         const [probeCmd, ...probeArgv] = probeArgs()
         const text = await capture(wrap(probeCmd, probeArgv), env, project.dir)
         if (!probeClosed(text)) {
@@ -186,7 +250,10 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
         const wrapped = wrap(inner[0], inner.slice(1))
         const p = spawn(wrapped[0], wrapped.slice(1), { cwd: project.dir, env }); opts.onChild?.(p)
         handed = true
-        const unlink = () => { if (envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } } }
+        const unlink = () => {
+          if (envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } }
+          if (privateSock) { try { fs.rmSync(sockDir, { recursive: true, force: true }) } catch { /* already gone */ } }
+        }
         p.on('close', unlink)
         p.on('error', unlink)
         watch(p, proxy)

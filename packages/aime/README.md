@@ -1,6 +1,6 @@
 # AIME
 
-AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.0.10 is the version of the app in this tree and the latest published download: [aime-v1.0.10](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10). It fixes the in-app updater `flatpak not found` error from 1.0.9. SHA256 of `AIME-aime-v1.0.10-x86_64.flatpak` is `747e063864b03e6624b9f484329fd549f5b0eab71bbf70f2011699f2cdb0e7bd`. Version 1.0.9 is the public release before that. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
+AIME is an offline AI coding agent. It runs on your computer, with free local models through Ollama, and it does not need a cloud account. Version 1.2.0 is the version of the app in this tree and the public download: [aime-v1.2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0). Security hardening release: fixes 5 privately reported security issues in the local API, approval dialog, agent sandbox, voice/JARVIS inputs and peer link. Thanks to Nathan (nathan-v) for responsible disclosure. Details will follow in security advisories. All users should update. The checksum is in that release's SHA256SUMS. Version 1.0.10 fixed the in-app updater `flatpak not found` error from 1.0.9. Version 1.0.9 is the public release before that. Version 1.0.6 is not a public release. Version 1.0.5 stays test-only.
 
 What AIME is, which versions are public, and what is planned next: [Overview and roadmap](OVERVIEW.md).
 
@@ -33,30 +33,30 @@ The Flatpak is the install for a mainstream distro. It does not need Cyberdeck O
 Tested in CI, headless, on Ubuntu 24.04, Fedora, and Arch. The same package manager map covers Debian, Linux Mint, Zorin, Pop!_OS, and openSUSE. A real desktop on those distros has not been part of that check.
 
 1. Install Flatpak and add Flathub if you do not already have them.
-2. Download `AIME-aime-v1.0.10-x86_64.flatpak` and `SHA256SUMS` from the [AIME 1.0.10 release](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10).
+2. Download `AIME-aime-v1.2.0-x86_64.flatpak` and `SHA256SUMS` from the [AIME 1.2.0 release](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0).
 3. Check the file, then install and start it:
 
 ```sh
 sha256sum -c SHA256SUMS
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user AIME-aime-v1.0.10-x86_64.flatpak
+flatpak install --user AIME-aime-v1.2.0-x86_64.flatpak
 flatpak run io.github.venuspcs.AIME
 ```
 
-`SHA256SUMS` should report `747e063864b03e6624b9f484329fd549f5b0eab71bbf70f2011699f2cdb0e7bd` for `AIME-aime-v1.0.10-x86_64.flatpak`. 1.0.10 fixes the in-app updater `flatpak not found` error from 1.0.9.
+`sha256sum -c SHA256SUMS` checks the bundle against the release. 1.2.0 is a security hardening release. All users should update. 1.0.10 fixed the in-app updater `flatpak not found` error from 1.0.9.
 
 This does not need root. Flatpak fetches the freedesktop runtime from Flathub when you do not already have it.
 
 ## Upgrade from 1.0.9, 1.0.8, 1.0.7, 1.0.6, or 1.0.2
 
-Your chat, memory notes, jobs, and settings stay in the user data folder. The new bundle does not replace that folder. If an older AIME is still running, 1.0.10 stops that copy and starts its own service. You do not have to run `flatpak kill` first. Pairing uses one code you type on both machines. Tick LAN access with no code yet and AIME generates one and shows it. The published download is the [1.0.10 bundle](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10). The notes for 1.0.10 are in `RELEASE.md`. If About → Download and install on 1.0.9 stopped with `flatpak not found`, install this bundle from a terminal. 1.0.10 runs Flatpak on the host, so Check for updates works from inside the Flatpak.
+Your chat, memory notes, jobs, and settings stay in the user data folder. The new bundle does not replace that folder. If an older AIME is still running, this release stops that copy and starts its own service. You do not have to run `flatpak kill` first. Pairing uses one code you type on both machines. Tick LAN access with no code yet and AIME generates one and shows it. The published download is the [1.2.0 bundle](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0). The notes are in `RELEASE.md`. If About → Download and install on 1.0.9 stopped with `flatpak not found`, install this bundle from a terminal. 1.0.10 and later run Flatpak on the host, so Check for updates works from inside the Flatpak.
 
 ```sh
 sha256sum -c SHA256SUMS
-flatpak install --user AIME-aime-v1.0.10-x86_64.flatpak
+flatpak install --user AIME-aime-v1.2.0-x86_64.flatpak
 ```
 
-Open AIME again. The About tab shows 1.0.10 once that bundle is installed. To go back, install the older bundle the same way: `flatpak install --user` on that file. About → Updates can also keep the previous bundle and roll back.
+Open AIME again. The About tab shows 1.2.0 once that bundle is installed. To go back, install the older bundle the same way: `flatpak install --user` on that file. About → Updates can also keep the previous bundle and roll back.
 
 You can leave the schedule on Manual. Check now looks for a newer `aime-v*` release. It does not download until you confirm, and it says so when there is no connection.
 
@@ -84,7 +84,7 @@ If pkexec is missing, the window names the package and does not pretend the setu
 - Arch: `sudo pacman -S --needed polkit`
 - openSUSE: `sudo zypper install -y polkit`
 
-Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the GitHub releases search for AIME. The address is `firstboot/aime-url`. A build shows up on that page only after a release is published. The notes for 1.0.10 are `RELEASE.md` in this folder. The 1.0.9 notes stay in the 1.0.9 tag. The 1.0.8 notes remain in `RELEASE-NOTES-1.0.8.md`. JARVIS Mode starts on. If you already turned it off, that choice stays. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
+Cyberdeck OS does not include AIME. The live session and the installed desktop have a shortcut, **AIME - Offline AI Agent**, that opens the GitHub releases search for AIME. The address is `firstboot/aime-url`. A build shows up on that page only after a release is published. The notes for 1.2.0 are `RELEASE.md` in this folder. The 1.0.10 and 1.0.9 notes stay on their release tags. The 1.0.8 notes remain in `RELEASE-NOTES-1.0.8.md`. JARVIS Mode starts on. If you already turned it off, that choice stays. zram stays part of the OS. After you install the Flatpak yourself, setup sees that swap is already on and leaves it.
 
 ## Model router (`aime-agent/auto`, the default)
 Discovers installed models (local Ollama, LAN peers, extra providers), tags capabilities, routes by task type (chat -> small fast model, coding -> best coder that fits, hard/failed -> escalate), and gates every pick on free RAM/VRAM (unloads the previous model first). Per-project `model` in `.aime/project.json` always wins. Capability table: `~/.config/aime/models.json`. `router.maxParamsB` caps model size per machine (e.g. 8 on a small machine; the shipped default is no cap).
