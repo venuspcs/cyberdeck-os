@@ -85,7 +85,10 @@ resolve_picks() { # picked tags on stdin -> apps to install, one per line
 	for _t in ${_all}; do
 		case "${_seen}" in *" ${_t} "*) continue ;; esac
 		_seen="${_seen}${_t} "
-		cyberdeck_catalog_installed "${_t}" 2>/dev/null && continue
+		if cyberdeck_catalog_installed "${_t}" 2>/dev/null; then
+			# AIME: an installed AIME older than the newest release stays in the list (update).
+			[ "${_t}" = aime ] && cyberdeck_aime_update_available || continue
+		fi
 		printf '%s\n' "${_t}"
 	done
 }
@@ -279,7 +282,12 @@ gui_rows() {
 		fi
 		[ "${package}" = artex ] && shown="artex_(testing_only)"
 		if cyberdeck_catalog_installed "${package}"; then
-			shown="${shown} [already installed]"
+			# AIME: an installed AIME older than the newest release is offered as an update.
+			if [ "${package}" = aime ] && cyberdeck_aime_update_available; then
+				shown="${shown} [Update available]"
+			else
+				shown="${shown} [already installed]"
+			fi
 		fi
 		printf '%s\t%s\t%s\n' "${package}" "${shown}" "${state}"
 	done < "${rows}"

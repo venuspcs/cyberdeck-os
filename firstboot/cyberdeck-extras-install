@@ -1012,13 +1012,23 @@ packages=$(collect_packages ${targets}) || exit 1
 # the Install Extras window). Say so in plain words.
 _keep=""
 _skip=""
+_update=""
 for _p in ${packages}; do
 	if cyberdeck_catalog_installed "${_p}" 2>/dev/null; then
-		_skip="${_skip} ${_p}"
+		# AIME: an installed AIME older than the newest release is updated, not skipped.
+		if [ "${_p}" = aime ] && cyberdeck_aime_update_available; then
+			_keep="${_keep} ${_p}"
+			_update="${_update} ${_p}"
+		else
+			_skip="${_skip} ${_p}"
+		fi
 	else
 		_keep="${_keep} ${_p}"
 	fi
 done
+if [ -n "${_update}" ]; then
+	echo "Update available, updating:${_update}"
+fi
 if [ -n "${_skip}" ]; then
 	echo "Already installed, skipping:${_skip}"
 fi
