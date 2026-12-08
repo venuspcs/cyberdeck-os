@@ -511,10 +511,6 @@ if [ "${1:-}" = "--packages" ]; then
 	else
 		cyberdeck_brave_apt_source
 	fi
-	if [ -x /usr/bin/brave-browser ]; then
-		update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/brave-browser 200 || true
-		update-alternatives --set x-www-browser /usr/bin/brave-browser || true
-	fi
 	# The finish page is a compiled string. Replace it when the QML is on disk.
 	find /usr -name 'FinishedPage.qml' -o -name 'finished.qml' 2>/dev/null | while read -r qml; do
 		sed -i \
@@ -601,6 +597,21 @@ Signed-By: /etc/apt/keyrings/microsoft.gpg"
 		exit 1
 	fi
 	rm -f /usr/local/share/applications/code.desktop
+	# Version 1: Google Chrome is the default browser, Brave the fallback. Both are registered
+	# in automatic mode (Brave below Chrome's own priority of 200) so the highest installed
+	# browser wins: Brave until Chrome arrives, Chrome from then on. Chrome is not in the ISO
+	# (Google does not allow redistribution); cyberdeck-chrome.timer installs it when online.
+	if [ -x /usr/bin/brave-browser ]; then
+		update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/brave-browser 150 || true
+		update-alternatives --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/brave-browser 150 || true
+	fi
+	if [ -x /usr/bin/google-chrome-stable ]; then
+		update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/google-chrome-stable 300 || true
+		update-alternatives --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/google-chrome-stable 300 || true
+	fi
+	for alt in x-www-browser gnome-www-browser; do
+		update-alternatives --auto "${alt}" >/dev/null 2>&1 || true
+	done
 	# RC2: rebuild the desktop-file cache after every desktop file is in place. KDE's own
 	# menu cache (kbuildsycoca6) is built per user at first login; installed apps added
 	# later refresh it through cyberdeck-menu-refresh.
