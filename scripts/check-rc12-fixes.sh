@@ -208,7 +208,9 @@ FAKE
 	unset -f id have_flatpak
 	# --- no --user anywhere in an install, whatever scope the caller asks for
 	hasnt "${X}" 'flatpak install -y --noninteractive --user' "install_flatpak has no --user install"
-	hasnt "${X}" 'install -y --user --noninteractive' "AIME has no --user install"
+	# AIME is the exception from 1.2.0: it installs per-user (see 9).
+	sed '/^install_aime() {/,/^}/d;/^aime_as_user() {/,/^}/d' "${X}" > "${tmp}/extras-without-aime"
+	hasnt "${tmp}/extras-without-aime" 'install -y --user --noninteractive' "only AIME installs --user; other Flatpaks stay system-wide"
 	hasnt "${X}" '^flatpak_as_user()' "the user-scope helper is gone"
 	run_extras $'ack=no\n' steam >/dev/null; has "${tmp}/extras.log" 'installed steam' "steam dry run (scope user requested) still installs system-wide"
 	out=$(PATH=${tmp}/bin:${PATH} CYBERDECK_EXTRAS_SCOPE=user CYBERDECK_EXTRAS_DRY_RUN=1 CYBERDECK_EXTRAS_LOG=${tmp}/x.log CYBERDECK_EXTRAS_CATALOG=${ROOT}/branding/image/extras-catalog.txt CYBERDECK_HAVE_FLATPAK=1 "${X}" --self-test 2>&1 | tail -1)
@@ -235,7 +237,7 @@ FAKE
 }
 
 check_aime() {
-	echo "== 9. AIME: newest aime-v* by version, system-wide only"
+	echo "== 9. AIME: newest aime-v* by version, per-user (--user) only"
 	eval "$(sed -n '/^aime_pick_release() {/,/^}/p' "${X}")"
 	rel() { printf '{"tag_name":"%s","draft":false,"prerelease":false,"assets":[{"name":"A.flatpak","browser_download_url":"https://x/%s.flatpak"},{"name":"SHA256SUMS","browser_download_url":"https://x/%s.sums"}]}' "$1" "$1" "$1"; }
 	# API order puts 1.0.9 first (as seen on real hardware)
@@ -248,8 +250,18 @@ check_aime() {
 	printf '[]' | aime_pick_release >/dev/null 2>&1 && bad "empty list must fail" || ok "no release -> failure (nothing installed)"
 	has "${X}" 'per_page=100&page=' "install_aime reads several API pages"
 	has "${X}" 'aime-version' "the installed AIME tag is recorded so an older one is replaced"
-	has "${X}" 'flatpak uninstall --system -y --noninteractive io.github.venuspcs.AIME' "an older AIME is replaced (data kept)"
-	has "${X}" 'flatpak install -y --system --noninteractive "${work}/${base}"' "AIME installs --system"
+	has "${X}" 'aime_as_user flatpak uninstall --user -y --noninteractive io.github.venuspcs.AIME' "an older AIME is replaced (data kept)"
+	has "${X}" 'flatpak_install_ok aime_as_user flatpak install -y --user --noninteractive "${work}/${base}"' "AIME installs --user for the desktop user"
+	# AIME never gets root: no --system in the AIME step (AIME 1.2.0 release notes: --user, no sudo).
+	# Only a leftover system-wide copy is looked at (flatpak info --system) to print a note.
+	if sed -n '/^install_aime() {/,/^}/p' "${X}" | grep -- '--system' | grep -vq 'flatpak info --system io.github.venuspcs.AIME\|flatpak uninstall --system io.github.venuspcs.AIME'; then
+		bad "install_aime still uses --system"
+	else
+		ok "install_aime has no --system"
+	fi
+	has "${X}" 'runuser -u "${aime_user}" -- env HOME="${aime_home}"' "as root, AIME's Flatpak commands run as the desktop user (runuser)"
+	got=$(printf '[%s,%s]' "$(rel aime-v1.0.10)" "$(rel aime-v1.2.0)" | aime_pick_release)
+	[ "${got%% *}" = aime-v1.2.0 ] && ok "1.2.0 beats 1.0.10" || bad "picked: ${got}"
 	has "${U}" 'ids="${ids} aime"' "upgrade refreshes an installed AIME to the newest release"
 }
 

@@ -366,11 +366,43 @@ print(r["tag_name"], fp, sums)
 # release (newest non-draft, non-prerelease aime-v*) and verifies its sha256
 # against the SHA256SUMS published with that release. No pinned version.
 # Uses only curl and python3, so it works on an installed machine with no gh.
+# AIME is installed for the desktop user. When this script runs as root (pkexec from the
+# Install Extras window, or first boot), the Flatpak commands run as that user through
+# runuser, with that user's HOME, never as root and never with sudo.
+# Sets aime_user (empty when already that user), aime_uid and aime_home.
+aime_resolve_desktop_user() {
+	aime_user=""
+	if [ "$(id -u)" -ne 0 ]; then
+		aime_uid=$(id -u)
+		aime_home=${HOME:-$(getent passwd "${aime_uid}" | cut -d: -f6)}
+		return 0
+	fi
+	aime_uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ -z "${aime_uid}" ] || [ "${aime_uid}" = 0 ]; then
+		# First boot runs as root with no caller: use the one normal desktop account.
+		aime_uid=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// && $7 !~ /(nologin|false)$/ { print $3; exit }')
+	fi
+	[ -n "${aime_uid}" ] || return 1
+	aime_user=$(getent passwd "${aime_uid}" 2>/dev/null | cut -d: -f1)
+	aime_home=$(getent passwd "${aime_uid}" 2>/dev/null | cut -d: -f6)
+	[ -n "${aime_user}" ] && [ -n "${aime_home}" ] || return 1
+	command -v runuser >/dev/null 2>&1 || return 1
+	return 0
+}
+
+aime_as_user() {
+	if [ -n "${aime_user:-}" ]; then
+		run_cmd runuser -u "${aime_user}" -- env HOME="${aime_home}" XDG_RUNTIME_DIR="/run/user/${aime_uid}" "$@"
+	else
+		run_cmd "$@"
+	fi
+}
+
 install_aime() {
 	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
 		printf 'RUN curl https://api.github.com/repos/%s/releases\n' "${AIME_REPO}"
 		printf 'RUN sha256sum -c SHA256SUMS\n'
-		printf 'RUN flatpak install AIME (scope system)\n' 
+		printf 'RUN flatpak install AIME --user (for the desktop user, never as root)\n'
 		return 0
 	fi
 	# Up to three pages of 100, so aime-v* releases are found however many other releases exist.
@@ -414,22 +446,36 @@ install_aime() {
 	fi
 	echo "checksum verified for AIME ${tag}"
 	ensure_flatpak
-	flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+	# AIME 1.2.0: AIME never runs as root. It is installed with Flatpak for the desktop user
+	# (--user, as in the AIME 1.2.0 release notes), not system-wide and never with sudo.
+	if ! aime_resolve_desktop_user; then
+		echo "Could not find the desktop user to install AIME for. Nothing was installed." >&2
+		rm -rf "${work}"
+		return 1
+	fi
+	# The desktop user must be able to read the verified bundle (mktemp dirs are 0700).
+	chmod 755 "${work}"
+	chmod 644 "${work}/${base}"
+	aime_as_user flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 	# The release tag that is installed is recorded, because flatpak will not replace an
 	# installed app with a bundle. A different (older) tag is uninstalled first; the app's
 	# data in ~/.var/app is kept.
 	vfile=${CYBERDECK_STATE_DIR:-/var/lib/cyberdeck}/aime-version
-	if flatpak info --system io.github.venuspcs.AIME >/dev/null 2>&1; then
+	if aime_as_user flatpak info --user io.github.venuspcs.AIME >/dev/null 2>&1; then
 		if [ "$(cat "${vfile}" 2>/dev/null || true)" = "${tag}" ]; then
 			echo "note: AIME ${tag} is already installed, nothing to do"
 			rm -rf "${work}"
 			return 0
 		fi
 		echo "Replacing the installed AIME with ${tag} (your AIME data is kept)"
-		flatpak uninstall --system -y --noninteractive io.github.venuspcs.AIME || true
+		aime_as_user flatpak uninstall --user -y --noninteractive io.github.venuspcs.AIME || true
 	fi
-	flatpak_install_ok flatpak install -y --system --noninteractive "${work}/${base}"
+	flatpak_install_ok aime_as_user flatpak install -y --user --noninteractive "${work}/${base}"
 	mkdir -p "$(dirname "${vfile}")" && printf '%s\n' "${tag}" > "${vfile}" || true
+	if flatpak info --system io.github.venuspcs.AIME >/dev/null 2>&1; then
+		echo "note: an older system-wide AIME is still installed. AIME is per-user from 1.2.0."
+		echo "An administrator can remove the system-wide copy with: flatpak uninstall --system io.github.venuspcs.AIME"
+	fi
 	rm -rf "${work}"
 }
 
