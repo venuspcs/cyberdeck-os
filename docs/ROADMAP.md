@@ -17,6 +17,7 @@ The checklists under the milestones are the original planning list. Those boxes 
 - [x] **Release Candidate 1.2 (Homestead)**, [v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). Previous release candidate. 6 December 2026, Full and Lite. ARM64 and Pi images come after AMD64 reaches 1.0.0.
 - [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5.
 - [x] **Version 1.0**, [v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0). Latest download. 8 December 2026, Full and Lite. No codename.
+- [ ] ~~**Version 1.1**~~ **Folded into Version 2** (decided 12 December 2026). There is no separate 1.1 release. Its unshipped items are listed under [Cyberdeck OS Version 2](#cyberdeck-os-version-2).
 
 ## Milestone 0 — Planning baseline
 
@@ -199,3 +200,103 @@ Getac-only, NOT in any build
 - The Getac P1 / three-dot hwdb key mapping.
 - The P1 lock script.
 ```
+
+## Cyberdeck OS Version 2
+
+_Added 12 December 2026. Cyberdeck OS is built on Debian. Version 2 is the next Cyberdeck OS release after Version 1.0, on AMD64, with a Lite and a Full ISO. Version 1.1 is folded into Version 2, so there is no separate 1.1 release._
+
+### The gate
+
+**No work goes into Cyberdeck OS builds until all three of these are ready: AIME 3.0, CyberNAS Version 1 (or higher), and CyberShield Version 1.0 (or higher).** Until then, both ISOs wait, and the feature list stays as written here.
+
+### What Version 2 adds
+
+- **AIME 3.0.** The Lite and Full Live images include AIME 3.0 with root, so it can test and repair a computer that won't boot. On an installed Lite system, AIME (sandboxed, no root) is offered in "Install Extras". On an installed Full system, AIME (sandboxed, no root) comes pre-installed.
+- **CyberNAS.** CyberNAS Version 1 (or higher) is built into the Lite and Full Live images. On an installed Lite system it is offered in "Install Extras". On an installed Full system it comes pre-installed.
+- **CyberShield.** CyberShield Version 1.0 (or higher) is in both the Lite and Full Live images. On an installed Lite system it is offered in "Install Extras". On an installed Full system it comes pre-installed.
+
+CyberShield is a stand-alone Linux app, like AIME, that installs as a Flatpak on any Linux distribution that supports Flatpak. It is a firewall manager with intrusion detection and blocking. It runs ClamAV virus and malware scanning and removal, rootkit detection and removal (rkhunter or chkrootkit), and Proton VPN's free tier. It also scans incoming data as it arrives, including links you click, downloads and attacks.
+
+### What leaves Cyberdeck OS because AIME 3.0 covers it
+
+These come out of future builds once AIME 3.0 is released.
+
+- Artex (security testing stack), replaced by AIME 3.0.
+- REA and DeepSeek Harness (planned AI agents; never shipped).
+- Node.js 24 as an "AI Tools" item. Debian's own nodejs stays under developer tools.
+- The hardware-detect AI runtimes, n8n, the Grok Bot command-line tools, and the "AI Tools" installer page.
+- Project Nomad's own containers (Ollama, qdrant, mysql, redis, dozzle) and nomad-compose.
+- The Project Nomad Setup icon and launcher, the "Project Nomad" menu entries, and the Nomad setup and icon scripts.
+- The Control Panel and Welcome tiles for Artex and Project Nomad.
+- The NVIDIA Container Toolkit, which was only there so Nomad's containers could use the GPU.
+
+### What moves into AIME 3.0
+
+These leave Cyberdeck OS once AIME 3.0 can do the job itself.
+
+- Foliate (ebook reader). AIME reads EPUB and PDF, and adds MOBI and AZW3.
+- The GitHub Copilot extension for VS Code. AIME writes and checks code locally.
+- Arduino IDE, arduino-cli, PlatformIO, avrdude, esptool and the serial monitors. AIME's planned Hardware tab installs them for the board it detects.
+- ESP tools in Install Extras: esptool-js, ESP Flasher and ESPHome.
+- KDiskMark. AIME already detects and ranks drives, and adds a drive speed test.
+- QNVSM. AIME already reads the GPU, and adds a live GPU panel. nvidia-smi stays.
+- Cyberdeck Toolkit Extras. AIME in the Live images (with root) gets a repair mode. The repair scripts and tools underneath stay.
+- The ROCm or CUDA offer in Welcome. AIME's engine picker handles GPU setup.
+- Ollama as an Install Extras item, and Nomad's separate copy. AIME installs, updates and bundles its own Ollama for offline use.
+- "Ask Cyberdeck AI" / Cyberdeck Helper (planned). AIME answers Cyberdeck OS questions from the manual and notes.
+- Project Nomad's library apps: Kiwix server and ZIMs, offline maps, ebooks, Supply Depot and "Install All Updates". AIME's Library reads and downloads these.
+- Open WebUI and its login gate. AIME gets a LAN web chat page with a PIN.
+
+### May be replaced by CyberShield or CyberNAS (review)
+
+These are not decided yet. They **may be replaced by CyberShield or CyberNAS**.
+
+- ClamAV and the ClamUI antivirus app (ClamUI was planned as a pre-install). May be replaced by CyberShield.
+- The planned Cyberdeck Security Center. May be replaced by CyberShield.
+- fail2ban, Lynis, WireGuard and nginx. May be replaced by CyberShield.
+- Nomad extras Flatnotes, Homebox and FileBrowser. Keep as separate Install Extras items, or drop them with Nomad.
+- The cyberdeck-nas skeleton package. May be replaced by CyberNAS.
+- Jellyfin streaming, VM creation and game servers from the NAS plan. May be replaced by CyberNAS.
+
+### Carried over from Version 1.1
+
+Version 1.1 is folded into Version 2. These planned 1.1 items move into the Version 2 list, minus anything listed above as leaving or moving.
+
+**Bug fixes**
+
+- pkcs11-eventmgr fails when no smartcard is set up. It should only start when smartcard hardware is present.
+- The cyberdeck-steam-notice autostart shows as failed when Steam isn't installed.
+- Make Chrome the default during the OS install.
+- The theme daemon resets the wallpaper and theme about every 15 seconds.
+- The sound test in System Settings fails with "No such driver". Add libcanberra-pulse to Lite and Full.
+- AIME's taskbar icon turns into the generic Wayland "W" after her window opens. Add StartupWMClass to her launcher.
+- AIME's voice is silent on Lite because pulseaudio-utils is missing. Add pulseaudio-utils to Lite and Full.
+- Audio defaults to the S/PDIF (IEC958) output. On first login, prefer an output that is actually connected.
+- Pressing Print Screen at the SDDM login screen locks up the laptop.
+- Logging out of the desktop hard-locks the machine.
+- The Nomad login-gate keygen failure on first boot goes away with Open WebUI and the login gate, which move to AIME 3.0.
+
+**Features**
+
+- Rename "I came from Windows" to "Configure Cyberdeck OS Style", with Windows 10, Windows 11, Mac OS and Linux layouts, matching look-alike menus, and a "Don't show this again" checkbox.
+- Pods (Podman container GUI), pre-installed, with podman and the user podman socket.
+- Enroll (fingerprint enrollment GUI), only when a fingerprint reader is detected.
+- A Windows installer (.exe/.msi) handler that suggests Linux alternatives.
+- A browser chooser at first run.
+- A Cyberdeck first-run Tour.
+- An official one-click upgrade path, with a snapshot first.
+- A published support window, following Debian 13 security and LTS dates.
+- More desktop layouts (Mac, Chromebook, classic KDE) in the style picker.
+- An "everything creative" bundle: Inkscape, Blender, Darktable, Ardour, Scribus, Shotcut and Pencil2D.
+- A support channel on GitHub Discussions, linked in the Manual and on the blog.
+- AppImage menu integration.
+- Microsoft font substitutes, email and notes apps, and handheld and Wi-Fi 7 firmware.
+- The planned AIME Mode boot entry and AIME-only Live ISO are covered by the Version 2 Live images, which carry AIME 3.0 with root.
+
+Carried over but listed above: KDiskMark and QNVSM (move into AIME 3.0), and ClamUI (may be replaced by CyberShield).
+
+### Carried over from the Version 2.0 goals
+
+- A polished, multi-screen "Install Extras" setup app, also used by the live installer and Welcome.
+- One Android-style system tray panel for quick settings.
+- KDE Discover rebranded as "Software".
