@@ -6,11 +6,10 @@ import http from 'node:http'
 import { loadGlobal, loadProject, initProject, CONFIG_DIR, DATA_DIR, asModel, handoffModel, existingClientJob } from './config.mjs'
 import { Router, isAgentModel } from './router.mjs'; import { Peers, loadAvg, statusForSaved } from './peers.mjs'
 import { resolveProjectDir, safeRepoUrl, readJsonBody, localGate, peerPortEnabled, peerPathAllowed, peerHostAllowed, peerAllowlist, parsePeerInput, peerTargetError, ownLanAddresses, LOCAL_HOST, PEER_PORT, readOnlyJob, isListedProject, readClientUid, peerCompletionAllowed, agentModelId as startsAgentJob } from './guard.mjs'
-import { createService, handleX } from './x/service.mjs'
 import { listenPeer, peerFetch, clearHandshakeFailures, lockedOutPeers, peerFailureKind, peerResultMessage } from './peerlink.mjs'
 import { discoveryOwnAddresses, keyFingerprint, scanLan, scanResponse, startBeacon } from './peerscan.mjs'
 import { writePatch, runDsh, isComplete, unparsedToolCall, expectsWrittenFile, CONTINUE_PROMPT, isConversational, CHAT_SYSTEM, isAdminTask, requestedTests, missingRequestedTests } from './dsh.mjs'
-const M_isConv = t => isConversational(t); import { proxyWithRepair } from './toolfix.mjs'; import { progressLine } from './progress.mjs'
+const M_isConv = t => isConversational(t); import { proxyWithRepair, scrubFakeClaims } from './toolfix.mjs'; import { checkProject, runStatus, isNetworkError, NO_NET_NOTE, CODE_FILE, SMALL_MODEL_B } from './verify.mjs'; import { progressLine } from './progress.mjs'
 import * as catalog from './catalog.mjs'; import { post, trackAbort, abortTracked } from './http.mjs'; import * as M from './models.mjs'; import * as deps from './deps.mjs'
 import { planWork, fallbackToLocal } from './balance.mjs'
 import * as H from './hardware.mjs'
@@ -19,17 +18,32 @@ import { loadSessionToken, bearerMatches, tokenEquals, cookieValue, newJobToken 
 import { appendAudit, splitRootRequests } from './rootqueue.mjs'
 import { pairingAcceptable, pairingProblem, newPairingSecret } from './pairing.mjs'
 import { goRequest, statusRequest, chooseGoModel, dedupeChain, chatPrefix, summaryWithSteps, tidySummary, formatJobLog, jobLogName, LIGHT_PEER_TIMEOUT_MS, activeJobReport, taskFromOffer, wantsNewProject } from './jobtext.mjs'
-import { discoverResult, parseHfModels, readHfCache, writeHfCache, pullAllowed, formatPullLine, removalPlan } from './discover.mjs'
+import { discoverResult, parseHfModels, hfSearchTerms, hfRepoId, readHfCache, writeHfCache, pullAllowed, formatPullLine, removalPlan } from './discover.mjs'
 import { formatLocal } from './localtime.mjs'
 import { readMemoryNotes, withMemory } from './memory.mjs'
 import { jobsDir } from './jobsdir.mjs'
 import { socketPath, pairingSecretPath } from './apitoken.mjs'
-import { xWriteBlocked } from './xgate.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const cfg = loadGlobal()
-const x = createService({ port: cfg.listen.port })
 fs.mkdirSync(cfg.projectsRoot, { recursive: true })
+// 2.0.3: remove EMPTY folders with {placeholder} names left by older versions (for example a project's "{app}" folder).
+function cleanPlaceholderFolders(root) {
+  const removed = []
+  const tryRemove = full => { try { if (!fs.readdirSync(full).length) { fs.rmdirSync(full); removed.push(full) } } catch { /* not empty or gone */ } }
+  let top = []
+  try { top = fs.readdirSync(root, { withFileTypes: true }) } catch { return removed }
+  for (const p of top) {
+    if (!p.isDirectory() || p.isSymbolicLink()) continue
+    const pdir = path.join(root, p.name)
+    if (/[{}]/.test(p.name)) { tryRemove(pdir); continue }
+    let kids = []
+    try { kids = fs.readdirSync(pdir, { withFileTypes: true }) } catch { continue }
+    for (const d of kids) if (d.isDirectory() && !d.isSymbolicLink() && /[{}]/.test(d.name)) tryRemove(path.join(pdir, d.name))
+  }
+  return removed
+}
+for (const f of cleanPlaceholderFolders(cfg.projectsRoot)) console.log(`removed empty placeholder folder ${f}`)
 const jobs = new Map()
 const pullState = { model: '', lines: [], done: true, error: '' }
 const pullQueue = []
@@ -153,7 +167,7 @@ function hardwarePublic() {
 function cachedTps() {
   try { return Number(JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'bench.json'), 'utf8')).tokensPerSec) || 0 } catch { return 0 }
 }
-const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '1.2.0', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
+const selfInfo = async () => ({ ...M.memInfo(), swap: M.swapInfo(), reclaimGB: +(await M.loadedModels(ollamaBase())).reduce((a, m) => a + m.sizeGB, 0).toFixed(1), name: cfg.nodeName, version: '2.0.3', build: buildId(), defaultProvider: 'ollama', platform: process.platform,
   cpuThreads: os.cpus().length, tokensPerSec: cachedTps(), hardware: hardwarePublic(),
   models: (await router.localModels()).filter(m => !m.provider.startsWith('peer:')), busy: running(), load: +loadAvg().toFixed(2) })
 
@@ -346,8 +360,47 @@ function machineList() {
   const rest = peers.list().map(p => ({ name: p.name, local: false, gpuKind: p.gpuKind || 'none', vramFreeGB: p.vramFreeGB, vramTotalGB: p.vramTotalGB, gttFreeGB: p.gttFreeGB, ramFreeGB: p.ramAvailGB, swap: p.swap, cpuThreads: p.cpuThreads, tokensPerSec: p.tokensPerSec, load: p.load, busy: !!p.busy, reclaimGB: p.reclaimGB, limits: p.limits || p.hardware?.limits || null, powerLimitW: p.powerLimitW || 0, gpuTempC: p.gpuTempC || 0, cpuTempC: p.cpuTempC || 0, gpuModel: p.gpuModel || '' }))
   return [local, ...rest]
 }
+// 2.0.3: the sandbox bridge rejects '%' (except %20), so ':' in "peer:Name" stays raw.
+const llmErr = new Map()   // 2.0.3: project -> { count, last } model endpoint errors during the current agent run
+const urlSeg = s => encodeURIComponent(String(s)).replace(/%3A/gi, ':')
+// 2.0.3: files the agent changed on disk (bash heredocs count too), so "TASK COMPLETE" with nothing written is refused.
+function snapshotDir(dir) {
+  const seen = new Map(); let n = 0
+  const walk = (d, depth) => {
+    if (depth > 5 || n > 5000) return
+    let list = []
+    try { list = fs.readdirSync(d, { withFileTypes: true }) } catch { return }
+    for (const e of list) {
+      if (['.aime', '.git', 'node_modules', '__pycache__', '.venv'].includes(e.name)) continue
+      const p = path.join(d, e.name)
+      if (e.isDirectory()) walk(p, depth + 1)
+      else if (e.isFile()) { try { const st = fs.statSync(p); seen.set(p, st.mtimeMs + ':' + st.size); n++ } catch { /* gone */ } }
+    }
+  }
+  walk(dir, 0)
+  return seen
+}
+function changedFiles(dir, before) {
+  if (!before) return []
+  const out = []
+  for (const [p, sig] of snapshotDir(dir)) if (before.get(p) !== sig) out.push(p)
+  return out
+}
+function dirChanged(dir, before) {
+  if (!before) return false
+  const now = snapshotDir(dir)
+  for (const [p, sig] of now) if (before.get(p) !== sig) return true
+  return false
+}
+// 2.0.3: a model already in Ollama's memory (/api/ps) is never refused or re-checked: its RAM is already in use by itself.
+function residentIn(loaded, model) {
+  const bare = String(model || '').split('/').pop(); const [base, tag = 'latest'] = bare.split(':')
+  return (loaded || []).some(x => x.name === bare || x.name === `${bare}:latest` || x.name === `${base}-aime:${tag}` || x.name.replace(/-aime(?=:)/, '') === bare)
+}
+async function isResident(model) { return residentIn(await M.loadedModels(ollamaBase()), model) }
 async function admitLocalModel(modelName) {
   const bare = String(modelName || '').split('/').pop()
+  if (await isResident(bare)) return { ok: true, resident: true }
   const tags = await router.localModels().catch(() => [])
   const found = tags.find(m => m.model === bare)
   const decision = M.loadDecision({ model: bare, sizeGB: found?.size ? found.size / 1e9 : 0, paramsB: M.paramsB(found || { model: bare }), mem: M.memInfo(), loaded: await M.loadedModels(ollamaBase()), swap: M.swapInfo(), limits: hardware?.limits || null })
@@ -364,7 +417,7 @@ function bindAbort(req, res) {
 }
 async function runLightStep(step, taskText) {
   const prompt = `${step.label}. ${String(taskText || '').slice(0, 800)}`
-  const body = { model: 'ollama/llama3.2:3b', messages: [{ role: 'user', content: prompt }], stream: false }
+  const body = { model: 'ollama/llama3.2:3b', messages: [{ role: 'user', content: prompt }], stream: false, max_tokens: 160 }   // 2.0.3: short answer so CPU-only peers finish
   if (!step.node || step.node === cfg.nodeName) {
     const gate = await admitLocalModel('llama3.2:3b')
     if (!gate.ok) return gate.error
@@ -385,6 +438,11 @@ async function runLightStep(step, taskText) {
   }
 }
 async function finishLight(job, step, task) {
+  if (step.kind === 'test' || /test|lint|verif/i.test(step.label || '')) {   // 2.0.3: a test step reports AIME's real verification, it does not ask a model
+    if (job.verified) job.doneSteps = [...new Set([...(job.doneSteps || []), step.label])]
+    emit(job, { type: 'route', text: `${step.label}: ${job.verified ? 'passed (AIME ran the program and checked the output)' : 'not counted (no verified program run)'}` })
+    return
+  }
   const note = await runLightStep(step, task)
   const failed = /timed out|does not fit|failed|unreachable/i.test(note || '')
   if (!failed) job.doneSteps = [...new Set([...(job.doneSteps || []), step.label])]
@@ -394,6 +452,7 @@ async function finishLight(job, step, task) {
 async function startJob({ project: name, task, model, runOn, repo, exclude = [], clientId, balance, steps, assignment, readOnly } = {}) {
   const prior = existingClientJob(jobs.values(), clientId)
   if (prior) return prior
+  if (/[{}]/.test(String(name || ''))) return { id: crypto.randomUUID(), status: 'error', result: 'A project name cannot contain { or } (that looks like an unfilled placeholder).', events: [] }
   const dir = projectDir(name)
   if (!fs.existsSync(dir)) {
     if (repo) {
@@ -541,14 +600,15 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
     if (thermalPause) emit(job, { type: 'warn', text: 'GPU or CPU stayed hot for more than 10 seconds. Extra steps stay paused and only one model runs.' })
     job.status = 'running'; emit(job, { type: 'route', text: '▶️ Starting the job…' })
     let attempt = task, best = null
+    const diskBefore = snapshotDir(dir)
     for (let i = 0; i < chain.length; i++) {
-      const m = chain[i]
+      let m = chain[i]
       try {
         if (routed) {                            // re-check memory right before loading, then unload the previous model
           if (i > 0) {
             const fresh = (await M.candidates(cfg, router, peers)).find(c => c.provider === m.provider && c.model === m.model)
             const f = fresh && M.fits(fresh, cfg.router)
-            if (f && !f.ok) { emit(job, { type: 'route', text: `🧭 Skipping **${m.model}**: ${f.why}` }); continue }
+            if (f && !f.ok && !(await isResident(m.model))) { emit(job, { type: 'route', text: `🧭 Skipping **${m.model}**: ${f.why}` }); continue }
             emit(job, { type: 'route', text: `⬆️ Escalating to **${m.model}** on ${m.node} (stronger, strength ${m.strength}) because the previous model did not finish${best ? ' correctly' : ''}` })
             attempt = task + '\n\nNote: an earlier attempt in this folder may have created or changed files but did not finish. Inspect the current files, fix any problems, run the tests, and finish.'
           }
@@ -556,17 +616,30 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
           if (unloaded.length) emit(job, { type: 'route', text: `🧹 Unloaded ${unloaded.join(', ')} to make room` })
         }
         job.model = { provider: m.provider, model: m.model }
+        if (!String(m.provider).startsWith('peer:')) {      // 2.0.3: not enough memory here -> send the model to a peer that has it
+          const gate = await admitLocalModel(m.model).catch(() => ({ ok: true }))
+          if (!gate.ok) {
+            const alt = peers.list().find(p => (p.models || []).some(x => x.model === m.model))
+            if (alt) {
+              emit(job, { type: 'route', text: `🧭 ${gate.error}. Sending **${m.model}** to ${alt.name} instead.` })
+              m = { ...m, provider: 'peer:' + alt.name, node: alt.name }
+              job.model = { provider: m.provider, model: m.model }
+            }
+          }
+        }
         const ep = router.endpoint(m.provider, project.providers)
         let useId = m.model
         try { useId = await agentModelId(m) } catch (e) { emit(job, { type: 'warn', text: `Could not start ${m.model} (${e.message}). Using the installed tag.` }) }
         const modelId = ep.viaPeer ? `ollama/${useId}` : useId
         const pb = m.paramsB ?? parseFloat((String(m.model).match(/(\d+(?:\.\d+)?)\s*b\b/i) || [])[1]) ?? NaN
-        const noSub = !(pb >= (cfg.dsh.subagentMinParamsB ?? 14))      // small local models must not spawn subagents (they loop and exhaust RAM)
+        if (pb <= SMALL_MODEL_B) emit(job, { type: 'warn', text: `⚠️ ${m.model} is a small model (4B or less). Results may be shallow: check them, or pick a bigger model.` })
+        const noSub = true      // 2.0.3: local models never get dsh's multi-agent tools (spawn/wait_agent/send_message loop for minutes)
         const admin = job.readOnly === true || isAdminTask(task)
         if (!jobTokens.has(job.id)) jobTokens.set(job.id, newJobToken())
-        const dopts = { permissionMode: admin ? 'read-only' : undefined, admin, jobId: job.id, jobToken: jobTokens.get(job.id), onChild: p => { job.proc = p } }
+        const llmErrors = { count: 0, last: '' }; llmErr.set(name, llmErrors)
+        const dopts = { llmErrors, permissionMode: admin ? 'read-only' : undefined, admin, jobId: job.id, jobToken: jobTokens.get(job.id), onChild: p => { job.proc = p } }
         if (admin) emit(job, { type: 'route', text: '🔒 System task: read-only mode, no sudo/pkexec, no password prompts' })
-        const patch = writePatch(project, { baseURL: `http://127.0.0.1:${cfg.listen.port}/llm/${encodeURIComponent(name)}/${encodeURIComponent(m.provider)}/v1`, providerId: m.provider }, modelId, { noSubagents: noSub })
+        const patch = writePatch(project, { baseURL: `http://127.0.0.1:${cfg.listen.port}/llm/${urlSeg(name)}/${urlSeg(m.provider)}/v1`, providerId: m.provider }, modelId, { noSubagents: noSub })
         job.events.push({ type: 'info', text: `running dsh with ${m.provider}/${m.model} in ${dir}` })
         const files = job.files ||= new Map(); let texts = 0
         const onEv = ev => {
@@ -579,7 +652,7 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
             const code = res.match(/\[exit code:\s*(-?\d+)\]/i)
             const ok = ev.status !== 'error' && (!code || code[1] === '0') && !/\bFAILED\b|Traceback|SyntaxError/.test(res)
             job.testRuns = job.testRuns || []
-            job.testRuns.push({ command, ok })
+            job.testRuns.push({ command, ok, netErr: !ok && isNetworkError(res) })
           }
           if (ev.type === 'tool_call' && /^(write|edit|multiedit|apply_patch|patch)$/.test(ev.tool || '')) { const f = ev.input?.file_path || ev.input?.path; if (f) files.set(f, ev.tool === 'write' ? 'written' : 'edited') }
           if (ev.type === 'text' && ev.text?.trim()) { job.lastText = ev.text; texts++ }
@@ -609,12 +682,12 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
             failJob(job, 'The model returned a tool call that did not run.')
             return
           }
-          if (expectsWrittenFile(task) && files.size === 0 && out.sessionId) {
+          if (expectsWrittenFile(task) && files.size === 0 && !dirChanged(dir, diskBefore) && out.sessionId) {
             emit(job, { type: 'warn', text: 'The model finished without writing a file. Asking it to try again.' })
             out = await runDsh(cfg, project, patch, 'You have not written any file. Use the write tool now, then end with TASK COMPLETE.', onEv, {}, out.sessionId, dopts)
             if (job.status === 'cancelled') return
           }
-          if (expectsWrittenFile(task) && files.size === 0) {
+          if (expectsWrittenFile(task) && files.size === 0 && !dirChanged(dir, diskBefore)) {
             failJob(job, 'The model finished without writing any files. Nothing was saved. Try again or pick another model.')
             return
           }
@@ -630,13 +703,40 @@ async function startJob({ project: name, task, model, runOn, repo, exclude = [],
             }
             job.doneSteps = [...new Set([...(job.doneSteps || []), ...asked.map(name => `Ran ${name}`)])]
           }
+          if (expectsWrittenFile(task)) {                // 2.0.3: AIME verifies the work itself (real data, valid config, program actually ran)
+            const changedNow = () => [...new Set([...realFileChanges(job).map(([f]) => f), ...changedFiles(dir, diskBefore)])]
+            const review = () => { const ch = changedNow(); const pr = checkProject({ dir, task, files: ch }); const rs = runStatus(job.testRuns || [], ch); if (rs === 'network') { if (!job._noNetWarned) { job._noNetWarned = true; emit(job, { type: 'warn', text: '🌐 ' + NO_NET_NOTE }) } } else if (rs === 'none' && ch.some(f => CODE_FILE.test(f))) pr.push('The program was never run, so nothing proves it works.'); return pr }
+            let problems = review()
+            if (problems.length && out.sessionId && !job._verifyRound) {
+              job._verifyRound = true
+              emit(job, { type: 'warn', text: '🔎 AIME check failed: ' + problems.join(' ') })
+              out = await runDsh(cfg, project, patch, 'AIME checked your work and it is NOT done:\n- ' + problems.join('\n- ') + '\nFix these now: fetch real data instead of hardcoding it, use valid config syntax, run the program with bash and show its real output, then end with TASK COMPLETE.', onEv, {}, out.sessionId, dopts)
+              if (job.status === 'cancelled') return
+              problems = review()
+            }
+            if (problems.length) {
+              const note = 'Not done. AIME verification failed: ' + problems.join(' ')
+              if (routed && i < chain.length - 1) { emit(job, { type: 'warn', text: note }); continue }
+              failJob(job, note)
+              return
+            }
+            job.verified = true
+            job.doneSteps = [...new Set([...(job.doneSteps || []), job._noNetWarned ? 'Checked: no stubs found; live data not verified (no network in check)' : 'Verified: program ran and output checked'])]
+          }
           const complete = isComplete(out.final) || !out.toolCalls
           best = { result: clean(out.final) || clean(job.lastText) || '', complete }
           if (out.toolCalls) job.doneSteps = [...new Set([...(job.doneSteps || []), 'Code'])]
           if (!complete && routed && i < chain.length - 1) continue        // escalate to a stronger model
           break
         }
-        job.events.push({ type: 'warn', text: `exit ${out.code}, trying next model` }); job.result = out.final
+        job.result = out.final
+        if (i === chain.length - 1 && !job._fellBack) {   // 2.0.3: "trying next model" really runs a fallback
+          job._fellBack = true
+          const peer = peers.list().find(p => p.name !== m.node && (p.models || []).some(x => x.model === m.model))
+          const alt = peer ? { provider: 'peer:' + peer.name, model: m.model, node: peer.name } : await smallerInstalled(m.model).then(s => s && { provider: 'ollama', model: s.model, node: cfg.nodeName }).catch(() => null)
+          if (alt) { chain.push({ ...m, ...alt }); emit(job, { type: 'route', text: `exit ${out.code}: falling back to **${alt.model}** on ${alt.node}` }); continue }
+        }
+        job.events.push({ type: 'warn', text: `exit ${out.code}, ${i < chain.length - 1 ? 'trying next model' : 'no fallback model left'}` })
       } catch (e) { if (job.status === 'cancelled') return; job.events.push({ type: 'error', text: e.message }) }
     }
     if (job.status === 'cancelled') return
@@ -708,11 +808,31 @@ async function v1Models() {
   return { object: 'list', data }
 }
 
+function realFileChanges(job) {
+  if (!job.files?.size) return []
+  let dir = ''
+  try { dir = projectDir(job.project) } catch { return [] }
+  const since = (job.started || 0) - 2000
+  return [...job.files].filter(([f]) => {
+    try { const p = path.isAbsolute(f) ? f : path.join(dir, f); return fs.statSync(p).mtimeMs >= since } catch { return false }
+  })
+}
+// 2.0.3: the job a chat reply answers (the last assistant message names it)
+function jobFromHistory(messages) {
+  const lastA = [...(messages || [])].reverse().find(m => m.role === 'assistant')
+  const text = typeof lastA?.content === 'string' ? lastA.content : (lastA?.content || []).map(c => c.text || '').join('\n')
+  const ids = [...String(text || '').matchAll(/\b[Jj]ob(?: ID:)?\s*\**\s*([0-9a-f]{8})\b/g)].map(x => x[1])
+  for (const id of ids.reverse()) { const j = [...jobs.values()].find(x => x.id.startsWith(id)); if (j) return j }
+  return null
+}
+const SMALLTALK = /^\s*(thanks|thank you|thx|ok(ay)?|great|cool|nice|got it|perfect|awesome|good job|nice work)\b[\s.!]*$/i
 function agentSummary(job) {
   if (job.status === 'cancelled') return `🛑 ${job.result || 'Job cancelled.'}\n\n_Job ID: ${job.id.slice(0, 8)}_`
   let t = job.result && /\*\*Steps finished\*\*/.test(job.result) ? tidySummary(job.result) : summaryWithSteps(job.result || '', job.status === 'done' ? job.doneSteps : [])
   if (!t.trim()) t = job.status === 'done' ? (job.toolCalls ? 'The agent finished its work but did not write a closing message.' : 'The agent had no reply.') : `The job ${job.status === 'error' ? 'failed' : job.status}. ${job.events.filter(e => e.type === 'error' || e.type === 'warn').map(e => e.text).slice(-2).join(' ')}`
-  if (job.files?.size) t += `\n\n**Files created or changed** (in ~/AIME-Projects/${job.project}):\n` + [...job.files].map(([f, a]) => `- \`${f}\` (${a})`).join('\n')
+  const real = realFileChanges(job)                       // 2.0.3: only files that exist and changed during this job
+  if (real.length) t += `\n\n**Files created or changed** (in ~/AIME-Projects/${job.project}):\n` + real.map(([f, a]) => `- \`${f}\` (${a})`).join('\n')
+  else if (job.files?.size) t += '\n\n_No project file actually changed in this job._'
   if (job.toolCalls && !job.complete) t += '\n\n_Note: the agent stopped before confirming it was finished; check the result or ask it to continue._'
   return t + `\n\n_Job ID: ${job.id.slice(0, 8)} (saved: send \`status ${job.id.slice(0, 8)}\` any time, or open the AIME GUI > Jobs)_`
 }
@@ -783,6 +903,17 @@ async function agentCompletion(b, res) {
   }
   const sm = task.trim().match(/^\/?(status|progress|check|result|attach|resume)\b(?:\s+(?:of\s+)?(?:job\s+)?([0-9a-f]{6,36}))?\s*[?.!]*$/i)
   const voice = !sm && b.aime_voice === true               // spoken question from the desktop app: always a short direct answer, never an agent job
+  const prevJob = !sm && !voice && !waiting ? jobFromHistory(b.messages) : null
+  if (prevJob && !SMALLTALK.test(t1)) {                  // 2.0.3: a reply to a job continues that job in agent mode on its coder model
+    if (isActive(prevJob)) return replyText(b, res, `Job **${prevJob.id.slice(0, 8)}** is still running. Send \`status ${prevJob.id.slice(0, 8)}\` to watch it, or \`stop\` to stop it, then send your change again.`)
+    const question = isConversational(task)
+    const follow = `This continues job ${prevJob.id.slice(0, 8)} in this project. The original task was:\n${String(prevJob.task || '').slice(0, 1500)}\n\nThe user now says:\n${task}\n\n` +
+      (question ? 'Answer by reading the real project files and running them if needed. Do not guess.' : 'Open the existing project files, make this change with the write/edit tools, run the program to check it, and end with TASK COMPLETE.')
+    const coder = prevJob.model?.model ? { provider: prevJob.model.provider, model: prevJob.model.model } : undefined
+    const nj = await startJob({ project: prevJob.project, task: follow, model: coder })
+    if (!nj || nj.status === 'error' || nj.status === 'cancelled') return replyText(b, res, nj?.result || 'The follow-up job did not start.')
+    return followJob(nj, b, res, false)
+  }
   if (!sm && (voice || isConversational(task))) {            // plain question / chat: one-shot answer on the project model, no agent run
     const proj = loadProject(projectDir(name), cfg)
     const history = (b.messages || []).filter(m => m.role !== 'system')
@@ -815,7 +946,7 @@ async function agentCompletion(b, res) {
       }
     }
     const shown = chatPrefix(prefix)
-    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(CHAT_SYSTEM, notes) }, ...history], tools: undefined }, res, { ...chatOpts, ...(shown ? { prefix: '*' + shown.replace(/\n/g, '*  \n*') + '*' } : {}) })
+    return router.proxyChat({ ...rest, model: `${m.provider}/${m.model}`, messages: [{ role: 'system', content: withMemory(CHAT_SYSTEM, notes) }, ...history], tools: undefined }, res, { ...chatOpts, scrub: scrubFakeClaims, ...(shown ? { prefix: '*' + shown.replace(/\n/g, '*  \n*') + '*' } : {}) })
   }
   let job
   if (sm) {                                            // reattach to a running or finished job
@@ -833,7 +964,7 @@ const replyText = (b, res, text) => b.stream
 // Stream a job to the client. The job itself never depends on this connection: if the client drops (or we detach at the
 // window limit, because Open WebUI aborts a reply after AIOHTTP_CLIENT_TIMEOUT = 300 s), the job keeps running and is saved.
 async function followJob(job, b, res, reattached, quiet = false) {
-  const sse = !!b.stream, windowMs = (cfg.streamWindowSec ?? 270) * 1000, id8 = job.id.slice(0, 8)
+  const sse = !!b.stream, windowMs = ((!cfg.streamWindowSec || cfg.streamWindowSec === 270) ? 900 : cfg.streamWindowSec) * 1000, id8 = job.id.slice(0, 8)
   let gone = false; res.on('close', () => { gone = true })
   const chunk = (content, finish = null) => { if (!gone && !res.writableEnded) res.write(`data: ${JSON.stringify({ id: job.id, object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: b.model, choices: [{ index: 0, delta: content ? { content } : {}, finish_reason: finish }] })}\n\n`) }
   let lastOut = Date.now(), sub = null
@@ -860,7 +991,7 @@ async function followJob(job, b, res, reattached, quiet = false) {
       await new Promise(r => setTimeout(r, 500))
       if (sse && Date.now() - lastOut >= 15000) say(`⏳ still working… ${Math.round((Date.now() - job.started) / 1000)}s`)
       if (sse && Date.now() - t0 >= windowMs) {
-        chunk(`\n\n---\n\n⏱ **Detaching from this chat** (chat UIs cut a reply after about 5 minutes). Job **${id8}** keeps running in the background and its result is saved.  \nSend **\`status ${id8}\`** here to reattach (live progress, then the final answer), or open the AIME GUI → Jobs.`)
+        chunk(`\n\n---\n\n⏱ **Detaching from this chat** (chat window limit reached, 15 minutes by default). Job **${id8}** keeps running in the background and its result is saved.  \nSend **\`status ${id8}\`** here to reattach (live progress, then the final answer), or open the AIME GUI → Jobs.`)
         chunk('', 'stop'); return
       }
     }
@@ -917,22 +1048,22 @@ async function handle(req, res, surface) {
     const lm = p.match(/^\/llm\/([^/]+)\/([^/]+)\/v1\/chat\/completions$/)
     if (lm && req.method === 'POST') {
       if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return send(res, 403, { error: 'loopback only' })
-      const proj = loadProject(projectDir(decodeURIComponent(lm[1])), cfg), provider = decodeURIComponent(lm[2]), b = await body(req)
+      const projName = decodeURIComponent(lm[1])
+      const proj = loadProject(projectDir(projName), cfg), provider = decodeURIComponent(lm[2]), b = await body(req)
+      const noteErr = msg => { const s = llmErr.get(projName); if (s) { s.count++; s.last = String(msg || '').slice(0, 160) } }
       const ep = router.endpoint(provider, proj.providers)
       const ctrl = bindAbort(req, res)
       if (!ep.viaPeer) {
         const gate = await admitLocalModel(b.model)
-        if (!gate.ok) return send(res, gate.status || 409, { error: { message: gate.error } })
+        if (!gate.ok) { noteErr(gate.error); return send(res, gate.status || 409, { error: { message: gate.error } }) }
       }
       const transport = router.transportFor(ep)
-      return proxyWithRepair(ep, b.model, b, res, { transport, signal: ctrl.signal })
+      return proxyWithRepair(ep, b.model, ep.viaPeer ? b : { ...b, keep_alive: '30m' }, res, { transport, signal: ctrl.signal, projectDir: proj.dir, onError: noteErr })
     }
     const rootPost = surface !== 'peer' && p === '/api/root-requests' && req.method === 'POST'
     if (surface !== 'peer' && !authed(req) && !rootPost) return send(res, 401, { error: 'unauthorized' })
-    if (surface !== 'peer' && (p === '/api/x' || p.startsWith('/api/x/'))) {
-      if (xWriteBlocked(req.method, p, req.headers)) return send(res, 403, { error: 'confirm this in the AIME window' })
-      return handleX(x, req, res, url, () => body(req), send, cfg.listen.port)
-    }
+    // 2.0: the X API integration is gone. The Bots tab drafts posts and opens X in the browser instead.
+    if (p === '/api/x' || p.startsWith('/api/x/')) return send(res, 410, { error: 'the X API was removed in AIME 2.0; use the Bots tab' })
     const peerJobs = surface !== 'peer' || cfg.peer?.remoteJobs === true
     if (p === '/v1/models') {
       const list = await v1Models()
@@ -970,9 +1101,20 @@ async function handle(req, res, surface) {
       let online = !!lib.online
       if (process.env.AIME_CATALOG_OFFLINE !== '1') {
         try {
-          const term = q || 'gguf'
-          const r = await fetch('https://huggingface.co/api/models?search=' + encodeURIComponent(term) + '&filter=gguf&limit=30&sort=downloads', { signal: AbortSignal.timeout(4000) })
-          if (r.ok) { hf = parseHfModels(await r.json()); writeHfCache(hf); online = true }
+          const live = []
+          const repo = hfRepoId(q)
+          if (repo) {
+            const r = await fetch('https://huggingface.co/api/models/' + repo.split('/').map(encodeURIComponent).join('/') + '?blobs=true', { signal: AbortSignal.timeout(6000) })
+            if (r.ok) { live.push(...parseHfModels([await r.json()])); online = true }
+          }
+          for (const term of hfSearchTerms(repo ? repo.split('/')[1] : q)) {
+            const r = await fetch('https://huggingface.co/api/models?search=' + encodeURIComponent(term) + '&filter=gguf&limit=40&sort=downloads&full=true', { signal: AbortSignal.timeout(6000) })
+            if (r.ok) { live.push(...parseHfModels(await r.json())); online = true }
+          }
+          if (live.length) {
+            const byName = new Map([...readHfCache(), ...live].map(e => [e.name, e]))
+            hf = [...byName.values()].slice(-2000); writeHfCache(hf)
+          }
         } catch { /* the cached catalog still answers */ }
       }
       const mem = { ...M.memInfo(), reclaimGB: 0 }

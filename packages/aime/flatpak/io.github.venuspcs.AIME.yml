@@ -1,4 +1,4 @@
-# AIME Flatpak 1.2.0. Lives at packages/aime/flatpak/ in github.com/venuspcs/cyberdeck-os.
+# AIME Flatpak 2.0.3. Lives at packages/aime/flatpak/ in github.com/venuspcs/cyberdeck-os.
 # Build + bundle (needs network during the build for npm and pip):
 #   flatpak-builder --user --force-clean --repo=repo build-dir io.github.venuspcs.AIME.yml
 #   flatpak build-bundle repo AIME.flatpak io.github.venuspcs.AIME --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo

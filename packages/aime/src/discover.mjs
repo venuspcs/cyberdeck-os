@@ -27,12 +27,13 @@ function matchesTask(task, tags, pr) {
 
 export function rowsFromCatalog(entries, { query = '', task = '', onlyFit = false, maxGB = 0, nodeMem = null, rc = {} } = {}) {
   const q = String(query || '').trim().toLowerCase()
+  const qs = q.replace(/[\s_-]+/g, '')
   const limit = Number(maxGB) || 0
   const out = []
   const seen = new Set()
   for (const e of entries || []) {
     const blob = `${e.name || ''} ${e.desc || ''} ${(e.tags || []).join(' ')}`.toLowerCase()
-    if (q && !blob.includes(q)) continue
+    if (q && !blob.includes(q) && !blob.replace(/[\s_-]+/g, '').includes(qs) && !q.split(/\s+/).every(w => blob.includes(w))) continue
     for (const size of e.sizes || []) {
       const [tag, paramsB, sizeGB] = size
       const model = e.source === 'huggingface' ? String(e.name) : `${e.name}:${tag}`
@@ -64,11 +65,28 @@ export function discoverResult(entries, opts = {}) {
   return { rows: rows.slice(0, 80), count: rows.length }
 }
 
+// Words to send to the Hugging Face search. "qwen 4" also tries "qwen4"; an owner/repo id is looked up directly.
+export function hfSearchTerms(query) {
+  const q = String(query || '').trim()
+  if (!q) return ['gguf']
+  const out = [q]
+  const joined = q.replace(/\s+/g, '')
+  if (joined !== q) out.push(joined)
+  return [...new Set(out)]
+}
+export function hfRepoId(query) {
+  const m = String(query || '').trim().match(/^(?:https?:\/\/huggingface\.co\/|hf\.co\/)?([\w.-]+\/[\w.-]+?)(?::[\w.-]+)?\/?$/)
+  return m ? m[1] : ''
+}
+
 export function parseHfModels(payload) {
   const out = []
   for (const m of Array.isArray(payload) ? payload : []) {
     const files = (m.siblings || []).map(f => f.rfilename || '').filter(n => /\.gguf$/i.test(n))
-    if (!files.length && !m.gguf) continue
+    // 2.0: the plain search API sends no file list; trust the gguf tag then. A known file list with no .gguf is still skipped.
+    const tagged = (m.tags || []).includes('gguf') || m.library_name === 'gguf'
+    const listed = Array.isArray(m.siblings) && m.siblings.length > 0
+    if (!files.length && !m.gguf && (listed || !tagged)) continue
     const bytes = Number(m.gguf?.total || m.usedStorage || 0)
     const sizeGB = bytes ? +(bytes / 1e9).toFixed(1) : 0
     const quant = files.map(quantFromFilename).find(Boolean) || 'GGUF'

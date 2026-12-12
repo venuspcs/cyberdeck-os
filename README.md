@@ -26,7 +26,7 @@ The Lite ISO adds `pulseaudio-utils` and `libcanberra-pulse` so AIME's voice and
 
 [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) is published as a pre-release with a Full and a Lite ISO. It has been tested in QEMU only. Do not treat boot, touch, graphics, sound, rotation, or shutdown as confirmed on real hardware. Hardware test reports are welcome on [GitHub issues](https://github.com/venuspcs/cyberdeck-os/issues). The image summary and checklist are in [docs/BETA3.1.md](docs/BETA3.1.md).
 
-AIME is a separate app. The current public release is [1.2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0). Security hardening release: fixes 5 privately reported security issues in the local API, approval dialog, agent sandbox, voice/JARVIS inputs and peer link. Thanks to Nathan (nathan-v) for responsible disclosure. Details will follow in security advisories. All users should update. At the time of Beta 3.1, the public AIME release was 1.0.8.
+AIME is a separate app. The current public release is [2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3). AIME 2.0 runs coding jobs from chat, checks its own work before a job is done, and lets paired computers share models. 1.2.0 was the security hardening release before it. At the time of Beta 3.1, the public AIME release was 1.0.8.
 
 What changed from Beta 3:
 
@@ -113,7 +113,7 @@ Nomad on this computer stays open at http://127.0.0.1:8080. From another compute
 
 ## AIME
 
-AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 1.2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0) (`aime-v1.2.0`). Security hardening release: fixes 5 privately reported security issues in the local API, approval dialog, agent sandbox, voice/JARVIS inputs and peer link. Thanks to Nathan (nathan-v) for responsible disclosure. Details will follow in security advisories. All users should update. The file is `AIME-aime-v1.2.0-x86_64.flatpak`. Its checksum is in that release's SHA256SUMS. It is a Flatpak. It uses Ollama on the same computer, and it does not run as root. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
+AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3) (`aime-v2.0.3`). AIME 2.0 runs coding jobs from chat, checks its own work before a job is done, and lets paired computers share models. 1.2.0 was the security hardening release before it. The file is `AIME-aime-v2.0.3-x86_64.flatpak`. Its checksum is in that release's SHA256SUMS. It is a Flatpak. It uses Ollama on the same computer, and it does not run as root. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
 
 The Beta 3 full-image work can bundle a Flatpak built from the `aime-1.0.6` branch. That version has no published `aime-v*` tag.
 

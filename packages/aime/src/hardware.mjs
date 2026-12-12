@@ -1,5 +1,6 @@
 // Hardware profile, opt-in stress check, and thermal guard. No root, no sudo.
 // Sensor reads are injectable so tests never touch a real GPU.
+import { hasNvidiaCard } from './nvidia.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -188,6 +189,7 @@ function readText(file) {
 }
 
 function runNvidia() {
+  if (!hasNvidiaCard()) return ''   // 2.0.1: no NVIDIA card, no nvidia-smi spawn
   try {
     const [cmd, args] = hostCmd('nvidia-smi', GPU_QUERY)
     const r = spawnSync(cmd, args, { timeout: 4000, encoding: 'utf8' })

@@ -3,7 +3,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); const SELF = path.relative(ROOT, fileURLToPath(import.meta.url))
 const SKIP_DIR = new Set(['node_modules', '.git', '__pycache__', 'fonts']), BIN = /\.(png|jpe?g|gif|ico|ttf|otf|woff2?|onnx|bin|svg)$/i
-const ALLOW = [/io\.github\.venuspcs\.AIME/g, /github\.com\/venuspcs\/cyberdeck-os/g, /venuspcs\/cyberdeck-os/g, /Cyberdeck OS/g, /cyberdeck-os/g, /cyberdeck-zram/g]
+const ALLOW = [/github\.com\/sponsors\/venuspcs/g, /io\.github\.venuspcs\.AIME/g, /github\.com\/venuspcs\/cyberdeck-os/g, /venuspcs\/cyberdeck-os/g, /Cyberdeck OS/g, /cyberdeck-os/g, /cyberdeck-zram/g, /Cyberdeck Amber/g]
 // Owner names and handles are spelled in pieces so this guard does not itself contain them.
 const OWNER = [['rich', 'ard'], ['colb', 'ert'], ['tricky', 'dick'], ['xne', 'wsnetwork'], ['x ne', 'ws network'], ['veteran', 'prepper'], ['disabled', '_vet'], ['cash', '\\.app'], ['ven', 'mo\\.com']].map(a => a.join(''))
 const RULES = [
