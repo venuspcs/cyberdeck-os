@@ -17,7 +17,9 @@ The checklists under the milestones are the original planning list. Those boxes 
 - [x] **Release Candidate 1.2 (Homestead)**, [v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). Previous release candidate. 6 December 2026, Full and Lite. ARM64 and Pi images come after AMD64 reaches 1.0.0.
 - [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5.
 - [x] **Version 1.0**, [v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0). Latest download. 8 December 2026, Full and Lite. No codename.
-- [ ] ~~**Version 1.1**~~ **Folded into Version 2** (decided 12 December 2026). There is no separate 1.1 release. Its unshipped items are listed under [Cyberdeck OS Version 2](#cyberdeck-os-version-2).
+- [ ] ~~**Version 1.1**~~ **Folded into Version 2.0** (decided 12 December 2026). There is no separate 1.1 release. Its unshipped items are listed under [Cyberdeck OS Version 2](#cyberdeck-os-version-2).
+- [ ] **Version 1.5 (Private).** When the Version 2.0 build starts, it is built first as "1.5 Private" so it can be tested before the full Version 2.0 public release. Not started. On hold until the [gate](#the-gate) is met.
+- [ ] **Version 2.0.** The full public release, after "1.5 Private" has been tested. Not started. On hold until the [gate](#the-gate) is met.
 
 ## Milestone 0 — Planning baseline
 
@@ -203,7 +205,9 @@ Getac-only, NOT in any build
 
 ## Cyberdeck OS Version 2
 
-_Added 12 December 2026. Cyberdeck OS is built on Debian. Version 2 is the next Cyberdeck OS release after Version 1.0, on AMD64, with a Lite and a Full ISO. Version 1.1 is folded into Version 2, so there is no separate 1.1 release._
+_Added 12 December 2026, updated 12 December 2026 with the decisions on the review items. Cyberdeck OS is built on Debian. Version 2.0 is the next Cyberdeck OS release after Version 1.0, on AMD64, with a Lite and a Full ISO. Version 1.1 is folded into Version 2.0, so there is no separate 1.1 release._
+
+**Build order.** When the Version 2.0 build starts, it is built first as **"1.5 Private"**, so it can be tested before the full **Version 2.0** public release.
 
 ### The gate
 
@@ -230,6 +234,15 @@ These come out of future builds once AIME 3.0 is released.
 - The Control Panel and Welcome tiles for Artex and Project Nomad.
 - The NVIDIA Container Toolkit, which was only there so Nomad's containers could use the GPU.
 
+### What else leaves Cyberdeck OS
+
+Decided 12 December 2026.
+
+- **All Project Nomad items.** Flatnotes, Homebox and FileBrowser are removed, along with every other Project Nomad item: the Nomad services, pages, tiles, shortcuts, setup scripts and login gate. Nothing from Project Nomad stays, including as a separate Install Extras item.
+- **ClamAV and the ClamUI antivirus app, as Cyberdeck OS items.** CyberShield covers virus and malware scanning, so the separate ClamAV setup and the planned ClamUI pre-install go. ClamAV runs inside CyberShield.
+- **The planned Cyberdeck Security Center.** It is obsolete because CyberShield and CyberNAS are being built, and they replace it.
+- **fail2ban and WireGuard.** Both are removed from installed systems going forward.
+
 ### What moves into AIME 3.0
 
 These leave Cyberdeck OS once AIME 3.0 can do the job itself.
@@ -245,22 +258,23 @@ These leave Cyberdeck OS once AIME 3.0 can do the job itself.
 - Ollama as an Install Extras item, and Nomad's separate copy. AIME installs, updates and bundles its own Ollama for offline use.
 - "Ask Cyberdeck AI" / Cyberdeck Helper (planned). AIME answers Cyberdeck OS questions from the manual and notes.
 - Project Nomad's library apps: Kiwix server and ZIMs, offline maps, ebooks, Supply Depot and "Install All Updates". AIME's Library reads and downloads these.
-- Open WebUI and its login gate. AIME gets a LAN web chat page with a PIN.
+- LAN web chat. Open WebUI and its login gate are removed with Nomad, and AIME gets its own LAN web chat page with a PIN.
 
-### May be replaced by CyberShield or CyberNAS (review)
+### Moves into CyberNAS
 
-These are not decided yet. They **may be replaced by CyberShield or CyberNAS**.
+- Jellyfin streaming, VM creation and game servers from the NAS plan go inside CyberNAS, not AIME.
 
-- ClamAV and the ClamUI antivirus app (ClamUI was planned as a pre-install). May be replaced by CyberShield.
-- The planned Cyberdeck Security Center. May be replaced by CyberShield.
-- fail2ban, Lynis, WireGuard and nginx. May be replaced by CyberShield.
-- Nomad extras Flatnotes, Homebox and FileBrowser. Keep as separate Install Extras items, or drop them with Nomad.
-- The cyberdeck-nas skeleton package. May be replaced by CyberNAS.
-- Jellyfin streaming, VM creation and game servers from the NAS plan. May be replaced by CyberNAS.
+### Still under review
+
+These are not decided yet.
+
+- Lynis. Still **review**.
+- nginx (from the "server and security services" bundle). Still **review**, except the copy that serves the Project Nomad login gate, which goes with Project Nomad.
+- The cyberdeck-nas skeleton package. Still **review**. It may be replaced by CyberNAS.
 
 ### Carried over from Version 1.1
 
-Version 1.1 is folded into Version 2. These planned 1.1 items move into the Version 2 list, minus anything listed above as leaving or moving.
+Version 1.1 is folded into Version 2.0. These planned 1.1 items move into the Version 2 list, minus anything listed above as leaving or moving.
 
 **Bug fixes**
 
@@ -274,7 +288,7 @@ Version 1.1 is folded into Version 2. These planned 1.1 items move into the Vers
 - Audio defaults to the S/PDIF (IEC958) output. On first login, prefer an output that is actually connected.
 - Pressing Print Screen at the SDDM login screen locks up the laptop.
 - Logging out of the desktop hard-locks the machine.
-- The Nomad login-gate keygen failure on first boot goes away with Open WebUI and the login gate, which move to AIME 3.0.
+- The Nomad login-gate keygen failure on first boot goes away, because all Project Nomad items, including the login gate, are removed.
 
 **Features**
 
@@ -293,7 +307,7 @@ Version 1.1 is folded into Version 2. These planned 1.1 items move into the Vers
 - Microsoft font substitutes, email and notes apps, and handheld and Wi-Fi 7 firmware.
 - The planned AIME Mode boot entry and AIME-only Live ISO are covered by the Version 2 Live images, which carry AIME 3.0 with root.
 
-Carried over but listed above: KDiskMark and QNVSM (move into AIME 3.0), and ClamUI (may be replaced by CyberShield).
+Carried over but listed above: KDiskMark and QNVSM (move into AIME 3.0), and ClamUI (removed as a Cyberdeck OS item, because CyberShield covers it).
 
 ### Carried over from the Version 2.0 goals
 
