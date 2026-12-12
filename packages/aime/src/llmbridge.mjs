@@ -14,9 +14,11 @@ export function normalizeLlmPath(rawTarget) {
   const pathOnly = q === -1 ? target : target.slice(0, q)
   const query = q === -1 ? '' : target.slice(q)
   if (!pathOnly.startsWith('/')) return null
-  if (pathOnly.includes('%') || pathOnly.includes('\\') || pathOnly.includes('//')) return null
-  if (pathOnly.split('/').includes('..')) return null
-  if (!PATH_CHARS.test(pathOnly)) return null
+  // 2.0.1: a space in a project name ("Weather Gadget") arrives as %20. Allow exactly that one escape.
+  const probe = pathOnly.replace(/%20/g, '_')
+  if (probe.includes('%') || probe.includes('\\') || probe.includes('//')) return null
+  if (probe.split('/').includes('..')) return null
+  if (!PATH_CHARS.test(probe)) return null
   let pathname
   try { pathname = new URL(pathOnly, 'http://x').pathname } catch { return null }
   if (pathname !== pathOnly) return null

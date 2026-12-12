@@ -110,7 +110,7 @@ Still unconfirmed on hardware: 1440p and 4K scaling and refresh, a LUKS install 
 - Optional Artex, under Install Extras / Security, binds to loopback and uses only local Ollama.
 - An open NVIDIA 595 driver is in the test-image notes. There is no hardware result for 595. NVIDIA systems in these tests stayed on the 6.12 kernel and the 550 driver. A 7.3 kernel DKMS attempt was deferred.
 
-AIME 1.0.7 notes are in `packages/aime/CHANGELOG.md`. AIME is not part of the Cyberdeck OS image. The latest published AIME release is [aime-v1.2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0).
+AIME 1.0.7 notes are in `packages/aime/CHANGELOG.md`. AIME is not part of the Cyberdeck OS image. The latest published AIME release is [aime-v2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3).
 
 ## Beta 1 (Plow)
 

@@ -178,25 +178,39 @@ def parse_flathub(payload):
     return out
 
 
-def _fetch_json(url, fetch=None):
+def _fetch_json(url, fetch=None, body=None):
     if fetch:
-        return fetch(url)
-    req = urllib.request.Request(url, headers={'accept': 'application/json', 'user-agent': 'AIME'})
+        return fetch(url) if body is None else fetch(url, body)
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {'accept': 'application/json', 'user-agent': 'AIME'}
+    if data is not None:
+        headers['content-type'] = 'application/json'
+    req = urllib.request.Request(url, data=data, headers=headers, method='POST' if data is not None else 'GET')
     with urllib.request.urlopen(req, timeout=8) as response:
         return json.loads(response.read().decode('utf-8', 'replace') or '{}')
 
 
 def search_catalogs(fetch=None):
     """Live MCP Registry and Flathub results. The caller decides whether this may run."""
-    tools = parse_mcp(_fetch_json(MCP_URL, fetch))
+    # Flathub's v2 search is POST-only (a GET answers 405 Method Not Allowed). One failing source no longer hides the others.
+    errors = []
+    try:
+        tools = parse_mcp(_fetch_json(MCP_URL, fetch))
+    except Exception as exc:
+        tools = []; errors.append(f'MCP Registry: {exc}')
     seen = {t['id'] for t in tools}
     for term in FLATHUB_TERMS:
-        url = FLATHUB + '?' + urllib.parse.urlencode({'query': term})
-        for tool in parse_flathub(_fetch_json(url, fetch)):
+        try:
+            hits = parse_flathub(_fetch_json(FLATHUB, fetch, {'query': term, 'filters': []}))
+        except Exception as exc:
+            errors.append(f'Flathub {term}: {exc}'); continue
+        for tool in hits:
             if tool['id'] in seen:
                 continue
             seen.add(tool['id'])
             tools.append(tool)
+    if not tools and errors:
+        raise RuntimeError('; '.join(errors)[:400])
     return tools
 
 

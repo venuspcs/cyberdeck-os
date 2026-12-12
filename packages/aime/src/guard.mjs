@@ -78,7 +78,8 @@ export function peerHostAllowed(cfg, ip) {
   return hosts.includes(ipv4(ip))
 }
 export function readOnlyJob(name, flag) {
-  return flag === true || (flag !== false && (!name || name === 'scratch'))
+  // 2.0: chat (scratch) jobs can write files in their own project folder. Read-only only when asked.
+  return flag === true
 }
 
 // AIME's own harness folders stay out of the project list. A person's project named aime-notes still shows.

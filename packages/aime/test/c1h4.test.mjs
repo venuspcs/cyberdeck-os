@@ -16,7 +16,6 @@ process.env.AIME_BWRAP = 'refuse'
 const { runDsh } = await import('../src/dsh.mjs')
 const { sandboxArgv, portalSandboxArgv, probeArgs, probeClosed, SANDBOX_REFUSAL } = await import('../src/agentsandbox.mjs')
 const { startUnixProxy, llmRequestAllowed } = await import('../src/llmbridge.mjs')
-const { seal, openVault, vaultKeyPath } = await import('../src/x/vault.mjs')
 
 const marker = path.join(tmp, 'ran')
 const bin = path.join(tmp, 'run.sh')
@@ -122,19 +121,6 @@ assert.match(await ask('POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\
 assert.deepEqual(seen, ['GET /v1/models HTTP/1.1', 'POST /v1/chat/completions HTTP/1.1'])
 proxy.close(); api.close()
 
-const vaultDir = path.join(tmp, 'vault')
-fs.mkdirSync(vaultDir)
-seal(vaultDir, { app: { clientId: 'c', clientSecret: 's' }, accounts: [] })
-assert.equal(fs.existsSync(path.join(vaultDir, 'x-vault.key')), false)
-assert.equal(fs.statSync(vaultKeyPath()).mode & 0o777, 0o600)
-assert.equal(openVault(vaultDir).app.clientSecret, 's')
-const hidden = sandboxArgv('/bin/sh', ['-c', `cat ${vaultKeyPath()} 2>/dev/null || true`], { runtimeDir: process.env.XDG_RUNTIME_DIR })
-const read = await new Promise(resolve => {
-  const child = spawn(hidden[0], hidden.slice(1))
-  let out = ''
-  child.stdout.on('data', d => { out += d })
-  child.on('close', () => resolve(out))
-})
-assert.equal(read, '')
+// 2.0: the X vault was removed with the X API.
 
 console.log('PASS c1 h4')

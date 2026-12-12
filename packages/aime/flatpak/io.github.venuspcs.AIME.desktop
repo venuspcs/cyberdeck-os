@@ -4,6 +4,7 @@ GenericName=Offline AI Coding Agent
 Comment=Build, fix and clone software with local AI models
 Exec=aime-launch
 Icon=io.github.venuspcs.AIME
+StartupWMClass=io.github.venuspcs.AIME
 Terminal=false
 Type=Application
 Categories=Development;IDE;

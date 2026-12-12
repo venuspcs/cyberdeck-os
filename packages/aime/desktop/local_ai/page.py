@@ -223,8 +223,12 @@ class LocalAiPage(QWidget):
         self.third_party = QCheckBox('Check 3rd Party Sources')
         self.third_party.setChecked(third_party_enabled())
         self.third_party.toggled.connect(self._third_party_toggled)
-        cv.addWidget(self.tool_show_installed)
-        cv.addWidget(self.third_party)
+        # 2.0.2: search box beside the checkboxes; filters the tools list as you type
+        from PyQt6.QtWidgets import QLineEdit as _QLineEdit
+        self.tool_filter = _QLineEdit(); self.tool_filter.setPlaceholderText('Search tools (e.g. code)'); self.tool_filter.setClearButtonEnabled(True)
+        self.tool_filter.textChanged.connect(lambda _t: self._apply_tool_filter())
+        boxes = QHBoxLayout(); boxes.addWidget(self.tool_show_installed); boxes.addWidget(self.third_party); boxes.addWidget(self.tool_filter, 1)
+        cv.addLayout(boxes)
         self.catalog_status = QLabel('')
         self.catalog_status.setWordWrap(True)
         cv.addWidget(self.catalog_status)
@@ -645,7 +649,18 @@ class LocalAiPage(QWidget):
             self.installed_models.setCellWidget(i, 0, box)
             self.installed_models.setItem(i, 1, QTableWidgetItem(name))
 
+    def _apply_tool_filter(self):
+        q = self.tool_filter.text().strip().lower() if hasattr(self, 'tool_filter') else ''
+        for r in range(self.table.rowCount()):
+            text = ' '.join((self.table.item(r, c).text() if self.table.item(r, c) else '') for c in range(1, self.table.columnCount())).lower()
+            self.table.setRowHidden(r, bool(q) and not all(w in text for w in q.split()))
+
     def _paint_tools(self):
+        out = self._paint_tools_inner()
+        self._apply_tool_filter()
+        return out
+
+    def _paint_tools_inner(self):
         from . import storage
         show = self.tool_show_installed.isChecked()
         visible = []

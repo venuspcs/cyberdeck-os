@@ -28,13 +28,12 @@ heavy = ('jarvis.runtime', 'jarvis.orb', 'jarvis.mini', 'jarvis.captions', 'jarv
 ok(w.jv is None and not any(m in sys.modules for m in heavy), 'OFF: no JARVIS modules imported, no runtime')
 ok(app.styleSheet() == '' and w.tabs.count() == 8 and w.centralWidget() is w.tabs, 'OFF: normal tabbed window, no theme')
 from PyQt6.QtWidgets import QLabel
-ok(any('against X rules' in lab.text() for lab in w.findChildren(QLabel)), 'X tab warns that automating the website can lock an account')
 ok(any(w.tabs.tabText(i) == 'Local AI' for i in range(w.tabs.count())), 'Local AI tools tab is present')
 ok(not [x for x in app.topLevelWidgets() if type(x).__name__ in ('MiniWindow', 'CaptionOverlay')], 'OFF: no mini/caption windows')
 
 w.jv_toggle.setChecked(True); pump()
 ok(w.jv is not None and w.jv.shell is not None and w.tabs.count() == 0 and w.centralWidget() is w.jv.shell, 'ON: two-pane shell replaces the tabs')
-ok(w.jv.shell.keys == ['chat', 'projects', 'jobs', 'models', 'peers', 'x', 'tools', 'memory', 'settings', 'about'], 'ON: Home/Projects/Jobs/Models/Peers/X/Local AI/Memory/Settings/About pages')
+ok(w.jv.shell.keys == ['chat', '__divider__', 'about', 'bots', 'jobs', 'tools', 'memory', 'models', 'peers', 'projects', 'settings'], 'ON (2.0): Home, divider, then About/Bots/Jobs/Local AI/Memory/Models/Peers/Projects/Settings A-Z')
 ok(cfgj().get('enabled') is True, 'ON: choice persisted in config.json')
 ok('QGroupBox' in app.styleSheet() and '#00ffcc' in app.styleSheet(), 'ON: HUD theme applied')
 ok(w.jv.j['mini']['alwaysOnTop'] is False, 'mini window is not always-on-top by default')

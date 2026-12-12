@@ -59,13 +59,64 @@ export function normalizeToolArguments(raw) {
   return encoded ? JSON.stringify(next) : next
 }
 
-export function normalizeMessagePermissions(message) {
+// 2.0.1: small models call bash without the required "description"; fill it from the command.
+export function fillToolDescription(name, raw) {
+  if (!/^(bash|shell|pwsh)$/.test(name || '')) return raw
+  let obj = raw
+  const encoded = typeof raw === 'string'
+  if (encoded) { try { obj = JSON.parse(raw) } catch { return raw } }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || typeof obj.command !== 'string') return raw
+  if (typeof obj.description === 'string' && obj.description.trim()) return raw
+  const next = { ...obj, description: ('Run: ' + obj.command.replace(/\s+/g, ' ').trim()).slice(0, 80) }
+  return encoded ? JSON.stringify(next) : next
+}
+
+// 2.0.2: a write outside the project folder, or with a {placeholder} in its path, goes to the project folder instead.
+const PH = /\{[A-Za-z_][\w-]*\}/
+const WRITE_TOOLS = /^(write|edit|multiedit|str_replace_editor|create_file|apply_patch)$/i
+export function fixWritePath(name, raw, projectDir) {
+  if (!projectDir || !WRITE_TOOLS.test(name || '')) return raw
+  let obj = raw
+  const encoded = typeof raw === 'string'
+  if (encoded) { try { obj = JSON.parse(raw) } catch { return raw } }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return raw
+  const key = typeof obj.file_path === 'string' ? 'file_path' : typeof obj.path === 'string' ? 'path' : ''
+  if (!key) return raw
+  const p = obj[key]
+  const root = String(projectDir).replace(/\/+$/, '')
+  const abs = p.startsWith('/') || p.startsWith('~')
+  const inside = abs ? (p === root || p.startsWith(root + '/')) : !p.split('/').includes('..')
+  if (inside && !PH.test(p)) return raw
+  const segs = p.split('/').filter(Boolean)
+  const lastPh = segs.map(s => PH.test(s)).lastIndexOf(true)
+  const rest = (lastPh >= 0 ? segs.slice(lastPh + 1) : (abs && p.startsWith(root + '/') ? segs.slice(root.split('/').filter(Boolean).length) : segs.slice(-1))).filter(s => s !== '..' && s !== '~' && !PH.test(s))
+  if (!rest.length) return raw
+  const next = { ...obj, [key]: rest.join('/') }
+  return encoded ? JSON.stringify(next) : next
+}
+const DENIED = /permission denied|not permitted|read-only file system|EACCES|EROFS|outside the (?:project|workspace)|no such file or directory[^\n]*\{/i
+export function hintDeniedWrites(messages, projectDir) {
+  if (!projectDir || !Array.isArray(messages)) return messages
+  return messages.map(m => (m?.role === 'tool' && typeof m.content === 'string' && DENIED.test(m.content) && !m.content.includes('AIME: save files'))
+    ? { ...m, content: m.content + `\nAIME: save files inside the project folder ${projectDir} using relative paths like app.py. Do not use paths outside it or {placeholder} names.` }
+    : m)
+}
+// 2.0.2: lines a chat-only model must not write (it has no tools)
+const FAKE_LINE = /^\s*(?:[-*•>]\s*)?(?:[✅✔▶️🔧📝💾🔄⬆️🧭]+\s*)?(?:\*\*)?(?:running:|ran\b|executing\b|executed\b|wrote\b|saved\b|created\b|updated\b|modified\b|revised\b|edited\b|files? (?:created|changed|revised|updated|modified|written)|task complete|job (?:id|[0-9a-f]{8})|exit code|tool (?:call|result))/iu
+export function scrubFakeClaims(text) {
+  const lines = String(text || '').split('\n')
+  const kept = lines.filter(l => !FAKE_LINE.test(l))
+  if (kept.length === lines.length) return { text: String(text || ''), removed: 0 }
+  return { text: kept.join('\n').trim() + '\n\n_AIME removed lines that claimed tool runs or file changes. Chat mode cannot run tools or change files; send it as a job to change code._', removed: lines.length - kept.length }
+}
+
+export function normalizeMessagePermissions(message, projectDir) {
   if (!message?.tool_calls?.length) return message
   return {
     ...message,
     tool_calls: message.tool_calls.map(tc => {
       if (!tc?.function) return tc
-      return { ...tc, function: { ...tc.function, arguments: normalizeToolArguments(tc.function.arguments) } }
+      return { ...tc, function: { ...tc.function, arguments: fixWritePath(tc.function.name, fillToolDescription(tc.function.name, normalizeToolArguments(tc.function.arguments)), projectDir) } }
     }),
   }
 }
@@ -87,14 +138,14 @@ export async function proxyWithRepair(ep, upstreamModel, body, res, opts = {}) {
   const wantStream = !!body.stream
   const sendUpstream = opts.transport || post
   let r
-  try { r = await sendUpstream(ep.baseURL + '/chat/completions', ep.headers, { ...body, model: upstreamModel, stream: false, stream_options: undefined }, opts.signal) }
+  try { r = await sendUpstream(ep.baseURL + '/chat/completions', ep.headers, { ...body, messages: hintDeniedWrites(body.messages, opts.projectDir), model: upstreamModel, stream: false, stream_options: undefined }, opts.signal) }
   catch (e) {
     if (res.headersSent || res.writableEnded) return
     res.writeHead(502, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { message: `model endpoint unreachable: ${e.message}` } }))
   }
-  if (!r.ok) { res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(await r.text()) }
+  if (!r.ok) { opts.onError?.(`HTTP ${r.status}`); res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(await r.text()) }
   const j = await r.json(); const ch = j.choices?.[0]; if (!ch) { res.writeHead(502); return res.end(JSON.stringify(j)) }
-  const msg = normalizeMessagePermissions(repairToolCalls(ch.message, body.tools)); const repaired = msg !== ch.message
+  const msg = normalizeMessagePermissions(repairToolCalls(ch.message, body.tools), opts.projectDir); const repaired = msg !== ch.message
   const finish = msg.tool_calls?.length ? 'tool_calls' : (ch.finish_reason || 'stop')
   if (!wantStream) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ...j, choices: [{ ...ch, message: msg, finish_reason: finish }], aime_repaired: repaired })) }
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })

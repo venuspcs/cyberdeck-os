@@ -31,7 +31,7 @@ CONFIG = os.path.join(config_dir(), 'config.json')
 def in_flatpak():
     return os.path.exists('/.flatpak-info') or os.environ.get('AIME_FLATPAK') == '1'
 AUTO = '🧭 auto (router picks per task)'
-PAGE_KEYS = ['chat', 'projects', 'jobs', 'peers', 'x', 'tools', 'settings', 'about']   # normal tab order; JARVIS Mode adds Models and Memory
+PAGE_KEYS = ['chat', 'about', 'bots', 'jobs', 'tools', 'peers', 'projects', 'settings']   # 2.0: Home, then A-Z by label   # normal tab order; JARVIS Mode adds Models and Memory
 
 
 # ---------------------------------------------------------------- plumbing
@@ -449,17 +449,19 @@ class Main(QMainWindow):
         self.state = load_state(); self.turns = [t for t in self.state.get('turns', []) if isinstance(t, dict) and 'text' in t][-60:]
         self.tabs = QTabWidget(); self.setCentralWidget(self.tabs)
         self.tray = None; self.jv = None
-        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_x(); self.build_tools(); self.build_settings(); self.build_about()
+        self._pending_tabs = {}
+        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_bots(); self.build_tools(); self.build_settings(); self.build_about()
+        self._order_tabs()
         self._mem_offered = set()
         self.page_defs = [(k, self.tabs.tabText(i), self.tabs.widget(i)) for i, k in enumerate(PAGE_KEYS)]
         self.statusBar().showMessage('starting…')
         self.build_tray()
         self._show_port_warning()
-        t0 = self.state.get('tab', 0); t0 = PAGE_KEYS.index(t0) if t0 in PAGE_KEYS else t0 if isinstance(t0, int) else 0
+        t0 = PAGE_KEYS.index('about')   # 2.0.3: AIME opens to About (donations) at every launch
         self.tabs.setCurrentIndex(min(t0, self.tabs.count() - 1)); self.tabs.currentChanged.connect(lambda i: self.save())
         try: jarvis_on = jarvis_default_on(read_cfg())
         except Exception: jarvis_on = True
-        if jarvis_on: self.set_jarvis(True, persist=False, goto=self.state.get('tab'))
+        if jarvis_on: self.set_jarvis(True, persist=False, goto='about')
         self.render()
         self.timer = QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(2000); QTimer.singleShot(100, self.poll)
         QTimer.singleShot(600, self.maybe_offer_setup)  # status hint only; it does not open a dialog or a password prompt
@@ -808,15 +810,15 @@ class Main(QMainWindow):
 
     # ---- projects
     def build_projects(self):
-        w = QWidget(); h = QHBoxLayout(w); self.pl = QListWidget(); self.projects_section = VerticalSection('projects.list', self.pl, 420, label='Projects'); h.addWidget(self.projects_section, 1)
-        right = QWidget(); f = QFormLayout(right)
+        w = QWidget(); h = QVBoxLayout(w); self.pl = QListWidget(); self.projects_section = VerticalSection('projects.list', self.pl, 420, label='Projects'); h.addWidget(self.projects_section)   # 2.0.3: full width, stacked
+        right = QWidget(); f = QFormLayout(right); f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.pj_name = QLabel('-', right); self.pj_model = QComboBox(right); self.pj_run = QComboBox(right); self.pj_excl = QLineEdit(right)
         self.pj_excl.setPlaceholderText('model names to never use in this project, comma separated')
         f.addRow('Project', self.pj_name); f.addRow('Model', self.pj_model); f.addRow('Run on', self.pj_run); f.addRow('Exclude', self.pj_excl)
         btn_host = QWidget(right); btns = QHBoxLayout(btn_host)
         self.pj_save = QPushButton('Save', btn_host); self.pj_use = QPushButton('Use in chat', btn_host); self.pj_open = QPushButton('Open folder', btn_host); self.pj_new = QPushButton('New project…', btn_host)
         for b in (self.pj_save, self.pj_use, self.pj_open, self.pj_new): btns.addWidget(b)
-        f.addRow(btn_host); h.addWidget(right, 2); self.tabs.addTab(scroll_vertical(w), 'Projects')
+        f.addRow(btn_host); h.addWidget(right); self.tabs.addTab(scroll_vertical(w), 'Projects')
         self.pl.currentRowChanged.connect(self.pick_project); self.pj_new.clicked.connect(self.new_project)
         self.pj_use.clicked.connect(lambda: (self.c_proj.setCurrentText(self.pj_name.text()), self.goto('chat')))
         self.pj_open.clicked.connect(self.open_project_folder)
@@ -1217,10 +1219,19 @@ class Main(QMainWindow):
             close = QPushButton('Close'); close.clicked.connect(d.reject); v.addWidget(close); d.exec()
         bg(lambda: http('POST', '/api/peers/scan', {}, timeout=8), done)
 
-    def build_x(self):
-        from xpage import XPage
-        self.xpage = XPage(API, config_dir(), bg, http)
-        self.tabs.addTab(self.xpage, 'X')
+    def build_bots(self):
+        from botspage import BotsPage
+        self.bots_page = BotsPage(self, open_external)
+        self.tabs.addTab(self.bots_page, 'Bots')
+
+    def _order_tabs(self):
+        # 2.0: Home (Chat) first, then every other tab A-Z. Hidden tabs leave no gap because the tab bar only lists real tabs.
+        label_key = {'Chat': 'chat', 'About': 'about', 'Bots': 'bots', 'Jobs': 'jobs', 'Local AI': 'tools', 'Peers': 'peers', 'Projects': 'projects', 'Settings': 'settings'}
+        pages = [(self.tabs.tabText(i), self.tabs.widget(i)) for i in range(self.tabs.count())]
+        self.tabs.clear()
+        for key in PAGE_KEYS:
+            for text, w in pages:
+                if label_key.get(text) == key: self.tabs.addTab(w, 'Home' if key == 'chat' else text)
 
     def build_tools(self):
         from local_ai.page import LocalAiPage
@@ -1235,8 +1246,20 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 1.2.0' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 2.0.3' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
+        # 2.0.3: Donations, near the top and hard to miss.
+        don = QLabel('<div style="font-size:15pt"><b>❤ Keep AIME free: please donate</b></div>'
+                     '<p>AIME is free and open source, built by one disabled Navy veteran with no company behind it. '
+                     'Every model test, bug fix and new feature costs real money in AI tools and test hardware. '
+                     'If AIME saves you time or money, please chip in. Even $3 keeps the next version coming.</p>')
+        don.setWordWrap(True); don.setTextFormat(Qt.TextFormat.RichText); don.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        don.setStyleSheet('QLabel { border: 3px solid #ffb000; border-radius: 10px; padding: 12px; }')
+        v.addWidget(don)
+        give = QPushButton('❤  Donate on GitHub Sponsors')
+        give.setMinimumHeight(48); give.setStyleSheet('QPushButton { font-size: 14pt; font-weight: bold; background: #ffb000; color: #111; border-radius: 8px; padding: 8px; }')
+        give.clicked.connect(lambda _=False: open_external('https://github.com/sponsors/venuspcs'))
+        v.addWidget(give)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
             b = QPushButton(text); b.clicked.connect(lambda _=False, u=url: open_external(u)); v.addWidget(b)
@@ -1246,7 +1269,7 @@ class Main(QMainWindow):
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
         from update_ui import UpdatePanel
-        self.update_panel = UpdatePanel('1.2.0', w)
+        self.update_panel = UpdatePanel('2.0.3', w)
         v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')
@@ -1352,7 +1375,7 @@ class Main(QMainWindow):
         self.s_cat.setChecked(c.get('catalog', {}).get('enabled', True)); self.s_max.setValue(int(r.get('maxParamsB') or 0)); self.s_margin.setValue(r.get('marginGB', 3))
         ex = r.get('exclude') or []
         if isinstance(ex, str): ex = [x.strip() for x in ex.split(',') if x.strip()]
-        self.s_excl.setText(', '.join(ex)); self.s_win.setValue(c.get('streamWindowSec', 270))
+        self.s_excl.setText(', '.join(ex)); w = c.get('streamWindowSec'); self.s_win.setValue(900 if not w or w == 270 else w)   # 2.0.3: 15-minute default
         mf = c.get('memoryFree') or {}
         if hasattr(self, 's_balance'):
             self.s_balance.setChecked((c.get('balance') or {}).get('enabled', True))
@@ -1710,8 +1733,12 @@ class Main(QMainWindow):
         if QMessageBox.question(self, 'AIME', 'Run the hardware check? It takes several minutes, loads the smallest installed model, and stops if the CPU or GPU gets too hot. Nothing needs a password.') != QMessageBox.StandardButton.Yes:
             return
         def done(res, err):
-            if err: self.statusBar().showMessage(str(err)[:200], 8000); return
-            self.statusBar().showMessage('Hardware check started. Temperatures are written to the AIME data folder.', 8000)
+            # 2.0: say so in a window. The status bar is hidden in JARVIS Mode, so a Yes used to show nothing.
+            if err:
+                QMessageBox.warning(self, 'AIME', 'The hardware check did not start:\n' + str(err)[:300]); return
+            msg = (res or {}).get('message') or (res or {}).get('status') or 'started'
+            self.statusBar().showMessage('Hardware check ' + str(msg)[:120], 8000)
+            QMessageBox.information(self, 'AIME', 'Hardware check ' + str(msg)[:200] + '.\nIt runs in the background and stops if the CPU or GPU gets too hot. Temperatures are written to the AIME data folder.')
         bg(lambda: http('POST', '/api/hardware/check', {}), done)
 
     def maybe_offer_setup(self):
@@ -1791,6 +1818,7 @@ def main():
     if os.geteuid() == 0: print('AIME refuses to run as root.', file=sys.stderr); sys.exit(1)
     import scale
     scale.apply_desktop_scale()   # before QApplication, so a restart follows the current KDE scale
+    os.environ.setdefault('RESOURCE_NAME', APP_ID)   # 2.0: X11 WM_CLASS = app id, so KDE shows the AIME icon
     app = QApplication(sys.argv); app.setApplicationName('AIME'); app.setDesktopFileName(APP_ID); DISP = Dispatcher()
     name = f'aime-gui-{os.getuid()}'
     if not os.environ.get('AIME_GUI_NOSINGLE'):          # one window only: launching again just shows the existing one (a user action)
@@ -1799,7 +1827,9 @@ def main():
         QLocalServer.removeServer(name)
     f = app.font(); f.setFamilies([f.family(), 'Noto Color Emoji', 'Symbola']); app.setFont(f)      # emoji in progress lines / plan
     fallback = next((p for p in (os.path.join(HERE, '..', 'assets', 'icons', 'hicolor', '256x256', 'apps', APP_ID + '.png'), os.path.expanduser(f'~/.local/share/icons/hicolor/256x256/apps/{APP_ID}.png')) if os.path.exists(p)), '')
-    icon = QIcon.fromTheme(APP_ID, QIcon(fallback)); app.setWindowIcon(icon)
+    icon = QIcon(fallback) if fallback else QIcon.fromTheme(APP_ID)   # 2.0: bundled icon first
+    if icon.isNull(): icon = QIcon.fromTheme(APP_ID)
+    app.setWindowIcon(icon)
     if not ensure_service():
         if in_flatpak():
             QMessageBox.warning(None, 'AIME', 'AIME could not start its service on this computer.\nQuit AIME and open it again.')

@@ -321,13 +321,28 @@ def prepare_remote_install(info):
     return {'argv': argv, 'verified': 'flatpak-signature', 'bundle': '', 'previous': ''}
 
 
-def fetch_bytes(url, timeout=20):
-    try:
-        req = urllib.request.Request(url, headers={'user-agent': 'AIME-update', 'accept': 'application/vnd.github+json'})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise Offline(str(exc)) from exc
+RETRY_DELAYS = (1.0, 3.0)   # 2.0: three tries with backoff, then the offline message
+
+
+def fetch_bytes(url, timeout=20, sleep=None, opener=None):
+    import time
+    sleep = sleep or time.sleep
+    opener = opener or urllib.request.urlopen
+    last = None
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        try:
+            req = urllib.request.Request(url, headers={'user-agent': 'AIME-update', 'accept': 'application/vnd.github+json'})
+            with opener(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code < 500 and exc.code != 429:
+                raise Offline(str(exc)) from exc
+            last = exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last = exc
+        if attempt < len(RETRY_DELAYS):
+            sleep(RETRY_DELAYS[attempt])
+    raise Offline(str(last))
 
 
 def check_now(current, list_remotes, remote_version, fetch_releases):

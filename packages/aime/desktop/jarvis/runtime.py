@@ -14,7 +14,8 @@ from .pages import MemoryPage, ModelsPage
 from .text import speakable, spoken_summary, STOP_WORDS
 from .voice import deps as vdeps
 
-ORDER = [('chat', 'HOME'), ('projects', 'PROJECTS'), ('jobs', 'JOBS'), ('models', 'MODELS'), ('peers', 'PEERS'), ('x', 'X'), ('tools', 'LOCAL AI'), ('memory', 'MEMORY'), ('settings', 'SETTINGS'), ('about', 'ABOUT')]
+ORDER = [('chat', 'HOME'), ('about', 'ABOUT'), ('bots', 'BOTS'), ('jobs', 'JOBS'), ('tools', 'LOCAL AI'), ('memory', 'MEMORY'), ('models', 'MODELS'), ('peers', 'PEERS'), ('projects', 'PROJECTS'), ('settings', 'SETTINGS')]   # 2.0: Home, divider, then A-Z
+SEP = '__divider__'
 
 
 class Shell(QWidget):
@@ -43,8 +44,10 @@ class Shell(QWidget):
         for k, label in ORDER:
             w = pages.get(k)
             if w is None: continue
-            self.keys.append(k); self.stack.addWidget(w); self.nav.addItem(label); self.nav.item(self.nav.count() - 1).setToolTip(f'{label.title()}  (Ctrl+{len(self.keys)})')
-        self.nav.currentRowChanged.connect(lambda i: self.stack.setCurrentWidget(pages[self.keys[i]]) if i >= 0 else None)
+            self.keys.append(k); self.stack.addWidget(w); self.nav.addItem(label); self.nav.item(self.nav.count() - 1).setToolTip(f'{label.title()}  (Ctrl+{len([x for x in self.keys if x != SEP])})')
+            if k == 'chat' and len(self.keys) == 1:       # divider line under Home; it cannot be selected
+                self.keys.append(SEP); self.nav.addItem('────────'); self.nav.item(self.nav.count() - 1).setFlags(Qt.ItemFlag.NoItemFlags)
+        self.nav.currentRowChanged.connect(lambda i: self.stack.setCurrentWidget(pages[self.keys[i]]) if i >= 0 and self.keys[i] != SEP else None)
         self.stack.currentChanged.connect(self._clip_pages)
         self.nav.setCurrentRow(0)
         self._clip_pages()
@@ -71,7 +74,9 @@ class Shell(QWidget):
     def select(self, key):
         if key in self.keys: self.nav.setCurrentRow(self.keys.index(key))
 
-    def current(self): return self.keys[max(0, self.nav.currentRow())]
+    def current(self):
+        k = self.keys[max(0, self.nav.currentRow())]
+        return 'chat' if k == SEP else k
 
     def set_badge(self, key, extra):
         i = self.keys.index(key); self.nav.item(i).setText(dict(ORDER)[key] + extra)
@@ -249,7 +254,9 @@ class Runtime(QObject):
         if talking and not getattr(self, '_esc_hinted', False):
             self._esc_hinted = True
             if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(True)
-            if hasattr(self.main, 'notify'): self.main.notify('AIME is talking', 'Press Esc to stop her talking')
+            if hasattr(self.main, 'notify') and not getattr(self, '_talk_notified', False):
+                self._talk_notified = True   # 2.0: once per run, not on every sentence
+                self.main.notify('AIME is talking', 'Press Esc to stop her talking')
         elif not talking and getattr(self, '_esc_hinted', False):
             self._esc_hinted = False
             if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(False)

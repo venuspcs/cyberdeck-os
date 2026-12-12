@@ -75,9 +75,9 @@ root = os.path.join(os.path.dirname(__file__), '..')
 gui = open(os.path.join(root, 'desktop', 'aime_gui.py')).read()
 ok('(on when two or more are paired' not in gui, 'the old load-balancing wording is gone')
 ok('when two or more are paired' in gui, 'the load-balancing wording says when two or more are paired')
-ok('Version 1.2.0' in gui, 'About says 1.2.0')
-ok(json.load(open(os.path.join(root, 'package.json')))['version'] == '1.2.0', 'package version is 1.2.0')
-ok("version: '1.2.0'" in open(os.path.join(root, 'src', 'server.mjs')).read(), 'the service reports 1.2.0')
+ok('Version 2.0.3' in gui, 'About says 2.0.3')
+ok(json.load(open(os.path.join(root, 'package.json')))['version'] == '2.0.3', 'package version is 2.0.3')
+ok("version: '2.0.3'" in open(os.path.join(root, 'src', 'server.mjs')).read(), 'the service reports 2.0.3')
 
 j = cfg.load()
 theme.store_custom_theme(j, 'Night', {'bg': '#101820', 'accent': '#ff8800', 'text': '#f4f7f8'}, 'VT323', 'Noto Sans', 18)
@@ -197,7 +197,7 @@ w = aime_gui.Main()
 w.show()
 app.processEvents()
 found = {s.key for s in w.findChildren(VerticalSection)}
-for key in ('tools.installed_models', 'tools.installed_tools', 'tools.catalog', 'tools.model_results', 'tools.install_log', 'jobs.list', 'jobs.detail', 'peers.online', 'projects.list', 'settings.log', 'x.accounts', 'x.drafts', 'x.log'):
+for key in ('tools.installed_models', 'tools.installed_tools', 'tools.catalog', 'tools.model_results', 'tools.install_log', 'jobs.list', 'jobs.detail', 'peers.online', 'projects.list', 'settings.log'):
     ok(key in found, key + ' has a resize grip')
 headers = w.findChildren(Disclosure)
 ok(len(headers) >= 6, 'settings sections are disclosures')

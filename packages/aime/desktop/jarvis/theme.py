@@ -16,6 +16,21 @@ COLORS = {   # normal / high contrast
 }
 _loaded = False
 
+# 2.0 built-in presets. Shown in Settings next to Jarvis; a preset is never overwritten by a saved theme.
+def _p(bg, panel, panel2, line, text, dim, accent, accent_dk, warn='#ffb000', bad='#ff5c6c', sel_fg=None, focus=None):
+    return {'colors': dict(bg=bg, panel=panel, panel2=panel2, line=line, text=text, dim=dim, accent=accent, accent_dk=accent_dk,
+                           warn=warn, bad=bad, sel_fg=sel_fg or bg, focus=focus or accent)}
+PRESETS = {
+    'Cyberdeck Amber': _p('#0d0800', '#160e02', '#1f1404', '#4a3205', '#ffd9a0', '#b08850', '#ffb000', '#c47f00'),
+    'Night Ops':       _p('#020604', '#06100a', '#0a170e', '#173a22', '#b8f5c8', '#5f9a70', '#39ff6a', '#1f9e42'),
+    'Navy':            _p('#050b1a', '#0a1428', '#0f1c36', '#24406e', '#dce6f5', '#8798b8', '#ffd24a', '#c9a227', sel_fg='#050b1a'),
+    'Terminal Green':  _p('#000000', '#030a03', '#061206', '#0f3d0f', '#33ff33', '#1f9f1f', '#33ff33', '#1fb31f'),
+    'Daylight':        _p('#f6f7f9', '#ffffff', '#eceff3', '#c5ccd6', '#1b2330', '#5a6576', '#0b62d6', '#084aa3', warn='#a35d00', bad='#c62828', sel_fg='#ffffff', focus='#0b62d6'),
+    'High Contrast':   {'colors': dict(COLORS['high'])},
+    'Red Light':       _p('#000000', '#0a0000', '#140000', '#3d0000', '#ff4d4d', '#a33030', '#ff2a2a', '#a00000', warn='#ff6a00', bad='#ff0000'),
+    'Camo':            _p('#1b1f14', '#252a1b', '#2e3422', '#4b5536', '#e3e0c8', '#a3a184', '#9fb35a', '#6f7f3a', warn='#d9a441', bad='#c0553a'),
+}
+
 
 def load_fonts():
     global _loaded
@@ -75,6 +90,8 @@ def theme_spec(j):
     name = str((j or {}).get('themeName') or 'Jarvis')
     if name == 'Jarvis':
         return None
+    if name in PRESETS:
+        return PRESETS[name]
     saved = ((j or {}).get('customThemes') or {}).get(name)
     if not isinstance(saved, dict):
         return None
@@ -84,7 +101,7 @@ def theme_spec(j):
 def store_custom_theme(j, name, colors_in, head_font='', body_font='', text_px=0):
     """Remember a named theme on the jarvis config object. Jarvis cannot be overwritten."""
     title = str(name or '').strip()
-    if not title or title.lower() == 'jarvis':
+    if not title or title.lower() == 'jarvis' or title in PRESETS:
         raise ValueError('choose a name other than Jarvis')
     picked = {}
     for key, val in (colors_in or {}).items():
@@ -109,8 +126,39 @@ def store_custom_theme(j, name, colors_in, head_font='', body_font='', text_px=0
     return spec
 
 
+def arrow_files(color):
+    # Two tiny SVG triangles in the accent colour, written once per colour to the cache folder.
+    import tempfile
+    base = os.path.join(os.environ.get('XDG_CACHE_HOME') or tempfile.gettempdir(), 'aime-arrows')
+    os.makedirs(base, exist_ok=True)
+    tag = color.lstrip('#')
+    out = {}
+    for name, pts in (('up', '1,9 6,3 11,9'), ('down', '1,3 6,9 11,3')):
+        path = os.path.join(base, f'{name}-{tag}.svg')
+        if not os.path.exists(path):
+            with open(path, 'w') as f:
+                f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><polygon points="{pts}" fill="{color}"/></svg>')
+        out[name] = path
+    return out
+
+
 def stylesheet(high=False, custom=None):
     c = colors(high, custom); bw = 2 if high else 1
+    try:
+        arrows = arrow_files(c['accent'])
+    except OSError:
+        arrows = {}
+    spin = ''
+    if arrows:
+        spin = f'''
+QAbstractSpinBox {{ padding-right: 22px; }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ subcontrol-origin: border; width: 20px; background: {c['panel2']}; border-left: {bw}px solid {c['line']}; }}
+QAbstractSpinBox::up-button {{ subcontrol-position: top right; border-top-right-radius: 6px; }}
+QAbstractSpinBox::down-button {{ subcontrol-position: bottom right; border-bottom-right-radius: 6px; }}
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background: {c['accent_dk']}; }}
+QAbstractSpinBox::up-arrow {{ image: url({arrows['up']}); width: 10px; height: 10px; }}
+QAbstractSpinBox::down-arrow {{ image: url({arrows['down']}); width: 10px; height: 10px; }}
+'''
     head = _font_family(custom.get('headFont'), HEAD) if isinstance(custom, dict) else HEAD
     body = _font_family(custom.get('bodyFont'), BODY) if isinstance(custom, dict) and custom.get('bodyFont') else BODY
     text_rule = ''
@@ -164,4 +212,4 @@ QMenu {{ background: {c['panel']}; border: {bw}px solid {c['line']}; }} QMenu::i
 QToolTip {{ background: {c['panel2']}; color: {c['text']}; border: 1px solid {c['accent_dk']}; }}
 QSplitter::handle {{ background: {c['line']}; }}
 QWidget#sectionGrip {{ background: {c['line']}; border-top: 1px solid {c['accent']}; }}
-"""
+""" + spin
