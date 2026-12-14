@@ -1,21 +1,22 @@
 # AIME overview and roadmap
 
-Last updated: Dec 8, 2026.
+Last updated: Dec 14, 2026.
 
 AIME has its own release track. The Cyberdeck OS image plan stays in [docs/ROADMAP.md](../../docs/ROADMAP.md).
 
 ## What AIME is
 
-AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z`. This tree is 1.2.0. The latest published tag is [`aime-v1.2.0`](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0). Security hardening release: fixes 5 privately reported security issues in the local API, approval dialog, agent sandbox, voice/JARVIS inputs and peer link. Thanks to Nathan (nathan-v) for responsible disclosure. Details will follow in security advisories. All users should update. The checksum is in that release's SHA256SUMS.
+AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z`. This tree is 3.0.0. The latest published tag is [`aime-v3.0.0`](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0). AIME 3.0 adds Library ZIM browsing, offline maps, local images, bots and Team, and ARM64 Flatpaks, on top of 2.0 coding jobs and linked computers. The checksum is in that release's SHA256SUMS.
 
 The download is a Flatpak. You install it yourself. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. A Beta 3 full test image can also carry the unpublished 1.0.6 Flatpak. That copy is not one of the release tags below.
 
 ## Public versions
 
-These tags are the AIME releases on GitHub. The current public download is [AIME 1.2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0).
+These tags are the AIME releases on GitHub. The current public download is [AIME 3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0).
 
 | Version | Released | What changed |
 | --- | --- | --- |
+| [aime-v3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0) | Dec 14, 2026 | Offline chat and coding, Library with full ZIM browsing, linked computers on x86_64 and ARM64 (including Raspberry Pi), offline maps, local image making, bots and Team. Flatpaks: `AIME-3.0.0-x86_64.flatpak` and `AIME-3.0.0-aarch64.flatpak`. |
 | [aime-v0.1.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v0.1.0-beta1) | Nov 29, 2026 | First public test build (marked pre-release). An offline coding agent with local Ollama models, plus optional voice: say "Amy" or press the talk key. The notes say to expect bugs, that it was tried on KDE Plasma 6 (Wayland), that the mini window and the global talk key need KDE, that a loud microphone makes voice unreliable, and that the package is x86_64 only. |
 | [aime-v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.0) | Dec 1, 2026 | The published notes are short. They call this the first full release and say it runs on your own computer. They do not list what changed since the beta. |
 | [aime-v1.0.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.1) | Dec 1, 2026 | Fixes the talk key on KDE Plasma. Inside the Flatpak, AIME uses the computer's own `qdbus6`. If that program is missing, or if the app cannot reach the computer, the message says which one it is. |
@@ -25,6 +26,7 @@ These tags are the AIME releases on GitHub. The current public download is [AIME
 | [aime-v1.0.9](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.9) | Dec 5, 2026 | Peer checks no longer freeze the window or drop a machine after one miss. A scan is not a handshake. Local AI hides what is already installed, remembers column widths, and can search the MCP Registry and Flathub when you ask. Voicebox and Piper install only when the files are actually there. Chat on Auto skips hidden thinking, and "do it" starts the job. The in-app updater on this build can fail with `flatpak not found`. |
 | [aime-v1.0.10](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.10) | Dec 5, 2026 | Fixes the in-app updater `flatpak not found` error from 1.0.9 by running Flatpak on the host. Ticking Check 3rd Party Sources searches in the background, shows a status line, and has a Search button. Unticking hides those rows. Recommended tools stay first. SHA256 of `AIME-aime-v1.0.10-x86_64.flatpak` is `747e063864b03e6624b9f484329fd549f5b0eab71bbf70f2011699f2cdb0e7bd`. |
 | [aime-v1.2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.2.0) | Dec 8, 2026 | Security hardening release: fixes 5 privately reported security issues in the local API, approval dialog, agent sandbox, voice/JARVIS inputs and peer link. Thanks to Nathan (nathan-v) for responsible disclosure. Details will follow in security advisories. All users should update. The checksum is in the release SHA256SUMS. |
+| [aime-v2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3) | Dec 12, 2026 | First public AIME 2.0: coding jobs from chat that write real files, AIME verifies finished work (the program must run; hardcoded, placeholder and invalid-config results are flagged), loaded models are not refused mid-job, real fallbacks, peer model handoff, NVIDIA detection without nvidia-smi, Bots tab, theme presets. The checksum is in the release SHA256SUMS. |
 
 The 1.0.0, 1.0.1, 1.0.2, 1.0.7, and 1.0.8 notes share the same security lines: AIME never runs as root, and the coding agent runs in a sandbox with no network, no access to the rest of the computer, and only the project folder you gave it. The 1.0.8 notes are on the [release page](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.8). The [RELEASE.md](RELEASE.md) in this folder describes 1.2.0. The 1.0.10 and 1.0.9 notes are on their [release pages](https://github.com/venuspcs/cyberdeck-os/releases).
 

@@ -113,7 +113,7 @@ Nomad on this computer stays open at http://127.0.0.1:8080. From another compute
 
 ## AIME
 
-AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3) (`aime-v2.0.3`). AIME 2.0 runs coding jobs from chat, checks its own work before a job is done, and lets paired computers share models. 1.2.0 was the security hardening release before it. The file is `AIME-aime-v2.0.3-x86_64.flatpak`. Its checksum is in that release's SHA256SUMS. It is a Flatpak. It uses Ollama on the same computer, and it does not run as root. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
+AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0) (`aime-v3.0.0`). AIME 3.0 is offline AI for your own Linux computers: chat and coding jobs on local models, a Library with full ZIM browsing, offline maps, local images, bots and Team, and linked machines on x86_64 and ARM64. Download `AIME-3.0.0-x86_64.flatpak` or `AIME-3.0.0-aarch64.flatpak` plus `SHA256SUMS` from that release. It is a Flatpak. It uses Ollama on the same computer, and it does not run as root. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
 
 The Beta 3 full-image work can bundle a Flatpak built from the `aime-1.0.6` branch. That version has no published `aime-v*` tag.
 
