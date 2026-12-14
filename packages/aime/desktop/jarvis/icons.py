@@ -8,7 +8,13 @@ class IconButton(QAbstractButton):
     def __init__(self, kind, tip, parent=None, checkable=False, size=30):
         super().__init__(parent); self.kind = kind; self.setCheckable(checkable); self.setToolTip(tip); self.setAccessibleName(tip)
         self.setFixedSize(size, size); self.setCursor(Qt.CursorShape.PointingHandCursor); self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.accent = QColor('#00ffcc'); self.alert = QColor('#ff5c6c')
+        from . import theme
+        self.accent = QColor(theme.current()['accent']); self.alert = QColor(theme.current()['bad'])
+
+    def set_accent(self, accent, alert=None):
+        self.accent = QColor(accent)
+        if alert: self.alert = QColor(alert)
+        self.update()
 
     def sizeHint(self): return QSize(self.width(), self.height())
 

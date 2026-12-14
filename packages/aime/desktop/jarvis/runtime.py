@@ -14,7 +14,7 @@ from .pages import MemoryPage, ModelsPage
 from .text import speakable, spoken_summary, STOP_WORDS
 from .voice import deps as vdeps
 
-ORDER = [('chat', 'HOME'), ('about', 'ABOUT'), ('bots', 'BOTS'), ('jobs', 'JOBS'), ('tools', 'LOCAL AI'), ('memory', 'MEMORY'), ('models', 'MODELS'), ('peers', 'PEERS'), ('projects', 'PROJECTS'), ('settings', 'SETTINGS')]   # 2.0: Home, divider, then A-Z
+ORDER = [('chat', 'HOME'), ('about', 'ABOUT'), ('bots', 'BOTS'), ('hardware', 'HARDWARE'), ('jobs', 'JOBS'), ('library', 'LIBRARY'), ('tools', 'LOCAL AI'), ('memory', 'MEMORY'), ('models', 'MODELS'), ('peers', 'PEERS'), ('projects', 'PROJECTS'), ('settings', 'SETTINGS')]   # 2.0: Home, divider, then A-Z
 SEP = '__divider__'
 
 
@@ -137,7 +137,7 @@ class Runtime(QObject):
             for k in ('models', 'memory'):
                 pass
             self.models_page.deleteLater(); self.memory_page.deleteLater(); self.shell.deleteLater(); self.shell = None
-        QApplication.instance().setStyleSheet('')
+        QApplication.instance().setStyleSheet(''); self.restyle_live(theme.colors())
 
     # ------------------------------------------------------------------ look
     def apply_theme(self):
@@ -145,6 +145,19 @@ class Runtime(QObject):
         spec = theme.theme_spec(self.j)
         use = bool(self.j['features']['theme']) or spec is not None
         app.setStyleSheet(theme.stylesheet(self.j['a11y']['highContrast'], spec) if use else '')
+        self.restyle_live(theme.active_colors(self.j))
+
+    def restyle_live(self, c):
+        '''2.8.3: every themed piece follows the theme at once: collapsible headers, orbs, icon buttons, mini window, type box, captions.'''
+        from disclose import DisclosureHeader
+        theme.set_current(c); app = QApplication.instance()
+        for w in app.allWidgets():
+            if isinstance(w, DisclosureHeader): w.restyle(c)
+            elif isinstance(w, IconButton): w.set_accent(c['accent'], c['bad'])
+        for o in self.orbs(): o.set_accent(c['accent'])
+        if self.mini: self.mini.high = bool(self.j['a11y'].get('highContrast')); self.mini.apply_colors(c)
+        if self.textbox: self.textbox.apply_colors(c)
+        if self.captions: self.captions.apply(self.j)
 
     def orbs(self): return [o for o in (self.shell.orb if self.shell else None, self.mini.orb if self.mini else None) if o]
 
@@ -155,7 +168,6 @@ class Runtime(QObject):
             self.shell.orb.set_side(j['orb']['size']); self.shell.orb.setVisible(j['features']['orb'])
         if path in ('a11y.highContrast', 'features.theme', 'themeName') or str(path).startswith('customThemes'):
             self.apply_theme()
-            if self.mini: vis = self.mini.isVisible(); self.mini.hide(); self.mini.deleteLater(); self.mini = None; (self.show_mini() if vis else None)
         if path == 'mini.alwaysOnTop' and self.mini: self.mini.set_always_on_top(j['mini']['alwaysOnTop'])
         if path == 'features.mini' and not j['features']['mini'] and self.mini: self.mini.hide()
         if path == 'features.vision':
@@ -497,5 +509,5 @@ class Runtime(QObject):
         if self.textbox: self.textbox.popup()
 
     def test_voice(self):
-        if self.voice and self.voice.running(): self.voice.stop_speak(); self.voice.speak('Hi, I am AIME. This is my voice.')
+        if self.voice and self.voice.running(): self.voice.stop_speak(); self.voice.speak('Hi, this is my voice.', play_only=True)   # 2.8.0: play only, never listens
         else: self.main.statusBar().showMessage('Turn Voice on first', 4000)

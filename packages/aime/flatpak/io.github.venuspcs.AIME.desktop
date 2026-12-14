@@ -9,3 +9,8 @@ Terminal=false
 Type=Application
 Categories=Development;IDE;
 Keywords=AI;LLM;Ollama;agent;code;
+Actions=ask;
+
+[Desktop Action ask]
+Name=Ask AIME
+Exec=aime-launch --ask

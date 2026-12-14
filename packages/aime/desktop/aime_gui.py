@@ -31,7 +31,7 @@ CONFIG = os.path.join(config_dir(), 'config.json')
 def in_flatpak():
     return os.path.exists('/.flatpak-info') or os.environ.get('AIME_FLATPAK') == '1'
 AUTO = '🧭 auto (router picks per task)'
-PAGE_KEYS = ['chat', 'about', 'bots', 'jobs', 'tools', 'peers', 'projects', 'settings']   # 2.0: Home, then A-Z by label   # normal tab order; JARVIS Mode adds Models and Memory
+PAGE_KEYS = ['chat', 'about', 'bots', 'hardware', 'jobs', 'library', 'tools', 'peers', 'projects', 'settings']   # 2.0: Home, then A-Z by label   # normal tab order; JARVIS Mode adds Models and Memory
 
 
 # ---------------------------------------------------------------- plumbing
@@ -450,8 +450,10 @@ class Main(QMainWindow):
         self.tabs = QTabWidget(); self.setCentralWidget(self.tabs)
         self.tray = None; self.jv = None
         self._pending_tabs = {}
-        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_bots(); self.build_tools(); self.build_settings(); self.build_about()
+        self.build_chat(); self.build_projects(); self.build_jobs(); self.build_peers(); self.build_bots(); self.build_hardware(); self.build_library(); self.build_tools(); self.build_settings(); self.build_about()
         self._order_tabs()
+        import copyable; copyable.install(self)   # 2.8.0: copyable tables, lists and labels
+        QTimer.singleShot(1500, self.first_run_paths)
         self._mem_offered = set()
         self.page_defs = [(k, self.tabs.tabText(i), self.tabs.widget(i)) for i, k in enumerate(PAGE_KEYS)]
         self.statusBar().showMessage('starting…')
@@ -466,6 +468,14 @@ class Main(QMainWindow):
         self.timer = QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(2000); QTimer.singleShot(100, self.poll)
         QTimer.singleShot(600, self.maybe_offer_setup)  # status hint only; it does not open a dialog or a password prompt
         if os.environ.get('AIME_GUI_SCRIPT') and dev_tree(): QTimer.singleShot(2500, lambda: self.run_script(json.loads(os.environ['AIME_GUI_SCRIPT'])))   # test hook: drive the UI
+
+    def ask_focus(self):
+        '''2.8.4: Ask AIME launcher: bring the window up on Home with the cursor in the question box.'''
+        try: self.user_show()
+        except Exception: pass
+        try: self.goto('chat')
+        except Exception: pass
+        self.inp.setFocus(); self.inp.selectAll()
 
     def run_script(self, steps):
         if not steps: return
@@ -1219,6 +1229,22 @@ class Main(QMainWindow):
             close = QPushButton('Close'); close.clicked.connect(d.reject); v.addWidget(close); d.exec()
         bg(lambda: http('POST', '/api/peers/scan', {}, timeout=8), done)
 
+    def run_bg_http(self, method, path, body, timeout, cb):
+        bg(lambda: http(method, path, body, timeout=timeout), cb)
+
+    def build_hardware(self):
+        from hardwarepage import HardwarePage   # 2.8.0
+        self.hardware_page = HardwarePage(self, http, bg)
+        self.tabs.addTab(self.hardware_page, 'Hardware')
+
+    def first_run_paths(self):
+        """2.8.0: ask once where AIME saves projects, library downloads and models, then use it everywhere."""
+        try: st = http('GET', '/api/paths', timeout=5)
+        except Exception: return
+        if not isinstance(st, dict) or 'chosen' not in st or st.get('chosen') or st.get('pending'): return
+        from firstpaths import PathsDialog
+        PathsDialog(self, http, st).exec()
+
     def build_bots(self):
         from botspage import BotsPage
         self.bots_page = BotsPage(self, open_external)
@@ -1226,12 +1252,17 @@ class Main(QMainWindow):
 
     def _order_tabs(self):
         # 2.0: Home (Chat) first, then every other tab A-Z. Hidden tabs leave no gap because the tab bar only lists real tabs.
-        label_key = {'Chat': 'chat', 'About': 'about', 'Bots': 'bots', 'Jobs': 'jobs', 'Local AI': 'tools', 'Peers': 'peers', 'Projects': 'projects', 'Settings': 'settings'}
+        label_key = {'Chat': 'chat', 'About': 'about', 'Bots': 'bots', 'Hardware': 'hardware', 'Jobs': 'jobs', 'Library': 'library', 'Local AI': 'tools', 'Peers': 'peers', 'Projects': 'projects', 'Settings': 'settings'}
         pages = [(self.tabs.tabText(i), self.tabs.widget(i)) for i in range(self.tabs.count())]
         self.tabs.clear()
         for key in PAGE_KEYS:
             for text, w in pages:
                 if label_key.get(text) == key: self.tabs.addTab(w, 'Home' if key == 'chat' else text)
+
+    def build_library(self):
+        from librarypage import LibraryPage   # 2.5.0: Offline Library (Project Nomad inside AIME)
+        self.library_page = LibraryPage(self, http, bg, open_external)
+        self.tabs.addTab(self.library_page, 'Library')
 
     def build_tools(self):
         from local_ai.page import LocalAiPage
@@ -1246,10 +1277,10 @@ class Main(QMainWindow):
             logo = QLabel(); logo.setPixmap(QPixmap(icon)); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(logo)
         title = QLabel('AIME'); title.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(title)
         build = local_build()
-        ver = QLabel('Version 2.0.3' + (f'  ({build})' if build else ''))
+        ver = QLabel('Version 3.0.0' + (f'  ({build})' if build else ''))
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter); ver.setWordWrap(True); v.addWidget(ver)
-        # 2.0.3: Donations, near the top and hard to miss.
-        don = QLabel('<div style="font-size:15pt"><b>❤ Keep AIME free: please donate</b></div>'
+        # 2.0.3: Donations, near the top and hard to miss. 2.5.0: bigger, and it flashes at launch.
+        don = QLabel('<div style="font-size:18pt"><b>❤ Keep AIME free: please donate ❤</b></div>'
                      '<p>AIME is free and open source, built by one disabled Navy veteran with no company behind it. '
                      'Every model test, bug fix and new feature costs real money in AI tools and test hardware. '
                      'If AIME saves you time or money, please chip in. Even $3 keeps the next version coming.</p>')
@@ -1260,6 +1291,17 @@ class Main(QMainWindow):
         give.setMinimumHeight(48); give.setStyleSheet('QPushButton { font-size: 14pt; font-weight: bold; background: #ffb000; color: #111; border-radius: 8px; padding: 8px; }')
         give.clicked.connect(lambda _=False: open_external('https://github.com/sponsors/venuspcs'))
         v.addWidget(give)
+        # 2.5.0: the donation box flashes for the first 20 seconds of every launch (on purpose), and a Donate
+        # button stays in the status bar on every tab.
+        self._don_flash = 0
+        def flash():
+            self._don_flash += 1
+            col = '#ff3b3b' if self._don_flash % 2 else '#ffb000'
+            don.setStyleSheet('QLabel { border: 4px solid %s; border-radius: 10px; padding: 12px; }' % col)
+            if self._don_flash >= 28: self._don_timer.stop(); don.setStyleSheet('QLabel { border: 4px solid #ffb000; border-radius: 10px; padding: 12px; }')
+        self._don_timer = QTimer(w); self._don_timer.timeout.connect(flash); self._don_timer.start(700)
+        sb = QPushButton('❤ Donate'); sb.setStyleSheet('QPushButton { font-weight: bold; background: #ffb000; color: #111; border-radius: 6px; padding: 2px 10px; }')
+        sb.clicked.connect(lambda _=False: self.goto('about')); self.statusBar().addPermanentWidget(sb)
         lic = QLabel('License: GPL-3.0-or-later'); lic.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(lic)
         def button(text, url):
             b = QPushButton(text); b.clicked.connect(lambda _=False, u=url: open_external(u)); v.addWidget(b)
@@ -1269,7 +1311,7 @@ class Main(QMainWindow):
         self.about_hw.setWordWrap(True)
         v.addWidget(self.about_hw)
         from update_ui import UpdatePanel
-        self.update_panel = UpdatePanel('2.0.3', w)
+        self.update_panel = UpdatePanel('3.0.0', w)
         v.addWidget(self.update_panel)
         v.addStretch(1)
         self.tabs.addTab(w, 'About')
@@ -1563,8 +1605,12 @@ class Main(QMainWindow):
         self._poll_fp = fp
         if err or not res or res.get('status') is None:
             self.statusBar().showMessage('⚠️ AIME service not reachable on ' + API)
-            if not getattr(self, '_tried', False): self._tried = True; bg(ensure_service, lambda r, e: self.poll())
+            # 2.9.5: one slow or failed poll must not make the app stop and restart a working server (that killed the
+            # daemon, exit 137, while a long Security Lab turn was running). Only restart after several failures in a row.
+            self._poll_fails = getattr(self, '_poll_fails', 0) + 1
+            if self._poll_fails >= 4 and not getattr(self, '_tried', False): self._tried = True; bg(ensure_service, lambda r, e: self.poll())
             return
+        self._poll_fails = 0
         self._tried = False
         st = res['status']; self.status = st; me = st.get('self', {})
         self.jobs = [j for j in (res.get('jobs') or []) if isinstance(j, dict)]
@@ -1813,17 +1859,29 @@ class Main(QMainWindow):
         bg(lambda: run_privileged(d.argv, user_action=True, purpose=d.purpose, confirmed=True), done)
 
 
+def on_local(s, w):
+    '''2.8.4: a second launch says "show" or "ask" (the Ask AIME launcher). Either way the one window comes up.'''
+    if s is None: w.user_show(); return
+    def got():
+        data = bytes(s.readAll()).decode('ascii', 'ignore')
+        if 'ask' in data: w.ask_focus()
+        else: w.user_show()
+    s.readyRead.connect(got)
+    if s.bytesAvailable(): got()
+
+
 def main():
     global DISP
     if os.geteuid() == 0: print('AIME refuses to run as root.', file=sys.stderr); sys.exit(1)
     import scale
     scale.apply_desktop_scale()   # before QApplication, so a restart follows the current KDE scale
     os.environ.setdefault('RESOURCE_NAME', APP_ID)   # 2.0: X11 WM_CLASS = app id, so KDE shows the AIME icon
+    sys.excepthook = lambda t, v, tb: __import__('traceback').print_exception(t, v, tb)   # 2.8.2: a bug in one dialog never closes AIME
     app = QApplication(sys.argv); app.setApplicationName('AIME'); app.setDesktopFileName(APP_ID); DISP = Dispatcher()
     name = f'aime-gui-{os.getuid()}'
     if not os.environ.get('AIME_GUI_NOSINGLE'):          # one window only: launching again just shows the existing one (a user action)
         sock = QLocalSocket(); sock.connectToServer(name)
-        if sock.waitForConnected(500): sock.write(b'show'); sock.waitForBytesWritten(500); sys.exit(0)
+        if sock.waitForConnected(500): sock.write(b'ask' if '--ask' in sys.argv else b'show'); sock.waitForBytesWritten(500); sys.exit(0)
         QLocalServer.removeServer(name)
     f = app.font(); f.setFamilies([f.family(), 'Noto Color Emoji', 'Symbola']); app.setFont(f)      # emoji in progress lines / plan
     fallback = next((p for p in (os.path.join(HERE, '..', 'assets', 'icons', 'hicolor', '256x256', 'apps', APP_ID + '.png'), os.path.expanduser(f'~/.local/share/icons/hicolor/256x256/apps/{APP_ID}.png')) if os.path.exists(p)), '')
@@ -1849,9 +1907,10 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(sig, lambda *_: app.quit())
     install_signal_wakeup(app)
     if not os.environ.get('AIME_GUI_NOSINGLE'):
-        srv = QLocalServer(); srv.listen(name); srv.newConnection.connect(lambda: (srv.nextPendingConnection(), w.user_show()))
+        srv = QLocalServer(); srv.listen(name); srv.newConnection.connect(lambda: on_local(srv.nextPendingConnection(), w))
     if '--minimized' in sys.argv: w.showMinimized()
     else: w.show()
+    if '--ask' in sys.argv: QTimer.singleShot(900, w.ask_focus)
     sys.exit(app.exec())
 
 

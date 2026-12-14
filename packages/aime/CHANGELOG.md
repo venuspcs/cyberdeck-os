@@ -1,5 +1,29 @@
 # AIME changelog
 
+## 3.0.0 (2026-12-14)
+
+AIME 3.0. Offline AI for your own Linux computers: local chat and coding, Library with full ZIM browsing, linked computers on x86_64 and ARM64, offline maps, local images, bots and Team. Flatpaks: `AIME-3.0.0-x86_64.flatpak` and `AIME-3.0.0-aarch64.flatpak`.
+
+#### Library and ZIMs
+- Search music, videos, ebooks, notes and ZIM encyclopedias in one Library tab.
+- Open a whole ZIM in your browser from a small offline server on this computer.
+- Download new ZIMs from the Kiwix catalog when you want them.
+
+#### Linked computers (x86_64 and ARM64)
+- Pair AIME on more than one machine, including Raspberry Pi.
+- Peers share models and can hand jobs to the peer that fits best.
+- Dual-arch release assets; About → Updates picks the Flatpak that matches this CPU.
+
+#### Maps, images, bots and Team
+- Cut a region from an offline world map and view it in AIME.
+- Make images with a local Stable Diffusion engine you download in the app (x86_64).
+- Starter bots for everyday tasks.
+- A Team that plans a job, works the steps, and reviews the answer on your own models.
+
+#### Models
+- No model is bundled. Install what fits from Local AI (Ollama library and Hugging Face GGUFs).
+- An Unfiltered filter helps you find uncensored options when you want them.
+
 
 ## 2.0.3 (2026-12-12)
 

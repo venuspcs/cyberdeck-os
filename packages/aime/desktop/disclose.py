@@ -1,31 +1,34 @@
 """A settings section with a large chevron. The whole header row toggles it."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+import themecolors
 
-HEADER_STYLE = """
-QFrame#discloseHeader {
-  background: #0b1115;
-  border: 2px solid #00ffcc;
+def header_style(c):
+    """Style of a collapsible section header, from the theme colors."""
+    return f"""
+QFrame#discloseHeader {{
+  background: {c['panel']};
+  border: 2px solid {c['accent']};
   border-radius: 8px;
   min-height: 48px;
-}
-QFrame#discloseHeader[hover="true"] {
-  background: #134039;
-  border: 2px solid #7dffe6;
-}
-QLabel#discloseTitle {
-  color: #d3efe9;
+}}
+QFrame#discloseHeader[hover="true"] {{
+  background: {c['line']};
+  border: 2px solid {c['focus']};
+}}
+QLabel#discloseTitle {{
+  color: {c['text']};
   font-size: 18px;
   font-weight: 700;
   background: transparent;
-}
-QLabel#discloseChevron {
-  color: #00ffcc;
+}}
+QLabel#discloseChevron {{
+  color: {c['accent']};
   font-size: 28px;
   font-weight: 800;
   min-width: 40px;
   background: transparent;
-}
+}}
 """
 
 
@@ -33,7 +36,7 @@ class DisclosureHeader(QFrame):
     def __init__(self, title, toggle):
         super().__init__()
         self.setObjectName('discloseHeader')
-        self.setStyleSheet(HEADER_STYLE)
+        self.setStyleSheet(header_style(themecolors.current()))
         self.setMinimumHeight(48)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -48,6 +51,10 @@ class DisclosureHeader(QFrame):
         self.chevron.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.title, 1)
         lay.addWidget(self.chevron, 0)
+
+    def restyle(self, c=None):
+        '''Live theme change: repaint this header with the new colors.'''
+        self.setStyleSheet(header_style(c or themecolors.current()))
 
     def set_open(self, open_):
         self.chevron.setText('▼' if open_ else '▶')

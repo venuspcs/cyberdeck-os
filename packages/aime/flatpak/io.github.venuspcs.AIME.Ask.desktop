@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Ask AIME
+GenericName=Ask your offline AI
+Comment=Open AIME ready to type a question
+Exec=aime-launch --ask
+Icon=io.github.venuspcs.AIME
+StartupWMClass=io.github.venuspcs.AIME
+Terminal=false
+Type=Application
+Categories=Utility;
+Keywords=AI;ask;question;assistant;

@@ -1,21 +1,22 @@
 # AIME overview and roadmap
 
-Last updated: Dec 8, 2026.
+Last updated: Dec 14, 2026.
 
 AIME has its own release track. The Cyberdeck OS image plan stays in [docs/ROADMAP.md](../../docs/ROADMAP.md).
 
 ## What AIME is
 
-AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z`. This tree is 2.0.3. The latest published tag is [`aime-v2.0.3`](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3). AIME 2.0 runs coding jobs from chat, checks its own work before a job is done, and lets paired computers share models. 1.2.0 was the security hardening release before it. The checksum is in that release's SHA256SUMS.
+AIME (pronounced Amy) is an offline AI coding agent for your own computer. It uses free local models through [Ollama](https://ollama.com), and it can chat, work on a project you point it at, and speak out loud if you turn voice on. Download a public build from the [releases page](https://github.com/venuspcs/cyberdeck-os/releases). AIME releases use tags like `aime-vX.Y.Z`. This tree is 3.0.0. The latest published tag is [`aime-v3.0.0`](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0). AIME 3.0 adds Library ZIM browsing, offline maps, local images, bots and Team, and ARM64 Flatpaks, on top of 2.0 coding jobs and linked computers. The checksum is in that release's SHA256SUMS.
 
 The download is a Flatpak. You install it yourself. On Cyberdeck OS the desktop shortcut **AIME - Offline AI Agent** opens that download page. A Beta 3 full test image can also carry the unpublished 1.0.6 Flatpak. That copy is not one of the release tags below.
 
 ## Public versions
 
-These tags are the AIME releases on GitHub. The current public download is [AIME 2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3).
+These tags are the AIME releases on GitHub. The current public download is [AIME 3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0).
 
 | Version | Released | What changed |
 | --- | --- | --- |
+| [aime-v3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0) | Dec 14, 2026 | Offline chat and coding, Library with full ZIM browsing, linked computers on x86_64 and ARM64 (including Raspberry Pi), offline maps, local image making, bots and Team. Flatpaks: `AIME-3.0.0-x86_64.flatpak` and `AIME-3.0.0-aarch64.flatpak`. |
 | [aime-v0.1.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v0.1.0-beta1) | Nov 29, 2026 | First public test build (marked pre-release). An offline coding agent with local Ollama models, plus optional voice: say "Amy" or press the talk key. The notes say to expect bugs, that it was tried on KDE Plasma 6 (Wayland), that the mini window and the global talk key need KDE, that a loud microphone makes voice unreliable, and that the package is x86_64 only. |
 | [aime-v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.0) | Dec 1, 2026 | The published notes are short. They call this the first full release and say it runs on your own computer. They do not list what changed since the beta. |
 | [aime-v1.0.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.1) | Dec 1, 2026 | Fixes the talk key on KDE Plasma. Inside the Flatpak, AIME uses the computer's own `qdbus6`. If that program is missing, or if the app cannot reach the computer, the message says which one it is. |

@@ -47,7 +47,7 @@ class VoiceClient(QObject):
 
     def listen(self): self._send(cmd='listen')
     def stop_listen(self): self._send(cmd='stop_listen')
-    def speak(self, text, uid=None): self._send(cmd='speak', text=text, id=uid)
+    def speak(self, text, uid=None, play_only=False): self._send(cmd='speak', text=text, id=uid, playOnly=bool(play_only))
     def stop_speak(self): self._send(cmd='stop_speak')
 
     def stop(self):

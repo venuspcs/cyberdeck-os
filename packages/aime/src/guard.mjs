@@ -164,6 +164,7 @@ export function peerCompletionAllowed(model, { remoteJobs = false } = {}) {
 export function peerPathAllowed(p, { remoteJobs = false } = {}) {
   if (p === '/api/peer/info' || p === '/v1/models' || p === '/v1/chat/completions') return true
   if (remoteJobs && (p === '/api/jobs' || p.startsWith('/api/jobs/'))) return true
+  if (p === '/api/peer/team-work' || p === '/api/peer/team-info') return true   // 2.8.6: shared Team tasks (paired peers only, TLS-PSK)
   return false
 }
 
