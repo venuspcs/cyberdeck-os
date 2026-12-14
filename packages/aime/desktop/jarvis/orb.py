@@ -7,10 +7,12 @@ from idle_poll import orb_should_animate
 from PyQt6.QtCore import QPointF, QRectF, QTimer, Qt
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QWidget
+try: from . import theme
+except ImportError: from jarvis import theme
 
 STATES = ('idle', 'thinking', 'speaking', 'listening')
-BASE = {'idle': (0, 225, 190), 'thinking': (40, 230, 255), 'speaking': (0, 255, 214), 'listening': (140, 255, 235)}
-AMBER = (255, 176, 0)
+BASE = theme.ORB_CYAN   # the Jarvis cyan; other themes derive their colors from the accent (set_accent)
+AMBER = theme.AMBER
 
 
 def fib_sphere(n):
@@ -26,6 +28,7 @@ class OrbWidget(QWidget):
         super().__init__(parent)
         self.state = 'idle'; self.level = None; self.style = style; self.reduced = reduced
         self._side = size; self.setMinimumSize(size, size); self.setSizePolicy(self.sizePolicy().Policy.Preferred, self.sizePolicy().Policy.Preferred)
+        self.base, self.sweep = theme.orb_palette(theme.current()['accent'])
         self.t0 = time.monotonic(); self.pts = fib_sphere(520); self._lvl = 0.0; self._glow = {}
         self.timer = QTimer(self); self.timer.setInterval(42); self.timer.timeout.connect(self._tick)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
@@ -39,6 +42,10 @@ class OrbWidget(QWidget):
         self.state = s; self.setToolTip(f'AIME: {s}'); self._sync_timer(); self.update()
 
     def set_level(self, x): self.level = None if x is None else max(0.0, min(1.0, x))
+    def set_accent(self, accent):
+        '''Live theme change: the orb takes the theme's accent.'''
+        self.base, self.sweep = theme.orb_palette(accent); self._glow.clear(); self.update()
+
     def set_style(self, s): self.style = s; self.update()
     def set_side(self, px): self._side = px; self.setMinimumSize(px, px); self.updateGeometry(); self.update()
 
@@ -74,7 +81,7 @@ class OrbWidget(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         side = min(self.width(), self.height()); cx, cy = self.width() / 2, self.height() / 2
         t = 0.0 if self.reduced else time.monotonic() - self.t0; st = self.state
-        rgb = BASE[st]; R = side * 0.36
+        rgb = self.base[st]; R = side * 0.36
         # level for speaking: external audio level if given, else a soft synthetic envelope
         if st == 'speaking': tgt = self.level if self.level is not None else 0.45 + 0.4 * math.sin(t * 6.1) * math.sin(t * 2.3 + 1)
         elif st == 'listening': tgt = 0.25 + 0.2 * math.sin(t * 3.0)
@@ -108,7 +115,7 @@ class OrbWidget(QWidget):
             if st == 'speaking': r += lvl * 0.16 * math.sin(lon * 5 + t * 9 + lat * 3)
             elif st == 'thinking':
                 band = math.sin(lat * 4 - t * 3.6); extra = 0.75 + 0.55 * max(0.0, band) ; 
-                if band > 0.93: c = AMBER; extra = 1.4
+                if band > 0.93: c = self.sweep; extra = 1.4
             elif st == 'listening': r += 0.02 * math.sin(lat * 6 - t * 4)
             elif st == 'idle': extra = 0.8 + 0.2 * math.sin(lon * 2 + t * 0.9)
             (front if z2 >= 0 else back).append((x1 * r, y2 * r, z2, extra, c))

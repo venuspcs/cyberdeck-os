@@ -278,6 +278,8 @@ class LocalAiPage(QWidget):
         self.model_size.addItem('32 GB or smaller', 32)
         self.model_fit = QCheckBox('Only models that fit this machine')
         self.model_fit.setChecked(True)
+        self.model_unfiltered = QCheckBox('Unfiltered')
+        self.model_unfiltered.setToolTip('Show only uncensored / abliterated models this machine can run. No model is bundled; you still download it yourself.')
         self.model_show_installed = QCheckBox('Show installed')
         self.model_show_installed.setChecked(False)
         self.model_show_installed.toggled.connect(lambda _on: self._paint_model_rows())
@@ -287,6 +289,7 @@ class LocalAiPage(QWidget):
         filters.addWidget(self.model_task)
         filters.addWidget(self.model_size)
         filters.addWidget(self.model_fit)
+        filters.addWidget(self.model_unfiltered)
         filters.addWidget(self.model_show_installed)
         filters.addWidget(self.b_model_search)
         dv.addLayout(filters)
@@ -385,8 +388,9 @@ class LocalAiPage(QWidget):
         task = self.model_task.currentText()
         fit = '1' if self.model_fit.isChecked() else '0'
         maxgb = int(self.model_size.currentData() or 0)
-        path = '/api/discover?q=%s&task=%s&fit=%s&maxgb=%s' % (
-            urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task), fit, maxgb)
+        unf = '1' if self.model_unfiltered.isChecked() else '0'
+        path = '/api/discover?q=%s&task=%s&fit=%s&maxgb=%s&unfiltered=%s' % (
+            urllib.parse.quote(q), urllib.parse.quote('' if task == 'any' else task), fit, maxgb, unf)
         self.model_note.setText('Searching…')
         self.b_model_search.setEnabled(False)
         worker = SearchThread(gen, path)
@@ -428,7 +432,8 @@ class LocalAiPage(QWidget):
                 box.setEnabled(False)
                 box.setChecked(False)
             self.model_table.setCellWidget(i, 0, box)
-            vals = (r.get('model') or '', r.get('source') or '', '%s GB' % r.get('sizeGB'), r.get('quant') or '', r.get('license') or '', mark)
+            if not r.get('installed') and r.get('source') == 'huggingface' and not r.get('sizeGB'): mark = 'pick a file'
+            vals = (r.get('model') or '', r.get('source') or '', ('%s GB' % r.get('sizeGB')) if r.get('sizeGB') else 'see files', r.get('quant') or '', r.get('license') or '', mark)   # 2.8.0: no fake 0 GB
             for col, val in enumerate(vals, start=1):
                 item = QTableWidgetItem(str(val))
                 item.setToolTip(str(r.get('why') or val))
@@ -448,12 +453,39 @@ class LocalAiPage(QWidget):
                 picked.append(row)
         return picked
 
+    def pick_hf_file(self, repo, prefer_quant=None):
+        import aime_gui
+        from .hfpick import HfPickDialog
+        HfPickDialog(self, aime_gui.http, aime_gui.bg, repo, self._say, prefer_quant=prefer_quant).exec()
+
     def pull_selected_model(self):
         import aime_gui
         rows = self._checked_models()
         if not rows:
             QMessageBox.information(self, 'AIME', 'Tick one or more models first. Nothing is downloaded on its own.')
             return
+        hf = [r for r in rows if r.get('source') == 'huggingface']
+        rows = [r for r in rows if r.get('source') != 'huggingface']
+        # 2.9.3: curated HF rows with owner/name:QUANT + sizeGB get one-click pull; else open picker with clean repo id
+        for r in hf:
+            model = r.get('model') or ''
+            tail = model.rsplit('/', 1)[-1]
+            has_quant = ':' in tail
+            prefer = tail.split(':', 1)[1] if has_quant else (r.get('quant') or '')
+            repo = model.rsplit(':', 1)[0] if has_quant else model
+            if has_quant and r.get('sizeGB'):
+                try:
+                    aime_gui.http('POST', '/api/discover/pull', {'model': model, 'source': 'huggingface', 'confirm': True}, timeout=8)
+                    self._say('Download queued (preferred %s): %s' % (prefer or 'GGUF', model))
+                    self._pull_since = 0
+                    if not self._pull_timer.isActive():
+                        self._pull_timer.start(700)
+                except Exception as e:
+                    self._say('Direct pull failed for %s (%s); opening file picker…' % (model, str(e)[:120]))
+                    self.pick_hf_file(repo, prefer_quant=prefer)
+            else:
+                self.pick_hf_file(repo, prefer_quant=prefer or None)
+        if not rows: return
         if QMessageBox.question(self, 'AIME', batch_download_prompt(rows)) != QMessageBox.StandardButton.Yes:
             return
         started = []
@@ -485,7 +517,7 @@ class LocalAiPage(QWidget):
         self._pull_since = int(res.get('next') or self._pull_since)
         if res.get('done'):
             self._pull_timer.stop()
-            self._say('Download finished. Refreshing installed models and tools.')
+            self._say(('Download FAILED: %s. Refreshing the list.' % res.get('error')) if res.get('error') else 'Download finished. Refreshing installed models and tools.')   # 2.8.0
             self.refresh()
             win = self.window()
             if hasattr(win, 'poll'):

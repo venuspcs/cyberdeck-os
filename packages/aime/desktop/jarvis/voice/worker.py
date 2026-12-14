@@ -85,6 +85,21 @@ def wake_match(text, spelling=None):
     return None, ''
 
 
+def _words(s): return re.findall(r"[a-z']+", str(s or '').lower())
+
+
+def is_echo(heard, recent, window=30.0):
+    """2.8.0: True when what the mic heard is mostly words AIME itself said in the last 30 s."""
+    h = _words(heard)
+    if not h: return False
+    now = time.time()
+    for t, said in recent or []:
+        if now - t > window: continue
+        s = set(_words(said))
+        if s and sum(1 for w in h if w in s) / len(h) >= 0.6: return True
+    return False
+
+
 def pron(t): return re.sub(r'\bAIME\b', 'Amy', t, flags=re.I)
 
 
@@ -136,10 +151,10 @@ class Mic:
             bin = recorder_bin()
             if not bin: emit(ev='error', msg='no microphone recorder (parecord or pw-record) on PATH'); self.on = False; return
             if os.path.basename(bin) == 'parecord' or bin.endswith('/parecord'):
-                cmd = [bin, '--raw', '--format=s16le', f'--rate={SR}', '--channels=1', '--latency-msec=30']
+                cmd = [bin, '--raw', '--format=s16le', f'--rate={SR}', '--channels=1', '--latency-msec=30', '--property=filter.want=echo-cancel']   # 2.8.0: ask PipeWire/Pulse for echo cancelling
                 if device and device != 'default': cmd.append(f'--device={device}')
             else:
-                cmd = [bin, '--rate', str(SR), '--channels', '1', '--format', 's16', '-']
+                cmd = [bin, '--rate', str(SR), '--channels', '1', '--format', 's16', '-P', '{ filter.want = echo-cancel }', '-']
             self.via = bin
             self.p = child(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); self.th = threading.Thread(target=self._read, daemon=True)
         self.th.start()
@@ -194,7 +209,8 @@ class Speaker:
             self.voice = PiperVoice.load(path); self.path = path
         return self.voice
 
-    def say(self, text, uid=None): self.q.put((text, uid))
+    def say(self, text, uid=None):
+        self.q.put((text, uid)); self.recent = [(t, s) for t, s in getattr(self, 'recent', []) if time.time() - t < 60] + [(time.time(), text)]
 
     def stop(self):
         self.cancel.set()
@@ -299,7 +315,9 @@ class Worker:
         if k == 'config': self.cfg = c.get('cfg', {}); emit(ev='config_ok')
         elif k == 'listen': self.want_listen = True
         elif k == 'stop_listen': self.stop_listen = True
-        elif k == 'speak': self.speaker.say(c.get('text', ''), c.get('id'))
+        elif k == 'speak':
+            if c.get('playOnly'): self.play_only = True
+            self.speaker.say(c.get('text', ''), c.get('id'))
         elif k == 'stop_speak': self.speaker.stop()
         elif k == 'inject': self.mic.feed(c['wav'])
         elif k == 'ping': emit(ev='pong')
@@ -307,6 +325,9 @@ class Worker:
 
     # ---------------------------------------------------------------- main loop
     def need_mic(self):
+        if self.speaker.busy() or time.time() - self.speaker.last_end < 0.5:   # 2.8.0: mic gated while AIME talks (+500 ms)
+            if getattr(self, 'play_only', False) or not self.cfg.get('bargeIn', False): return False
+        elif getattr(self, 'play_only', False): self.play_only = False
         return self.mode == 'listening' or self.want_listen or bool(self.cfg.get('wake')) or (self.cfg.get('bargeIn', True) and self.speaker.busy())
 
     def run(self):
@@ -335,9 +356,12 @@ class Worker:
         if abs(g - self.applied_gain) > 0.02: self.applied_gain = g; self.floor = 0.0
         if abs(g - 1.0) >= 0.02: fr = np.clip(fr.astype(np.float32) * g, -32767, 32767).astype(np.int16)
         rms = float(np.sqrt(np.mean(fr.astype(np.float32) ** 2)))
-        if self.speaker.busy(): return self.barge_check(fr, rms)
+        if self.speaker.busy():
+            if getattr(self, 'play_only', False) or not self.cfg.get('bargeIn', False): return
+            return self.barge_check(fr, rms)
         self.calib = []; self.barge = 0; self.echo_c = None; self._sp_prev = False; self.bt0 = 0.0; self.bk = 0
         if time.time() - self.speaker.last_end < 0.7: return          # don't hear our own tail
+        if self.cfg.get('wake') and time.time() - self.speaker.last_end < 1.5 and self.mode != 'listening': return   # 2.8.0: no wake word from our own voice
         if self.mode == 'listening': return self.listen_frame(fr, rms)
         if self.cfg.get('wake'): return self.wake_frame(fr, rms)
 
@@ -379,6 +403,7 @@ class Worker:
         else: reason = 'too-short'
         raw = text
         if HALLU.match(text or ''): text = ''; reason = reason or ('no-speech' if not raw.strip() else 'filtered')
+        if text and is_echo(text, getattr(self.speaker, 'recent', [])): text = ''; reason = 'echo'   # 2.8.0: that was AIME's own voice
         emit(ev='transcript', text=text, source=self.source, final=True, reason=reason, raw=raw[:80], secs=round(dur, 1), detected=bool(spoke), floor=round(self.floor), gain=round(self.applied_gain, 3))
         emit(ev='state', v='idle')
 
@@ -404,6 +429,7 @@ class Worker:
         try: text = self.transcribe(np.concatenate(seg), 'tiny.en', prompt='Amy. Hey Amy, what is the weather?')
         except Exception as e: emit(ev='error', msg=f'wake spotting failed: {e}'); return
         dbg(spot=text, dur=round(dur, 2))
+        if is_echo(text, getattr(self.speaker, 'recent', [])): return
         idx, rest = wake_match(text, self.cfg.get('wakeSpelling'))
         if idx is None: return
         self.wake_cool = time.time() + 1.0; emit(ev='wake', text=text)

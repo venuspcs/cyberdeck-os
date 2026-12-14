@@ -19,11 +19,11 @@ class MiniWindow(QWidget):
         super().__init__(None, flags)
         self.setWindowTitle(TITLE); self.setStyleSheet('MiniWindow { background: transparent; }'); self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground); self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.resize(460, 190); self.setMinimumSize(380, 160); self._drag = False
-        c = theme.colors(jcfg['a11y'].get('highContrast'))
+        c = theme.active_colors(jcfg)   # 2.8.3: the chosen theme, not always the Jarvis cyan
         root = QHBoxLayout(self); root.setContentsMargins(14, 12, 14, 10); root.setSpacing(12)
-        left = QVBoxLayout(); self.orb = OrbWidget(104, jcfg['orb']['style'], jcfg['a11y'].get('reducedMotion')); left.addWidget(self.orb, 0, Qt.AlignmentFlag.AlignHCenter)
+        left = QVBoxLayout(); self.orb = OrbWidget(104, jcfg['orb']['style'], jcfg['a11y'].get('reducedMotion')); self.orb.set_accent(c['accent']); left.addWidget(self.orb, 0, Qt.AlignmentFlag.AlignHCenter)
         self.state = QLabel('IDLE'); self.state.setObjectName('state'); self.state.setAlignment(Qt.AlignmentFlag.AlignCenter); left.addWidget(self.state)
-        self.mic_dot = QLabel('● MIC LIVE'); self.mic_dot.setAlignment(Qt.AlignmentFlag.AlignCenter); self.mic_dot.setStyleSheet('color: #ff5c6c; font-weight: 600; font-size: 11px;'); self.mic_dot.setVisible(False); left.addWidget(self.mic_dot); left.addStretch(1); root.addLayout(left)
+        self.mic_dot = QLabel('● MIC LIVE'); self.mic_dot.setAlignment(Qt.AlignmentFlag.AlignCenter); self.mic_dot.setStyleSheet(f'color: {c["bad"]}; font-weight: 600; font-size: 11px;'); self.mic_dot.setVisible(False); left.addWidget(self.mic_dot); left.addStretch(1); root.addLayout(left)
         right = QVBoxLayout(); right.setSpacing(6)
         self.view = QTextBrowser(); self.view.setFrameShape(QTextBrowser.Shape.NoFrame); self.view.setOpenLinks(False)
         self.view.setStyleSheet(f'QTextBrowser {{ background: transparent; border: none; color: {c["text"]}; font-size: 13px; }}'); right.addWidget(self.view, 1)
@@ -35,12 +35,21 @@ class MiniWindow(QWidget):
         row.addStretch(1); row.addWidget(self.b_hide); row.addWidget(self.b_quit); right.addLayout(row); root.addLayout(right, 1)
         self.b_mic.toggled.connect(self.micToggled); self.b_spk.toggled.connect(self.muteToggled); self.b_set.clicked.connect(self.settingsClicked); self.b_stop.clicked.connect(self.stopClicked)
         self.b_quit.clicked.connect(self.quitClicked); self.b_hide.clicked.connect(self.hide)
-        self.accent = QColor(c['accent']); self.panel = QColor(c['bg']); self.panel.setAlpha(238); self.high = bool(jcfg['a11y'].get('highContrast'))
-        self.lines = []
+        self.lines = []; self.apply_colors(c); self.high = bool(jcfg['a11y'].get('highContrast'))
+
+    def apply_colors(self, c):
+        '''Live theme change: border, icon buttons, orb, transcript and the AIME name all follow the theme.'''
+        self.c = dict(c); self.accent = QColor(c['accent']); self.panel = QColor(c['bg']); self.panel.setAlpha(238); self.high = getattr(self, 'high', False)
+        self.orb.set_accent(c['accent'])
+        for b in (self.b_mic, self.b_spk, self.b_stop, self.b_set, self.b_quit, self.b_hide): b.set_accent(c['accent'], c['bad'])
+        self.mic_dot.setStyleSheet(f'color: {c["bad"]}; font-weight: 600; font-size: 11px;')
+        self.view.setStyleSheet(f'QTextBrowser {{ background: transparent; border: none; color: {c["text"]}; font-size: 13px; }}')
+        if self.lines: self._redraw()
+        self.update()
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); r = self.rect().adjusted(1, 1, -1, -1)
-        p.setBrush(self.panel); p.setPen(QPen(self.accent if self.high else QColor(0, 255, 204, 120), 2 if self.high else 1.2)); p.drawRoundedRect(r, 14, 14)
+        p.setBrush(self.panel); p.setPen(QPen(self.accent if self.high else QColor(self.accent.red(), self.accent.green(), self.accent.blue(), 120), 2 if self.high else 1.2)); p.drawRoundedRect(r, 14, 14)
 
     # ---- content
     def set_mic_live(self, on): self.mic_dot.setVisible(bool(on))
@@ -48,11 +57,15 @@ class MiniWindow(QWidget):
     def set_state(self, s): self.orb.set_state(s); self.state.setText(s.upper())
 
     def add_line(self, who, text, replace_last=False):
-        c = '#00ffcc' if who == 'aime' else '#9aa7a4'; tag = 'AIME' if who == 'aime' else 'YOU'
-        item = f'<span style="color:{c}">{tag}&nbsp;›</span> {text.replace("<", "&lt;")}'
-        if replace_last and self.lines and self.lines[-1][0] == who: self.lines[-1] = (who, item)
-        else: self.lines.append((who, item))
-        self.lines = self.lines[-12:]; self.view.setHtml('<br>'.join(i for _, i in self.lines))
+        tag = 'AIME' if who == 'aime' else 'YOU'
+        if replace_last and self.lines and self.lines[-1][0] == who: self.lines[-1] = (who, tag, text)
+        else: self.lines.append((who, tag, text))
+        self.lines = self.lines[-12:]; self._redraw()
+
+    def _redraw(self):
+        dim = self.c.get('dim', '#9aa7a4')
+        item = lambda who, tag, text: f'<span style="color:{self.c["accent"] if who == "aime" else dim}">{tag}&nbsp;›</span> {text.replace("<", "&lt;")}'
+        self.view.setHtml('<br>'.join(item(*ln) for ln in self.lines))
         bar = self.view.verticalScrollBar(); bar.setValue(bar.maximum())
 
     # ---- window behaviour

@@ -123,8 +123,25 @@ def newest_release(releases):
     return best
 
 
+def host_arch():
+    """Flatpak arch label for this machine (x86_64 or aarch64)."""
+    import platform
+    m = (platform.machine() or '').lower()
+    if m in ('aarch64', 'arm64'):
+        return 'aarch64'
+    return 'x86_64'
+
+
 def asset_named(release, suffix):
-    for asset in (release or {}).get('assets') or []:
+    assets = (release or {}).get('assets') or []
+    # 3.0: prefer the Flatpak that matches this CPU when several are attached
+    if suffix == '.flatpak':
+        arch = host_arch()
+        for asset in assets:
+            name = str(asset.get('name') or '')
+            if name.endswith(arch + '.flatpak') or ('-' + arch + '.') in name:
+                return asset.get('browser_download_url') or '', name
+    for asset in assets:
         name = str(asset.get('name') or '')
         if name.endswith(suffix):
             return asset.get('browser_download_url') or '', name

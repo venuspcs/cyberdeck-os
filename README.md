@@ -26,7 +26,7 @@ The Lite ISO adds `pulseaudio-utils` and `libcanberra-pulse` so AIME's voice and
 
 [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) is published as a pre-release with a Full and a Lite ISO. It has been tested in QEMU only. Do not treat boot, touch, graphics, sound, rotation, or shutdown as confirmed on real hardware. Hardware test reports are welcome on [GitHub issues](https://github.com/venuspcs/cyberdeck-os/issues). The image summary and checklist are in [docs/BETA3.1.md](docs/BETA3.1.md).
 
-AIME is a separate app. The current public release is [2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3). AIME 2.0 runs coding jobs from chat, checks its own work before a job is done, and lets paired computers share models. 1.2.0 was the security hardening release before it. At the time of Beta 3.1, the public AIME release was 1.0.8.
+AIME is a separate app. The current public release is [3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0). AIME 3.0 is offline AI for your own Linux computers: chat and coding jobs on local models, a Library with full ZIM browsing, offline maps, local images, bots and Team, and linked machines on x86_64 and ARM64.
 
 What changed from Beta 3:
 

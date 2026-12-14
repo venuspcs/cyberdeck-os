@@ -10,10 +10,7 @@ FONT_DIRS = [os.path.join(HERE, '..', '..', 'assets', 'fonts'), os.path.join(HER
 HEAD = 'VT323'
 BODY = '"Noto Sans", "Cantarell", "Inter", "DejaVu Sans", "Noto Color Emoji", "Symbola", sans-serif'
 
-COLORS = {   # normal / high contrast
-    'normal': dict(bg='#06090b', panel='#0b1115', panel2='#0f171c', line='#134039', text='#d3efe9', dim='#7ea39b', accent='#00ffcc', accent_dk='#00a98a', warn='#ffb000', bad='#ff5c6c', sel_fg='#00130f', focus='#7dffe6'),
-    'high': dict(bg='#000000', panel='#000000', panel2='#0a0a0a', line='#ffffff', text='#ffffff', dim='#e0e0e0', accent='#00ffff', accent_dk='#00cccc', warn='#ffd400', bad='#ff6b6b', sel_fg='#000000', focus='#ffd400'),
-}
+from themecolors import COLORS, set_current, current   # 2.8.3: shared with plain widgets; see themecolors.py
 _loaded = False
 
 # 2.0 built-in presets. Shown in Settings next to Jarvis; a preset is never overwritten by a saved theme.
@@ -83,6 +80,42 @@ def colors(high=False, custom=None):
         if key in base and painted:
             base[key] = painted
     return base
+
+
+# 2.8.3: the colors in use right now. Every themed widget (collapsible headers, orb, mini window, icon buttons, type box, captions)
+# reads these instead of hard-coding the Jarvis cyan, so any built-in or custom theme applies everywhere.
+DEFAULT_ACCENT = COLORS['normal']['accent']
+
+
+def active_colors(j):
+    """The colors for this jarvis config: the chosen theme (built-in or custom), high contrast, or the Jarvis default."""
+    spec = theme_spec(j)
+    use = bool((j or {}).get('features', {}).get('theme', True)) or spec is not None
+    high = bool(((j or {}).get('a11y') or {}).get('highContrast'))
+    return colors(high, spec) if use else colors(high)
+
+
+def rgb(hexcolor):
+    h = _color(hexcolor).lstrip('#') or '00ffcc'
+    if len(h) == 3: h = ''.join(ch * 2 for ch in h)
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def mix(a, b, t):
+    return tuple(int(round(x + (y - x) * t)) for x, y in zip(a, b))
+
+
+ORB_CYAN = {'idle': (0, 225, 190), 'thinking': (40, 230, 255), 'speaking': (0, 255, 214), 'listening': (140, 255, 235)}
+AMBER = (255, 176, 0)
+
+
+def orb_palette(accent):
+    """Orb colors per state, derived from the theme accent. The Jarvis cyan keeps its original hand-tuned colors."""
+    a = rgb(accent)
+    if a == rgb(DEFAULT_ACCENT): return dict(ORB_CYAN), AMBER
+    base = {'idle': mix(a, (0, 0, 0), 0.12), 'thinking': mix(a, (255, 255, 255), 0.18), 'speaking': a, 'listening': mix(a, (255, 255, 255), 0.5)}
+    near = sum((x - y) ** 2 for x, y in zip(a, AMBER)) ** 0.5 < 130
+    return base, (mix(a, (255, 255, 255), 0.75) if near else AMBER)
 
 
 def theme_spec(j):

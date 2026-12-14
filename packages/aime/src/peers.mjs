@@ -113,7 +113,8 @@ export class Peers {
       gpuModel: info.hardware?.gpus?.[0]?.model || '', powerLimitW: info.hardware?.gpus?.[0]?.powerLimitW || 0,
       cpuTempC: info.hardware?.temps?.cpuC || 0, gpuTempC: info.hardware?.temps?.gpuC || 0,
       vramTotalGB: info.hardware?.gpus?.[0]?.vramTotalGB || info.vramTotalGB,
-      reclaimGB: info.reclaimGB, defaultProvider: info.defaultProvider || 'ollama', seen: Date.now(), verified: true
+      reclaimGB: info.reclaimGB, defaultProvider: info.defaultProvider || 'ollama', seen: Date.now(), verified: true,
+      version: info.version || '', arch: info.arch || '', roles: Array.isArray(info.roles) ? info.roles.filter(r => typeof r === 'string').slice(0, 12) : [], remoteJobs: info.remoteJobs === true   // 2.7.0: role dispatch
     })
   }
   start() {

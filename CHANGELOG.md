@@ -1,3 +1,7 @@
+## AIME 3.0.0 (2026-12-14)
+
+Public AIME 3.0: offline chat and coding, Library with full ZIM browsing, linked computers (x86_64 + ARM64), offline maps, local images, bots and Team. Flatpaks: AIME-3.0.0-x86_64.flatpak and AIME-3.0.0-aarch64.flatpak.
+
 # Changelog
 
 Notes for published images and work toward the next one.

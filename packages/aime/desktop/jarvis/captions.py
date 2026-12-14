@@ -2,11 +2,12 @@
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
-from . import kwin
+from . import kwin, theme
 
 TITLE = 'AIME Captions'
 POSITIONS = ('bottom-center', 'bottom-left', 'bottom-right', 'top-center', 'top-left', 'top-right')
-CONTRASTS = {'normal': ('#e9fffb', 'rgba(5,10,12,215)', '#00ffcc'), 'high': ('#ffffff', 'rgba(0,0,0,255)', '#ffffff'), 'inverted': ('#000000', 'rgba(255,212,0,255)', '#000000')}
+CONTRASTS = {'normal': None,   # 'normal' follows the theme (text, background, accent border)
+              'high': ('#ffffff', 'rgba(0,0,0,255)', '#ffffff'), 'inverted': ('#000000', 'rgba(255,212,0,255)', '#000000')}
 
 
 class CaptionOverlay(QWidget):
@@ -20,9 +21,14 @@ class CaptionOverlay(QWidget):
         self.text = ''; self.cfg = jcfg['captions']; self._pinned = None; self.apply(jcfg)
 
     def apply(self, jcfg):
-        self.cfg = jcfg['captions']; fg, bg, bd = CONTRASTS.get(self.cfg.get('contrast', 'normal'), CONTRASTS['normal'])
+        self.cfg = jcfg['captions']; fg, bg, bd = CONTRASTS.get(self.cfg.get('contrast', 'normal')) or self.themed(jcfg)
         self.label.setStyleSheet(f'QLabel {{ color: {fg}; background: {bg}; border: 2px solid {bd}; border-radius: 12px; padding: 10px 18px; font-size: {int(self.cfg.get("size", 22))}px; font-weight: 500; }}')
         self.setFixedWidth(min(900, int(self._screen().availableGeometry().width() * 0.7))); self._place()
+
+    @staticmethod
+    def themed(jcfg):
+        c = theme.active_colors(jcfg); r, g, b = theme.rgb(c['bg'])
+        return c['text'], f'rgba({r},{g},{b},215)', c['accent']
 
     def _screen(self): return QApplication.primaryScreen()
 
