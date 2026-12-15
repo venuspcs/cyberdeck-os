@@ -1,0 +1,17 @@
+# Packages in the Full image that are NOT offered through Install Extras on Lite, and why.
+# scripts/check-lite-parity.sh fails when a Full package is neither in the Lite base image
+# nor reachable through a Lite Install Extras entry nor listed here. Every name here is
+# system plumbing (boot splash, X server pieces, themes, helpers) that Lite already gets
+# through its own packages or dependencies; none of them is an app a person would pick.
+desktop-base
+lsb-release
+mokutil
+ocean-sound-theme
+plymouth
+plymouth-themes
+qdbus-qt6
+sound-theme-freedesktop
+x11-xserver-utils
+xserver-xorg
+xserver-xorg-input-libinput
+zstd

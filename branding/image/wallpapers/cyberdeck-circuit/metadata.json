@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [ { "Name": "Cyberdeck OS" } ],
+        "Id": "cyberdeck-circuit",
+        "License": "All rights reserved",
+        "Name": "Cyberdeck Circuit"
+    }
+}

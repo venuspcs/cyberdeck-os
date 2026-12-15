@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Steam first-launch notice
+Exec=/usr/bin/cyberdeck-steam-notice
+NoDisplay=true
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;

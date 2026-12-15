@@ -1,0 +1,14 @@
+#!/bin/bash
+# ESPHome dashboard on this computer only (127.0.0.1:6052). Configs live in ~/esphome.
+set -eu
+cfg=${HOME}/esphome
+mkdir -p "${cfg}"
+if ! command -v esphome >/dev/null 2>&1; then
+	echo "ESPHome is not installed. Open Install Extras > Development > ESPHome." >&2
+	exit 1
+fi
+if ! (echo >/dev/tcp/127.0.0.1/6052) >/dev/null 2>&1; then
+	nohup esphome dashboard --address 127.0.0.1 --port 6052 "${cfg}" >"${cfg}/dashboard.log" 2>&1 &
+	sleep 4
+fi
+exec /usr/bin/cyberdeck-open-web http://127.0.0.1:6052

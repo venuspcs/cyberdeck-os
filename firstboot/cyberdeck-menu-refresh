@@ -1,0 +1,63 @@
+#!/bin/sh
+# Refresh the KDE app menu after desktop files are added or changed.
+# update-desktop-database for the system folders, then kbuildsycoca6 --noincremental
+# as each desktop user (uid 1000-59999 with a real home), so a new entry (for example
+# Ghidra) shows up without logging out. Never fails the caller.
+#   cyberdeck-menu-refresh [--dry-run] [--self-test]
+set -u
+DRY=0
+[ "${1:-}" = --dry-run ] && DRY=1
+PASSWD=${CYBERDECK_PASSWD_FILE:-}
+
+users() {
+	if [ -n "${PASSWD}" ]; then cat "${PASSWD}"; else getent passwd; fi \
+		| awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// && $7 !~ /(nologin|false)$/ { print $1 ":" $3 ":" $6 }'
+}
+
+if [ "${1:-}" = --self-test ]; then
+	tmp=$(mktemp -d)
+	printf '%s\n' 'root:x:0:0:root:/root:/bin/bash' 'user:x:1000:1000::/home/user:/bin/bash' \
+		'nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin' 'me:x:1001:1001::/home/me:/usr/sbin/nologin' \
+		'you:x:1002:1002::/home/you:/bin/zsh' > "${tmp}/passwd"
+	out=$(CYBERDECK_PASSWD_FILE="${tmp}/passwd" "$0" --dry-run)
+	printf '%s\n' "${out}" | grep -q 'runuser -u user -- .*kbuildsycoca6 --noincremental' || { echo "user not refreshed: ${out}" >&2; exit 1; }
+	printf '%s\n' "${out}" | grep -q 'runuser -u you --' || { echo "you not refreshed" >&2; exit 1; }
+	if printf '%s\n' "${out}" | grep -Eq 'runuser -u (root|nobody|me) |#[0-9]'; then echo "wrong user refreshed" >&2; exit 1; fi
+	printf '%s\n' "${out}" | grep -q 'update-desktop-database' || { echo "no update-desktop-database" >&2; exit 1; }
+	rm -rf "${tmp}"
+	echo "menu refresh self-test passed"
+	exit 0
+fi
+
+run() {
+	if [ "${DRY}" = 1 ]; then echo "RUN $*"; return 0; fi
+	"$@"
+}
+
+if command -v update-desktop-database >/dev/null 2>&1 || [ "${DRY}" = 1 ]; then
+	for d in /usr/share/applications /usr/local/share/applications; do
+		[ -d "${d}" ] || [ "${DRY}" = 1 ] || continue
+		run update-desktop-database -q "${d}" || true
+	done
+fi
+users | while IFS=: read -r name uid home; do
+	[ -d "${home}" ] || [ "${DRY}" = 1 ] || continue
+	if [ "${DRY}" = 0 ] && ! command -v kbuildsycoca6 >/dev/null 2>&1; then
+		echo "kbuildsycoca6 not found; the menu refreshes at the next login"
+		break
+	fi
+	rt=/run/user/${uid}
+	if [ "${DRY}" = 1 ]; then
+		echo "RUN runuser -u ${name} -- env HOME=${home} XDG_RUNTIME_DIR=${rt} timeout 180 kbuildsycoca6 --noincremental"
+	elif [ "$(id -u)" -eq 0 ]; then
+		if runuser -u "${name}" -- env HOME="${home}" XDG_RUNTIME_DIR="${rt}" \
+			DBUS_SESSION_BUS_ADDRESS="unix:path=${rt}/bus" timeout 180 kbuildsycoca6 --noincremental >/dev/null 2>&1; then
+			echo "app menu refreshed for ${name}"
+		else
+			echo "app menu refresh for ${name} did not finish; it refreshes at the next login"
+		fi
+	elif [ "$(id -u)" -eq "${uid}" ]; then
+		timeout 180 kbuildsycoca6 --noincremental >/dev/null 2>&1 && echo "app menu refreshed for ${name}"
+	fi
+done
+exit 0

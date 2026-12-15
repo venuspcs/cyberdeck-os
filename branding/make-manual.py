@@ -10,6 +10,7 @@ GUIDE = ROOT / "docs" / "guide"
 OUT = Path(__file__).resolve().parent / "image"
 CHAPTERS = [
     "README.md",
+    "whats-new.md",
     "install.md",
     "live-use.md",
     "updates.md",
@@ -40,7 +41,7 @@ def wrap(text, width=90):
 
 
 def lines():
-    out = ["Cyberdeck OS Release Candidate 1 (Homestead)", "How-To guide", ""]
+    out = ["Cyberdeck OS Version 1.0", "How-To guide", ""]
     for name in CHAPTERS:
         path = GUIDE / name
         if not path.exists():

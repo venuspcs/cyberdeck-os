@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Night Vision tray toggle
+Exec=/usr/bin/cyberdeck-nightvision-tray
+Icon=weather-clear-night
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

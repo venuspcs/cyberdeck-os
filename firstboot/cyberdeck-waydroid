@@ -1,0 +1,334 @@
+#!/bin/sh
+# Cyberdeck OS: one-click Waydroid (Android apps) setup and launcher.
+# Uses upstream Waydroid as-is (Debian 13 backports package) and Waydroid's own first-launch
+# window (it asks to download Android the first time, about 1 GB). This helper only:
+#   - installs Waydroid from Debian backports if it is missing (asks for the password with pkexec),
+#   - explains in plain words when the desktop is not Wayland, or the kernel has no Android (binder) support,
+#   - opens Waydroid (or stops it).
+#   cyberdeck-waydroid [open|stop|status]    open is the default
+#   cyberdeck-waydroid --self-test
+set -u
+
+WAYDROID=${CYBERDECK_WAYDROID_BIN:-waydroid}
+PROC_FS=${CYBERDECK_PROC_FILESYSTEMS:-/proc/filesystems}
+CONF=${CYBERDECK_WAYDROID_CONF:-/var/lib/waydroid/waydroid.cfg}
+ROOTFS_IMG=${CYBERDECK_WAYDROID_ROOTFS:-/var/lib/waydroid/images/system.img}
+MODPROBE=${CYBERDECK_MODPROBE:-}
+MODULES_DIR=${CYBERDECK_MODULES_DIR:-/lib/modules/$(uname -r)}
+BOOT_CONFIG=${CYBERDECK_BOOT_CONFIG:-/boot/config-$(uname -r)}
+BINDER_CONF=${CYBERDECK_BINDER_CONF:-/etc/modules-load.d/cyberdeck-binder.conf}
+BINDER_OPTS_CONF=${CYBERDECK_BINDER_OPTS_CONF:-/etc/modprobe.d/cyberdeck-binder.conf}
+BINDER_DEVICES=binder,hwbinder,vndbinder
+DEV_DIR=${CYBERDECK_DEV_DIR:-/dev}
+SYS_MODULE_BINDER=${CYBERDECK_SYS_MODULE_BINDER:-/sys/module/binder_linux}
+DRY=0
+
+say() { printf '%s\n' "$*"; }
+
+have_gui() { [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && command -v kdialog >/dev/null 2>&1; }
+
+dialog() { # title text
+	if have_gui; then
+		kdialog --title "$1" --msgbox "$2" >/dev/null 2>&1 && return 0
+	fi
+	printf '%s\n\n%s\n' "$1" "$2"
+}
+
+ask_yes() { # title text -> 0 yes
+	if have_gui; then
+		kdialog --title "$1" --yesno "$2" >/dev/null 2>&1
+		return
+	fi
+	[ -t 0 ] || return 1
+	printf '%s\n\n%s\n' "$1" "$2"
+	printf 'Continue? [y/N] '
+	read -r a || a=n
+	case "${a}" in y|Y|yes|YES) return 0 ;; esac
+	return 1
+}
+
+session_is_wayland() {
+	[ "${XDG_SESSION_TYPE:-}" = wayland ] || [ -n "${WAYLAND_DISPLAY:-}" ]
+}
+
+# modprobe lives in /usr/sbin, which a normal user's PATH does not include.
+find_modprobe() {
+	if [ -n "${MODPROBE}" ]; then echo "${MODPROBE}"; return 0; fi
+	for m in /usr/sbin/modprobe /sbin/modprobe; do
+		[ -x "${m}" ] && { echo "${m}"; return 0; }
+	done
+	command -v modprobe 2>/dev/null
+}
+
+binder_loaded() {
+	grep -qw binder "${PROC_FS}" 2>/dev/null && return 0
+	ls /dev/binderfs/binder /dev/binder >/dev/null 2>&1 && return 0
+	return 1
+}
+
+# Available = loaded, or the binder_linux module file is installed for this kernel (any
+# compression), or this kernel's config has it built in or as a module, or modprobe knows it.
+binder_available() {
+	binder_loaded && return 0
+	for f in "${MODULES_DIR}"/kernel/drivers/android/binder_linux.ko*; do
+		[ -e "${f}" ] && return 0
+	done
+	grep -Eq '^CONFIG_ANDROID_BINDER_IPC=[ym]' "${BOOT_CONFIG}" 2>/dev/null && return 0
+	mp=$(find_modprobe)
+	[ -n "${mp}" ] && "${mp}" -n binder_linux >/dev/null 2>&1 && return 0
+	return 1
+}
+
+installed() { command -v "${WAYDROID}" >/dev/null 2>&1; }
+initialized() { [ -f "${CONF}" ] && [ -f "${ROOTFS_IMG}" ]; }
+
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+
+binder_devices_ok() {
+	[ -e "${DEV_DIR}/binder" ] && [ -e "${DEV_DIR}/hwbinder" ] && [ -e "${DEV_DIR}/vndbinder" ]
+}
+
+binder_module_loaded() { [ -d "${SYS_MODULE_BINDER}" ]; }
+
+# Root. Make sure binder_linux provides binder, hwbinder and vndbinder.
+# The modprobe options file must exist before the module is (re)loaded.
+binder_devices() {
+	if [ "$(id -u)" -ne 0 ] && [ -z "${CYBERDECK_BINDER_TEST:-}" ]; then
+		echo "binder-devices needs administrator rights." >&2
+		return 1
+	fi
+	mkdir -p "$(dirname "${BINDER_OPTS_CONF}")" 2>/dev/null || true
+	printf 'options binder_linux devices=%s\n' "${BINDER_DEVICES}" > "${BINDER_OPTS_CONF}" 2>/dev/null || true
+	mp=$(find_modprobe); [ -n "${mp}" ] || mp=/usr/sbin/modprobe
+	if binder_devices_ok; then
+		echo "Android binder devices: binder, hwbinder and vndbinder are ready."
+		return 0
+	fi
+	if ! binder_module_loaded; then
+		"${mp}" binder_linux >/dev/null 2>&1 || true
+	else
+		echo "The Android binder driver was loaded earlier without vndbinder. Reloading it..."
+		masked=0
+		if command -v systemctl >/dev/null 2>&1; then
+			systemctl stop waydroid-container.service >/dev/null 2>&1 || true
+			systemctl mask --now waydroid-container.service >/dev/null 2>&1 && masked=1
+		fi
+		command -v waydroid >/dev/null 2>&1 && waydroid container stop >/dev/null 2>&1 || true
+		if ! { rmmod binder_linux 2>/dev/null || /usr/sbin/rmmod binder_linux 2>/dev/null; }; then
+			[ "${masked}" = 1 ] && systemctl unmask waydroid-container.service >/dev/null 2>&1
+			echo "The Android binder driver is busy and could not be reloaded."
+			echo "Please restart the computer, then open Waydroid again. After the restart it loads with vndbinder."
+			return 2
+		fi
+		"${mp}" binder_linux >/dev/null 2>&1 || true
+		[ "${masked}" = 1 ] && systemctl unmask waydroid-container.service >/dev/null 2>&1
+	fi
+	if binder_devices_ok; then
+		echo "Android binder devices: binder, hwbinder and vndbinder are ready."
+		return 0
+	fi
+	echo "The Android binder device vndbinder is still missing. Please restart the computer, then open Waydroid again."
+	return 2
+}
+
+# Root part: modprobe options so binder_linux creates binder, hwbinder and vndbinder (Waydroid needs
+# vndbinder; Debian's kernel has no binderfs and defaults to "binder" only), load at boot, and reload
+# the module if it was loaded earlier without vndbinder.
+BINDER_SETUP="mkdir -p /etc/modules-load.d /etc/modprobe.d; printf 'binder_linux\n' > '${BINDER_CONF}'; printf 'options binder_linux devices=${BINDER_DEVICES}\n' > '${BINDER_OPTS_CONF}'; /bin/sh '${SELF}' binder-devices; "
+
+
+# Runs inside Konsole: install with a password prompt; close the terminal on success,
+# keep it open with a plain-words message on failure.
+# Runs inside Konsole: fix binder devices with a password prompt; close on success, hold on error.
+binder_terminal() {
+	rc=0
+	pkexec /bin/sh "${SELF}" binder-devices || rc=$?
+	if [ "${rc}" -ne 0 ]; then
+		printf '\nThe Android binder devices could not be set up. Please restart the computer, then open Waydroid again.\n\nPress Enter to close this window. '
+		read -r _x || true
+	fi
+	exit "${rc}"
+}
+
+install_terminal() {
+	rc=0
+	pkexec /bin/sh -c "${BINDER_SETUP}apt-get update; apt-get install -y -t trixie-backports waydroid" || rc=$?
+	if [ "${rc}" -ne 0 ]; then
+		printf '\nWaydroid did not install. Check the internet connection and try again.\n\nPress Enter to close this window. '
+		read -r _x || true
+	fi
+	exit "${rc}"
+}
+
+install_waydroid() {
+	if [ "${DRY}" = 1 ]; then say "would: pkexec apt-get install -y -t trixie-backports waydroid"; say "would: load the Android binder driver and load it at boot (${BINDER_CONF})"; return 0; fi
+	if command -v konsole >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+		konsole -e /bin/sh "${SELF}" install-terminal
+	else
+		pkexec /bin/sh -c "${BINDER_SETUP}apt-get update; apt-get install -y -t trixie-backports waydroid"
+	fi
+	installed
+}
+
+preflight() {
+	if ! session_is_wayland; then
+		dialog "Waydroid needs Wayland" "Waydroid (Android apps) only works in a Wayland session.
+Log out, and on the login screen pick \"Plasma (Wayland)\", then open Waydroid again."
+		return 1
+	fi
+	if ! binder_available; then
+		dialog "Android support missing in the kernel" "This kernel does not have the Android binder driver that Waydroid needs.
+Debian 13's normal kernel includes it as a module (binder_linux). If you use another kernel,
+install one with binder support. Nothing was changed."
+		return 1
+	fi
+	return 0
+}
+
+open_waydroid() {
+	# Check Wayland and binder before offering to install anything.
+	preflight || return 1
+	if ! installed; then
+		if [ "${DRY}" = 1 ]; then
+			say "would: ask to install Waydroid from Debian 13 backports"
+		else
+			ask_yes "Set up Waydroid" "Waydroid runs Android apps on this computer.
+It is not installed yet. Install it now from Debian 13 backports (about 100 MB)?
+The first start then downloads Android (about 1 GB). You will be asked for your password." || return 0
+		fi
+		install_waydroid || { dialog "Waydroid" "Waydroid did not install. Check the internet connection and try again."; return 1; }
+	fi
+	if [ "${DRY}" = 1 ]; then
+		binder_devices_ok || say "would: set up the Android binder devices (binder, hwbinder, vndbinder) with a password prompt"
+		say "would: ${WAYDROID} first-launch"; return 0
+	fi
+	# Waydroid is installed but the binder devices are incomplete (loaded without vndbinder): fix before init.
+	if ! binder_devices_ok; then
+		if command -v konsole >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+			konsole -e /bin/sh "${SELF}" binder-terminal
+		else
+			pkexec /bin/sh "${SELF}" binder-devices
+		fi
+		if ! binder_devices_ok; then
+			dialog "Waydroid needs a restart" "The Android binder device vndbinder is still missing.
+Please restart the computer, then open Waydroid again. Nothing else was changed."
+			return 1
+		fi
+	fi
+	# Upstream first-launch: shows Waydroid's own setup window if Android is not downloaded yet,
+	# otherwise starts the session and shows the Android screen.
+	exec "${WAYDROID}" first-launch
+}
+
+stop_waydroid() {
+	installed || { say "Waydroid is not installed."; return 0; }
+	if [ "${DRY}" = 1 ]; then say "would: ${WAYDROID} session stop"; return 0; fi
+	"${WAYDROID}" session stop >/dev/null 2>&1 || true
+	say "Waydroid stopped."
+}
+
+status_waydroid() {
+	if ! installed; then say "Waydroid: not installed"; else
+		if initialized; then say "Waydroid: installed, Android downloaded"; else say "Waydroid: installed, Android not downloaded yet (opens on first start)"; fi
+	fi
+	if session_is_wayland; then say "Desktop session: Wayland (OK)"; else say "Desktop session: ${XDG_SESSION_TYPE:-unknown} (Waydroid needs Wayland)"; fi
+	if binder_available; then say "Android binder driver: available"; else say "Android binder driver: NOT available"; fi
+}
+
+self_test() {
+	t=$(mktemp -d)
+	fail() { echo "waydroid helper self-test: $*" >&2; exit 1; }
+	mkdir -p "${t}/bin"
+	cat > "${t}/bin/waydroid" <<'S'
+#!/bin/sh
+echo "waydroid $*" >> "${WD_LOG}"
+S
+	printf '#!/bin/sh\nexit 1\n' > "${t}/bin/modprobe-no"
+	chmod 755 "${t}/bin/"*
+	: > "${t}/fs-binder"; printf 'nodev\tbinder\n' > "${t}/fs-binder"
+	: > "${t}/fs-none"; printf 'ext4\n' > "${t}/fs-none"
+	export WD_LOG="${t}/log" CYBERDECK_WAYDROID_BIN="${t}/bin/waydroid" CYBERDECK_MODPROBE="${t}/bin/modprobe-no" \
+		CYBERDECK_WAYDROID_CONF="${t}/none.cfg" CYBERDECK_WAYDROID_ROOTFS="${t}/none.img"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" status)
+	echo "${out}" | grep -q 'Waydroid: installed, Android not downloaded yet' || fail "status installed: ${out}"
+	echo "${out}" | grep -q 'Android binder driver: available' || fail "binder"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" XDG_SESSION_TYPE=x11 "$0" status)
+	echo "${out}" | grep -q 'needs Wayland' || fail "x11 status: ${out}"
+	echo "${out}" | grep -q 'binder driver: NOT available' || fail "binder missing status"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" open --dry-run)
+	echo "${out}" | grep -q 'would: .*waydroid first-launch' || fail "open dry-run: ${out}"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=x11 KDIALOG_NO=1 "$0" open 2>&1)
+	[ -f "${t}/log" ] && fail "opened Waydroid on X11"
+	out=$(CYBERDECK_WAYDROID_BIN="${t}/bin/missing" CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" open --dry-run </dev/null 2>&1 || true)
+	echo "${out}" | grep -q 'would: pkexec apt-get install -y -t trixie-backports waydroid' || fail "not-installed dry-run: ${out}"
+	echo "${out}" | grep -q "first-launch" || fail "dry-run open: ${out}"
+	[ -f "${t}/log" ] && fail "dry-run started Waydroid"
+	touch "${t}/none.cfg" "${t}/none.img"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-binder" XDG_SESSION_TYPE=wayland "$0" status)
+	echo "${out}" | grep -q 'Waydroid: installed, Android downloaded' || fail "initialized status: ${out}"
+	# Rig case: binder_linux is a module that is not loaded, /dev/binder* missing, and modprobe is not
+	# on the user's PATH. The module file (any compression) or the kernel config must count.
+	mkdir -p "${t}/mods/kernel/drivers/android" "${t}/empty-mods"
+	: > "${t}/boot-m"; printf 'CONFIG_ANDROID_BINDER_IPC=m\n' > "${t}/boot-m"
+	: > "${t}/boot-n"; printf '# CONFIG_ANDROID_BINDER_IPC is not set\n' > "${t}/boot-n"
+	for ext in ko ko.xz ko.zst ko.gz; do
+		rm -f "${t}/mods/kernel/drivers/android/"*
+		: > "${t}/mods/kernel/drivers/android/binder_linux.${ext}"
+		out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/mods" CYBERDECK_BOOT_CONFIG="${t}/boot-n" PATH=/usr/bin:/bin "$0" status)
+		echo "${out}" | grep -q 'Android binder driver: available' || fail "module file .${ext}: ${out}"
+	done
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/empty-mods" CYBERDECK_BOOT_CONFIG="${t}/boot-m" PATH=/usr/bin:/bin "$0" status)
+	echo "${out}" | grep -q 'Android binder driver: available' || fail "kernel config =m: ${out}"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/empty-mods" CYBERDECK_BOOT_CONFIG="${t}/boot-n" CYBERDECK_MODPROBE=/nonexistent "$0" status)
+	echo "${out}" | grep -q 'binder driver: NOT available' || fail "no binder anywhere: ${out}"
+	printf '#!/bin/sh\nexit 0\n' > "${t}/bin/modprobe-yes"; chmod 755 "${t}/bin/modprobe-yes"
+	out=$(CYBERDECK_PROC_FILESYSTEMS="${t}/fs-none" CYBERDECK_MODULES_DIR="${t}/empty-mods" CYBERDECK_BOOT_CONFIG="${t}/none" CYBERDECK_MODPROBE="${t}/bin/modprobe-yes" "$0" status)
+	echo "${out}" | grep -q 'Android binder driver: available' || fail "modprobe -n: ${out}"
+	case "$(find_modprobe)" in *modprobe*) ;; *) fail "find_modprobe" ;; esac
+	# binder devices: fake modprobe/rmmod/systemctl
+	mkdir -p "${t}/dev" "${t}/bin2"
+	cat > "${t}/bin2/modprobe" <<S
+#!/bin/sh
+echo "modprobe \$*" >> "${t}/blog"
+mkdir -p "${t}/sys"
+touch "${t}/dev/binder" "${t}/dev/hwbinder"
+grep -q vndbinder "${t}/etc/modprobe.d/cyberdeck-binder.conf" 2>/dev/null && touch "${t}/dev/vndbinder"
+S
+	cat > "${t}/bin2/rmmod" <<S
+#!/bin/sh
+echo "rmmod \$*" >> "${t}/blog"
+[ -f "${t}/busy" ] && exit 1
+rm -rf "${t}/sys" "${t}/dev/binder" "${t}/dev/hwbinder" "${t}/dev/vndbinder"
+S
+	printf '#!/bin/sh\necho "systemctl $*" >> "%s/blog"\n' "${t}" > "${t}/bin2/systemctl"
+	chmod 755 "${t}/bin2/"*
+	bt() {
+		PATH="${t}/bin2:/usr/bin:/bin" CYBERDECK_BINDER_TEST=1 CYBERDECK_DEV_DIR="${t}/dev" \
+			CYBERDECK_SYS_MODULE_BINDER="${t}/sys" CYBERDECK_MODPROBE="${t}/bin2/modprobe" \
+			CYBERDECK_BINDER_OPTS_CONF="${t}/etc/modprobe.d/cyberdeck-binder.conf" "$0" binder-devices
+	}
+	out=$(bt); echo "${out}" | grep -q 'vndbinder are ready' || fail "binder fresh: ${out}"
+	grep -q '^options binder_linux devices=binder,hwbinder,vndbinder$' "${t}/etc/modprobe.d/cyberdeck-binder.conf" || fail "modprobe options not written"
+	# loaded earlier without vndbinder -> mask, rmmod, modprobe, unmask
+	mkdir -p "${t}/sys"; rm -f "${t}/dev/vndbinder"; : > "${t}/blog"
+	out=$(bt); echo "${out}" | grep -q 'vndbinder are ready' || fail "binder reload: ${out}"
+	[ "$(tr '\n' ' ' < "${t}/blog")" = "systemctl stop waydroid-container.service systemctl mask --now waydroid-container.service rmmod binder_linux modprobe binder_linux systemctl unmask waydroid-container.service " ] || fail "reload order: $(tr '\n' ' ' < "${t}/blog")"
+	# busy -> plain restart message
+	mkdir -p "${t}/sys"; rm -f "${t}/dev/vndbinder"; touch "${t}/busy"
+	out=$(bt) && fail "busy should fail"
+	echo "${out}" | grep -q 'restart the computer' || fail "busy message: ${out}"
+	rm -rf "${t}"
+	echo "waydroid helper self-test passed"
+}
+
+for a in "$@"; do [ "${a}" = --dry-run ] && DRY=1; done
+case "${1:-open}" in
+	--self-test) self_test ;;
+	install-terminal) install_terminal ;;
+	binder-devices) binder_devices ;;
+	binder-terminal) binder_terminal ;;
+	open|--dry-run) open_waydroid ;;
+	stop) stop_waydroid ;;
+	status) status_waydroid ;;
+	*) echo "usage: cyberdeck-waydroid [open|stop|status] [--dry-run] | --self-test" >&2; exit 2 ;;
+esac

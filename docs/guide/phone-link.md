@@ -2,7 +2,7 @@
 
 **Status: written for the installer option. Not tested on a phone.**
 
-Phone Link is KDE Connect. It is an optional installer choice and an Install Extras row. It is not preinstalled. Lite stays a live system plus the installer and basic repair tools.
+Phone Link is KDE Connect. It is an Install Extras row. It is not preinstalled. Lite stays a live system plus the installer and basic repair tools.
 
 ## Android
 

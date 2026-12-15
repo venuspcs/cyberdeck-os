@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Waydroid Setup
+GenericName=Android apps
+Comment=Install and start Waydroid (Android apps). Needs a Wayland session.
+Exec=/usr/bin/cyberdeck-waydroid open
+Icon=waydroid
+Terminal=false
+Categories=X-CyberdeckInternal;
+Keywords=android;waydroid;
+NoDisplay=true
+Actions=stop;
+
+[Desktop Action stop]
+Name=Stop Waydroid
+Exec=/usr/bin/cyberdeck-waydroid stop

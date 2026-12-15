@@ -1,0 +1,20 @@
+[Unit]
+Description=Artex local testing service
+After=network-online.target docker.service ollama.service
+Wants=network-online.target docker.service ollama.service
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/artex
+ExecStart=/usr/sbin/cyberdeck-artex-start
+ExecStop=/usr/sbin/cyberdeck-artex-start --stop
+# The first start builds the images, which takes a long time.
+TimeoutStartSec=infinity
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,5 @@
 [Unit]
-Description=Retry Alpha 3 extra applications
+Description=Retry extra applications
 
 [Timer]
 OnBootSec=2min

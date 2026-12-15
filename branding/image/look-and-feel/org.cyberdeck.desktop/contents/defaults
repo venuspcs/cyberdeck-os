@@ -3,7 +3,7 @@ LookAndFeelPackage=org.cyberdeck.desktop
 widgetStyle=Breeze
 
 [kdeglobals][General]
-ColorScheme=BreezeLight
+ColorScheme=CyberdeckOSLight
 
 [kdeglobals][Icons]
 Theme=breeze
@@ -12,7 +12,7 @@ Theme=breeze
 name=breeze-dark
 
 [Wallpaper]
-Image=/usr/share/wallpapers/cyberdeck/daybreak.jpg
+Image=/usr/share/wallpapers/cyberdeck-circuit
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors
@@ -22,7 +22,7 @@ library=org.kde.breeze
 theme=Breeze
 
 [KSplash]
-Theme=org.kde.Breeze
+Theme=org.cyberdeck.desktop
 
 [kdeglobals][Sounds]
 Theme=ocean

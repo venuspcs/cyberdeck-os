@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=video/*;
+Actions=cyberdeckConvertToMp4
+X-KDE-Priority=TopLevel
+
+[Desktop Action cyberdeckConvertToMp4]
+Name=Convert to MP4
+Icon=video-mp4
+Exec=/usr/bin/cyberdeck-convert-mp4 %F

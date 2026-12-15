@@ -1,0 +1,310 @@
+#!/bin/sh
+# Cyberdeck OS night-vision mode for KDE Plasma 6: a red, dimmer screen that keeps dark-adapted eyes.
+# Runs as the desktop user (no root). Everything it changes is saved first and put back by "off".
+#   cyberdeck-nightvision on|off|toggle|status [--dry-run]
+#   cyberdeck-nightvision level [1-5]     show or set the strength (live when on)
+#   cyberdeck-nightvision up|down         one level stronger / weaker (turns it on if off)
+#   cyberdeck-nightvision --self-test
+# Levels (Night Light colour temperature, brightness relative to yours, colour scheme):
+#   1  3400 K  100 %  your colour scheme      (light tint)
+#   2  2700 K   85 %  your colour scheme
+#   3  2000 K   65 %  Cyberdeck Night Vision  (default)
+#   4  1500 K   45 %  Cyberdeck Night Vision
+#   5  1000 K   25 %  Cyberdeck Night Vision  (full tactical)
+# The level is remembered in ~/.config/cyberdeck/nightvision.conf. Off restores the saved Night Light
+# keys (kwinrc NightColor), colour scheme and per-display brightness exactly.
+set -u
+
+KWRITE=${CYBERDECK_NV_KWRITE:-kwriteconfig6}
+KREAD=${CYBERDECK_NV_KREAD:-kreadconfig6}
+APPLY=${CYBERDECK_NV_APPLY:-plasma-apply-colorscheme}
+GDBUS=${CYBERDECK_NV_GDBUS:-gdbus}
+SCHEME=CyberdeckNightVision
+DEFAULT_LEVEL=3
+STATE=${CYBERDECK_NV_STATE:-${XDG_STATE_HOME:-${HOME}/.local/state}/cyberdeck/nightvision}
+CONF=${CYBERDECK_NV_CONFIG:-${XDG_CONFIG_HOME:-${HOME}/.config}/cyberdeck/nightvision.conf}
+SAVED=${STATE}/saved
+ACTIVE=${STATE}/active
+CURSCHEME=${STATE}/scheme-applied
+UNSET=__unset__
+SB_DEST=org.kde.Solid.PowerManagement
+SB_IFACE=org.kde.ScreenBrightness.Display
+DRY=0
+
+level_temp() { case "$1" in 1) echo 3400 ;; 2) echo 2700 ;; 3) echo 2000 ;; 4) echo 1500 ;; *) echo 1000 ;; esac; }
+level_pct() { case "$1" in 1) echo 100 ;; 2) echo 85 ;; 3) echo 65 ;; 4) echo 45 ;; *) echo 25 ;; esac; }
+level_red() { [ "$1" -ge 3 ]; }
+valid_level() { case "$1" in 1|2|3|4|5) return 0 ;; esac; return 1; }
+
+run() {
+	if [ "${DRY}" = 1 ]; then echo "would: $*"; return 0; fi
+	"$@"
+}
+run_quiet() {
+	if [ "${DRY}" = 1 ]; then echo "would: $*"; return 0; fi
+	"$@" >/dev/null 2>&1
+}
+say() { echo "Night vision: $*"; }
+notify() {
+	[ "${DRY}" = 1 ] && return 0
+	command -v notify-send >/dev/null 2>&1 && notify-send -a "Night vision" -i weather-clear-night "Night vision" "$1" >/dev/null 2>&1 || true
+}
+
+saved_get() { awk -F= -v k="$1" '$1 == k { print substr($0, index($0, "=") + 1); found = 1; exit } END { exit !found }' "${SAVED}" 2>/dev/null; }
+
+get_level() {
+	l=$(awk -F= '$1 == "level" { print $2; exit }' "${CONF}" 2>/dev/null)
+	valid_level "${l:-x}" && echo "${l}" || echo "${DEFAULT_LEVEL}"
+}
+set_level_conf() {
+	if [ "${DRY}" = 1 ]; then echo "would: remember level $1 in ${CONF}"; return 0; fi
+	mkdir -p "$(dirname "${CONF}")" && printf 'level=%s\n' "$1" > "${CONF}"
+}
+
+read_nc() { v=$("${KREAD}" --file kwinrc --group NightColor --key "$1" 2>/dev/null); [ -n "${v}" ] && printf '%s\n' "${v}" || printf '%s\n' "${UNSET}"; }
+write_nc() {
+	if [ "$2" = "${UNSET}" ]; then run "${KWRITE}" --file kwinrc --group NightColor --key "$1" --notify --delete
+	else run "${KWRITE}" --file kwinrc --group NightColor --key "$1" --notify "$2"; fi
+}
+
+sb_displays() {
+	"${GDBUS}" call --session --dest "${SB_DEST}" --object-path /org/kde/ScreenBrightness \
+		--method org.freedesktop.DBus.Properties.Get org.kde.ScreenBrightness DisplaysDBusNames 2>/dev/null \
+		| grep -o "'[^']*'" | tr -d "'"
+}
+sb_get() {
+	"${GDBUS}" call --session --dest "${SB_DEST}" --object-path "/org/kde/ScreenBrightness/$1" \
+		--method org.freedesktop.DBus.Properties.Get "${SB_IFACE}" "$2" 2>/dev/null | grep -oE '[0-9]+' | tail -n 1
+}
+sb_set() {
+	run_quiet "${GDBUS}" call --session --dest "${SB_DEST}" --object-path "/org/kde/ScreenBrightness/$1" \
+		--method "${SB_IFACE}.SetBrightness" "$2" 1
+}
+
+is_on() { [ -f "${ACTIVE}" ]; }
+
+original_scheme() {
+	s=$(saved_get scheme) || s=${UNSET}
+	if [ "${s}" = "${UNSET}" ] || [ "${s}" = "${SCHEME}" ]; then s=BreezeDark; fi
+	echo "${s}"
+}
+
+# Apply level $1 on top of the saved originals (file $2 holds the saved values; in a dry run it is a temp file).
+apply_level() {
+	l=$1; src=$2
+	write_nc Active true
+	write_nc Mode Constant
+	write_nc NightTemperature "$(level_temp "${l}")"
+	if level_red "${l}"; then want=${SCHEME}; else want=$(SAVED=${src} original_scheme); fi
+	have=$(cat "${CURSCHEME}" 2>/dev/null || echo "")
+	if [ "${want}" != "${have}" ]; then
+		if run_quiet "${APPLY}" "${want}"; then
+			[ "${DRY}" = 1 ] || echo "${want}" > "${CURSCHEME}"
+		else
+			say "the colour scheme ${want} did not apply"
+		fi
+	fi
+	pct=$(level_pct "${l}")
+	grep '^bright_' "${src}" 2>/dev/null | while IFS='=' read -r k orig; do
+		v=$((orig * pct / 100)); [ "${v}" -lt 1 ] && v=1
+		sb_set "${k#bright_}" "${v}" || true
+	done
+}
+
+turn_on() {
+	l=$(get_level)
+	if is_on; then say "already on, level ${l} (cyberdeck-nightvision off puts your screen back)"; return 0; fi
+	tmp=$(mktemp)
+	{
+		echo "nc_Active=$(read_nc Active)"
+		echo "nc_Mode=$(read_nc Mode)"
+		echo "nc_NightTemperature=$(read_nc NightTemperature)"
+		s=$("${KREAD}" --file kdeglobals --group General --key ColorScheme 2>/dev/null)
+		echo "scheme=${s:-${UNSET}}"
+		for d in $(sb_displays); do
+			b=$(sb_get "${d}" Brightness)
+			[ -n "${b}" ] && echo "bright_${d}=${b}"
+		done
+	} > "${tmp}"
+	if [ "${DRY}" = 1 ]; then
+		echo "would save the current settings:"; sed 's/^/  /' "${tmp}"
+		echo "would apply level ${l}: $(level_temp "${l}") K, $(level_pct "${l}") % brightness$(level_red "${l}" && echo ", red colour scheme")"
+		apply_level "${l}" "${tmp}"
+		rm -f "${tmp}"
+		say "dry run, nothing changed"
+		return 0
+	fi
+	mkdir -p "${STATE}" && mv "${tmp}" "${SAVED}" && chmod 0600 "${SAVED}"
+	original_scheme > "${CURSCHEME}"
+	apply_level "${l}" "${SAVED}"
+	: > "${ACTIVE}"
+	say "on, level ${l}"
+	notify "On, level ${l}. Meta+Shift+PgUp / PgDown for stronger / weaker; Meta+Shift+N turns it off."
+}
+
+turn_off() {
+	if ! is_on && [ ! -f "${SAVED}" ]; then say "already off"; return 0; fi
+	if [ ! -f "${SAVED}" ]; then
+		# Marker without saved values (interrupted run): just turn the red off.
+		write_nc Active false
+		run rm -f "${ACTIVE}" "${CURSCHEME}"
+		say "off (no saved settings were found; Night Light is turned off)"
+		return 0
+	fi
+	for k in Active Mode NightTemperature; do
+		v=$(saved_get "nc_${k}") || v=${UNSET}
+		write_nc "${k}" "${v}"
+	done
+	s=$(original_scheme)
+	have=$(cat "${CURSCHEME}" 2>/dev/null || echo "")
+	if [ "${have}" != "${s}" ]; then
+		run_quiet "${APPLY}" "${s}" || say "could not re-apply colour scheme ${s}; pick it in System Settings > Colours"
+	fi
+	grep '^bright_' "${SAVED}" | while IFS='=' read -r k v; do
+		sb_set "${k#bright_}" "${v}" || true
+	done
+	run rm -f "${ACTIVE}" "${SAVED}" "${CURSCHEME}"
+	if [ "${DRY}" = 1 ]; then say "dry run, nothing changed"; return 0; fi
+	say "off"
+	notify "Off. Your screen settings are back."
+}
+
+set_level() {
+	l=$1
+	valid_level "${l}" || { echo "level must be 1-5" >&2; return 2; }
+	set_level_conf "${l}"
+	if is_on; then
+		apply_level "${l}" "${SAVED}"
+		[ "${DRY}" = 1 ] && { say "dry run, nothing changed"; return 0; }
+		say "level ${l} (on)"
+		notify "Level ${l}."
+	else
+		[ "${DRY}" = 1 ] && return 0
+		say "level ${l} (used the next time you turn it on)"
+	fi
+}
+
+step_level() {
+	l=$(get_level)
+	if ! is_on; then turn_on; return; fi
+	n=$((l + $1)); [ "${n}" -lt 1 ] && n=1; [ "${n}" -gt 5 ] && n=5
+	if [ "${n}" = "${l}" ]; then say "already at level ${l}"; return 0; fi
+	set_level "${n}"
+}
+
+if [ "${1:-}" = --self-test ]; then
+	t=$(mktemp -d); mkdir -p "${t}/bin"
+	cat > "${t}/bin/kread" <<'S'
+#!/bin/sh
+# kreadconfig6 stub backed by a key file
+while [ $# -gt 0 ]; do case "$1" in --file) f=$2; shift ;; --group) g=$2; shift ;; --key) k=$2; shift ;; esac; shift; done
+awk -F= -v k="${f}/${g}/${k}" '$1 == k { print substr($0, index($0, "=") + 1) }' "$NVT/cfg"
+S
+	cat > "${t}/bin/kwrite" <<'S'
+#!/bin/sh
+del=0; v=""
+while [ $# -gt 0 ]; do case "$1" in --file) f=$2; shift ;; --group) g=$2; shift ;; --key) k=$2; shift ;; --notify) ;; --delete) del=1 ;; *) v=$1 ;; esac; shift; done
+grep -v "^${f}/${g}/${k}=" "$NVT/cfg" > "$NVT/cfg.new"; mv "$NVT/cfg.new" "$NVT/cfg"
+[ "${del}" = 1 ] || echo "${f}/${g}/${k}=${v}" >> "$NVT/cfg"
+S
+	cat > "${t}/bin/apply" <<'S'
+#!/bin/sh
+grep -v '^kdeglobals/General/ColorScheme=' "$NVT/cfg" > "$NVT/cfg.new"; mv "$NVT/cfg.new" "$NVT/cfg"
+echo "kdeglobals/General/ColorScheme=$1" >> "$NVT/cfg"
+S
+	cat > "${t}/bin/gdbus" <<'S'
+#!/bin/sh
+case "$*" in
+	*DisplaysDBusNames*) echo "(<['display0', 'display1']>,)" ;;
+	*display0*MaxBrightness*) echo "(<uint32 1000>,)" ;;
+	*display1*MaxBrightness*) echo "(<uint32 100>,)" ;;
+	*display0*" Brightness"*) cat "$NVT/b0" ;;
+	*display1*" Brightness"*) cat "$NVT/b1" ;;
+	*display0*SetBrightness*) for a; do v=$a; done; set -- $*; n=$(($# - 1)); eval "echo \"(<uint32 \${$n}>,)\"" > "$NVT/b0" ;;
+	*display1*SetBrightness*) set -- $*; n=$(($# - 1)); eval "echo \"(<uint32 \${$n}>,)\"" > "$NVT/b1" ;;
+esac
+S
+	chmod 755 "${t}/bin/"*
+	export NVT="${t}" CYBERDECK_NV_KREAD="${t}/bin/kread" CYBERDECK_NV_KWRITE="${t}/bin/kwrite" \
+		CYBERDECK_NV_APPLY="${t}/bin/apply" CYBERDECK_NV_GDBUS="${t}/bin/gdbus" CYBERDECK_NV_STATE="${t}/state"
+	printf '%s\n' 'kwinrc/NightColor/Active=true' 'kwinrc/NightColor/Mode=Times' 'kdeglobals/General/ColorScheme=CyberdeckDaybreak' > "${t}/cfg"
+	echo "(<uint32 700>,)" > "${t}/b0"; echo "(<uint32 80>,)" > "${t}/b1"
+	before=$(sort "${t}/cfg"; cat "${t}/b0" "${t}/b1")
+	fail() { echo "night vision self-test: $*" >&2; exit 1; }
+	export CYBERDECK_NV_CONFIG="${t}/conf"
+	snap() { sort "${t}/cfg"; cat "${t}/b0" "${t}/b1"; }
+	cfg() { grep -qx "$1" "${t}/cfg" || fail "expected $1 in: $(tr '\n' ' ' < "${t}/cfg")"; }
+	bright() { grep -q "<uint32 $2>" "${t}/b$1" || fail "display$1 expected $2, got $(cat "${t}/b$1")"; }
+	"$0" on --dry-run >/dev/null || fail "dry run failed"
+	"$0" level 5 --dry-run >/dev/null || fail "dry run level failed"
+	[ "$(snap)" = "${before}" ] || fail "dry run changed something"
+	[ ! -e "${t}/state/active" ] && [ ! -e "${t}/conf" ] || fail "dry run left state"
+	"$0" status | grep -q '^off level 3' || fail "status should be off level 3 (default)"
+	"$0" on >/dev/null || fail "on failed"
+	cfg 'kwinrc/NightColor/Active=true'; cfg 'kwinrc/NightColor/Mode=Constant'
+	cfg 'kwinrc/NightColor/NightTemperature=2000'; cfg 'kdeglobals/General/ColorScheme=CyberdeckNightVision'
+	bright 0 455; bright 1 52
+	"$0" status | grep -q '^on level 3' || fail "status should be on level 3"
+	"$0" on | grep -q 'already on' || fail "second on must not overwrite the saved settings"
+	# Live level changes are relative to the ORIGINAL brightness, not compounding.
+	"$0" down >/dev/null; cfg 'kwinrc/NightColor/NightTemperature=2700'; bright 0 595; bright 1 68
+	cfg 'kdeglobals/General/ColorScheme=CyberdeckDaybreak'
+	"$0" level 1 >/dev/null; cfg 'kwinrc/NightColor/NightTemperature=3400'; bright 0 700; bright 1 80
+	"$0" down | grep -q 'already at level 1' || fail "down below 1"
+	"$0" level 5 >/dev/null; cfg 'kwinrc/NightColor/NightTemperature=1000'; bright 0 175; bright 1 20
+	cfg 'kdeglobals/General/ColorScheme=CyberdeckNightVision'
+	"$0" up | grep -q 'already at level 5' || fail "up above 5"
+	"$0" level 9 2>/dev/null && fail "level 9 accepted"
+	"$0" up >/dev/null; "$0" level 4 >/dev/null; "$0" up >/dev/null
+	"$0" off >/dev/null || fail "off failed"
+	[ "$(snap)" = "${before}" ] || fail "off did not restore everything: $(tr '\n' ' ' < "${t}/cfg") $(cat "${t}/b0" "${t}/b1")"
+	[ ! -e "${t}/state/active" ] && [ ! -e "${t}/state/saved" ] || fail "state left behind"
+	"$0" status | grep -q '^off level 5' || fail "level not remembered"
+	# up when off turns it on at the remembered level; level 2 while off is used next time.
+	"$0" level 2 >/dev/null; "$0" status | grep -q '^off level 2' || fail "level while off"
+	[ "$(snap)" = "${before}" ] || fail "level while off changed the screen"
+	"$0" up >/dev/null; "$0" status | grep -q '^on level 2' || fail "up when off should turn on at level 2"
+	cfg 'kwinrc/NightColor/NightTemperature=2700'; cfg 'kdeglobals/General/ColorScheme=CyberdeckDaybreak'
+	"$0" toggle >/dev/null; "$0" status | grep -q '^off' || fail "toggle did not turn off"
+	[ "$(snap)" = "${before}" ] || fail "toggle round trip changed settings"
+	"$0" off | grep -q 'already off' || fail "off when off"
+	# Readable red scheme: body text must be bright enough (contrast >= 7:1 on its background).
+	cs="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)/branding/image/color-schemes/CyberdeckNightVision.colors"
+	if [ -f "${cs}" ] && command -v python3 >/dev/null 2>&1; then
+		python3 - "${cs}" <<'PY' || fail "red colour scheme contrast too low"
+import sys, configparser
+c = configparser.ConfigParser(interpolation=None); c.optionxform = str; c.read(sys.argv[1])
+def lum(v):
+    out = []
+    for x in v.split(","):
+        x = int(x) / 255
+        out.append(x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
+bad = []
+for sec in ("View", "Window", "Button", "Selection", "Tooltip", "Header"):
+    g = c["Colors:" + sec]
+    a, b = lum(g["ForegroundNormal"]), lum(g["BackgroundNormal"])
+    r = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    if r < 7:
+        bad.append(f"{sec} {r:.1f}")
+sys.exit(1 if bad else 0) if not bad else print("low contrast:", bad) or sys.exit(1)
+PY
+	fi
+	rm -rf "${t}"
+	echo "night vision self-test passed"
+	exit 0
+fi
+
+for a in "$@"; do [ "${a}" = --dry-run ] && DRY=1; done
+set -- $(for a in "$@"; do [ "${a}" = --dry-run ] || printf '%s ' "${a}"; done)
+cmd=${1:-toggle}
+case "${cmd}" in
+	on) turn_on ;;
+	off) turn_off ;;
+	toggle) if is_on; then turn_off; else turn_on; fi ;;
+	status) if is_on; then echo "on level $(get_level)"; else echo "off level $(get_level)"; fi ;;
+	level) if [ -n "${2:-}" ]; then set_level "$2"; else get_level; fi ;;
+	up|stronger) step_level 1 ;;
+	down|weaker) step_level -1 ;;
+	*) echo "usage: cyberdeck-nightvision on|off|toggle|status|level [1-5]|up|down [--dry-run] | --self-test" >&2; exit 2 ;;
+esac

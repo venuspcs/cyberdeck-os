@@ -1,0 +1,62 @@
+#!/bin/sh
+# One-time "Steam is updating" notice (RC2). The Steam Flatpak downloads about 500 MB on its
+# first start with no window for a few minutes, so it looks like it did not open.
+# Runs from autostart in the desktop session. It exits at once when Steam is not installed or
+# the notice was already shown; otherwise it waits (up to 12 hours of this session) for Steam
+# to start, shows the notice once, and exits.
+set -u
+state=${XDG_STATE_HOME:-${HOME}/.local/state}/cyberdeck
+mark=${state}/steam-first-launch-notice-shown
+steam_data=${HOME}/.var/app/com.valvesoftware.Steam/.local/share/Steam
+
+steam_installed() {
+	[ -n "${CYBERDECK_STEAM_INSTALLED:-}" ] && return 0
+	command -v flatpak >/dev/null 2>&1 || return 1
+	flatpak info com.valvesoftware.Steam >/dev/null 2>&1
+}
+
+steam_bootstrapped() {
+	[ -d "${steam_data}/ubuntu12_32" ] || [ -d "${steam_data}/ubuntu12_64" ]
+}
+
+show() {
+	msg="Steam is updating. The first launch downloads about 500 MB and can take a few minutes with nothing on screen. Leave it running; the Steam window opens when it is done."
+	if command -v kdialog >/dev/null 2>&1; then
+		kdialog --title "Steam" --passivepopup "${msg}" 30 >/dev/null 2>&1 && return 0
+	fi
+	notify-send -a Steam -t 30000 "Steam" "${msg}" >/dev/null 2>&1 || printf '%s\n' "${msg}"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	t=$(mktemp -d)
+	HOME=${t} XDG_STATE_HOME=${t}/state CYBERDECK_STEAM_INSTALLED=1 CYBERDECK_STEAM_TEST=1 "$0" --check && echo "needs notice"
+	mkdir -p "${t}/.var/app/com.valvesoftware.Steam/.local/share/Steam/ubuntu12_32"
+	if HOME=${t} XDG_STATE_HOME=${t}/state CYBERDECK_STEAM_INSTALLED=1 "$0" --check; then
+		echo "notice wanted after Steam already bootstrapped" >&2; exit 1
+	fi
+	rm -rf "${t}"
+	echo "steam notice self-test passed"
+	exit 0
+fi
+
+[ -e "${mark}" ] && exit 1
+steam_installed || exit 1
+if steam_bootstrapped; then
+	mkdir -p "${state}" && : > "${mark}"
+	exit 1
+fi
+[ "${1:-}" = "--check" ] && exit 0
+
+# Wait for Steam to be started (cheap poll, every 3 s, at most 12 h).
+i=0
+while [ "${i}" -lt 14400 ]; do
+	if pgrep -f 'com.valvesoftware.Steam' >/dev/null 2>&1 || pgrep -x steam >/dev/null 2>&1; then
+		show
+		mkdir -p "${state}" && : > "${mark}"
+		exit 0
+	fi
+	steam_bootstrapped && { mkdir -p "${state}" && : > "${mark}"; exit 0; }
+	sleep 3
+	i=$((i + 1))
+done
+exit 0

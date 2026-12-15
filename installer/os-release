@@ -1,7 +1,7 @@
-PRETTY_NAME="Cyberdeck OS (pre-alpha)"
+PRETTY_NAME="Cyberdeck OS Version 1.0"
 NAME="Cyberdeck OS"
-VERSION_ID="13"
-VERSION="pre-alpha"
+VERSION_ID=1.0
+VERSION="Version 1.0"
 VERSION_CODENAME=trixie
 ID=debian
 ID_LIKE=debian

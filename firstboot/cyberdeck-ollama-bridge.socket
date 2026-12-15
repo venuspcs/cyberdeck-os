@@ -1,0 +1,12 @@
+# RC2: one shared Ollama. The host ollama.service stays on 127.0.0.1:11434 (AIME, Artex).
+# Docker containers (Project Nomad, Open WebUI) reach it through the Docker bridge address
+# 172.17.0.1:11434 (host.docker.internal). Not reachable from the network.
+[Unit]
+Description=Cyberdeck OS: let Docker containers use the host Ollama
+
+[Socket]
+ListenStream=172.17.0.1:11434
+FreeBind=true
+
+[Install]
+WantedBy=sockets.target

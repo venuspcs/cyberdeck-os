@@ -1,0 +1,11 @@
+#!/bin/sh
+# Open a web page for a Cyberdeck OS shortcut. Chrome first (WebSerial/WebUSB for the
+# ESP flashers), then Brave, then the default browser.
+set -eu
+url=${1:?usage: cyberdeck-open-web URL}
+for b in google-chrome-stable google-chrome brave-browser; do
+	if command -v "${b}" >/dev/null 2>&1; then
+		exec "${b}" "${url}"
+	fi
+done
+exec xdg-open "${url}"

@@ -1,0 +1,333 @@
+#!/bin/bash
+# Cyberdeck OS circuit theme test (before RC3): blog circuit background on every screen,
+# Light and Dark circuit wallpapers, and matching Cyberdeck OS Light / Dark colour schemes.
+# Real hardware: UNTESTED until it is confirmed on a real machine.
+#
+#   sudo bash rc2-circuit-theme-test.sh             apply the circuit theme (safe to run again)
+#   sudo bash rc2-circuit-theme-test.sh --revert    put the previous theme back
+#   bash rc2-circuit-theme-test.sh --dry-run        show what it would change; changes nothing
+#   sudo bash rc2-circuit-theme-test.sh --install-plymouth   Lite only: also install Plymouth
+#                                                   so the boot splash shows (needs the network)
+#
+# What it changes (originals are saved in /var/backups/cyberdeck-circuit-theme/ for --revert):
+#   GRUB menu       /usr/share/grub/themes/cyberdeck (Dark circuit + blue menu), then update-grub
+#   Boot/shutdown   Plymouth theme "cyberdeck" (Dark circuit + logo), then update-initramfs -u -k all
+#   Login (SDDM)    Breeze login background -> Dark circuit
+#   Lock screen     Dark circuit
+#   Splash          The splash after login (org.cyberdeck.desktop) -> Dark circuit + logo
+#   Wallpapers      New "Cyberdeck Circuit" wallpaper (Light + Dark in one package)
+#   Colours         New "Cyberdeck OS Light" / "Cyberdeck OS Dark" colour schemes
+#   Day/night       cyberdeck-theme uses Light circuit + Cyberdeck OS Light by day, Dark at night,
+#                   and is restarted for your desktop user so it applies right away.
+# It does not touch the kernel command line, drivers, partitions, LUKS or your files.
+# The window closes by itself when it works; on a problem it waits for Enter.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+R=${CYBERDECK_CIRCUIT_ROOT:-}       # test-only prefix; empty on a real machine
+BACKUP=${R}/var/backups/cyberdeck-circuit-theme
+MODE=apply; INSTALL_PLY=0
+for arg in "$@"; do
+	case "${arg}" in
+		--dry-run|-n) MODE=dry ;;
+		--revert|--undo) MODE=revert ;;
+		--install-plymouth) INSTALL_PLY=1 ;;
+		--help|-h) awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"; exit 0 ;;
+		*) echo "Unknown option: ${arg} (see --help)" >&2; exit 2 ;;
+	esac
+done
+
+note() { echo "  - $*"; }
+plan() { echo "  would: $*"; }
+step() { echo; echo "==== $* ===="; }
+die() {
+	echo; echo "STOPPED: $*" >&2
+	if [ -t 0 ] && [ -z "${CYBERDECK_NO_HOLD:-}" ]; then printf '\nPress Enter to close this window. '; read -r _ || true; fi
+	exit 1
+}
+WARNED=0
+warn() { echo "  ! $*"; WARNED=1; }
+
+if [ "${MODE}" != dry ] && [ -z "${R}" ] && [ "$(id -u)" -ne 0 ]; then
+	echo "Run this with sudo:   sudo bash $0 $*" >&2
+	echo "Or preview it:        bash $0 --dry-run" >&2
+	exit 1
+fi
+
+if [ -z "${R}" ]; then
+	[ -f /etc/os-release ] || die "no /etc/os-release"
+	OSID=$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"')
+	[ "${OSID}" = cyberdeck ] || die "this is not Cyberdeck OS (ID=${OSID})."
+fi
+PROFILE=$(cat "${R}/etc/cyberdeck/profile" 2>/dev/null || echo full)
+
+# Desktop user: the one who ran sudo.
+DUSER=${SUDO_USER:-}
+[ "${DUSER}" = root ] && DUSER=""
+DUID=""; DHOME=""
+if [ -n "${DUSER}" ]; then
+	DUID=$(id -u "${DUSER}" 2>/dev/null || true)
+	DHOME=$(getent passwd "${DUSER}" | cut -d: -f6)
+fi
+
+# ---- file bookkeeping -------------------------------------------------------------
+# For each system file this script replaces, the original goes to ${BACKUP}/files/<path>
+# (first run only). Files that did not exist are listed in ${BACKUP}/added.
+save_orig() {
+	f=$1
+	[ "${MODE}" = dry ] && return 0
+	mkdir -p "${BACKUP}/files"
+	if [ -e "${BACKUP}/files${f#"${R}"}" ] || [ -L "${BACKUP}/files${f#"${R}"}" ] || grep -qxF "${f#"${R}"}" "${BACKUP}/added" 2>/dev/null; then
+		return 0
+	fi
+	if [ -e "${f}" ] || [ -L "${f}" ]; then
+		mkdir -p "$(dirname "${BACKUP}/files${f#"${R}"}")"
+		cp -a "${f}" "${BACKUP}/files${f#"${R}"}"
+	else
+		echo "${f#"${R}"}" >> "${BACKUP}/added"
+	fi
+}
+CHANGED=0
+put() {   # put <payload-rel> <dest-abs> <mode>
+	src=${PAY}/$1; dest=${R}$2
+	[ -f "${src}" ] || die "payload is missing $1"
+	if [ -f "${dest}" ] && [ ! -L "${dest}" ] && cmp -s "${src}" "${dest}"; then return 0; fi
+	if [ "${MODE}" = dry ]; then plan "install $2"; return 0; fi
+	save_orig "${dest}"
+	[ -L "${dest}" ] && rm -f "${dest}"
+	install -D -m "$3" "${src}" "${dest}" || die "could not write $2"
+	CHANGED=1
+}
+put_dir() {   # put_dir <payload-rel-dir> <dest-abs-dir>   (whole directory, replaced)
+	src=${PAY}/$1; dest=${R}$2
+	[ -d "${src}" ] || die "payload is missing $1"
+	if [ -d "${dest}" ] && [ ! -L "${dest}" ] && diff -rq "${src}" "${dest}" >/dev/null 2>&1; then return 0; fi
+	if [ "${MODE}" = dry ]; then plan "install $2/"; return 0; fi
+	save_orig "${dest}"
+	rm -rf "${dest}"; mkdir -p "${dest}"
+	cp -a "${src}/." "${dest}/" || die "could not write $2"
+	chmod -R u=rwX,go=rX "${dest}"
+	CHANGED=1
+}
+set_ini_line() {   # set_ini_line <file-abs> <key> <value>  (first "key=" line; adds under [General] if missing)
+	f=${R}$1
+	[ -f "${f}" ] || return 0
+	cur=$(sed -n "s/^$2=//p" "${f}" | head -n 1)
+	[ "${cur}" = "$3" ] && return 0
+	if [ "${MODE}" = dry ]; then plan "set $2=$3 in $1"; return 0; fi
+	save_orig "${f}"
+	if grep -q "^$2=" "${f}"; then
+		sed -i "0,/^$2=.*/s##$2=$3#" "${f}"
+	elif grep -q '^\[General\]' "${f}"; then
+		sed -i "/^\[General\]/a $2=$3" "${f}"
+	else
+		printf '[General]\n%s=%s\n' "$2" "$3" >> "${f}"
+	fi
+	CHANGED=1
+}
+
+# ---- desktop-user helpers ---------------------------------------------------------
+as_user() {
+	[ -n "${DUSER}" ] && [ -n "${DUID}" ] || return 1
+	[ -n "${R}" ] && return 0
+	wl=""
+	for s in /run/user/${DUID}/wayland-[0-9]; do [ -S "${s}" ] && wl=$(basename "${s}") && break; done
+	runuser -u "${DUSER}" -- env HOME="${DHOME}" XDG_RUNTIME_DIR="/run/user/${DUID}" \
+		DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${DUID}/bus" \
+		WAYLAND_DISPLAY="${wl}" DISPLAY="${DISPLAY:-:0}" XDG_SESSION_TYPE="${wl:+wayland}" \
+		QT_QPA_PLATFORM=offscreen "$@"
+}
+restart_theme_daemon() {
+	[ -n "${DUSER}" ] && [ -z "${R}" ] || return 0
+	pkill -u "${DUSER}" -f '/usr/bin/cyberdeck-theme --watch' 2>/dev/null || true
+	sleep 1
+	if [ -S "/run/user/${DUID}/bus" ]; then
+		# Apply now, then keep watching the clock (same as at login).
+		as_user env -u QT_QPA_PLATFORM /usr/bin/cyberdeck-theme >/dev/null 2>&1 || true
+		as_user env -u QT_QPA_PLATFORM setsid -f /usr/bin/cyberdeck-theme-daemon >/dev/null 2>&1 < /dev/null || true
+		note "restarted the day/night theme for ${DUSER}"
+	else
+		note "${DUSER} is not logged in to a desktop; the theme applies at the next login"
+	fi
+}
+
+# ---- payload ----------------------------------------------------------------------
+PAY=$(mktemp -d); trap 'rm -rf "${PAY}"' EXIT
+sed -n '/^__CYBERDECK_PAYLOAD__$/,$p' "$0" | sed '1d' | base64 -d | tar -xzf - -C "${PAY}" \
+	|| die "the payload inside this script is damaged (download it again and check the sha256)."
+
+echo "Cyberdeck OS circuit theme test on $(hostname), $(date)"
+echo "Edition: ${PROFILE}   Desktop user: ${DUSER:-none}   Real hardware: UNTESTED"
+[ "${MODE}" = dry ] && echo "DRY RUN: nothing will be changed."
+
+# ==================================================================================
+if [ "${MODE}" = revert ]; then
+	[ -d "${BACKUP}" ] || { echo "Nothing to revert: the circuit theme test was not applied (no ${BACKUP})."; exit 0; }
+	step "Put the previous theme back"
+	if [ -f "${BACKUP}/added" ]; then
+		while read -r rel; do
+			[ -n "${rel}" ] || continue
+			rm -rf -- "${R}${rel}" && note "removed ${rel}"
+		done < "${BACKUP}/added"
+	fi
+	if [ -d "${BACKUP}/files" ]; then
+		( cd "${BACKUP}/files" && find . \( -type f -o -type l \) -print ) | sed 's#^\.##' | while read -r rel; do
+			dest=${R}${rel}
+			# a saved directory (or symlink) is restored as a whole further down
+			case "${rel}" in */contents/splash|*/contents/splash/*|/usr/share/wallpapers/cyberdeck-circuit/*) continue ;; esac
+			mkdir -p "$(dirname "${dest}")"; rm -rf -- "${dest}"
+			cp -a "${BACKUP}/files${rel}" "${dest}" && note "restored ${rel}"
+		done
+		spl=/usr/share/plasma/look-and-feel/org.cyberdeck.desktop/contents/splash
+		if [ -e "${BACKUP}/files${spl}" ] || [ -L "${BACKUP}/files${spl}" ]; then
+			rm -rf -- "${R}${spl}"; cp -a "${BACKUP}/files${spl}" "${R}${spl}" && note "restored ${spl}"
+		fi
+	fi
+	if [ -f "${BACKUP}/user-state" ] && [ -n "${DUSER}" ]; then
+		# shellcheck disable=SC1090
+		. "${BACKUP}/user-state"
+		if [ -n "${OLD_LOCK_IMAGE:-}" ] && [ -f "${R}${DHOME}/.config/kscreenlockerrc" ]; then
+			as_user kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "${OLD_LOCK_IMAGE}" || true
+		fi
+		[ -n "${OLD_SCHEME:-}" ] && as_user env -u QT_QPA_PLATFORM plasma-apply-colorscheme "${OLD_SCHEME}" >/dev/null 2>&1 || true
+		[ -n "${OLD_WALL:-}" ] && [ -f "${OLD_WALL}" ] && as_user env -u QT_QPA_PLATFORM plasma-apply-wallpaperimage "${OLD_WALL}" >/dev/null 2>&1 || true
+		note "${DUSER}: colour scheme ${OLD_SCHEME:-?}, wallpaper and lock screen put back"
+	fi
+	if [ -z "${R}" ]; then
+		command -v update-grub >/dev/null 2>&1 && { update-grub >/dev/null 2>&1 && note "GRUB menu rebuilt" || warn "update-grub reported a problem"; }
+		if dpkg-query -W -f='${Status}' plymouth 2>/dev/null | grep -q 'install ok installed'; then
+			echo "  - rebuilding the boot images (update-initramfs -u -k all); this takes a minute"
+			update-initramfs -u -k all >/dev/null 2>&1 && note "boot images rebuilt" || warn "update-initramfs reported a problem"
+		fi
+	fi
+	restart_theme_daemon
+	rm -rf -- "${BACKUP}"
+	rmdir -- "${R}/var/backups" 2>/dev/null || true
+	step "Done"
+	echo "The previous theme is back. Log out and back in to see the old splash."
+	[ "${WARNED}" = 0 ] || die "finished, but with the warnings above."
+	exit 0
+fi
+
+# ==================================================================================
+[ "${MODE}" = dry ] || mkdir -p "${BACKUP}"
+
+step "Wallpapers and colour schemes"
+put_dir wallpapers/cyberdeck-circuit /usr/share/wallpapers/cyberdeck-circuit
+put color-schemes/CyberdeckOSLight.colors /usr/share/color-schemes/CyberdeckOSLight.colors 0644
+put color-schemes/CyberdeckOSDark.colors /usr/share/color-schemes/CyberdeckOSDark.colors 0644
+note "Cyberdeck Circuit wallpaper (Light + Dark), Cyberdeck OS Light / Dark colour schemes"
+
+step "Day/night theme switcher"
+put bin/cyberdeck-theme /usr/bin/cyberdeck-theme 0755
+
+step "GRUB boot menu"
+GT=/usr/share/grub/themes/cyberdeck
+if [ -d "${R}${GT}" ]; then
+	G0=${CHANGED}; CHANGED=0
+	put grub/theme.txt "${GT}/theme.txt" 0644
+	put grub/background.png "${GT}/background.png" 0644
+	for f in "${PAY}"/grub/menu_*.png "${PAY}"/grub/select_*.png; do put "grub/$(basename "${f}")" "${GT}/$(basename "${f}")" 0644; done
+	for f in grub-16x9.png grub-4x3.png; do
+		[ -f "${R}/usr/share/desktop-base/cyberdeck-theme/grub/${f}" ] && put grub/background.png "/usr/share/desktop-base/cyberdeck-theme/grub/${f}" 0644
+	done
+	GRUB_CHANGED=${CHANGED}; CHANGED=$((G0 | CHANGED))
+	if [ "${MODE}" = dry ]; then
+		[ "${GRUB_CHANGED}" = 1 ] || true; plan "update-grub (if anything changed)"
+	elif [ -z "${R}" ] && { [ "${GRUB_CHANGED}" = 1 ] || [ ! -f "${BACKUP}/grub.done" ]; }; then
+		update-grub >/dev/null 2>&1 || die "update-grub failed. Run: sudo bash $0 --revert"
+		touch "${BACKUP}/grub.done"; note "GRUB menu rebuilt"
+	else
+		note "GRUB theme already circuit"
+	fi
+else
+	note "no Cyberdeck GRUB theme on this machine; skipped"
+fi
+
+step "Boot and shutdown splash (Plymouth)"
+PT=/usr/share/plymouth/themes/cyberdeck
+HAVE_PLY=0
+if [ -n "${R}" ] || dpkg-query -W -f='${Status}' plymouth 2>/dev/null | grep -q 'install ok installed'; then HAVE_PLY=1; fi
+if [ "${HAVE_PLY}" = 0 ] && [ "${INSTALL_PLY}" = 1 ]; then
+	if [ "${MODE}" = dry ]; then plan "apt-get install plymouth"
+	else
+		apt-get update >/dev/null 2>&1; apt-get install -y plymouth >/dev/null 2>&1 || die "apt could not install plymouth"
+		echo "plymouth" >> "${BACKUP}/installed-packages"; HAVE_PLY=1; note "installed Plymouth"
+	fi
+fi
+P0=${CHANGED}; CHANGED=0
+put plymouth/cyberdeck.script "${PT}/cyberdeck.script" 0644
+put plymouth/cyberdeck.plymouth "${PT}/cyberdeck.plymouth" 0644
+put plymouth/background.png "${PT}/background.png" 0644
+put plymouth/logo.png "${PT}/logo.png" 0644
+PLY_CHANGED=${CHANGED}; CHANGED=$((P0 | CHANGED))
+if [ "${HAVE_PLY}" = 0 ]; then
+	note "Plymouth is not installed on this ${PROFILE} system, so there is no boot splash to show."
+	note "The theme files are in place. To see it: sudo bash $0 --install-plymouth"
+elif [ "${MODE}" = dry ]; then
+	plan "make 'cyberdeck' the Plymouth theme and update-initramfs -u -k all (if anything changed)"
+elif [ -z "${R}" ] && { [ "${PLY_CHANGED}" = 1 ] || [ ! -f "${BACKUP}/initramfs.done" ]; }; then
+	if command -v plymouth-set-default-theme >/dev/null 2>&1 && [ "$(plymouth-set-default-theme 2>/dev/null)" != cyberdeck ]; then
+		save_orig /etc/plymouth/plymouthd.conf
+		plymouth-set-default-theme cyberdeck || warn "could not select the cyberdeck Plymouth theme"
+	fi
+	echo "  - rebuilding the boot images (update-initramfs -u -k all); this takes a minute"
+	update-initramfs -u -k all >/dev/null 2>&1 || die "update-initramfs failed. Run: sudo bash $0 --revert"
+	touch "${BACKUP}/initramfs.done"; note "boot splash updated (shutdown uses it right away; boot after a restart)"
+else
+	note "boot splash already circuit"
+fi
+
+step "Login screen (SDDM)"
+DARK=/usr/share/wallpapers/cyberdeck-circuit/contents/images_dark/3840x2160.jpg
+for f in /usr/share/sddm/themes/breeze/theme.conf /usr/share/sddm/themes/breeze/theme.conf.user; do
+	set_ini_line "${f}" background "${DARK}"
+done
+note "login background: Dark circuit"
+
+step "Lock screen"
+set_ini_line /etc/xdg/kscreenlockerrc Image "${DARK}"
+note "lock screen: Dark circuit"
+
+step "Splash after login"
+LNF=/usr/share/plasma/look-and-feel/org.cyberdeck.desktop
+if [ -d "${R}${LNF}" ]; then
+	put_dir splash "${LNF}/contents/splash"
+	busy=/usr/share/plasma/look-and-feel/org.kde.breeze.desktop/contents/splash/images/busywidget.svgz
+	if [ "${MODE}" != dry ] && [ -f "${R}${busy}" ] && [ ! -f "${R}${LNF}/contents/splash/images/busywidget.svgz" ]; then
+		cp "${R}${busy}" "${R}${LNF}/contents/splash/images/busywidget.svgz"
+	fi
+	put look-and-feel-defaults "${LNF}/contents/defaults" 0644
+	note "Cyberdeck splash: Dark circuit + logo"
+else
+	note "no org.cyberdeck.desktop global theme here; skipped"
+fi
+
+step "Apply for ${DUSER:-the desktop user}"
+if [ "${MODE}" = dry ]; then
+	plan "restart cyberdeck-theme for ${DUSER:-nobody}: Light circuit + Cyberdeck OS Light by day, Dark at night"
+elif [ -n "${DUSER}" ]; then
+	if [ ! -f "${BACKUP}/user-state" ]; then
+		old_scheme=$(as_user kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
+		old_lock=$(as_user kreadconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image 2>/dev/null || true)
+		old_wall=$(sed -n 's#^Image=\(file://\)\{0,1\}##p' "${R}${DHOME}/.config/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null | head -n 1)
+		printf 'OLD_SCHEME=%q\nOLD_LOCK_IMAGE=%q\nOLD_WALL=%q\n' "${old_scheme}" "${old_lock}" "${old_wall}" > "${BACKUP}/user-state"
+	fi
+	if [ -f "${R}${DHOME}/.config/kscreenlockerrc" ]; then
+		as_user kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "${DARK}" || true
+	fi
+	restart_theme_daemon
+else
+	note "no desktop user (run with sudo from your desktop); the theme applies at the next login"
+fi
+
+step "Done"
+echo "Circuit theme applied. What to check (UNTESTED on real hardware until you confirm):"
+echo "  - Desktop: Light circuit by day, Dark circuit at night, with matching colours."
+echo "  - Lock screen (Meta+L) and the login screen: Dark circuit."
+echo "  - Log out and in: the splash after login is the Dark circuit with the Cyberdeck logo."
+echo "  - Restart: GRUB menu and boot splash are the Dark circuit."
+echo "Undo: sudo bash $0 --revert"
+[ "${WARNED}" = 0 ] || die "finished, but with the warnings above."
+exit 0
+__CYBERDECK_PAYLOAD__

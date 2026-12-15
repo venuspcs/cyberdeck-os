@@ -1,0 +1,64 @@
+#!/bin/sh
+# Install Ollama (loopback only) the same way the Full image does: the pinned upstream
+# release, checked against a pinned sha256. Used by Artex, AIME and Install Extras on Lite,
+# which does not ship Ollama. Safe to run again. The version and sha256 must match
+# installer/cyberdeck-apply-image (CI checks that).
+set -eu
+ollama_ver=v0.40.19
+ollama_sha=8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f
+
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	grep -q "ollama_ver=${ollama_ver}$" "${root}/installer/cyberdeck-apply-image"
+	grep -q "ollama_sha=${ollama_sha}$" "${root}/installer/cyberdeck-apply-image"
+	grep -q 'OLLAMA_HOST=127.0.0.1:11434' "${root}/branding/image/ollama.service"
+	echo "ollama installer self-test passed"
+	exit 0
+fi
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Run this as root (pkexec or sudo)." >&2
+	exit 1
+fi
+export DEBIAN_FRONTEND=noninteractive
+
+if [ ! -x /usr/bin/ollama ]; then
+	command -v zstd >/dev/null 2>&1 || apt-get install -y zstd
+	tarball=$(mktemp)
+	trap 'rm -f "${tarball}"' EXIT
+	curl -fsSL -o "${tarball}" "https://github.com/ollama/ollama/releases/download/${ollama_ver}/ollama-linux-amd64.tar.zst"
+	echo "${ollama_sha}  ${tarball}" | sha256sum -c -
+	rm -rf /usr/lib/ollama
+	zstd -d < "${tarball}" | tar -xf - -C /usr
+	if [ ! -x /usr/bin/ollama ]; then
+		echo "Ollama did not install /usr/bin/ollama." >&2
+		exit 1
+	fi
+fi
+if ! id ollama >/dev/null 2>&1; then
+	useradd -r -s /bin/false -U -m -d /usr/share/ollama ollama
+fi
+for g in render video; do
+	getent group "${g}" >/dev/null 2>&1 && usermod -a -G "${g}" ollama || true
+done
+install -d -o ollama -g ollama /usr/share/ollama
+if [ ! -f /etc/systemd/system/ollama.service ]; then
+	cat > /etc/systemd/system/ollama.service <<'UNIT'
+[Unit]
+Description=Ollama (localhost only)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ollama serve
+User=ollama
+Group=ollama
+Restart=always
+RestartSec=3
+Environment="OLLAMA_HOST=127.0.0.1:11434"
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+fi
+systemctl daemon-reload
+systemctl enable --now ollama.service
+echo "Ollama ${ollama_ver} is installed and running on 127.0.0.1:11434."

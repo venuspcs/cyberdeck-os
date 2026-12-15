@@ -9,8 +9,8 @@ check() {
 		fail=1
 	fi
 }
-check "$ROOT/branding/image/os-release" "Cyberdeck OS Release Candidate 1"
-check "$ROOT/branding/image/issue" "Cyberdeck OS Release Candidate 1"
+check "$ROOT/branding/image/os-release" "Cyberdeck OS Version 1.0"
+check "$ROOT/branding/image/issue" "Cyberdeck OS Version 1.0"
 check "$ROOT/branding/image/plymouth/cyberdeck.script" "SetDisplayPasswordFunction"
 if grep -q 'password cyberdeck' "$ROOT/branding/image/issue" "$ROOT/branding/image/issue.net" "$ROOT/branding/image/motd"; then
 	echo "installed banner still mentions the live password" >&2
@@ -53,7 +53,7 @@ check "$ROOT/branding/image/mimeapps.list" "image/jpeg=org.kde.gwenview.desktop"
 check "$ROOT/branding/image/mimeapps.list" "audio/mpeg=vlc.desktop"
 check "$ROOT/branding/image/mimeapps.list" "video/mp4=vlc.desktop"
 check "$ROOT/branding/image/mimeapps.list" "application/zip=org.kde.ark.desktop"
-check "$ROOT/branding/image/mimeapps.list" "x-scheme-handler/https=brave-browser.desktop"
+check "$ROOT/branding/image/mimeapps.list" "x-scheme-handler/https=google-chrome.desktop;brave-browser.desktop"
 check "$ROOT/packages/amd64/ci.list.chroot" "kwin-x11"
 check "$ROOT/packages/amd64/ci.list.chroot" "firmware-amd-graphics"
 check "$ROOT/packages/amd64/ci.list.chroot" "intel-media-va-driver"

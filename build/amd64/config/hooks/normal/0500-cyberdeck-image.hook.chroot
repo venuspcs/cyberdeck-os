@@ -3,6 +3,16 @@
 set -eu
 
 export DEBIAN_FRONTEND=noninteractive
+# Download helper: retries on network resets, removes partial files.
+# shellcheck source=/dev/null
+if [ -r /usr/lib/cyberdeck/net-retry.sh ]; then
+	. /usr/lib/cyberdeck/net-retry.sh
+fi
+if ! command -v cyberdeck_fetch >/dev/null 2>&1; then
+	# Helper missing (older image): one plain try, as before.
+	cyberdeck_fetch() { curl -fsSL -o "$2" "$1"; }
+	cyberdeck_retry_cmd() { "$@"; }
+fi
 
 if [ -d /etc/calamares/branding/debian ]; then
 	mkdir -p /etc/calamares/branding/cyberdeck
@@ -25,6 +35,7 @@ systemctl enable cyberdeck-lan-firewall.service 2>/dev/null || true
 systemctl enable ufw.service 2>/dev/null || true
 systemctl enable cyberdeck-autoinstall.service 2>/dev/null || true
 systemctl enable cyberdeck-nvidia.service 2>/dev/null || true
+systemctl enable cyberdeck-hwcheck.service 2>/dev/null || true
 systemctl enable cyberdeck-live-ready.service 2>/dev/null || true
 
 profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)
@@ -37,14 +48,23 @@ if [ "${profile}" != lite ] && command -v flatpak >/dev/null 2>&1; then
 	flatpak remote-add --if-not-exists --system flathub \
 		https://dl.flathub.org/repo/flathub.flatpakrepo
 	if [ "${profile}" = full ]; then
-		flatpak install -y --noninteractive --system flathub org.jellyfin.JellyfinDesktop
+		_n=0
+		until flatpak install -y --noninteractive --system flathub org.jellyfin.JellyfinDesktop; do
+			_n=$((_n + 1))
+			if [ "${_n}" -ge 5 ]; then
+				echo "Jellyfin Desktop Flatpak: install failed ${_n} times." >&2
+				exit 1
+			fi
+			echo "Jellyfin Desktop Flatpak: install failed (try ${_n} of 5). Waiting 10s and trying again..." >&2
+			sleep 10
+		done
 	fi
 fi
 
 if [ "${profile}" = lite ]; then
 	mkdir -p /etc/apt/keyrings
-	curl -fsSL -o /etc/apt/keyrings/brave-browser-archive-keyring.gpg \
-		https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+	cyberdeck_fetch https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+		/etc/apt/keyrings/brave-browser-archive-keyring.gpg
 	printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main' \
 		> /etc/apt/sources.list.d/brave-browser-release.list
 	apt-get update
@@ -59,6 +79,10 @@ path-exclude=/usr/share/groff/*
 EOF
 	find /usr/share/doc -mindepth 1 -maxdepth 1 ! -name copyright -exec rm -rf {} + 2>/dev/null || true
 	rm -rf /usr/share/man/* /usr/share/info/*
+	# dpkg path-exclude keeps man pages out but does not keep the directories out of
+	# update-alternatives' way. Without man1, openjdk's postinst fails on
+	# java.1.gz.dpkg-tmp and leaves dpkg broken for every later install.
+	for n in 1 2 3 4 5 6 7 8; do mkdir -p "/usr/share/man/man${n}"; done
 	printf '%s\n' 'en_US.UTF-8 UTF-8' > /etc/locale.gen
 	locale-gen
 	apt-get clean
@@ -75,7 +99,17 @@ if [ "${profile}" != lite ] && [ ! -x /usr/bin/grub-btrfsd ]; then
 	apt-get update
 	apt-get install -y --no-install-recommends git make ca-certificates
 	rm -rf /tmp/grub-btrfs
-	git clone --depth 1 https://github.com/Antynea/grub-btrfs.git /tmp/grub-btrfs
+	_n=0
+	until git clone --depth 1 https://github.com/Antynea/grub-btrfs.git /tmp/grub-btrfs; do
+		_n=$((_n + 1))
+		rm -rf /tmp/grub-btrfs
+		if [ "${_n}" -ge 5 ]; then
+			echo "grub-btrfs: git clone failed ${_n} times." >&2
+			exit 1
+		fi
+		echo "grub-btrfs: git clone failed (try ${_n} of 5). Waiting 10s and trying again..." >&2
+		sleep 10
+	done
 	make -C /tmp/grub-btrfs install
 	rm -rf /tmp/grub-btrfs
 fi
@@ -88,6 +122,9 @@ else
 fi
 
 rm -f /etc/cyberdeck/kernel.txt /etc/cyberdeck/uname.txt
+
+# Every profile: the man directories must exist (Full keeps man pages, Lite does not).
+for n in 1 2 3 4 5 6 7 8; do mkdir -p "/usr/share/man/man${n}"; done
 
 # Third-party license file. A single list of every installed package and
 # its copyright file, for the legal pass. Informational only.

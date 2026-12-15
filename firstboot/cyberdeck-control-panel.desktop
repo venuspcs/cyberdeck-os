@@ -1,8 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Cyberdeck Control Panel
-Comment=Not ready yet. Project Nomad Setup is the installer.
+GenericName=Settings
+Comment=Display, network, sound, power, updates, Install Extras, Artex, AIME, Nomad, backups and the manual in one place
 Exec=/usr/bin/cyberdeck-control-panel
-Terminal=true
-Categories=System;
-NoDisplay=true
+Icon=preferences-system
+Terminal=false
+Categories=Settings;System;
+Keywords=settings;control panel;display;network;sound;power;updates;backup;

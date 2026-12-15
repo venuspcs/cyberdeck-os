@@ -4,7 +4,9 @@
 set -eu
 ack=/var/lib/cyberdeck/artex-ack
 warning='For Testing Purposes Only - use only on your own hardware and network'
-bind_addr=127.0.0.1:8787
+# The compose file maps "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787", so this is the host IP only.
+# (RC1.1 wrote 127.0.0.1:8787 and docker compose failed with 'invalid IP address'.)
+bind_addr=127.0.0.1
 llm_url=http://127.0.0.1:11434/v1
 
 write_env() {
@@ -15,7 +17,7 @@ write_env() {
 	bind=$2
 	llm=$3
 	case "${bind}" in
-		127.0.0.1:8787) ;;
+		127.0.0.1) ;;
 		*)
 			echo "Refusing to bind Artex on ${bind}." >&2
 			return 1
@@ -41,7 +43,7 @@ EOF
 
 if [ "${1:-}" = "--self-test" ]; then
 	grep -q 'For Testing Purposes Only' "$0"
-	grep -q '127.0.0.1:8787' "$0"
+	grep -q '^bind_addr=127.0.0.1$' "$0"
 	grep -q '127.0.0.1:11434' "$0"
 	grep -q 'AGPL' "$0"
 	grep -q 'No AIME privileges' "$0"
@@ -53,24 +55,28 @@ if [ "${1:-}" = "--self-test" ]; then
 	pgpass=test-pg
 	token=test-token
 	dest=/opt/artex
-	write_env "${tmp}/env" "127.0.0.1:8787" "http://127.0.0.1:11434/v1"
+	write_env "${tmp}/env" "127.0.0.1" "http://127.0.0.1:11434/v1"
 	if [ "${dest}" != /opt/artex ]; then
 		echo "write_env changed dest to ${dest}" >&2
 		exit 1
 	fi
-	grep -q 'ARTEX_BIND_ADDR=127.0.0.1:8787' "${tmp}/env"
+	grep -qx 'ARTEX_BIND_ADDR=127.0.0.1' "${tmp}/env"
+	if grep -q 'ARTEX_BIND_ADDR=127.0.0.1:8787' "${tmp}/env"; then
+		echo "write_env wrote host:port into ARTEX_BIND_ADDR" >&2
+		exit 1
+	fi
 	# The install path writes ${dest}/.env and then chmod's that file.
 	# A clobbered dest turns the chmod into /opt/artex/.env/.env.
 	dest="${tmp}/opt/artex"
 	mkdir -p "${dest}"
-	write_env "${dest}/.env" "127.0.0.1:8787" "http://127.0.0.1:11434/v1"
+	write_env "${dest}/.env" "127.0.0.1" "http://127.0.0.1:11434/v1"
 	chmod 600 "${dest}/.env"
 	test -f "${dest}/.env"
 	if [ -e "${dest}/.env/.env" ]; then
 		echo "write_env wrote an extra .env under the env file" >&2
 		exit 1
 	fi
-	if write_env "${tmp}/bad" "0.0.0.0:8787" "http://127.0.0.1:11434/v1"; then
+	if write_env "${tmp}/bad" "0.0.0.0" "http://127.0.0.1:11434/v1"; then
 		echo "artex accepted a public bind" >&2
 		exit 1
 	fi
@@ -90,17 +96,32 @@ if [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
-# Lite has neither git nor a container engine. Add git and podman when missing.
+# Runtime dependencies, the same on Lite and Full. Lite ships no Docker, and rootless Podman
+# does not work on it (no uidmap), so Docker Engine + the compose plugin come from Docker's
+# own repo (docker.sources is in every image). Ollama is Artex's model server.
 need=""
 command -v git >/dev/null 2>&1 || need="${need} git"
-if ! { command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; } \
-	&& ! { command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; }; then
-	need="${need} podman podman-compose"
+# docker-buildx-plugin is needed too: without it the classic builder fails on
+# "FROM --platform=$BUILDPLATFORM" with "invalid OS component".
+if ! { command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && docker buildx version >/dev/null 2>&1; }; then
+	need="${need} docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin"
 fi
 if [ -n "${need}" ]; then
-	apt-get update
+	apt-get update || echo "apt-get update reported errors; continuing"
 	# shellcheck disable=SC2086
 	apt-get install -y ${need}
+fi
+systemctl enable --now docker.service
+if ! docker info >/dev/null 2>&1; then
+	echo "The Docker service did not start. Artex needs it. See: systemctl status docker" >&2
+	exit 1
+fi
+if [ ! -x /usr/bin/ollama ] || ! systemctl is-active --quiet ollama.service; then
+	if [ -x /usr/sbin/cyberdeck-ollama-install ]; then
+		/usr/sbin/cyberdeck-ollama-install
+	else
+		systemctl enable --now ollama.service
+	fi
 fi
 
 retry_net() {
@@ -118,6 +139,7 @@ retry_net() {
 
 mkdir -p /var/lib/cyberdeck
 printf '%s\n' acknowledged > "${ack}"
+rm -f /var/lib/cyberdeck/artex-built
 dest=/opt/artex
 rm -rf "${dest}"
 retry_net timeout 300 git clone --depth 1 https://github.com/BaaRai/ARTEX.git "${dest}"
@@ -133,63 +155,12 @@ pgpass=$(openssl rand -hex 24)
 token=$(openssl rand -hex 24)
 write_env "${dest}/.env" "${bind_addr}" "${llm_url}"
 chmod 600 "${dest}/.env"
-cat > /usr/lib/systemd/system/cyberdeck-artex.service <<EOF
-[Unit]
-Description=Artex local testing service
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-WorkingDirectory=/opt/artex
-ExecStart=/usr/sbin/cyberdeck-artex-start
-ExecStop=/usr/sbin/cyberdeck-artex-start --stop
-
-[Install]
-WantedBy=multi-user.target
-EOF
-cat > /usr/sbin/cyberdeck-artex-start <<EOF
-#!/bin/sh
-set -eu
-warning='${warning}'
-echo "\${warning}"
-if [ "\${1:-}" = --stop ]; then
-	if command -v podman >/dev/null 2>&1; then
-		podman compose -f /opt/artex/docker-compose.yml down || true
-	elif command -v docker >/dev/null 2>&1; then
-		docker compose -f /opt/artex/docker-compose.yml down || true
-	fi
-	exit 0
-fi
-if ! grep -q '^ARTEX_BIND_ADDR=127.0.0.1:8787$' /opt/artex/.env; then
-	echo "Artex is not bound to 127.0.0.1:8787." >&2
-	exit 1
-fi
-if ! grep -q '^ARTEX_LLM_BASE_URL=http://127.0.0.1:11434' /opt/artex/.env; then
-	echo "Artex is not pointed at local Ollama." >&2
-	exit 1
-fi
-cd /opt/artex
-if command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
-	podman compose -f docker-compose.yml up -d
-elif command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-	docker compose -f docker-compose.yml up -d
-else
-	echo "podman compose or docker compose is required. Artex was not started." >&2
-	exit 1
-fi
-if ss -ltn | awk '{ print \$4 }' | grep -q '0.0.0.0:8787\|\\[::\\]:8787'; then
-	echo "Artex published 8787 beyond loopback. Stopping it." >&2
-	if command -v podman >/dev/null 2>&1; then
-		podman compose -f docker-compose.yml down || true
-	else
-		docker compose -f docker-compose.yml down || true
-	fi
-	exit 1
-fi
-EOF
-chmod 755 /usr/sbin/cyberdeck-artex-start
+# The unit and the start script are shipped as ordinary files (the upgrade repairs them from
+# the same sources). Copies next to this script are used when the image does not have them.
+here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+[ -x /usr/sbin/cyberdeck-artex-start ] || install -m 0755 "${here}/cyberdeck-artex-start" /usr/sbin/cyberdeck-artex-start
+[ -f /usr/lib/systemd/system/cyberdeck-artex.service ] || install -D -m 0644 "${here}/cyberdeck-artex.service" /usr/lib/systemd/system/cyberdeck-artex.service
+systemctl daemon-reload
 cat > /usr/bin/cyberdeck-artex-open <<EOF
 #!/bin/sh
 set -eu
@@ -220,5 +191,13 @@ if [ -x /usr/sbin/cyberdeck-nomad-icons ]; then
 fi
 echo "No AIME privileges were granted."
 echo "Bind Artex to ${bind_addr} and point its model at ${llm_url}."
+# Build the images now, so the first start is fast and a build problem shows up here.
+cd "${dest}"
+echo "Building the Artex images (this takes a few minutes the first time)..."
+if docker compose -f docker-compose.yml build; then
+	: > /var/lib/cyberdeck/artex-built
+else
+	echo "The Artex image build failed. It will be retried on the first start." >&2
+fi
 systemctl enable cyberdeck-artex.service
-systemctl start cyberdeck-artex.service
+systemctl start --no-block cyberdeck-artex.service

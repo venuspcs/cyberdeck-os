@@ -1,0 +1,36 @@
+#!/bin/sh
+# RC2: NVIDIA Container Toolkit on Full with an NVIDIA GPU, so Docker apps (Project Nomad,
+# Artex) can use the GPU. Pinned NVIDIA signing key (fingerprint below). Safe to run again.
+# Exit 0 and do nothing when there is no NVIDIA GPU or no Docker.
+set -eu
+FPR=C95B321B61E88C1809C4F759DDCAE044F796ECB0
+KEY_SRC=${CYBERDECK_NVCT_KEY:-/usr/share/cyberdeck/nvidia-container-toolkit-keyring.gpg}
+
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	got=$(gpg --show-keys --with-colons "${root}/branding/image/nvidia-container-toolkit-keyring.gpg" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')
+	[ "${got}" = "${FPR}" ] || { echo "NVIDIA container toolkit key fingerprint is ${got}, want ${FPR}" >&2; exit 1; }
+	echo "nvidia-container-toolkit self-test passed"
+	exit 0
+fi
+[ "$(id -u)" -eq 0 ] || { echo "Run as root." >&2; exit 1; }
+if ! lspci -nn 2>/dev/null | grep -Ei 'VGA|3D controller|Display controller' | grep -qi nvidia; then
+	echo "No NVIDIA GPU: the NVIDIA Container Toolkit is not needed."
+	exit 0
+fi
+got=$(gpg --show-keys --with-colons "${KEY_SRC}" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')
+[ "${got}" = "${FPR}" ] || { echo "NVIDIA key fingerprint mismatch; not adding the repository." >&2; exit 1; }
+install -D -m 0644 "${KEY_SRC}" /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+cat > /etc/apt/sources.list.d/nvidia-container-toolkit.sources <<'SRC'
+Types: deb
+URIs: https://nvidia.github.io/libnvidia-container/stable/deb/amd64
+Suites: /
+Signed-By: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+SRC
+apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/nvidia-container-toolkit.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 || apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y nvidia-container-toolkit
+if command -v docker >/dev/null 2>&1; then
+	nvidia-ctk runtime configure --runtime=docker
+	systemctl restart docker.service || true
+fi
+echo "NVIDIA Container Toolkit is installed. Docker can use the GPU (--gpus all)."

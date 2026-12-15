@@ -1,6 +1,11 @@
 [KDE]
 LookAndFeelPackage=org.cyberdeck.desktop
 
+[General]
+# Older KDE browser key; Plasma 6 uses the mimeapps.list defaults first. If Chrome is not
+# installed yet, KDE skips this and uses the mimeapps.list fallback (Brave).
+BrowserApplication=google-chrome.desktop
+
 [Sounds]
 Enable=true
 Theme=oxygen

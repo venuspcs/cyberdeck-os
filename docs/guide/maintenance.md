@@ -1,6 +1,6 @@
 # Maintaining the OS and Nomad
 
-**Status: written for Beta 3.2.**
+**Status: written for Version 1.0.**
 
 ## Wi-Fi
 

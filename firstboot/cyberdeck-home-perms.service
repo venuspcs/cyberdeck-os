@@ -1,0 +1,11 @@
+[Unit]
+Description=Cyberdeck OS: keep home folders owned by their user
+After=local-fs.target home.mount
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/cyberdeck-home-perms
+
+[Install]
+WantedBy=multi-user.target

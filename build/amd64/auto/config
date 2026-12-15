@@ -17,6 +17,12 @@ case "${PROFILE}" in
 		exit 1
 		;;
 esac
+# ISO volume label (32 characters at most): one per edition, so a stick shows which one it is.
+case "${PROFILE}" in
+	lite) ISO_VOLUME="CYBERDECK_OS_1_0_LITE" ;;
+	full) ISO_VOLUME="CYBERDECK_OS_1_0_FULL" ;;
+	*) ISO_VOLUME="CYBERDECK_OS_1_0_CI" ;;
+esac
 
 mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/etc/cyberdeck \
@@ -60,7 +66,7 @@ mkdir -p config/package-lists \
 	config/hooks/normal
 
 printf '%s\n' "${PROFILE}" > config/includes.chroot_after_packages/etc/cyberdeck/profile
-git -C "${ROOT}" rev-parse --short HEAD > config/includes.chroot_after_packages/etc/cyberdeck/commit
+{ git -C "${ROOT}" rev-parse --short HEAD 2>/dev/null || cat "${ROOT}/COMMIT-ID" 2>/dev/null || echo unknown; } > config/includes.chroot_after_packages/etc/cyberdeck/commit
 
 # Firmware, signed boot, and old GPU drivers. Every AMD64 profile.
 cp "${ROOT}/packages/amd64/boot.list.chroot" config/package-lists/boot.list.chroot
@@ -98,6 +104,13 @@ else
 	rm -f config/package-lists/full.list.chroot config/package-lists/alpha3.list.chroot
 fi
 
+# Meshtastic's Debian repository, as files in EVERY image (Lite too). Full enables the source at
+# build time (above); on Lite, Install Extras copies it into place when meshtasticd is picked.
+mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
+gpg --dearmor < "${ROOT}/installer/meshtastic-obs.key" \
+	> config/includes.chroot_after_packages/usr/share/cyberdeck/meshtastic-archive-keyring.gpg
+cp "${ROOT}/installer/meshtastic.sources" config/includes.chroot_after_packages/usr/share/cyberdeck/meshtastic.sources
+
 # Installer, first-boot, and image overlays. Source of truth is the repo
 # directories; this copy is what live-build puts in the squashfs.
 cp "${ROOT}/installer/cyberdeck-autoinstall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-autoinstall
@@ -125,10 +138,14 @@ install -m 0755 "${ROOT}/firstboot/cyberdeck-plasma-session" config/includes.chr
 install -m 0755 "${ROOT}/firstboot/cyberdeck-wayland-session" config/includes.chroot_after_packages/usr/bin/cyberdeck-wayland-session
 install -m 0755 "${ROOT}/installer/cyberdeck-session-fallback" config/includes.chroot_after_packages/usr/sbin/cyberdeck-session-fallback
 install -m 0755 "${ROOT}/installer/cyberdeck-kernel-boot-clean" config/includes.chroot_after_packages/usr/sbin/cyberdeck-kernel-boot-clean
+install -m 0755 "${ROOT}/installer/cyberdeck-hwcheck" config/includes.chroot_after_packages/usr/sbin/cyberdeck-hwcheck
+install -m 0644 "${ROOT}/branding/image/cyberdeck-hwcheck.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-hwcheck.service
+install -D -m 0644 "${ROOT}/installer/nvidia-kernel-policy" config/includes.chroot_after_packages/usr/share/cyberdeck/nvidia-kernel-policy
 install -m 0755 "${ROOT}/installer/cyberdeck-freshclam" config/includes.chroot_after_packages/usr/sbin/cyberdeck-freshclam
 install -m 0755 "${ROOT}/firstboot/cyberdeck-display-refresh" config/includes.chroot_after_packages/usr/bin/cyberdeck-display-refresh
 cp "${ROOT}/firstboot/cyberdeck-display-refresh.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-display-refresh.desktop
 cp "${ROOT}/firstboot/cyberdeck-apt-source.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/apt-source.sh
+install -m 0644 "${ROOT}/firstboot/cyberdeck-net-retry.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/net-retry.sh
 mkdir -p config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d \
 	config/includes.chroot_after_packages/etc/systemd/system/clamav-freshclam.service.d \
 	config/includes.chroot_after_packages/etc/udev/rules.d
@@ -140,7 +157,7 @@ cp "${ROOT}/branding/image/udev/80-cyberdeck-meshtastic.rules" \
 	config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
 cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
-cp "${ROOT}/firstboot/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
+cp "${ROOT}/control-panel/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
 cp "${ROOT}/firstboot/cyberdeck-zram" config/includes.chroot_after_packages/usr/bin/cyberdeck-zram
 cp "${ROOT}/firstboot/cyberdeck-zram.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-zram.desktop
 install -m 0755 "${ROOT}/firstboot/cyberdeck-zram-apply" config/includes.chroot_after_packages/usr/libexec/cyberdeck/zram-apply
@@ -204,6 +221,7 @@ for gtkv in gtk-3.0 gtk-4.0; do
 done
 cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-icons
 cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
+install -D -m 0644 "${ROOT}/firstboot/cyberdeck-secureboot-sign.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-secureboot-sign.desktop
 cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
 cp "${ROOT}/firstboot/cyberdeck-extras-gui" config/includes.chroot_after_packages/usr/bin/cyberdeck-extras-gui
 # Install Extras and its installer both read the catalog from here.
@@ -211,6 +229,16 @@ mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
 install -m 0644 "${ROOT}/branding/image/extras-catalog.txt" config/includes.chroot_after_packages/usr/share/cyberdeck/extras-catalog.txt
 install -m 0755 "${ROOT}/firstboot/cyberdeck-extras-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-extras-install
 install -m 0644 "${ROOT}/firstboot/cyberdeck-catalog.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/cyberdeck-catalog.sh
+install -m 0644 "${ROOT}/firstboot/cyberdeck-apt-repair.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/apt-repair.sh
+install -D -m 0644 /dev/stdin config/includes.chroot_after_packages/etc/apt/apt.conf.d/90cyberdeck-lock-timeout <<'APTCONF'
+DPkg::Lock::Timeout "600";
+APTCONF
+# Retry downloads when the network drops (connection reset, timeout).
+install -D -m 0644 /dev/stdin config/includes.chroot_after_packages/etc/apt/apt.conf.d/90cyberdeck-retries <<'APTCONF'
+Acquire::Retries "5";
+Acquire::http::Timeout "60";
+Acquire::https::Timeout "60";
+APTCONF
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nvidia-flatpak-gl" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nvidia-flatpak-gl
 install -m 0755 "${ROOT}/firstboot/cyberdeck-lutris-launchers" config/includes.chroot_after_packages/usr/bin/cyberdeck-lutris-launchers
 install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-launchers.desktop" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-windows-launchers.desktop
@@ -221,6 +249,9 @@ install -m 0755 "${ROOT}/firstboot/cyberdeck-image-mount" config/includes.chroot
 install -m 0644 "${ROOT}/branding/image/99cyberdeck-nvidia-flatpak" config/includes.chroot_after_packages/etc/apt/apt.conf.d/99cyberdeck-nvidia-flatpak
 cp "${ROOT}/branding/image/org.cyberdeck.extras.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.extras.policy
 cp "${ROOT}/firstboot/cyberdeck-artex-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-install
+install -m 0755 "${ROOT}/firstboot/cyberdeck-artex-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-artex-start
+install -D -m 0644 "${ROOT}/firstboot/cyberdeck-artex.service" config/includes.chroot_after_packages/usr/lib/systemd/system/cyberdeck-artex.service
+install -m 0755 "${ROOT}/firstboot/cyberdeck-ollama-install" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ollama-install
 cp "${ROOT}/firstboot/cyberdeck-ai-tools" config/includes.chroot_after_packages/usr/sbin/cyberdeck-ai-tools
 cp "${ROOT}/branding/image/org.cyberdeck.secureboot.policy" config/includes.chroot_after_packages/usr/share/polkit-1/actions/org.cyberdeck.secureboot.policy
 mkdir -p config/includes.chroot_after_packages/etc/systemd/system/vboxdrv.service.d
@@ -256,18 +287,12 @@ cp "${ROOT}/firstboot/cyberdeck-autorotate.desktop" config/includes.chroot_after
 cp "${ROOT}/firstboot/cyberdeck-touch-input" config/includes.chroot_after_packages/usr/bin/cyberdeck-touch-input
 cp "${ROOT}/firstboot/cyberdeck-touch-input.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-touch-input.desktop
 cp "${ROOT}/firstboot/cyberdeck-lock-auth" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lock-auth
-cp "${ROOT}/firstboot/cyberdeck-installer-extras" config/includes.chroot_after_packages/usr/bin/cyberdeck-installer-extras
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nomad-stop" config/includes.chroot_after_packages/usr/libexec/cyberdeck/cyberdeck-nomad-stop
 cp "${ROOT}/firstboot/9990-cyberdeck-groups" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-groups
 # Calamares searches "local" (the settings.conf directory) and
 # /usr/lib/calamares/modules. /etc/calamares/modules is not searched,
 # and a module left there makes the installer fail at startup.
-mkdir -p config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras
-cp "${ROOT}/installer/calamares/modules/cyberdeckextras/module.desc" \
-	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/module.desc
-cp "${ROOT}/installer/calamares/modules/cyberdeckextras/main.py" \
-	config/includes.chroot_after_packages/usr/lib/calamares/modules/cyberdeckextras/main.py
-sh "${ROOT}/scripts/check-calamares-extras-path.sh" config/includes.chroot_after_packages
+sh "${ROOT}/scripts/check-calamares-no-extras.sh" config/includes.chroot_after_packages
 sh "${ROOT}/scripts/check-calamares-instances.sh" config/includes.chroot_after_packages
 debdir=$(mktemp -d)
 sh "${ROOT}/packages/cyberdeck-archive-keyring/build-deb.sh" "${debdir}"
@@ -317,6 +342,50 @@ cp "${ROOT}/firstboot/cyberdeck-multiwan.service" config/includes.chroot_after_p
 cp "${ROOT}/firstboot/cyberdeck-multiwan.timer" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.timer
 ln -sfn ../cyberdeck-multiwan.timer config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants/cyberdeck-multiwan.timer
 cp "${ROOT}/firstboot/cyberdeck-theme.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-theme.desktop
+# Version 1.0 additions.
+I=config/includes.chroot_after_packages
+mkdir -p "${I}/usr/lib/cyberdeck" "${I}/usr/bin" "${I}/usr/sbin" "${I}/etc/xdg/autostart" \
+	"${I}/usr/share/kio/servicemenus" "${I}/usr/share/applications" "${I}/usr/share/cyberdeck" \
+	"${I}/etc/systemd/system/multi-user.target.wants" "${I}/usr/local/share/desktop-directories" \
+	"${I}/etc/xdg/menus/applications-merged"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-extras-recipes.sh" "${I}/usr/lib/cyberdeck/extras-recipes.sh"
+for f in cyberdeck-open-web cyberdeck-seeker cyberdeck-esphome-dashboard cyberdeck-convert-mp4 cyberdeck-steam-notice; do
+	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/bin/${f}"
+done
+for f in cyberdeck-home-perms cyberdeck-nvidia-container-toolkit cyberdeck-nomad-autoinstall cyberdeck-menu-refresh; do
+	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/sbin/${f}"
+done
+install -m 0644 "${ROOT}/firstboot/cyberdeck-home-perms.service" "${I}/etc/systemd/system/cyberdeck-home-perms.service"
+ln -sfn ../cyberdeck-home-perms.service "${I}/etc/systemd/system/multi-user.target.wants/cyberdeck-home-perms.service"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-ollama-bridge.socket" "${I}/etc/systemd/system/cyberdeck-ollama-bridge.socket"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-ollama-bridge.service" "${I}/etc/systemd/system/cyberdeck-ollama-bridge.service"
+install -m 0644 "${ROOT}/branding/image/nvidia-container-toolkit-keyring.gpg" "${I}/usr/share/cyberdeck/nvidia-container-toolkit-keyring.gpg"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-steam-notice.desktop" "${I}/etc/xdg/autostart/cyberdeck-steam-notice.desktop"
+install -m 0644 "${ROOT}/branding/image/servicemenus/cyberdeck-convert-to-mp4.desktop" "${I}/usr/share/kio/servicemenus/cyberdeck-convert-to-mp4.desktop"
+install -m 0644 "${ROOT}/control-panel/cyberdeck_ui.py" "${I}/usr/lib/cyberdeck/cyberdeck_ui.py"
+install -m 0755 "${ROOT}/control-panel/cyberdeck-windows-picker" "${I}/usr/bin/cyberdeck-windows-picker"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-picker.desktop" "${I}/usr/share/applications/cyberdeck-windows-picker.desktop"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-windows-picker-autostart.desktop" "${I}/etc/xdg/autostart/cyberdeck-windows-picker-autostart.desktop"
+install -m 0644 "${ROOT}/branding/image/menu/kf5-education.directory" "${I}/usr/local/share/desktop-directories/kf5-education.directory"
+install -m 0644 "${ROOT}/branding/image/menu/cyberdeck-navigate.menu" "${I}/etc/xdg/menus/applications-merged/cyberdeck-navigate.menu"
+# 2.1 item 1: night-vision mode (toggle, tray icon, Meta+Shift+N, red colour scheme).
+mkdir -p "${I}/usr/share/color-schemes" "${I}/usr/share/kglobalaccel"
+install -m 0755 "${ROOT}/firstboot/cyberdeck-nightvision" "${I}/usr/bin/cyberdeck-nightvision"
+# 2.1: Waydroid helper, SDRplay setup (upstream SDRplay API + SoapySDRPlay3) and SDRplay menu entry.
+install -m 0755 "${ROOT}/firstboot/cyberdeck-waydroid" "${I}/usr/bin/cyberdeck-waydroid"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-waydroid.desktop" "${I}/usr/share/applications/cyberdeck-waydroid.desktop"
+install -D -m 0644 "${ROOT}/branding/image/cyberdeck-binder.conf" "${I}/etc/modules-load.d/cyberdeck-binder.conf"
+install -D -m 0644 "${ROOT}/branding/image/cyberdeck-binder-options.conf" "${I}/etc/modprobe.d/cyberdeck-binder.conf"
+install -m 0755 "${ROOT}/firstboot/cyberdeck-sdrplay-setup" "${I}/usr/sbin/cyberdeck-sdrplay-setup"
+install -m 0755 "${ROOT}/firstboot/cyberdeck-sdrplay" "${I}/usr/bin/cyberdeck-sdrplay"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-sdrplay.desktop" "${I}/usr/share/applications/cyberdeck-sdrplay.desktop"
+install -m 0755 "${ROOT}/control-panel/cyberdeck-nightvision-tray" "${I}/usr/bin/cyberdeck-nightvision-tray"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/share/applications/cyberdeck-nightvision.desktop"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision.desktop" "${I}/usr/share/kglobalaccel/cyberdeck-nightvision.desktop"
+install -m 0644 "${ROOT}/firstboot/cyberdeck-nightvision-tray.desktop" "${I}/etc/xdg/autostart/cyberdeck-nightvision-tray.desktop"
+install -m 0644 "${ROOT}/branding/image/color-schemes/CyberdeckNightVision.colors" "${I}/usr/share/color-schemes/CyberdeckNightVision.colors"
+install -m 0644 "${ROOT}/branding/image/color-schemes/CyberdeckOSLight.colors" "${I}/usr/share/color-schemes/CyberdeckOSLight.colors"
+install -m 0644 "${ROOT}/branding/image/color-schemes/CyberdeckOSDark.colors" "${I}/usr/share/color-schemes/CyberdeckOSDark.colors"
 chmod 755 config/includes.chroot_after_packages/usr/sbin/* \
 	config/includes.chroot_after_packages/usr/bin/* \
 	config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm \
@@ -371,7 +440,7 @@ lb config noauto \
 	--iso-application "Cyberdeck OS" \
 	--iso-preparer "Cyberdeck OS live-build" \
 	--iso-publisher "Cyberdeck OS maintainers" \
-	--iso-volume "CYBERDECKOS" \
+	--iso-volume "${ISO_VOLUME}" \
 	--image-name "cyberdeck-os-amd64" \
 	--bootappend-live "boot=live components username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
 	--bootappend-live-failsafe "boot=live components memtest noapic noapm nodma nomce nosplash nomodeset username=cyberdeck hostname=cyberdeck console=tty0 console=ttyS0,115200" \
@@ -380,6 +449,12 @@ lb config noauto \
 mkdir -p config/bootloaders/grub-pc/live-theme
 cp "${ROOT}/branding/grub-theme.txt" config/bootloaders/grub-pc/live-theme/theme.txt
 cp "${ROOT}/branding/splash.svg" config/bootloaders/splash.svg
+# Circuit theme: the live boot menu background is the Dark circuit picture. includes.binary runs
+# before the binary_bootloader_splash stage, which renders splash.svg only when no splash.png is
+# there yet, so this splash.png is kept. BIOS GRUB and isolinux use it; Secure Boot EFI keeps its text menu.
+mkdir -p config/includes.binary/boot/grub config/includes.binary/isolinux
+install -m 0644 "${ROOT}/branding/circuit/splash-live-1024x768.png" config/includes.binary/boot/grub/splash.png
+install -m 0644 "${ROOT}/branding/circuit/splash-live-1024x768.png" config/includes.binary/isolinux/splash.png
 # 1024x768 and a 15 second menu, on the live ISO.
 if [ -f config/bootloaders/grub-pc/config.cfg ]; then
 	sed -i \
