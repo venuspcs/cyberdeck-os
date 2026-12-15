@@ -1,35 +1,35 @@
-# AIME Roadmap: 1.0.5 - 1.1.0
+# AIME Roadmap
 
-Each release fixes bugs found in the prior version before adding new features.
+AIME is free, offline AI for your own computers: chat, coding, a Library, linked computers, maps, images, bots and a Team, all on your own hardware with no account and no cloud.
 
-## 1.0.5 - Test only
-Not a public release. It stays test-only and is not tagged or published.
-- Fix bugs and issues found in 1.0.4, including the three failing tests (GPU memory check on AMD, GUI tab count and orb timer, privileged-package symlink check).
-- Security pass: API token and session handling, jobs API, and application file-access scope.
-- Remove any private data from the repository.
-- Model Database: discover and download user-selected models from the Ollama library and Hugging Face (GGUF), filtered by what fits each machine; one-click pull with confirm, cached for offline use.
+Where things stand: **AIME 3.0.0 is released** (14 December 2026), as a Flatpak for x86_64 and ARM64 on Linux. Get it from the [aime-v3.0.0 release](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0). What it does is in the [changelog](CHANGELOG.md) and the [overview](OVERVIEW.md).
 
-## 1.0.6 - First public release
-- Fix the 1.0.5 test notes: Local AI layout, batch download with a size confirm, hide models that do not fit, live install progress, uninstall for tools and models, memory and jobs kept across upgrades, Home model returns to Auto, Eyes and Hands activation, larger settings sections, and the load-balancing wording.
-- User-definable custom themes, with the Jarvis theme still built in.
-- Install instructions, a bug-reporting path, and draft release notes for this first public release.
+AIME is built in public, so anyone can pitch in. If you want to help, open an issue or a pull request. It is free, and it stays free. If it is useful to you, you can support it at [github.com/sponsors/venuspcs](https://github.com/sponsors/venuspcs).
 
-## 1.0.7 - Build from a reference, and in-app updates
-- Fixes from the 1.0.6 test: Local AI sections resize vertically and keep their heights, model search runs again when the query or filters change, category and fit filters match the rows, the license line stays on one line, saved memory is used in every chat, and times use this computer's time zone.
-- Stronger coding: rebuild an application or website from a reference, screenshot, or spec.
-- About tab Update: Check now, and a schedule (Manual, Daily, Weekly, Monthly, or Never) that stays across upgrades. A Cyberdeck OS Flatpak remote is used when it is present. Otherwise GitHub Releases. Download only after confirm. Check the sha256 or the Flatpak signature. Install for this user. Keep the previous bundle. Say so when there is no connection.
+## Now: AIME 3.x
 
-## 1.0.8 - Hardware interface and Right to Repair
-- Interface with GPIO, serial (COM), and USB devices for debugging, analysis, and hardware-level code.
-- Hardware access is an opt-in permission the user enables; the app never requires root on its own host.
-- Right to Repair: when testing or repairing a connected device the user owns, AIME may use whatever access that device needs, including root on that connected device, so the owner can fix, debug, or repurpose their own hardware. Scope is limited to the connected target the user names.
+Small updates on top of 3.0.0, with each one tested before it ships.
 
-## 1.0.9 - Security testing
-- Opt-in penetration-testing module, off by default.
-- Runs only against targets the user has listed as their own.
-- Prompts before each scan or action, and logs everything.
-- Never requires root on its own host.
+- Keep every part of AIME working well on x86_64 and ARM64, including Raspberry Pi.
+- Better model picking, so AIME suggests what fits your computer.
+- Polish for the Library, linked computers, maps, images, bots and Team.
+- The same design everywhere: an About page that opens first, a Donate section, and a Donate button that is always in the bottom right corner.
 
-## 1.1.0 - Stable
-- Fix all remaining bugs and security issues.
-- Full independent-style security audit gates the Stable release.
+## Next: AIME for Windows (January 2027)
+
+Right after Cyberdeck OS 2.0, AIME comes to Windows. From then on, every release goes out for Linux and Windows together, on both x86-64 and ARM64.
+
+## Cyberdeck OS 2.0
+
+AIME 3.0 is built into the Cyberdeck OS Live images (with root, so it can help repair a computer that won't boot). On installed Full systems it comes pre-installed, and on Lite it is offered in Install Extras. The full plan is in the [Cyberdeck OS roadmap](../../docs/ROADMAP.md).
+
+## Later: AIME 4.0 (an idea, not started)
+
+- A portable app store. On Windows it searches for, downloads and runs PortableApps programs. On Linux it does the same for AppImages. They run without installing or admin rights, and stay available offline once downloaded.
+- Only trusted sources, checksums checked where they are published, and a question before the first run of anything new.
+- Chromebook and Google Book support. AIME would run inside the Linux environment those machines include, with small models by default for low-memory machines. This needs a real device test first.
+- Linux, Windows and Google Book OS as release targets, with install steps for all three on the repo pages and the blog.
+
+## Earlier releases
+
+AIME 1.0 through 2.0.3 shipped between 29 November and 12 December 2026. Every release is on the [releases page](https://github.com/venuspcs/cyberdeck-os/releases), and the changelog lists what each one added.
