@@ -150,7 +150,7 @@ These figures are estimates. RC1 testing will confirm them.
 
 **Minimum (all features work, a bit slower):** a 64-bit 4-core Intel or AMD CPU from about 2015 or newer; 8 GB RAM; a 128 GB SSD, not counting the offline library; a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer); UEFI firmware.
 
-**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4â€“6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot. The public image's disk encryption is a passphrase. TPM unlock is later.
+**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4–6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot. The public image's disk encryption is a passphrase. TPM unlock is later.
 
 **Offline library (Project Nomad):** a separate drive of 1 TB or larger. 4 TB is a comfortable size.
 
@@ -242,3 +242,4 @@ Issue templates:
 
 - Code, build configuration, and scripts: GNU General Public License v3. See [LICENSE](LICENSE).
 - Project documentation, including this README, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, the Markdown under `.github/`, and [docs/](docs/README.md): Creative Commons Attribution 4.0 International. See [LICENSE-docs](LICENSE-docs).
+
