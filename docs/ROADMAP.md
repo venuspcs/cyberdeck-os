@@ -1,6 +1,6 @@
 # Roadmap
 
-Cyberdeck OS is in public beta on AMD64. The product requirements are in [SPEC.md](SPEC.md). What the early full ISO did under QEMU is in [build/amd64/README.md](../build/amd64/README.md). AIME's versions and plans are in [packages/aime/OVERVIEW.md](../packages/aime/OVERVIEW.md).
+Cyberdeck OS Version 1.0 is out for AMD64 (Full and Lite), built on Debian. Version 2.0 is next. The product requirements are in [SPEC.md](SPEC.md). What the early full ISO did under QEMU is in [build/amd64/README.md](../build/amd64/README.md). AIME's versions and plans are in [packages/aime/OVERVIEW.md](../packages/aime/OVERVIEW.md).
 
 A plain-language overview of Cyberdeck OS is in [OVERVIEW.md](OVERVIEW.md).
 
@@ -18,8 +18,8 @@ The checklists under the milestones are the original planning list. Those boxes 
 - [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5.
 - [x] **Version 1.0**, [v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0). Latest download. 8 December 2026, Full and Lite. No codename.
 - [ ] ~~**Version 1.1**~~ **Folded into Version 2.0** (decided 12 December 2026). There is no separate 1.1 release. Its unshipped items are listed under [Cyberdeck OS Version 2](#cyberdeck-os-version-2).
-- [ ] **Version 1.5 (Private).** When the Version 2.0 build starts, it is built first as "1.5 Private" so it can be tested before the full Version 2.0 public release. Not started. On hold until the [gate](#the-gate) is met.
-- [ ] **Version 2.0.** The full public release, after "1.5 Private" has been tested. Not started. On hold until the [gate](#the-gate) is met.
+- [ ] **Version 1.5 (Private).** When the Version 2.0 build starts, it is built first as "1.5 Private" so it can be tested before the full Version 2.0 public release. Not started. On hold until the [gate](#the-gate) is met. The plan is to build it the weekend after CyberShield and CyberNAS are published.
+- [ ] **Version 2.0.** The full public release, after "1.5 Private" has been tested. It ships with WINE preinstalled, so a Windows .exe opens with a double-click. Not started. On hold until the [gate](#the-gate) is met.
 
 ## Milestone 0 — Planning baseline
 
@@ -209,6 +209,16 @@ _Added 12 December 2026, updated 12 December 2026 with the decisions on the revi
 
 **Build order.** When the Version 2.0 build starts, it is built first as **"1.5 Private"**, so it can be tested before the full **Version 2.0** public release.
 
+### Where the three gate projects stand
+
+Updated 15 December 2026.
+
+- **AIME 3.0.** Released 14 December 2026 as [aime-v3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0). The gate for AIME is met. Its roadmap is in [packages/aime/ROADMAP.md](../packages/aime/ROADMAP.md).
+- **CyberShield.** In progress. Test builds are planned for 15 December and the first public release for 16 December 2026. Repo: [venuspcs/cybershield](https://github.com/venuspcs/cybershield).
+- **CyberNAS.** In progress. Tests are planned for 17 December and the first public release for 18 December 2026. Repo: [venuspcs/cybernas](https://github.com/venuspcs/cybernas).
+
+Those dates are plans, not promises. If a project needs more testing, it waits.
+
 ### The gate
 
 **No work goes into Cyberdeck OS builds until all three of these are ready: AIME 3.0, CyberNAS Version 1 (or higher), and CyberShield Version 1.0 (or higher).** Until then, both ISOs wait, and the feature list stays as written here.
@@ -272,6 +282,10 @@ These are not decided yet.
 - nginx (from the "server and security services" bundle). Still **review**, except the copy that serves the Project Nomad login gate, which goes with Project Nomad.
 - The cyberdeck-nas skeleton package. Still **review**. It may be replaced by CyberNAS.
 
+### After Version 2.0: Windows too
+
+From January 2027 the apps get Windows versions, starting with AIME, CyberShield and CyberNAS. From then on, every app with a window releases for Linux and Windows together, on both x86-64 and ARM64.
+
 ### Carried over from Version 1.1
 
 Version 1.1 is folded into Version 2.0. These planned 1.1 items move into the Version 2 list, minus anything listed above as leaving or moving.
@@ -295,7 +309,7 @@ Version 1.1 is folded into Version 2.0. These planned 1.1 items move into the Ve
 - Rename "I came from Windows" to "Configure Cyberdeck OS Style", with Windows 10, Windows 11, Mac OS and Linux layouts, matching look-alike menus, and a "Don't show this again" checkbox.
 - Pods (Podman container GUI), pre-installed, with podman and the user podman socket.
 - Enroll (fingerprint enrollment GUI), only when a fingerprint reader is detected.
-- A Windows installer (.exe/.msi) handler that suggests Linux alternatives.
+- WINE preinstalled, so Windows .exe files open with a double-click. The handler also suggests a Linux alternative when there is a good one.
 - A browser chooser at first run.
 - A Cyberdeck first-run Tour.
 - An official one-click upgrade path, with a snapshot first.
