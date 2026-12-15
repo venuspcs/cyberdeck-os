@@ -6,14 +6,17 @@ The system is a Debian 13 live and installable OS. Its job is to run Project Nom
 
 A plain-language overview of the project, the public downloads, tested hardware, and what comes next is in [docs/OVERVIEW.md](docs/OVERVIEW.md).
 
-**Status: Release Candidate 2 (`v0.7.0-rc2`, Homestead) is the current public pre-release.** It is a Full and a Lite image for AMD64. It has been built and checked in CI; real hardware is UNTESTED. The published pre-release is [Release Candidate 2, v0.7.0-rc2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2). [Release Candidate 1.2, v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) stays available as the previous pre-release. Older betas stay up as earlier images.
+**Status: Cyberdeck OS 1.0 is out.** [Version 1.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0) (`v1.0.0`, 8 December 2026) is the latest download, a Full and a Lite image for AMD64. [Release Candidate 1.2 (Homestead)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) (`v0.7.0-rc1.2`) stays available as the previous release candidate. [Beta 3.2, v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2), [Beta 3 (Scythe), v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), Beta 1 (Plow) and Alpha 3 (Hatchet) stay up as earlier images.
 
-**Next: Version 1.0.** Version 1.0 is a private build that is still being tested on real hardware. It is not published yet. Everything on the installed system says Version 1.0: Full and Lite, Chrome as the default browser (Brave stays installed), and the circuit theme. The sections below describe the releases that are already public.
+## Version 1.0
 
-## Release Candidate 2
+[Version 1.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0) was published 8 December 2026. It has no codename. Full is about 7.8 GB joined, in four parts (`Cyberdeck-OS-1.0-full.iso.part-aa` through `part-ad`). Lite is about 2.7 GB joined, in two parts (`part-aa` and `part-ab`). The release page also has `SHA256SUMS`. Both ISOs were built on the maintainer's machine. Full is installed and running on the maintainer's desktop (RTX 3060 Ti); other hardware is untested.
 
-[Release Candidate 2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2) adds the Cyberdeck OS Control Panel, an "I came from Windows" picker, Convert to MP4 in Dolphin, Java 25, Okular, Cheese, ffmpeg, LibreOffice and VS Code in both editions, 31 new Install Extras apps (including a new Radio category and Navigate), Project Nomad auto-install with one shared Ollama, and the NVIDIA Container Toolkit on Full. Details: [docs/releases/rc2.md](docs/releases/rc2.md) and [CHANGELOG.md](CHANGELOG.md). RC1.2 machines upgrade in place with `rc2-inplace.sh` ([docs/releases/rc2-upgrade](docs/releases/rc2-upgrade/README.md)). Do not treat boot, the installer, graphics, NVIDIA, touch, sound, radios or Waydroid as confirmed on real hardware.
+The Lite ISO adds `pulseaudio-utils` and `libcanberra-pulse` so AIME's voice and the KDE sound test work. Full does not have them yet; on Full run `sudo apt install pulseaudio-utils libcanberra-pulse` if AIME's voice is silent.
 
+### Release Candidate 1.2 (Homestead), previous release candidate
+
+[Release Candidate 1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) is the previous release candidate, published 6 December 2026. Full is about 7.2 GB joined, in four parts (`part-aa` through `part-ad`). Lite is about 2.1 GB joined, in two parts (`part-aa` and `part-ab`). The release page also has `SHA256SUMS` and the RC1.1 to RC1.2 in-place upgrade script. CI built both images and booted them in QEMU (BIOS, UEFI, and Secure Boot). The fixes in the release notes were applied by hand on two real machines; the packaged ISOs were smoke-tested in a VM.
 
 ## Beta 3.2
 
@@ -23,7 +26,7 @@ A plain-language overview of the project, the public downloads, tested hardware,
 
 [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) is published as a pre-release with a Full and a Lite ISO. It has been tested in QEMU only. Do not treat boot, touch, graphics, sound, rotation, or shutdown as confirmed on real hardware. Hardware test reports are welcome on [GitHub issues](https://github.com/venuspcs/cyberdeck-os/issues). The image summary and checklist are in [docs/BETA3.1.md](docs/BETA3.1.md).
 
-AIME is a separate app. Version 1.0.8 is the current public release. The previous public release is 1.0.7.
+AIME is a separate app. The current public release is [3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0). AIME 3.0 is offline AI for your own Linux computers: chat and coding jobs on local models, a Library with full ZIM browsing, offline maps, local images, bots and Team, and linked machines on x86_64 and ARM64.
 
 What changed from Beta 3:
 
@@ -59,30 +62,30 @@ What is in the branch, including items that shipped in Beta 3.1:
 - **Secure Boot module signing.** `cyberdeck-secureboot-sign` (menu name: Set up VirtualBox for Secure Boot) signs VirtualBox and NVIDIA DKMS modules with a machine-local Machine Owner Key. The next reboot still enrolls that key on the blue MokManager screen.
 - **Artex (optional).** Install Extras lists it under Security. It is not part of the base image. It binds to loopback and refuses any model URL that is not local Ollama on port 11434. The installer prints: "For Testing Purposes Only - use only on your own hardware and network".
 
-The published download is **Beta 3.2**, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). [Beta 3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) stays available as the previous pre-release. [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) stays available as the previous stable beta. Earlier images: [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) and [Alpha 3 (Hatchet)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3).
+**Version 1.0** is the latest download, [v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0). [Release Candidate 1.2 (Homestead)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) stays available as the previous release candidate. Earlier images: [Beta 3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2), [Beta 3 (Scythe)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3), [Beta 1 (Plow)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1) and [Alpha 3 (Hatchet)](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3).
 
 ## Install
 
-Download the parts for the image you want from [Release Candidate 2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc2): every `cyberdeck-os-amd64-lite.hybrid.iso.part-*` or `cyberdeck-os-amd64-full.hybrid.iso.part-*` file, plus `SHA256SUMS`. Join and verify steps are in [docs/releases/rc2.md](docs/releases/rc2.md).
+Download the parts for the image you want from [Version 1.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0): `Cyberdeck-OS-1.0-lite.iso.part-aa` and `part-ab` (about 2.7 GB joined) or `Cyberdeck-OS-1.0-full.iso.part-aa` to `part-ad` (about 7.8 GB joined), plus `SHA256SUMS`.
 
 Linux, in the folder that contains the parts (Lite shown; use `full` for the other image):
 
 ```sh
-cat cyberdeck-os-amd64-lite.hybrid.iso.part-* > cyberdeck-os-amd64-lite.hybrid.iso
+cat Cyberdeck-OS-1.0-lite.iso.part-* > Cyberdeck-OS-1.0-lite.iso
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-`--ignore-missing` is there because `SHA256SUMS` lists both images. Lite is a single part, so `cat` still works. Every line should say `OK`. Do not write a USB if a line says `FAILED`.
+`--ignore-missing` is there because `SHA256SUMS` lists both images. Every line should say `OK`. Do not write a USB if a line says `FAILED`.
 
-Windows PowerShell, in that same folder. Lite is one part, so copy it to the ISO name. For Full, join `part-aa` through `part-ad` with `copy /b`.
+Windows PowerShell, in that same folder. Lite is two parts. For Full, join `part-aa` through `part-ad` the same way.
 
 ```powershell
-Copy-Item .\cyberdeck-os-amd64-lite.hybrid.iso.part-aa .\cyberdeck-os-amd64-lite.hybrid.iso
-Get-FileHash -Algorithm SHA256 .\cyberdeck-os-amd64-lite.hybrid.iso
+cmd /c copy /b Cyberdeck-OS-1.0-lite.iso.part-aa+Cyberdeck-OS-1.0-lite.iso.part-ab Cyberdeck-OS-1.0-lite.iso
+Get-FileHash -Algorithm SHA256 .\Cyberdeck-OS-1.0-lite.iso
 Get-Content .\SHA256SUMS
 ```
 
-PowerShell prints the hash in uppercase. `SHA256SUMS` uses lowercase. They are the same value. The Lite ISO hash is `6fac7f9e8c053fe10af5ac19e5c532cf08ec921574d14732487e927abab89a26`. The Full ISO hash is `c5f93c57a5febcc4f4b75bc46147f263927cb5f61b56c6145f4c0d9146fd93aa`.
+PowerShell prints the hash in uppercase. `SHA256SUMS` uses lowercase. They are the same value. The Lite ISO hash is `a25b022d92dd502048276f1450da048e74bbb948b1a5a979a22819ae14e7390f`. The Full ISO hash is `f7d9accd8b8d9cfa2d3764729ebe24ba18a61fbcb2bb85e698438beefddf06c0`.
 
 1. Write the joined ISO to a USB. Use 16 GB or larger for Full, and 4 GB or larger for Lite. This erases the USB. Use balenaEtcher, Rufus in DD Image mode, or `dd`. If the stick is already a Ventoy disk, copy the ISO onto it.
 2. Boot the USB in UEFI or legacy BIOS. Secure Boot can stay on. On the ASUS Vivobook S16, if the USB will not start, temporarily turn off the other boot entries or use the F8/Esc menu. On that test machine those entries come back after install.
@@ -110,7 +113,7 @@ Nomad on this computer stays open at http://127.0.0.1:8080. From another compute
 
 ## AIME
 
-AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 1.0.7](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v1.0.7) (`aime-v1.0.7`). It is a Flatpak. It uses Ollama on the same computer, and it does not run as root. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
+AIME is the offline AI agent. It ships from this repository on its own `aime-v*` releases, separate from the OS ISO. The latest published release is [AIME 3.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0) (`aime-v3.0.0`). AIME 3.0 is offline AI for your own Linux computers: chat and coding jobs on local models, a Library with full ZIM browsing, offline maps, local images, bots and Team, and linked machines on x86_64 and ARM64. Download `AIME-3.0.0-x86_64.flatpak` or `AIME-3.0.0-aarch64.flatpak` plus `SHA256SUMS` from that release. It is a Flatpak. It uses Ollama on the same computer, and it does not run as root. The desktop shortcut on Cyberdeck OS opens that download page. AIME is not installed by the ISO.
 
 The Beta 3 full-image work can bundle a Flatpak built from the `aime-1.0.6` branch. That version has no published `aime-v*` tag.
 
@@ -134,7 +137,7 @@ The Beta 3 full-image work can bundle a Flatpak built from the `aime-1.0.6` bran
 - A Field Dashboard on the desktop, built as a KDE Plasma widget. Tiles can be added, removed, rearranged, and resized, with settings per tile: internal battery, multiple Bluetooth batteries, multiple Bluetooth solar charge controllers, drive space, Nomad status, Meshtastic node count, and GPS time. New BLE batteries and controllers are added as drivers.
 - Offline OpenStreetMap maps, with tiles stored on `/library`.
 - Custom boot splash, wallpaper, and logo. Daybreak and Nightwatch wallpapers are in the tree.
-- Release codenames taken from homestead tools. Version 1.0 is Axe.
+- Release codenames taken from homestead tools for the Alpha, Beta and Release Candidate builds. Version 1.0 has no codename.
 - A How-To under [docs/guide/](docs/guide/README.md), written for the Beta 1 image, and an offline manual shipped with that image. PDF, Kiwix ZIM, and ODT exports of the full guide are still the spec's offline set.
 
 ## System requirements
@@ -147,7 +150,7 @@ These figures are estimates. RC1 testing will confirm them.
 
 **Minimum (all features work, a bit slower):** a 64-bit 4-core Intel or AMD CPU from about 2015 or newer; 8 GB RAM; a 128 GB SSD, not counting the offline library; a Vulkan-capable GPU (Intel HD 500 or newer, AMD GCN or newer, NVIDIA GTX 900 or newer); UEFI firmware.
 
-**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4–6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot. The public image's disk encryption is a passphrase. TPM unlock is later.
+**Recommended (smooth with Ask Cyberdeck AI, gaming, and Android):** a 6- to 8-core Ryzen 5000 or Intel 11th gen or newer; 16 GB RAM (the offline AI wants about 4â€“6 GB free); a 256 GB NVMe SSD; recent AMD or Intel graphics, or an NVIDIA RTX; TPM 2.0 and Secure Boot. The public image's disk encryption is a passphrase. TPM unlock is later.
 
 **Offline library (Project Nomad):** a separate drive of 1 TB or larger. 4 TB is a comfortable size.
 
@@ -159,7 +162,7 @@ Apple Silicon is outside this project.
 
 | Hardware | Architecture | Session | Image | Status |
 | --- | --- | --- | --- | --- |
-| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO (Full and Lite) | Current pre-release: Beta 3.2, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2), built and checked in CI only, not tested on real hardware. Previous pre-release: Beta 3.1, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). Previous stable beta: Beta 3 (Scythe), [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) |
+| PCs and laptops | AMD64 | KDE Plasma (Wayland) | Live and installer ISO (Full and Lite) | Version 1.0, [v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0). Previous release candidate: Release Candidate 1.2 (Homestead), [v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). Earlier pre-releases: Beta 3.2, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2), and Beta 3 (Scythe), [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) |
 | Generic UEFI laptops, desktops, and boards | ARM64 | KDE Plasma (Wayland) | One generic UEFI image | On hold |
 | PinePhone Pro | ARM64 | Plasma Mobile | Per-device image | On hold |
 | Librem 5 | ARM64 | Plasma Mobile | Per-device image | On hold |
@@ -190,8 +193,10 @@ Reports use the columns in [docs/HARDWARE.md](docs/HARDWARE.md). Add a row by op
 3. **Beta 2 (Harrow)** was an in-place test upgrade. It has no public ISO.
 4. **Beta 3 (Scythe)** is published as the previous stable beta [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3) (3 December 2026). It has booted on real hardware (see the table above).
 5. **Beta 3.1** is published as the pre-release [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1) (5 December 2026). It has been tested in virtual machines only and is untested on real hardware.
-6. **Beta 3.2** is published as the pre-release [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2) (5 December 2026). It has been built and checked in CI only and is untested on real hardware.
-7. After Beta 3.2, [docs/ROADMAP.md](docs/ROADMAP.md) still calls for a generic ARM64 UEFI image (on hold, planned for RC1), then the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2), then the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
+6. **Beta 3.2** is published as the previous pre-release [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2) (5 December 2026). It has been built and checked in CI only and is untested on real hardware.
+7. **Release Candidate 1.2 (Homestead)** is the previous release candidate, [v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2) (6 December 2026).
+8. **Version 1.0** is published, [v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0) (8 December 2026). It has no codename.
+9. After that, [docs/ROADMAP.md](docs/ROADMAP.md) still calls for a generic ARM64 UEFI image (on hold), then the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2), then the other two handhelds and the Raspberry Pi 5.
 
 Finished images are published on GitHub Releases with SHA256 checksums. Files larger than 2 GB are split, and the plan is still to mirror those on SourceForge. Numbered releases take a homestead-tool codename.
 
@@ -237,4 +242,3 @@ Issue templates:
 
 - Code, build configuration, and scripts: GNU General Public License v3. See [LICENSE](LICENSE).
 - Project documentation, including this README, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, the Markdown under `.github/`, and [docs/](docs/README.md): Creative Commons Attribution 4.0 International. See [LICENSE-docs](LICENSE-docs).
-

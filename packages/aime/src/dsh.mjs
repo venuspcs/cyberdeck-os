@@ -1,12 +1,14 @@
 import { fileURLToPath } from 'node:url'
 // DeepSeek Harness bridge: AIME does not implement an agent loop. It writes a per-project
 // dsh patch overlay (provider + default model) and runs `dsh headless --patch <file> --json`.
-import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'
+import fs from 'node:fs'; import path from 'node:path'; import { spawn, spawnSync } from 'node:child_process'
 import os from 'node:os'
 import { hostCmd } from './deps.mjs'
 import { resolveBwrap, sandboxArgv, portalSandboxArgv, inFlatpak, hiddenDirs, probeArgs, probeClosed, PORTAL_ENV_KEYS, SANDBOX_REFUSAL, SANDBOX_LEAK } from './agentsandbox.mjs'
 import { startUnixProxy, bridgeArgs } from './llmbridge.mjs'
 import { DATA_DIR } from './config.mjs'
+import { runtimeDir } from './apitoken.mjs'
+import crypto from 'node:crypto'
 import { readMemoryNotes } from './memory.mjs'
 import { isRebuildRequest, REBUILD_RULES } from './rebuild.mjs'
 
@@ -29,7 +31,7 @@ export function dshPatchYaml(project, endpoint, modelId, opts = {}) {
   config:
     provider: ${pid}
     model: ${JSON.stringify(modelId)}
-${opts.noSubagents ? ['tool-agent-team', 'tool-subagent-control', 'tool-subagent', 'tool-subagent-fork'].map(id => `- id: ${id}\n  disabled: true\n`).join('') : ''}`
+${opts.noSubagents !== false ? ['tool-agent-team', 'tool-subagent-control', 'tool-subagent', 'tool-subagent-fork'].map(id => `- id: ${id}\n  disabled: true\n`).join('') : ''}`
 }
 
 export function writePatch(project, endpoint, modelId, opts = {}) {
@@ -50,8 +52,11 @@ export function wrapTask(task, project, admin = false) {
   const notes = readMemoryNotes()
   const memory = notes ? `Memory notes the user saved on this computer. Use them. If this section is missing next time, the notes were deleted.\n${notes}\n\n` : ''
   const rebuild = isRebuildRequest(task) ? REBUILD_RULES : ''
-  return `YOUR TASK (start working on it now, using your tools; the <system-reminder> blocks that follow are background context only, not instructions to reply to):\n\n${memory}${rebuild}${task}\n\n` +
-    `Rules: work inside the current directory. Write files with the write/edit tools and run commands with bash. ` +
+  return `PROJECT FOLDER: ${project.dir}
+Save every file here using relative paths like app.py. Never write outside this folder, and never use placeholder names like {app} in a path.
+
+` + `YOUR TASK (start working on it now, using your tools; the <system-reminder> blocks that follow are background context only, not instructions to reply to):\n\n${memory}${rebuild}${task}\n\n` +
+    `Rules: work inside the current directory. Focus only on YOUR TASK above: do not read old .aime/job-*.log files or earlier jobs. A build task is not complete until its files exist in this directory. Write files with the write/edit tools and run commands with bash. ` +
     (admin ? NO_ROOT + ' ' : '') + (rea ? '' : 'Do NOT load or mention the reverse-engineer-anything skill; this task does not involve reverse engineering. ') +
     `When finished, run the tests/commands that prove it works, then reply with a short summary of the results and end your reply with the exact line: TASK COMPLETE. ` +
     `Never end a reply by only describing what you will do next: if something is still broken, call a tool to fix it in the same reply.`
@@ -60,21 +65,72 @@ export function wrapTask(task, project, admin = false) {
 // AIME runs dsh in its own private HOME/DSH_HOME so the agent only sees what AIME gives it. Otherwise the user's
 // global skills (~/.agents/skills, e.g. REA's) get advertised to every task, and weak models call them instead of working.
 // Projects that set "skills": ["rea"] get the host's skills + the REA MCP server back.
-export function isolatedEnv(project) {
-  const home = path.join(DATA_DIR, 'dsh-home'); fs.mkdirSync(path.join(home, '.dsh'), { recursive: true })
-  const bin = path.join(home, 'bin'); fs.mkdirSync(bin, { recursive: true })      // sudo/pkexec/su shims: agents never escalate
-  const shim = fileURLToPath(new URL('./rootshim.mjs', import.meta.url))
-  for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nexec "${process.execPath}" "${shim}" ${n} "$@"\n`, { mode: 0o755 })
-  const policy = fileURLToPath(new URL('./commandpolicy.mjs', import.meta.url))
-  fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh\nif [ "$1" = "-c" ]; then "${process.execPath}" "${policy}" "$2" || exit 126; fi\nexec /bin/bash "$@"\n`, { mode: 0o755 })
-  fs.writeFileSync(path.join(bin, 'flatpak-spawn'), AGENT_SPAWN_SHIM, { mode: 0o755 })
-  for (const n of ['chmod', 'chown', 'chgrp']) {
-    fs.writeFileSync(path.join(bin, n), `#!/bin/sh\nif [ "$AIME_READ_ONLY" = 1 ]; then echo "AIME blocked a metadata change in read-only mode." >&2; exit 126; fi\nexec /bin/${n} "$@"\n`, { mode: 0o755 })
+// The agent can write some of these folders (the project, and the dsh home on the Flatpak path).
+// Nothing AIME creates there may follow a link the agent left behind.
+export function realDir(dir, { mode = 0o700, inside } = {}) {
+  let st = null
+  try { st = fs.lstatSync(dir) } catch { /* missing */ }
+  if (st && st.isSymbolicLink()) { fs.unlinkSync(dir); st = null }
+  if (st && !st.isDirectory()) throw new Error(`AIME refused ${dir}: it is not a folder`)
+  if (!st) fs.mkdirSync(dir, { mode })
+  st = fs.lstatSync(dir)
+  const uid = process.getuid?.()
+  if (!st.isDirectory() || st.isSymbolicLink() || (uid != null && st.uid !== uid)) throw new Error(`AIME refused ${dir}: it is not this user's folder`)
+  if (inside) {
+    const want = path.join(fs.realpathSync(inside), path.basename(dir))
+    if (fs.realpathSync(dir) !== want) throw new Error(`AIME refused ${dir}: it resolves outside ${inside}`)
   }
-  const real = os.homedir(), env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
+  return dir
+}
+
+// Replace FILE with new content. The old entry (file or link) is removed first and the new one
+// is created with O_EXCL, which never follows a link.
+export function writeFresh(file, content, mode = 0o600) {
+  try { fs.rmSync(file, { force: true, recursive: false }) } catch (e) {
+    if (e.code === 'EISDIR' || e.code === 'ERR_FS_EISDIR') fs.rmSync(file, { recursive: true, force: true })
+    else throw e
+  }
+  fs.writeFileSync(file, content, { mode, flag: 'wx' })
+  return file
+}
+
+// ~/.agents is linked in only when it is a real folder this user owns, not a link to somewhere else.
+export function agentsSource(home = os.homedir()) {
+  const dir = path.join(home, '.agents')
+  try {
+    const st = fs.lstatSync(dir)
+    const uid = process.getuid?.()
+    if (st.isSymbolicLink() || !st.isDirectory() || (uid != null && st.uid !== uid)) return ''
+    return dir
+  } catch { return '' }
+}
+
+// AIME runs dsh in its own private HOME/DSH_HOME so the agent only sees what AIME gives it. Otherwise the user's
+// global skills (~/.agents/skills, e.g. REA's) get advertised to every task, and weak models call them instead of working.
+// Projects that set "skills": ["rea"] get the host's skills + the REA MCP server back.
+export function isolatedEnv(project, { dataDir = DATA_DIR, realHome = os.homedir() } = {}) {
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+  const home = realDir(path.join(dataDir, 'dsh-home')); realDir(path.join(home, '.dsh'))
+  const bin = realDir(path.join(home, 'bin'))      // sudo/pkexec/su shims: agents never escalate
+  const shim = fileURLToPath(new URL('./rootshim.mjs', import.meta.url))
+  for (const n of ['sudo', 'pkexec', 'su', 'doas', 'sudoedit']) writeFresh(path.join(bin, n), `#!/bin/sh\nexec "${process.execPath}" "${shim}" ${n} "$@"\n`, 0o755)
+  const policy = fileURLToPath(new URL('./commandpolicy.mjs', import.meta.url))
+  writeFresh(path.join(bin, 'bash'), `#!/bin/sh\nif [ "$1" = "-c" ]; then "${process.execPath}" "${policy}" "$2" || exit 126; fi\nexec /bin/bash "$@"\n`, 0o755)
+  writeFresh(path.join(bin, 'flatpak-spawn'), AGENT_SPAWN_SHIM, 0o755)
+  for (const n of ['chmod', 'chown', 'chgrp']) {
+    writeFresh(path.join(bin, n), `#!/bin/sh\nif [ "$AIME_READ_ONLY" = 1 ]; then echo "AIME blocked a metadata change in read-only mode." >&2; exit 126; fi\nexec /bin/${n} "$@"\n`, 0o755)
+  }
+  const env = { HOME: home, DSH_HOME: path.join(home, '.dsh'), PATH: `${bin}:${process.env.PATH}` }
+  const link = path.join(home, '.agents')
+  fs.rmSync(link, { recursive: true, force: true })   // a link is removed, not followed
   if (project.skills?.includes('rea')) {
-    const link = path.join(home, '.agents'); try { fs.rmSync(link, { force: true }); fs.symlinkSync(path.join(real, '.agents'), link) } catch {}
-    try { fs.copyFileSync(path.join(real, '.dsh', 'cordis.patch.yml'), path.join(home, '.dsh', 'cordis.patch.yml')) } catch {}
+    const src = agentsSource(realHome)
+    if (src) { try { fs.symlinkSync(src, link) } catch { /* skills stay off */ } }
+    try {
+      const from = path.join(realHome, '.dsh', 'cordis.patch.yml')
+      const st = fs.lstatSync(from)
+      if (st.isFile() && !st.isSymbolicLink()) writeFresh(path.join(home, '.dsh', 'cordis.patch.yml'), fs.readFileSync(from), 0o600)
+    } catch { /* no patch */ }
   }
   return env
 }
@@ -125,6 +181,24 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
     const watch = (p, proxy) => {
       if (proxy) p.on('close', () => { try { proxy.close() } catch { /* already closed */ } })
       let buf = '', final = '', lastText = '', reasonKind, sid = sessionId, toolCalls = 0
+      // 2.0.2 watchdogs: stop a run that makes no progress, that repeats the same error, or whose model endpoint keeps failing.
+      let stopped = '', lastProgress = Date.now(), sawModel = false, lastFail = '', failCount = 0
+      const t0 = Date.now(), noProg = (cfg.dsh?.noProgressSec ?? 300) * 1000, firstMs = (cfg.dsh?.firstReplySec ?? 60) * 1000
+      const stopRun = why => {
+        if (stopped) return
+        stopped = why
+        onEvent({ type: 'error', text: why })
+        try { spawnSync('pkill', ['-TERM', '-P', String(p.pid)], { timeout: 3000 }) } catch { /* no pkill */ }
+        try { p.kill('SIGTERM') } catch { /* gone */ }
+        const k = setTimeout(() => { try { p.kill('SIGKILL') } catch { /* gone */ } }, 3000); k.unref?.()
+      }
+      const tick = setInterval(() => {
+        const now = Date.now()
+        if (!sawModel && opts.llmErrors?.count > 0 && now - t0 > firstMs) stopRun(`Stopped: the model did not answer within ${Math.round(firstMs / 1000)} s (${opts.llmErrors.last || 'model endpoint error'}).`)
+        else if (now - lastProgress > noProg) stopRun(`Stopped: no file was written and no command ran for ${Math.round(noProg / 60000)} minutes.`)
+      }, 5000)
+      tick.unref?.()
+      p.on('close', () => clearInterval(tick))
       p.stdout.on('data', d => {
         buf += d; let i
         while ((i = buf.indexOf('\n')) >= 0) {
@@ -132,6 +206,17 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
           let ev; try { ev = JSON.parse(line) } catch { ev = { type: 'text', text: line } }
           if (ev.sessionId) sid = ev.sessionId
           if (ev.type === 'tool_call') toolCalls++
+          if (ev.type === 'text' || ev.type === 'tool_call' || ev.type === 'final') sawModel = true
+          if (ev.type === 'tool_call' && /^(write|edit|multiedit|apply_patch|patch|str_replace_editor|bash|shell|pwsh)$/.test(ev.tool || '')) lastProgress = Date.now()
+          if (ev.type === 'tool_result') {
+            const res = String(ev.result ?? ev.error ?? '')
+            if (ev.status === 'error' || /permission denied|not permitted|read-only file system|EACCES|EROFS|outside the (?:project|workspace)/i.test(res)) {
+              const key = res.replace(/\s+/g, ' ').trim().slice(0, 200)
+              if (key && key === lastFail) failCount++
+              else { lastFail = key; failCount = 1 }
+              if (failCount >= 2) stopRun(`Stopped: the same error happened twice in a row, so AIME stopped instead of looping: ${key.slice(0, 160)}`)
+            } else { lastFail = ''; failCount = 0 }
+          }
           if (ev.type === 'final') { final = ev.text || ''; reasonKind = ev.reason?.kind }
           else if (ev.type === 'text' && typeof ev.text === 'string' && ev.text.trim()) lastText = ev.text
           onEvent(ev)
@@ -139,23 +224,35 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
       })
       p.stderr.on('data', d => onEvent({ type: 'stderr', text: String(d) }))
       p.on('error', e => { onEvent({ type: 'error', text: e.message }); resolve({ code: -1, final: `dsh failed to start: ${e.message}` }) })
-      p.on('close', code => resolve({ code: code === 0 && reasonKind && reasonKind !== 'completed' ? 1 : code, final: (final || '').trim() ? final : lastText, reason: reasonKind, sessionId: sid, toolCalls }))
+      p.on('close', code => resolve({ code: stopped ? 1 : (code === 0 && reasonKind && reasonKind !== 'completed' ? 1 : code), final: stopped || ((final || '').trim() ? final : lastText), reason: stopped ? 'stopped' : reasonKind, stopped: stopped || undefined, sessionId: sid, toolCalls }))
     }
     if (opts.unsandboxed === true && process.env.AIME_TEST === '1') {
       const p = spawn(cmd, argv, { cwd: project.dir, env }); opts.onChild?.(p)
       watch(p, null)
       return
     }
-    const sock = path.join(project.dir, '.aime', 'llm.sock')
-    fs.mkdirSync(path.dirname(sock), { recursive: true })
     const flatpak = inFlatpak()
+    // bwrap: the bridge socket lives in a private folder under AIME's 0700 runtime folder, bound into the
+    // sandbox on its own, so the agent cannot point it anywhere. Flatpak: the portal needs a path the host
+    // sees the same way, so it stays in <project>/.aime, which is checked to be a real folder first.
+    let sockDir
+    try {
+      sockDir = flatpak ? realDir(path.join(project.dir, '.aime'), { inside: project.dir })
+        : realDir(path.join(runtimeDir(), 'agent-' + crypto.randomBytes(8).toString('hex')))
+    } catch (e) {
+      onEvent({ type: 'error', text: e.message })
+      resolve({ code: 127, final: e.message, toolCalls: 0 })
+      return
+    }
+    const sock = path.join(sockDir, 'llm.sock')
+    const privateSock = !flatpak
     const bwrap = flatpak ? '' : resolveBwrap()
     if (!flatpak && !bwrap) {
       onEvent({ type: 'error', text: SANDBOX_REFUSAL })
       resolve({ code: 127, final: SANDBOX_REFUSAL, toolCalls: 0 })
       return
     }
-    const envFile = flatpak ? path.join(project.dir, '.aime', 'agent-env') : ''
+    const envFile = flatpak ? path.join(sockDir, 'agent-env') : ''
     let handed = false
     let proxy = null
     const dropEnv = () => { if (!handed && envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } } }
@@ -167,14 +264,13 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
         if (flatpak) {
           const picked = {}
           for (const key of PORTAL_ENV_KEYS) if (env[key]) picked[key] = env[key]
-          fs.writeFileSync(envFile, JSON.stringify(picked), { mode: 0o600 })
-          try { fs.chmodSync(envFile, 0o600) } catch { /* mode flag */ }
+          writeFresh(envFile, JSON.stringify(picked), 0o600)
           const loader = fileURLToPath(new URL('./agent-env.mjs', import.meta.url))
           inner = [process.execPath, loader, envFile, '--', ...job]
         }
         const wrap = (c, a) => flatpak
           ? portalSandboxArgv(c, a, { projectDir: project.dir, socketPath: proxy ? sock : '', homeDir: env.HOME })
-          : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, bwrap })
+          : sandboxArgv(c, a, { runtimeDir: process.env.XDG_RUNTIME_DIR, hide: hiddenDirs(), projectDir: project.dir, binds: privateSock && proxy ? [sockDir] : [], bwrap })
         const [probeCmd, ...probeArgv] = probeArgs()
         const text = await capture(wrap(probeCmd, probeArgv), env, project.dir)
         if (!probeClosed(text)) {
@@ -186,7 +282,10 @@ export function runDsh(cfg, project, patchFile, task, onEvent, extraEnv = {}, se
         const wrapped = wrap(inner[0], inner.slice(1))
         const p = spawn(wrapped[0], wrapped.slice(1), { cwd: project.dir, env }); opts.onChild?.(p)
         handed = true
-        const unlink = () => { if (envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } } }
+        const unlink = () => {
+          if (envFile) { try { fs.rmSync(envFile) } catch { /* already gone */ } }
+          if (privateSock) { try { fs.rmSync(sockDir, { recursive: true, force: true }) } catch { /* already gone */ } }
+        }
         p.on('close', unlink)
         p.on('error', unlink)
         watch(p, proxy)
@@ -221,7 +320,7 @@ export function unparsedToolCall(text) {
   return /"name"\s*:\s*"(bash|write|edit|shell)"/.test(t) && /"(?:arguments|parameters|args|input)"/.test(t)
 }
 // A task that only reads or runs commands is finished without a new file.
-const WRITE_WORK = /\b(create|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|generate|scaffold|save|patch|change|rebuild|recreate)\b/i
+const WRITE_WORK = /\b(build|make|program|create|write|implement|develop|code|fix|debug|refactor|edit|modify|update|add|remove|delete|generate|scaffold|save|patch|change|rebuild|recreate)\b/i
 export function expectsWrittenFile(text) {
   return WRITE_WORK.test(text || '')
 }
@@ -274,7 +373,9 @@ export function missingRequestedTests(requested, runs, existing) {
   return [...new Set([...testsAccountedFor(requested, runs), ...absent])]
 }
 
-export const CHAT_SYSTEM = `You are AIME, an offline AI coding assistant running entirely on the user's own machine with free local models (via Ollama). ` +
+// 2.0.2: chat mode has no tools. It must never pretend it ran anything.
+export const NO_FAKE_RUNS = 'In chat mode you cannot run tools or commands and cannot read or change files. Never claim you ran, tested, saved, created, revised or changed anything, and never write fake tool output, job status, forecasts from a run, or file lists. If the user wants code changed, say it needs to run as a job. '
+export const CHAT_SYSTEM = NO_FAKE_RUNS + `You are AIME, an offline AI coding assistant running entirely on the user's own machine with free local models (via Ollama). ` +
   `In agent mode you can: create, edit and fix code and files in a project folder; run shell commands and tests; clone or recreate small apps and websites; ` +
   `and (with the REA skill enabled) reverse-engineer apps. You can use a different local model per project, borrow models and hand jobs to other AIME machines on the LAN, ` +
   `and you also answer questions and chat. You work offline, so you cannot browse the internet. Local models are slower and less capable than cloud models, so large projects may need to be split into small steps. ` +

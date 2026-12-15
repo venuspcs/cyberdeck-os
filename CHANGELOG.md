@@ -1,72 +1,24 @@
+## AIME 3.0.0 (2026-12-14)
+
+Public AIME 3.0: offline chat and coding, Library with full ZIM browsing, linked computers (x86_64 + ARM64), offline maps, local images, bots and Team. Flatpaks: AIME-3.0.0-x86_64.flatpak and AIME-3.0.0-aarch64.flatpak.
+
 # Changelog
 
 Notes for published images and work toward the next one.
 
-## Version 1.0
+## Version 1.0 (v1.0.0)
 
-Private build. Not published. Real hardware: UNTESTED until confirmed on the maintainer's machines.
+Published 8 December 2026 for AMD64, Full and Lite. No codename. Both ISOs were built on the maintainer's machine from tag `v1.0.0`. Full is installed and running on the maintainer's desktop (RTX 3060 Ti); other hardware is untested.
 
-- Version strings: every user-visible label now says Version 1.0 (`VERSION_ID=1.0`, os-release, lsb-release, issue, motd, About This System, Calamares, GRUB and live boot menu titles, Plymouth, live SDDM banner, manual). The old release-candidate and beta labels and the Homestead codename are gone from the image. Older entries below stay as history.
-- Both editions: Google Chrome is the default browser. Brave stays installed as the fallback. Chrome downloads about 2 minutes after the first online boot, so live sessions open links in Brave until then.
-- Install Extras: the preset row is now "Install All Suggested Apps" (it still shows the full list before installing).
-- Installer slideshow: circuit splash with the Cyberdeck OS logo.
-- Installed systems no longer get the old Beta 2 banner in `/etc/issue`, `/etc/issue.net` and `/etc/motd` from `cyberdeck-installed-fix`; they say Version 1.0.
-- Manual: the chapter "What's new in Release Candidate 2" is now "What's new in Version 1.0"; PDF and ODT regenerated.
-- ISO files from the 1.0 build script are named `Cyberdeck-OS-1.0-full.iso` and `Cyberdeck-OS-1.0-lite.iso`, with the volume labels `CYBERDECK_OS_1_0_FULL` and `CYBERDECK_OS_1_0_LITE`.
-
-## Release Candidate 2 (v0.7.0-rc2), Homestead
-
-Public AMD64 pre-release (Full and Lite). Built and checked in CI. Real hardware: UNTESTED.
-
-- Version strings: Release Candidate 2 (`rc2`, tag `v0.7.0-rc2`).
-- **Both editions:** `openjdk-25-jdk` (Ghidra 12.2; Ghidra's launcher sets `JAVA_HOME` to Java 25, and Install Extras no longer installs openjdk-21), `okular`, `cheese`, `ffmpeg`, LibreOffice Writer/Calc/Impress with `libreoffice-plasma` (and `libreoffice-kf6` on Lite), `python3-pyqt6`, and VS Code as the `code` package from Microsoft's repository (installed by `cyberdeck-apply-image --packages` for both profiles; the build fails if it is missing). The duplicate `/usr/local/share/applications/code.desktop` is removed.
-- **Cyberdeck OS Control Panel** (`control-panel/cyberdeck-control-panel`, PyQt6, touch-sized tiles, cyan #00cff0 / orange #f39a1e): Display, Network, Sound, Power, Updates, Install Extras, I came from Windows, AIME, Artex, Project Nomad, Nomad Setup, Backups, Manual. Shown in the menu (Settings).
-- **I came from Windows** (`cyberdeck-windows-picker`): Windows 10 / 11 style panel layouts with backup and Undo, and a Windows-app to Linux-app map with Open / Get it (Install Extras). First run once after the first login on an installed system; always in the menu.
-- **Convert to MP4** Dolphin service menu (`/usr/share/kio/servicemenus/cyberdeck-convert-to-mp4.desktop`, `cyberdeck-convert-mp4`): libx264 CRF 23 preset fast, yuv420p, AAC 128k, `+faststart`; `ffmpeg -n` and a free-name rule so it never overwrites; kdialog / notify-send popup when done.
-- **Install Extras:** 31 new rows and a `recipe` method (`/usr/lib/cyberdeck/extras-recipes.sh`) for pinned downloads and pipx/Docker apps. Development: Android Studio, GitHub Desktop + gh, Copilot for VS Code, ESPHome (pipx), esptool-js (web shortcut), ESP-Flasher (Jason2866, v4.8.1 pinned). Games: Waydroid. Office: GnuCash, KMyMoney, HomeBank, Money Manager Ex, Firefly III (Docker, 127.0.0.1:8095). Math: Qalculate, KCalc, Octave, gnuplot, R, PSPP. Navigate: GPXSee, QGroundControl, GPSBabel, Seeker (thewhiteh4t/seeker, pinned commit, port 8097). Utilities: qFlipper, K3b. Multimedia: K3b. Radio: SDR++, Gqrx, SDRconnect, GNU Radio, SigDigger (v0.3.0 pinned), QSpectrumAnalyzer.
-- KDE menu: Education is renamed Navigate (`kf5-education.directory` override and an applications-merged menu); qFlipper is listed under Utilities only.
-- **Project Nomad:** setup always uses one host Ollama (127.0.0.1:11434) shared by Artex, AIME and Nomad; containers reach it through `cyberdeck-ollama-bridge.socket` on the Docker bridge gateway, so there is no 11434 clash. `cyberdeck-nomad-autoinstall` points Nomad at the host Ollama and installs every Nomad service except Vaultwarden. `cyberdeck-nvidia-container-toolkit` (fingerprint-checked NVIDIA repo) runs on Full with an NVIDIA GPU and from Nomad setup.
-- **Steam:** one-time first-launch notice (`cyberdeck-steam-notice`, autostart).
-- **Home folders:** `cyberdeck-home-perms` (boot service, end of every Install Extras run, and the upgrade) gives root-owned `~/.local/share/applications` and other desktop folders back to their owner; it never follows symlinks. Windows-launcher folders are created with the user as owner.
-- Manual: new chapter "What's new in Release Candidate 2"; PDF regenerated and attached to the release.
-- In-place upgrade RC1.2 -> RC2: `scripts/build-upgrade-rc2.sh <dir>` builds `rc2-inplace.sh` (relabel, RC2 files, packages, VS Code, Ghidra Java 25, home-folder fix, Nomad shared Ollama and auto-install, NVIDIA Container Toolkit). No kernel or boot loader changes. Checked with `--dry-run` only.
-- Fixes from the first real RC1.2 -> RC2 upgrade (the Rig, Full, NVIDIA):
-  - The NVIDIA Flatpak GL helper passed `#1000` to runuser ("user #1000 does not exist"). It now resolves the user name from getent, then SUDO_USER, then uid 1000, and skips cleanly when the extension is already installed. The upgrade ships the fixed helper before its apt step, because the apt hook runs it.
-  - The Ghidra menu entry did not appear until `kbuildsycoca6 --noincremental` was run. The new `cyberdeck-menu-refresh` runs update-desktop-database and kbuildsycoca6 as each desktop user. It runs at the end of the upgrade and of every Install Extras run, and the image build runs update-desktop-database after it adds desktop files.
-- **Night-vision mode (2.1 item 1, private Rig test first).** `cyberdeck-nightvision on|off|toggle|status|level [1-5]|up|down [--dry-run]` runs as the desktop user. Turning it on saves the current Night Light keys (kwinrc `NightColor`), colour scheme and per-display brightness (`org.kde.ScreenBrightness`), then applies a strength level:
-
-  | Level | Night Light | Brightness (share of yours) | Colour scheme |
-  |---|---|---|---|
-  | 1 | 3400 K | 100 % | yours (light tint) |
-  | 2 | 2700 K | 85 % | yours |
-  | 3 (default) | 2000 K | 65 % | Cyberdeck Night Vision |
-  | 4 | 1500 K | 45 % | Cyberdeck Night Vision |
-  | 5 | 1000 K | 25 % | Cyberdeck Night Vision (full tactical) |
-
-  The last level is kept in `~/.config/cyberdeck/nightvision.conf`; changing it while on applies live, always relative to the saved originals. Off restores exactly what was saved. The first Rig test (fixed 1000 K, 20 %) was too dark and red to read on a TV, so the levels were added and the `CyberdeckNightVision` scheme was redone: body text is a bright salmon red on near-black, at least 7:1 contrast (the self-test checks it).
-
-  Controls: a Control Panel tile with an on/off button and a 1-5 slider; a tray moon (`cyberdeck-nightvision-tray`, autostart) that speaks StatusNotifierItem + dbusmenu over D-Bus (python3-dbus, python3-gi; falls back to a plain Qt tray icon without the wheel). Click the moon to toggle. Scroll over it for one level per notch, where off counts as level 0: up from off turns it on at level 1, and down from level 1 turns it off. Right-click gives On/Off, levels 1-5 with the current one checked, Stronger/Weaker and the Control Panel tile. The tooltip shows the level. Shortcuts: Meta+Shift+N toggles, Meta+Shift+PgUp is stronger and Meta+Shift+PgDown is weaker (desktop-file actions; Plasma 6 `[services][cyberdeck-nightvision.desktop]` in kglobalshortcutsrc). `scripts/build-nightvision-test.sh` builds `rc2-nightvision-test.sh`, a user-only installer for the Rig test with `--dry-run` and `--undo`. It upgrades cleanly over an earlier test copy: it turns night vision off with the old copy first, which restores the original settings. Real hardware: UNTESTED.
-- CI: `scripts/check-rc2.sh` (source wiring, package lists, catalog rows, upgrade checksum and the new self-tests).
-
-## 2.1: Waydroid, GPSBabel window, SDRplay (private, local rc2; status: pending the Rig check)
-
-- **Rig test fixes (after the first rc2-abc-test.sh run on the Rig):**
-  - Waydroid: the binder check no longer depends on `modprobe` being on the user's PATH (it lives in /usr/sbin). It also accepts the binder_linux module file for the running kernel (any compression) and `CONFIG_ANDROID_BINDER_IPC=y|m` in /boot/config-$(uname -r). The pkexec install step loads binder_linux and writes `/etc/modules-load.d/cyberdeck-binder.conf`; the image and the upgrade ship that file.
-  - Control Panel: programs are looked up as given, on PATH, then in known user test folders (`~/.local/share/cyberdeck-nv-test/bin`, `~/.local/share/cyberdeck-abc-test/bin`, `~/.local/bin`), so the Night vision tile finds the night-vision test copy.
-  - GPSBabel tile: when GPSBabel is missing the tile says "GPSBabel (tap to install)", asks, installs gpsbabel-gui with pkexec and then opens GPSBabel's window.
-  - SDRplay: Debian's SoapySDR.pc has no `modulesdir`, so the module folder came out empty and the status said "SoapySDRPlay3: not installed" although `/usr/lib/x86_64-linux-gnu/SoapySDR/modules0.8/libsdrPlaySupport.so` was there (installed on the Rig at 15:41 CT). The folder now falls back to SoapySDR's default. The setup logs to `/var/log/cyberdeck-sdrplay-setup.log` and keeps build logs in `/var/lib/cyberdeck/sdrplay-build/`, and explains a SoapySDRPlay3 failure in plain words. The SDRplay entry asks whether to install SDR++ in the same step (`--with-sdrpp` / `--no-sdrpp`).
-  - Install Extras: the divider rows were a line of dashes, which kdialog reads as an option ("Unknown options: ----"), so the window never opened. The divider is now a line of box-drawing characters and the items follow `--`. A kdialog error is shown instead of a silent exit. Self-test with a fake kdialog that rejects leading "-".
-  - GnuCash is ticked by default in Install Extras (the "I came from Windows" window offers it as the Quicken replacement).
-  - "Everything in Full" in Install Extras: the preset row stood for only the "Full-edition" category of the catalog, so the apps in the other categories (Development, Office, Math, Navigate, Multimedia, Radio) were never picked, while Artex and GnuCash were ticked by default. It now stands for every app in the Install Extras window (all categories) except Project Nomad, and apps already installed are removed before anything is installed. Artex and GnuCash are not ticked by default when they are already installed. The Install Extras window resolves the preset itself, so the Rig test copy works even with the older system installer. Read-only check: `cyberdeck-extras-gui --preset-selection` (or `cyberdeck-extras-install --dry-run everything-in-full`, which a normal user may run and which only prints "Would install: ...").
-  - Install Extras confirmation for presets: kdialog cannot tick the other rows when "Everything in Full" is ticked, so it looked as if only the default-ticked app was chosen. The preset row now reads "★ Everything in Full (shows the full list before installing)". When a preset is ticked and OK is pressed, a second window lists every app that will be installed by name, with the count, and offers Install or Back. Back returns to the checklist with the same ticks. Nothing installs before Install.
-
-
-- **Waydroid (Android apps).** Upstream Waydroid from Debian 13 backports (no third-party repo). Thin helper `cyberdeck-waydroid` (`/usr/bin`): checks Wayland and the kernel's binder driver first, with plain messages; offers to install Waydroid from backports (pkexec) if missing; then runs Waydroid's own `waydroid first-launch` (Waydroid's setup window downloads Android, about 1 GB). Control Panel tile "Android apps (Waydroid)" (Software). Hidden `cyberdeck-waydroid.desktop` (NoDisplay) so it doesn't duplicate upstream Waydroid's own entry. Install Extras "waydroid" row is now a recipe that uses backports.
-- **GPSBabel window.** GPSBabel's own Qt window: Debian `gpsbabel-gui` (provides `gpsbabelfe` and `gpsbabel.desktop`). Install Extras "gpsbabel" row now installs `gpsbabel-gui`. `gpsbabel.desktop` added to the Navigate menu. Control Panel tile "GPSBabel" (Cyberdeck tools).
-- **SDRplay.** Official SDRplay API 3.15.2 installer (pinned sha256) plus upstream SoapySDRPlay3 0.5.3 (pinned sha256), with SDR++. `/usr/sbin/cyberdeck-sdrplay-setup` unpacks SDRplay's own installer (not run interactively) and puts its files in SDRplay's default places, including SDRplay's udev rules and service; builds SoapySDRPlay3. The SDRplay licence is shown and must be accepted by the person (reads from the terminal; with no terminal it stops without installing). User entry `/usr/bin/cyberdeck-sdrplay` (menu "SDRplay", Control Panel tile "SDRplay") shows the status in plain words (including "no SDRplay device found"), then 1) install/repair 2) open SDR++ 3) close. Install Extras "sdrplay" row adds SDR++ and the SDRplay entry only; it does not accept the licence.
-- Device support provided by the official SDRplay API/SoapySDRPlay3 driver (no hardware on hand during testing).
-- Private Rig test: `scripts/build-abc-test.sh <dir>` -> `rc2-abc-test.sh` (+ .sha256), user-only test copy with its own Control Panel entry; does not touch the night-vision test copy.
-
+- Every user-visible label says Version 1.0 (os-release `VERSION_ID=1.0`, About This System, Calamares, GRUB and live boot menus, Plymouth, SDDM, issue and motd, manual).
+- Google Chrome is the default browser on both editions; Brave stays installed as the fallback.
+- Circuit theme on GRUB, Plymouth, the live boot menu, SDDM, the lock screen and the installer slideshow.
+- Built in since Release Candidate 1.2: the Cyberdeck OS Control Panel, the "I came from Windows" picker, Convert to MP4, adjustable night-vision mode (levels 1-5, tray moon, Control Panel slider), the Waydroid, GPSBabel and SDRplay helpers, Java 25 for Ghidra, and VS Code.
+- Install Extras: the preset row is "Install All Suggested Apps" (it shows the full list first), AIME installs per user and is offered as an update when a newer release is out, and downloads during the ISO build retry on network resets.
+- Audio: the Lite ISO adds `pulseaudio-utils` and `libcanberra-pulse` (AIME voice and the KDE sound test). Full does not have them yet: `sudo apt install pulseaudio-utils libcanberra-pulse`. Some desktops default to the S/PDIF output; pick HDMI or headphones in Sound settings. Version 1.1 will pick a connected output.
+- Files: `Cyberdeck-OS-1.0-full.iso` (7,779,889,152 bytes, four parts) and `Cyberdeck-OS-1.0-lite.iso` (2,715,615,232 bytes, two parts).
+  - Full SHA256: `f7d9accd8b8d9cfa2d3764729ebe24ba18a61fbcb2bb85e698438beefddf06c0`
+  - Lite SHA256: `a25b022d92dd502048276f1450da048e74bbb948b1a5a979a22819ae14e7390f`
 ## Release Candidate 1.2 (v0.7.0-rc1.2), Homestead
 
 Private AMD64 test build (Full and Lite). Not published. Built and checked in CI only; not tested on real hardware.
@@ -186,7 +138,7 @@ Still unconfirmed on hardware: 1440p and 4K scaling and refresh, a LUKS install 
 - Optional Artex, under Install Extras / Security, binds to loopback and uses only local Ollama.
 - An open NVIDIA 595 driver is in the test-image notes. There is no hardware result for 595. NVIDIA systems in these tests stayed on the 6.12 kernel and the 550 driver. A 7.3 kernel DKMS attempt was deferred.
 
-AIME 1.0.7 notes are in `packages/aime/CHANGELOG.md`. AIME is not part of the Cyberdeck OS image. The last public AIME release is 1.0.2. 1.0.7 is the next one, and it is a draft until it is published.
+AIME 1.0.7 notes are in `packages/aime/CHANGELOG.md`. AIME is not part of the Cyberdeck OS image. The latest published AIME release is [aime-v2.0.3](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v2.0.3).
 
 ## Beta 1 (Plow)
 

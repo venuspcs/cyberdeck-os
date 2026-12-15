@@ -12,13 +12,36 @@ def runtime_dir():
     return os.environ.get('XDG_RUNTIME_DIR') or os.path.join('/tmp', 'aime-runtime-%s' % os.getuid())
 
 
+def own_dir(path):
+    """True for a real directory (not a link) owned by this user. The /tmp fallback name is one any user can create first."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    import stat
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and (st.st_mode & 0o077) == 0
+
+
+def trusted_runtime():
+    """The aime folder under the runtime dir, or '' when it is missing or belongs to someone else."""
+    base = runtime_dir()
+    folder = os.path.join(base, 'aime')
+    if not os.environ.get('XDG_RUNTIME_DIR') and not own_dir(base):
+        return ''
+    return folder if own_dir(folder) else ''
+
+
 def socket_path():
-    return os.path.join(runtime_dir(), 'aime', 'api.sock')
+    folder = trusted_runtime()
+    return os.path.join(folder, 'api.sock') if folder else ''
 
 
 def session_token():
+    folder = trusted_runtime()
+    if not folder:
+        return ''
     try:
-        with open(os.path.join(runtime_dir(), 'aime', 'api-token'), encoding='utf-8') as fh:
+        with open(os.path.join(folder, 'api-token'), encoding='utf-8') as fh:
             return fh.read().strip()
     except OSError:
         return ''
@@ -70,7 +93,7 @@ def request_json(method, url, body=None, headers=None, timeout=5):
     data = None if body is None else json.dumps(body).encode()
     hdrs = auth_headers(headers)
     sock = socket_path()
-    if os.path.exists(sock):
+    if sock and os.path.exists(sock):
         parts = urlsplit(url)
         conn = UnixHTTPConnection(sock)
         conn.timeout = timeout

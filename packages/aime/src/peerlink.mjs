@@ -4,6 +4,19 @@ import { hkdfSync } from 'node:crypto'
 import { PEER_PORT, ipv4, peerAllowed, sourceAllowed } from './guard.mjs'
 
 export const PSK_CIPHERS = 'ECDHE-PSK-CHACHA20-POLY1305:ECDHE-PSK-AES256-CBC-SHA384'
+// TLS 1.3 always enables its own (certificate) cipher suites, whatever `ciphers` says, so a TLS 1.3
+// handshake could complete without the pairing key. Both ends are pinned to TLS 1.2, where the only
+// suites offered are the PSK ones above, so a handshake can only finish with the shared key.
+export const PEER_TLS = Object.freeze({ minVersion: 'TLSv1.2', maxVersion: 'TLSv1.2', ciphers: PSK_CIPHERS })
+const PSK_NAMES = new Set(PSK_CIPHERS.split(':'))
+
+// True only for a finished handshake that used one of the PSK suites on TLS 1.2.
+export function pskSession(sock) {
+  try {
+    const c = sock?.getCipher?.()
+    return !!c && PSK_NAMES.has(c.name) && sock.getProtocol?.() === 'TLSv1.2'
+  } catch { return false }
+}
 const IDENTITY = 'aime'
 
 export function pskFromKey(key) {
@@ -108,14 +121,17 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
   const headers = peerHeaders(cfg, payload ? { 'content-length': String(payload.length) } : {})
   const opts = {
     host: u.hostname, port: u.port || PEER_PORT, path: u.pathname + u.search, method,
-    rejectUnauthorized: false, ciphers: PSK_CIPHERS, headers, ...(timeout > 0 ? { timeout } : {}),
-    agent: new https.Agent({ maxCachedSessions: 0 }),
+    // rejectUnauthorized is off because the PSK suites carry no certificate to check. The pairing key is
+    // what authenticates the other side, and PEER_TLS leaves no suite that works without it.
+    rejectUnauthorized: false, ...PEER_TLS, headers, ...(timeout > 0 ? { timeout } : {}),
+    agent: new https.Agent({ maxCachedSessions: 0, ...PEER_TLS }),
     pskCallback() { return { psk: pskFromKey(cfg.apiKey), identity: IDENTITY } }
   }
   if (!/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) && u.hostname !== 'localhost') opts.servername = u.hostname
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); return }
     const req = https.request(opts, res => {
+      if (!pskSession(res.socket)) { res.destroy(); reject(new Error('peer did not use the pairing key (TLS-PSK)')); return }
       const text = read(res)
       resolve({
         status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: res.headers, stream: res,
@@ -133,7 +149,7 @@ export function peerFetch(cfg, url, { method = 'GET', body = null, timeout = 800
 export function listenPeer(cfg, handler) {
   const counted = new WeakSet()
   const server = https.createServer({
-    ciphers: PSK_CIPHERS,
+    ...PEER_TLS,
     pskCallback(socket, identity) {
       const ip = socket?.remoteAddress || ''
       if (!handshakeAllowed(ip)) return null
@@ -149,7 +165,10 @@ export function listenPeer(cfg, handler) {
       }
     }
   }, handler)
-  server.on('secureConnection', sock => noteHandshakeSuccess(sock?.remoteAddress || ''))
+  server.on('secureConnection', sock => {
+    if (!pskSession(sock)) { sock.destroy(); return }   // only a handshake that used the pairing key
+    noteHandshakeSuccess(sock?.remoteAddress || '')
+  })
   server.on('tlsClientError', (_err, sock) => {
     if (!sock || counted.has(sock)) return
     const ip = sock.remoteAddress || ''

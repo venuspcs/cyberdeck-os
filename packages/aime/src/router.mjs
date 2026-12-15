@@ -83,6 +83,7 @@ export class Router {
     // a peer exposes its local models as "<provider>/<model>"; ask it for its own default provider. Ollama stays on that machine.
     const upstreamModel = ep.viaPeer ? `${this.peers.get(provider.slice(5)).defaultProvider || 'ollama'}/${model}` : model
     const payload = { ...body, model: upstreamModel }
+    if (opts.scrub) payload.stream = false
     if (opts.keepAlive && !ep.viaPeer) payload.keep_alive = opts.keepAlive
     if (opts.think === false && !ep.viaPeer) payload.think = false
     const track = !ep.viaPeer
@@ -92,6 +93,20 @@ export class Router {
       const transport = this.transportFor(ep)
       r = transport ? await transport(ep.baseURL + '/chat/completions', ep.headers, payload, opts.signal) : await post(ep.baseURL + '/chat/completions', ep.headers, payload, opts.signal)
       const type = r.headers['content-type'] || 'application/json'
+      if (opts.scrub && r.ok) {                          // 2.0.2: chat mode, drop made-up tool/status lines
+        const j = await r.json(); const c = j.choices?.[0]
+        const clean = opts.scrub(c?.message?.content || '').text
+        const content = (opts.prefix ? opts.prefix + '\n\n' : '') + clean
+        if (body.stream) {
+          res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' })
+          res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: null }] })}\n\n`)
+          res.end(`data: ${JSON.stringify({ object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`)
+        } else {
+          if (c?.message) c.message.content = content
+          res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(j))
+        }
+        return
+      }
       if (opts.prefix && r.ok && body.stream) {          // announce the router's choice as the first streamed chunk
         res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' }); res.flushHeaders?.()
         res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: { role: 'assistant', content: opts.prefix + '\n\n' }, finish_reason: null }] })}\n\n`)

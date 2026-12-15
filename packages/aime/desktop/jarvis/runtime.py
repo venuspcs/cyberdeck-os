@@ -14,7 +14,8 @@ from .pages import MemoryPage, ModelsPage
 from .text import speakable, spoken_summary, STOP_WORDS
 from .voice import deps as vdeps
 
-ORDER = [('chat', 'HOME'), ('projects', 'PROJECTS'), ('jobs', 'JOBS'), ('models', 'MODELS'), ('peers', 'PEERS'), ('x', 'X'), ('tools', 'LOCAL AI'), ('memory', 'MEMORY'), ('settings', 'SETTINGS'), ('about', 'ABOUT')]
+ORDER = [('chat', 'HOME'), ('about', 'ABOUT'), ('bots', 'BOTS'), ('hardware', 'HARDWARE'), ('jobs', 'JOBS'), ('library', 'LIBRARY'), ('tools', 'LOCAL AI'), ('memory', 'MEMORY'), ('models', 'MODELS'), ('peers', 'PEERS'), ('projects', 'PROJECTS'), ('settings', 'SETTINGS')]   # 2.0: Home, divider, then A-Z
+SEP = '__divider__'
 
 
 class Shell(QWidget):
@@ -43,8 +44,10 @@ class Shell(QWidget):
         for k, label in ORDER:
             w = pages.get(k)
             if w is None: continue
-            self.keys.append(k); self.stack.addWidget(w); self.nav.addItem(label); self.nav.item(self.nav.count() - 1).setToolTip(f'{label.title()}  (Ctrl+{len(self.keys)})')
-        self.nav.currentRowChanged.connect(lambda i: self.stack.setCurrentWidget(pages[self.keys[i]]) if i >= 0 else None)
+            self.keys.append(k); self.stack.addWidget(w); self.nav.addItem(label); self.nav.item(self.nav.count() - 1).setToolTip(f'{label.title()}  (Ctrl+{len([x for x in self.keys if x != SEP])})')
+            if k == 'chat' and len(self.keys) == 1:       # divider line under Home; it cannot be selected
+                self.keys.append(SEP); self.nav.addItem('────────'); self.nav.item(self.nav.count() - 1).setFlags(Qt.ItemFlag.NoItemFlags)
+        self.nav.currentRowChanged.connect(lambda i: self.stack.setCurrentWidget(pages[self.keys[i]]) if i >= 0 and self.keys[i] != SEP else None)
         self.stack.currentChanged.connect(self._clip_pages)
         self.nav.setCurrentRow(0)
         self._clip_pages()
@@ -71,7 +74,9 @@ class Shell(QWidget):
     def select(self, key):
         if key in self.keys: self.nav.setCurrentRow(self.keys.index(key))
 
-    def current(self): return self.keys[max(0, self.nav.currentRow())]
+    def current(self):
+        k = self.keys[max(0, self.nav.currentRow())]
+        return 'chat' if k == SEP else k
 
     def set_badge(self, key, extra):
         i = self.keys.index(key); self.nav.item(i).setText(dict(ORDER)[key] + extra)
@@ -132,7 +137,7 @@ class Runtime(QObject):
             for k in ('models', 'memory'):
                 pass
             self.models_page.deleteLater(); self.memory_page.deleteLater(); self.shell.deleteLater(); self.shell = None
-        QApplication.instance().setStyleSheet('')
+        QApplication.instance().setStyleSheet(''); self.restyle_live(theme.colors())
 
     # ------------------------------------------------------------------ look
     def apply_theme(self):
@@ -140,6 +145,19 @@ class Runtime(QObject):
         spec = theme.theme_spec(self.j)
         use = bool(self.j['features']['theme']) or spec is not None
         app.setStyleSheet(theme.stylesheet(self.j['a11y']['highContrast'], spec) if use else '')
+        self.restyle_live(theme.active_colors(self.j))
+
+    def restyle_live(self, c):
+        '''2.8.3: every themed piece follows the theme at once: collapsible headers, orbs, icon buttons, mini window, type box, captions.'''
+        from disclose import DisclosureHeader
+        theme.set_current(c); app = QApplication.instance()
+        for w in app.allWidgets():
+            if isinstance(w, DisclosureHeader): w.restyle(c)
+            elif isinstance(w, IconButton): w.set_accent(c['accent'], c['bad'])
+        for o in self.orbs(): o.set_accent(c['accent'])
+        if self.mini: self.mini.high = bool(self.j['a11y'].get('highContrast')); self.mini.apply_colors(c)
+        if self.textbox: self.textbox.apply_colors(c)
+        if self.captions: self.captions.apply(self.j)
 
     def orbs(self): return [o for o in (self.shell.orb if self.shell else None, self.mini.orb if self.mini else None) if o]
 
@@ -150,7 +168,6 @@ class Runtime(QObject):
             self.shell.orb.set_side(j['orb']['size']); self.shell.orb.setVisible(j['features']['orb'])
         if path in ('a11y.highContrast', 'features.theme', 'themeName') or str(path).startswith('customThemes'):
             self.apply_theme()
-            if self.mini: vis = self.mini.isVisible(); self.mini.hide(); self.mini.deleteLater(); self.mini = None; (self.show_mini() if vis else None)
         if path == 'mini.alwaysOnTop' and self.mini: self.mini.set_always_on_top(j['mini']['alwaysOnTop'])
         if path == 'features.mini' and not j['features']['mini'] and self.mini: self.mini.hide()
         if path == 'features.vision':
@@ -249,7 +266,9 @@ class Runtime(QObject):
         if talking and not getattr(self, '_esc_hinted', False):
             self._esc_hinted = True
             if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(True)
-            if hasattr(self.main, 'notify'): self.main.notify('AIME is talking', 'Press Esc to stop her talking')
+            if hasattr(self.main, 'notify') and not getattr(self, '_talk_notified', False):
+                self._talk_notified = True   # 2.0: once per run, not on every sentence
+                self.main.notify('AIME is talking', 'Press Esc to stop her talking')
         elif not talking and getattr(self, '_esc_hinted', False):
             self._esc_hinted = False
             if hasattr(self.main, 'show_talk_hint'): self.main.show_talk_hint(False)
@@ -490,5 +509,5 @@ class Runtime(QObject):
         if self.textbox: self.textbox.popup()
 
     def test_voice(self):
-        if self.voice and self.voice.running(): self.voice.stop_speak(); self.voice.speak('Hi, I am AIME. This is my voice.')
+        if self.voice and self.voice.running(): self.voice.stop_speak(); self.voice.speak('Hi, this is my voice.', play_only=True)   # 2.8.0: play only, never listens
         else: self.main.statusBar().showMessage('Turn Voice on first', 4000)

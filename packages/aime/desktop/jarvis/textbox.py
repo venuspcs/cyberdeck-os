@@ -1,7 +1,7 @@
 """Type-to-AIME box that the text hotkey opens. Shown without any Qt raise/activate call; the keyboard focus comes from KWin right after the hotkey."""
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
-from . import kwin
+from . import kwin, theme
 
 TITLE = 'AIME Type'
 
@@ -15,8 +15,12 @@ class TextBox(QWidget):
         v = QVBoxLayout(self); v.setContentsMargins(14, 10, 14, 10)
         self.edit = QLineEdit(); self.edit.setPlaceholderText('Ask AIME…   Enter to send · Esc to close'); self.edit.setStyleSheet('QLineEdit { font-size: 18px; padding: 8px; }'); v.addWidget(self.edit)
         h = QLabel('Typing to AIME'); h.setObjectName('dim'); v.addWidget(h)
-        self.setStyleSheet('QWidget { background: #06090b; color: #d3efe9; } QLineEdit { border: 1px solid #00ffcc; border-radius: 6px; } QLabel#dim { color: #7ea39b; }')
+        self.apply_colors(theme.current())
         self.edit.returnPressed.connect(self._send)
+
+    def apply_colors(self, c):
+        '''Themed, and updated live when the theme changes.'''
+        self.setStyleSheet(f"QWidget {{ background: {c['bg']}; color: {c['text']}; }} QLineEdit {{ border: 1px solid {c['accent']}; border-radius: 6px; }} QLabel#dim {{ color: {c['dim']}; }}")
 
     def popup(self):
         g = QApplication.primaryScreen().availableGeometry(); x, y = g.left() + (g.width() - self.width()) // 2, g.top() + g.height() // 4

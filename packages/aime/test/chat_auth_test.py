@@ -6,7 +6,7 @@ desktop = os.path.join(os.path.dirname(__file__), '..', 'desktop')
 sys.path.insert(0, desktop)
 tmp = tempfile.mkdtemp()
 run = os.path.join(tmp, 'run')
-os.makedirs(os.path.join(run, 'aime'))
+os.makedirs(os.path.join(run, 'aime'), mode=0o700); os.chmod(os.path.join(run, 'aime'), 0o700)  # the daemon makes it 0700; 1.2.0 refuses anything looser
 token = 'ab' * 32
 open(os.path.join(run, 'aime', 'api-token'), 'w').write(token + '\n')
 os.environ['XDG_RUNTIME_DIR'] = run

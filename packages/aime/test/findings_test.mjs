@@ -21,7 +21,6 @@ fs.mkdirSync(process.env.XDG_RUNTIME_DIR, { recursive: true })
 
 const { sandboxArgv } = await import('../src/agentsandbox.mjs')
 const { commandBlocked } = await import('../src/commandpolicy.mjs')
-const { xWriteBlocked } = await import('../src/xgate.mjs')
 const { newPairingSecret, pairingAcceptable } = await import('../src/pairing.mjs')
 const { pskFromKey, handshakeAllowed, noteHandshakeFailure, PSK_CIPHERS } = await import('../src/peerlink.mjs')
 const { herePacket } = await import('../src/peerscan.mjs')
@@ -130,10 +129,9 @@ assert.equal(peerPathAllowed('/api/jobs'), false)
 assert.equal(peerPathAllowed('/api/unload'), false)
 assert.throws(() => safeRepoUrl('http://example.com/a.git'))
 assert.throws(() => safeRepoUrl('git://example.com/a.git'))
-assert.equal(readOnlyJob('scratch', undefined), true)
+assert.equal(readOnlyJob('scratch', undefined), false)
+assert.equal(readOnlyJob('scratch', true), true)
 assert.equal(readOnlyJob('demo', false), false)
-assert.equal(xWriteBlocked('POST', '/api/x/post', {}), true)
-assert.equal(xWriteBlocked('POST', '/api/x/post', { 'x-aime-confirmed': 'yes' }), false)
 
 // C2: the live API rejects a tokenless call and an unconfirmed X write. The Unix socket accepts the GUI.
 const port = 18980
@@ -175,9 +173,7 @@ try {
   const cookie = setCookie.split(';')[0]
   assert.equal((await tcp('/api/status', { token: false, cookie })).status, 401)
   assert.equal((await tcp('/api/models', { token: false, cookie, site: 'same-origin' })).status, 200)
-  assert.equal((await tcp('/api/x/post', { method: 'POST', body: '{}' })).status, 403)
-  const confirmed = await tcp('/api/x/post', { method: 'POST', body: '{}', confirm: true })
-  assert.notEqual(confirmed.status, 403)
+  assert.equal((await tcp('/api/x/post', { method: 'POST', body: '{}' })).status, 410)   // 2.0: X API removed
   const generated = await tcp('/api/peers/setup', { method: 'POST', body: '{"generate":true}' })
   assert.equal(generated.status, 200)
   const shown = fs.readFileSync(path.join(process.env.XDG_RUNTIME_DIR, 'aime', 'pairing-secret'), 'utf8').trim()

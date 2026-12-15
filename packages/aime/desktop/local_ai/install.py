@@ -439,7 +439,7 @@ def _download(url, dest, sha256, expected_bytes=None, log=None):
     _log(log, f'Downloading {url}')
     # Hosts we will fetch from (official project releases only).
     host = urlparse(url).hostname or ''
-    if host not in ('github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'):
+    if host not in ('github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'raw.githubusercontent.com', 'codeload.github.com'):
         raise RuntimeError(f'refusing to download from unexpected host: {host}')
     req = urllib.request.Request(url, headers={'User-Agent': 'AIME-local-ai'})
     h = hashlib.sha256()
@@ -1022,7 +1022,74 @@ def install_one(tool, *, license_accepted, log=None, model_for_cline=None, priv=
         return _install_mcp(tool, log)
     if kind == 'flatpak':
         return _install_flatpak(tool, log)
+    if kind in ('tool-pack', 'script'):
+        return _install_tool_pack(tool, log)
     raise RuntimeError(f'unknown tool kind: {kind}')
+
+
+
+TESTSUITE_RAW = 'https://raw.githubusercontent.com/venuspcs/aime-test-suite/main'
+
+def _testsuite_dir():
+    """Where Test Suite tools install. Under the AIME tools folder, never /home-specific paths."""
+    base = tools_dir()
+    d = os.path.join(base, 'testsuite')
+    os.makedirs(os.path.join(d, 'installers'), exist_ok=True)
+    return d
+
+def _fetch_text(url, dest, log=None):
+    """Fetch a text file from the allowlisted Test Suite repo (no SHA pin: scripts change upstream)."""
+    from urllib.parse import urlparse
+    host = urlparse(url).hostname or ''
+    if host not in ('raw.githubusercontent.com', 'github.com', 'codeload.github.com'):
+        raise RuntimeError('refusing to fetch from unexpected host: ' + host)
+    req = urllib.request.Request(url, headers={'User-Agent': 'AIME-local-ai'})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = r.read()
+    with open(dest, 'wb') as f:
+        f.write(data)
+    _log(log, 'Fetched ' + os.path.basename(dest))
+    return dest
+
+def _install_tool_pack(tool, log=None):
+    """Fetch the Test Suite installer script and run it into the tools folder.
+    Idempotent (the scripts check before installing), logged, arch-guarded, never silent sudo.
+    Tools needing raw sockets / host net / monitor mode are flagged for a host helper."""
+    tid = tool.get('id') or ''
+    arch = str(tool.get('arch') or 'any').lower()
+    installer = str(tool.get('installer') or '').strip()
+    if not installer:
+        raise RuntimeError('tool-pack ' + tid + ' has no installer script')
+    import platform
+    mach = (platform.machine() or '').lower()
+    if arch in ('amd64', 'x86_64') and mach not in ('x86_64', 'amd64'):
+        _log(log, 'Skipping ' + tid + ': requires x86_64 (this machine is ' + mach + ').')
+        return {'installed': False, 'reason': 'needs x86_64'}
+    cap = str(tool.get('capability') or '')
+    if cap:
+        _log(log, 'Note for ' + tid + ': ' + cap)
+        if any(k in cap.lower() for k in ('host net', 'cap_net_raw', 'monitor mode', 'raw socket')):
+            _log(log, 'This tool needs a host helper to run (Flatpak sandbox blocks raw sockets). It will install but must be launched via the host.')
+    d = _testsuite_dir()
+    # Fetch common.sh + the category installer into the tools folder.
+    _fetch_text(TESTSUITE_RAW + '/installers/common.sh', os.path.join(d, 'installers', 'common.sh'), log)
+    script = os.path.join(d, 'installers', installer + '.sh')
+    _fetch_text(TESTSUITE_RAW + '/installers/' + installer + '.sh', script, log)
+    os.chmod(script, 0o755)
+    os.chmod(os.path.join(d, 'installers', 'common.sh'), 0o755)
+    env_extra = {'AIME_TESTSUITE_DIR': d, 'AIME_TESTSUITE_LOG': install_log_path()}
+    argv = host_argv(['bash', script])
+    _log(log, 'Running ' + installer + '.sh (' + tid + ')')
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=3600, env=_child_env(env_extra))
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('installer timed out for ' + tid)
+    out = (proc.stdout or '') + (proc.stderr or '')
+    for line in out.strip().splitlines()[-25:]:
+        _log(log, '  ' + line)
+    if proc.returncode != 0:
+        raise RuntimeError('installer exited ' + str(proc.returncode) + ' for ' + tid)
+    return {'installed': True, 'pack': installer, 'dir': d}
 
 
 def _install_mcp(tool, log=None):

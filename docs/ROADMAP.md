@@ -9,13 +9,17 @@ The checklists under the milestones are the original planning list. Those boxes 
 ## Release track
 
 - [x] **Alpha 3 (Hatchet)**, [v0.3.0-alpha3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.3.0-alpha3). Public pre-release. The files stay published as an earlier image.
-- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The published download is Beta 3.2.
+- [x] **Beta 1 (Plow)**, [v0.4.0-beta1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.4.0-beta1). Earlier public ISO. The latest download is Version 1.0.
 - [x] **Beta 2 (Harrow).** In-place upgrade on the maintainer's test machines: an Asus Vivobook S16 (Ryzen AI 9 HX 370) and an AMD64 desktop with an RTX 3060 Ti. Both booted Plasma on Wayland. No public ISO, and no `v0.5.0-beta2` tag.
 - [x] **Beta 3 (Scythe)**, [v0.6.0-beta3](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.0-beta3). Previous stable beta, with a Full and a Lite ISO.
 - [x] **Beta 3.1**, [v0.6.1-beta3.1](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.1-beta3.1). Published as a pre-release for hardware testing on 5 December 2026, with a Full and a Lite ISO. Tested in QEMU only, and not tested on real hardware. The item list is in [BETA3.1-ISSUES.txt](BETA3.1-ISSUES.txt). The image summary and hardware checklist are in [BETA3.1.md](BETA3.1.md).
 - [x] **Beta 3.2**, [v0.6.2-beta3.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.6.2-beta3.2). Published as a pre-release on 5 December 2026, with a Full and a Lite ISO. Bug fixes from the 5 December 2026 Vivobook install, plus the installer-options pages. Built and checked in CI only, including an NVIDIA 7.x kernel CI job that does not change the ISO, and not tested on real hardware. The list is in [CHANGELOG.md](../CHANGELOG.md). Join steps and checksums are in [releases/beta3.2.md](releases/beta3.2.md). The hardware checklist is in [BETA3.2.md](BETA3.2.md).
-- [ ] **Release Candidate 1 (Homestead)**, tag `v0.7.0-rc1`. Private AMD64 test build (Full and Lite) folding in every agreed AMD64 change since Beta 3.2. CI only, not tested on real hardware. ARM64 and Pi images come after AMD64 reaches 1.0.0.
-- [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5. Version 1.0 is Axe. The aim is before Christmas 2026.
+- [x] **Release Candidate 1.2 (Homestead)**, [v0.7.0-rc1.2](https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2). Previous release candidate. 6 December 2026, Full and Lite. ARM64 and Pi images come after AMD64 reaches 1.0.0.
+- [ ] **After Beta 3.** Milestone 2 is a generic ARM64 UEFI image, on hold and planned for RC1. Milestone 3 is the first phone or tablet image (PinePhone Pro, Librem 5, or PineTab2). Milestone 4 is the other two handhelds and the Raspberry Pi 5.
+- [x] **Version 1.0**, [v1.0.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0). Latest download. 8 December 2026, Full and Lite. No codename.
+- [ ] ~~**Version 1.1**~~ **Folded into Version 2.0** (decided 12 December 2026). There is no separate 1.1 release. Its unshipped items are listed under [Cyberdeck OS Version 2](#cyberdeck-os-version-2).
+- [ ] **Version 1.5 (Private).** When the Version 2.0 build starts, it is built first as "1.5 Private" so it can be tested before the full Version 2.0 public release. Not started. On hold until the [gate](#the-gate) is met.
+- [ ] **Version 2.0.** The full public release, after "1.5 Private" has been tested. Not started. On hold until the [gate](#the-gate) is met.
 
 ## Milestone 0 — Planning baseline
 
@@ -108,7 +112,7 @@ These are part of the spec. They land with the earliest milestone that can carry
 - [ ] Guide exported to PDF, Kiwix ZIM, and ODT, and included for offline reading
 - [ ] Cyberdeck Control Panel (update, repair, backup, drive health, move `/library`, restart Nomad, theme and display modes)
 - [ ] Final Daybreak and Nightwatch artwork, plus the shared logo, in `branding/`
-- [ ] Release 1.0 named Axe. Later numbered releases take the next homestead-tool codename
+- [x] Version 1.0 (8 December 2026) has no codename. Alpha, Beta and Release Candidate builds take homestead-tool codenames
 
 ## ARM64 graphics (notes only)
 
@@ -198,3 +202,115 @@ Getac-only, NOT in any build
 - The Getac P1 / three-dot hwdb key mapping.
 - The P1 lock script.
 ```
+
+## Cyberdeck OS Version 2
+
+_Added 12 December 2026, updated 12 December 2026 with the decisions on the review items. Cyberdeck OS is built on Debian. Version 2.0 is the next Cyberdeck OS release after Version 1.0, on AMD64, with a Lite and a Full ISO. Version 1.1 is folded into Version 2.0, so there is no separate 1.1 release._
+
+**Build order.** When the Version 2.0 build starts, it is built first as **"1.5 Private"**, so it can be tested before the full **Version 2.0** public release.
+
+### The gate
+
+**No work goes into Cyberdeck OS builds until all three of these are ready: AIME 3.0, CyberNAS Version 1 (or higher), and CyberShield Version 1.0 (or higher).** Until then, both ISOs wait, and the feature list stays as written here.
+
+### What Version 2 adds
+
+- **AIME 3.0.** The Lite and Full Live images include AIME 3.0 with root, so it can test and repair a computer that won't boot. On an installed Lite system, AIME (sandboxed, no root) is offered in "Install Extras". On an installed Full system, AIME (sandboxed, no root) comes pre-installed.
+- **CyberNAS.** CyberNAS Version 1 (or higher) is built into the Lite and Full Live images. On an installed Lite system it is offered in "Install Extras". On an installed Full system it comes pre-installed.
+- **CyberShield.** CyberShield Version 1.0 (or higher) is in both the Lite and Full Live images. On an installed Lite system it is offered in "Install Extras". On an installed Full system it comes pre-installed.
+
+CyberShield is a stand-alone Linux app, like AIME, that installs as a Flatpak on any Linux distribution that supports Flatpak. It is a firewall manager with intrusion detection and blocking. It runs ClamAV virus and malware scanning and removal, rootkit detection and removal (rkhunter or chkrootkit), and Proton VPN's free tier. It also scans incoming data as it arrives, including links you click, downloads and attacks.
+
+### What leaves Cyberdeck OS because AIME 3.0 covers it
+
+These come out of future builds once AIME 3.0 is released.
+
+- Artex (security testing stack), replaced by AIME 3.0.
+- REA and DeepSeek Harness (planned AI agents; never shipped).
+- Node.js 24 as an "AI Tools" item. Debian's own nodejs stays under developer tools.
+- The hardware-detect AI runtimes, n8n, the Grok Bot command-line tools, and the "AI Tools" installer page.
+- Project Nomad's own containers (Ollama, qdrant, mysql, redis, dozzle) and nomad-compose.
+- The Project Nomad Setup icon and launcher, the "Project Nomad" menu entries, and the Nomad setup and icon scripts.
+- The Control Panel and Welcome tiles for Artex and Project Nomad.
+- The NVIDIA Container Toolkit, which was only there so Nomad's containers could use the GPU.
+
+### What else leaves Cyberdeck OS
+
+Decided 12 December 2026.
+
+- **All Project Nomad items.** Flatnotes, Homebox and FileBrowser are removed, along with every other Project Nomad item: the Nomad services, pages, tiles, shortcuts, setup scripts and login gate. Nothing from Project Nomad stays, including as a separate Install Extras item.
+- **ClamAV and the ClamUI antivirus app, as Cyberdeck OS items.** CyberShield covers virus and malware scanning, so the separate ClamAV setup and the planned ClamUI pre-install go. ClamAV runs inside CyberShield.
+- **The planned Cyberdeck Security Center.** It is obsolete because CyberShield and CyberNAS are being built, and they replace it.
+- **fail2ban and WireGuard.** Both are removed from installed systems going forward.
+
+### What moves into AIME 3.0
+
+These leave Cyberdeck OS once AIME 3.0 can do the job itself.
+
+- Foliate (ebook reader). AIME reads EPUB and PDF, and adds MOBI and AZW3.
+- The GitHub Copilot extension for VS Code. AIME writes and checks code locally.
+- Arduino IDE, arduino-cli, PlatformIO, avrdude, esptool and the serial monitors. AIME's planned Hardware tab installs them for the board it detects.
+- ESP tools in Install Extras: esptool-js, ESP Flasher and ESPHome.
+- KDiskMark. AIME already detects and ranks drives, and adds a drive speed test.
+- QNVSM. AIME already reads the GPU, and adds a live GPU panel. nvidia-smi stays.
+- Cyberdeck Toolkit Extras. AIME in the Live images (with root) gets a repair mode. The repair scripts and tools underneath stay.
+- The ROCm or CUDA offer in Welcome. AIME's engine picker handles GPU setup.
+- Ollama as an Install Extras item, and Nomad's separate copy. AIME installs, updates and bundles its own Ollama for offline use.
+- "Ask Cyberdeck AI" / Cyberdeck Helper (planned). AIME answers Cyberdeck OS questions from the manual and notes.
+- Project Nomad's library apps: Kiwix server and ZIMs, offline maps, ebooks, Supply Depot and "Install All Updates". AIME's Library reads and downloads these.
+- LAN web chat. Open WebUI and its login gate are removed with Nomad, and AIME gets its own LAN web chat page with a PIN.
+
+### Moves into CyberNAS
+
+- Jellyfin streaming, VM creation and game servers from the NAS plan go inside CyberNAS, not AIME.
+
+### Still under review
+
+These are not decided yet.
+
+- Lynis. Still **review**.
+- nginx (from the "server and security services" bundle). Still **review**, except the copy that serves the Project Nomad login gate, which goes with Project Nomad.
+- The cyberdeck-nas skeleton package. Still **review**. It may be replaced by CyberNAS.
+
+### Carried over from Version 1.1
+
+Version 1.1 is folded into Version 2.0. These planned 1.1 items move into the Version 2 list, minus anything listed above as leaving or moving.
+
+**Bug fixes**
+
+- pkcs11-eventmgr fails when no smartcard is set up. It should only start when smartcard hardware is present.
+- The cyberdeck-steam-notice autostart shows as failed when Steam isn't installed.
+- Make Chrome the default during the OS install.
+- The theme daemon resets the wallpaper and theme about every 15 seconds.
+- The sound test in System Settings fails with "No such driver". Add libcanberra-pulse to Lite and Full.
+- AIME's taskbar icon turns into the generic Wayland "W" after her window opens. Add StartupWMClass to her launcher.
+- AIME's voice is silent on Lite because pulseaudio-utils is missing. Add pulseaudio-utils to Lite and Full.
+- Audio defaults to the S/PDIF (IEC958) output. On first login, prefer an output that is actually connected.
+- Pressing Print Screen at the SDDM login screen locks up the laptop.
+- Logging out of the desktop hard-locks the machine.
+- The Nomad login-gate keygen failure on first boot goes away, because all Project Nomad items, including the login gate, are removed.
+
+**Features**
+
+- Rename "I came from Windows" to "Configure Cyberdeck OS Style", with Windows 10, Windows 11, Mac OS and Linux layouts, matching look-alike menus, and a "Don't show this again" checkbox.
+- Pods (Podman container GUI), pre-installed, with podman and the user podman socket.
+- Enroll (fingerprint enrollment GUI), only when a fingerprint reader is detected.
+- A Windows installer (.exe/.msi) handler that suggests Linux alternatives.
+- A browser chooser at first run.
+- A Cyberdeck first-run Tour.
+- An official one-click upgrade path, with a snapshot first.
+- A published support window, following Debian 13 security and LTS dates.
+- More desktop layouts (Mac, Chromebook, classic KDE) in the style picker.
+- An "everything creative" bundle: Inkscape, Blender, Darktable, Ardour, Scribus, Shotcut and Pencil2D.
+- A support channel on GitHub Discussions, linked in the Manual and on the blog.
+- AppImage menu integration.
+- Microsoft font substitutes, email and notes apps, and handheld and Wi-Fi 7 firmware.
+- The planned AIME Mode boot entry and AIME-only Live ISO are covered by the Version 2 Live images, which carry AIME 3.0 with root.
+
+Carried over but listed above: KDiskMark and QNVSM (move into AIME 3.0), and ClamUI (removed as a Cyberdeck OS item, because CyberShield covers it).
+
+### Carried over from the Version 2.0 goals
+
+- A polished, multi-screen "Install Extras" setup app, also used by the live installer and Welcome.
+- One Android-style system tray panel for quick settings.
+- KDE Discover rebranded as "Software".

@@ -178,25 +178,105 @@ def parse_flathub(payload):
     return out
 
 
-def _fetch_json(url, fetch=None):
+import platform
+
+TESTSUITE_MANIFEST_URL = 'https://raw.githubusercontent.com/venuspcs/aime-test-suite/main/manifest.json'
+
+
+def _machine_is_amd64():
+    m = (platform.machine() or '').lower()
+    return m in ('x86_64', 'amd64')
+
+
+def _testsuite_fit(entry):
+    """Decide fit_status/fit_reason from arch + capability note. Honest, x86-first."""
+    arch = str(entry.get('arch') or 'any').lower()
+    cap = str(entry.get('capability') or '').strip()
+    if arch in ('amd64', 'x86_64') and not _machine_is_amd64():
+        return 'no', 'Requires x86_64 (' + (platform.machine() or 'this CPU') + '). Install on the Rig.'
+    if cap:
+        return 'tight', cap
+    return 'ok', 'Installs from the official upstream.'
+
+
+def parse_testsuite(payload):
+    """Map the Test Suite manifest.json into tool rows under the "Test Suite" group."""
+    tools = payload.get('tools') if isinstance(payload, dict) else payload
+    out = []
+    seen = set()
+    for t in tools or []:
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get('id') or '').strip()
+        name = str(t.get('name') or tid).strip()
+        if not tid or tid in seen:
+            continue
+        seen.add(tid)
+        status, reason = _testsuite_fit(t)
+        out.append({
+            'id': tid,
+            'name': name,
+            'kind': 'tool-pack',
+            'group': str(t.get('group') or 'Test Suite'),
+            'summary': str(t.get('summary') or ''),
+            'license': str(t.get('license') or 'see the project page'),
+            'license_text': str(t.get('license_text') or (name + ' - ' + str(t.get('license') or '') + '. Installed from its official upstream: ' + str(t.get('upstream') or ''))),
+            'size_bytes': int(t.get('size_bytes') or 0),
+            'size_label': str(t.get('size_label') or ''),
+            'source': 'Test Suite',
+            'fit_status': status,
+            'fit_reason': reason,
+            'arch': str(t.get('arch') or 'any'),
+            'capability': str(t.get('capability') or ''),
+            'installer': str(t.get('installer') or ''),
+            'category': str(t.get('category') or ''),
+            'upstream': str(t.get('upstream') or ''),
+        })
+    return out
+
+
+def _fetch_json(url, fetch=None, body=None):
     if fetch:
-        return fetch(url)
-    req = urllib.request.Request(url, headers={'accept': 'application/json', 'user-agent': 'AIME'})
+        return fetch(url) if body is None else fetch(url, body)
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {'accept': 'application/json', 'user-agent': 'AIME'}
+    if data is not None:
+        headers['content-type'] = 'application/json'
+    req = urllib.request.Request(url, data=data, headers=headers, method='POST' if data is not None else 'GET')
     with urllib.request.urlopen(req, timeout=8) as response:
         return json.loads(response.read().decode('utf-8', 'replace') or '{}')
 
 
 def search_catalogs(fetch=None):
     """Live MCP Registry and Flathub results. The caller decides whether this may run."""
-    tools = parse_mcp(_fetch_json(MCP_URL, fetch))
+    # Flathub's v2 search is POST-only (a GET answers 405 Method Not Allowed). One failing source no longer hides the others.
+    errors = []
+    try:
+        tools = parse_mcp(_fetch_json(MCP_URL, fetch))
+    except Exception as exc:
+        tools = []; errors.append(f'MCP Registry: {exc}')
     seen = {t['id'] for t in tools}
     for term in FLATHUB_TERMS:
-        url = FLATHUB + '?' + urllib.parse.urlencode({'query': term})
-        for tool in parse_flathub(_fetch_json(url, fetch)):
+        try:
+            hits = parse_flathub(_fetch_json(FLATHUB, fetch, {'query': term, 'filters': []}))
+        except Exception as exc:
+            errors.append(f'Flathub {term}: {exc}'); continue
+        for tool in hits:
             if tool['id'] in seen:
                 continue
             seen.add(tool['id'])
             tools.append(tool)
+    try:
+        ts = parse_testsuite(_fetch_json(TESTSUITE_MANIFEST_URL, fetch))
+        for tool in ts:
+            if tool['id'] in seen:
+                continue
+            seen.add(tool['id'])
+            tools.append(tool)
+    except Exception as exc:
+        errors.append(f'Test Suite: {exc}')
+    if not tools and errors:
+        raise RuntimeError('; '.join(errors)[:400])
     return tools
 
 
@@ -219,7 +299,7 @@ def collect_third_party(enabled, fetch=None, cache_file=None):
 
 
 def sort_with_recommended(tools):
-    rank = {'Recommended': 0, 'MCP Registry': 1, 'Flathub': 2}
+    rank = {'Recommended': 0, 'Test Suite': 1, 'MCP Registry': 2, 'Flathub': 3}
     return sorted(tools or [], key=lambda tool: (rank.get(tool.get('source') or 'Recommended', 9), str(tool.get('name') or '').lower()))
 
 

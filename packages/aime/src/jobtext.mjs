@@ -116,7 +116,7 @@ export function jobLogName(id) {
   return `job-${clean}.log`
 }
 
-export const LIGHT_PEER_TIMEOUT_MS = 180000
+export const LIGHT_PEER_TIMEOUT_MS = 300000   // 2.0.1: CPU-only peers (Mini) need longer to load a cold model
 
 export function activeJobReport(job) {
   if (!job) return 'Nothing is running.'

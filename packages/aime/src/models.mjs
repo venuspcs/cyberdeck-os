@@ -1,6 +1,7 @@
 // Auto model router ("aime-agent/auto"): discovers every installed model (local Ollama, LAN peers, extra
 // OpenAI-compatible providers), tags capabilities, picks per task type, gates on free memory, unloads the
 // previous model, and offers a stronger model to escalate to when a step fails.
+import { hasNvidiaCard, procNvidiaGpus } from './nvidia.mjs'
 import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process'
 import { CONFIG_DIR, DATA_DIR } from './config.mjs'
 import { hostCmd, inFlatpak } from './deps.mjs'
@@ -119,13 +120,14 @@ export function vramHolds(totalGB, sizes, headroomGB = 2) {
 let lastVramLog = ''
 let lastVramAt = 0
 let nvidiaMissLogged = false
+let nvidiaSkipUntil = 0   // 2.0.1: after a failed nvidia-smi probe, wait 10 minutes before spawning it again
 function vramLog(line, { miss = false } = {}) {
   if (miss) {
     if (nvidiaMissLogged) return
     nvidiaMissLogged = true
   }
   const now = Date.now()
-  if (line === lastVramLog && now - lastVramAt < 60000) return
+  if (line === lastVramLog) return   // 2.0.1: log only when the reading changes
   lastVramLog = line
   lastVramAt = now
   try {
@@ -190,7 +192,8 @@ export function memInfo() {
   try { const t = fs.readFileSync('/proc/meminfo', 'utf8'); avail = +t.match(/MemAvailable:\s+(\d+)/)[1] / 1048576; total = +t.match(/MemTotal:\s+(\d+)/)[1] / 1048576 } catch { /* non-linux */ }
   let vramFree = 0, vramTotal = 0, gpuKind = 'none'
   let ran = null
-  try {
+  const nvCard = hasNvidiaCard()
+  if (nvCard && Date.now() >= nvidiaSkipUntil) try {
     // Inside Flatpak the host GPU tool is not on PATH, and its flags must not be parsed by flatpak-spawn.
     ran = runHostNvidia('nvidia-smi')
     const rows = parseNvidiaMem(ran.stdout)
@@ -209,6 +212,11 @@ export function memInfo() {
   } catch (e) {
     ran = { cmd: 'nvidia-smi ' + NVIDIA_QUERY.join(' '), code: 'error', stdout: '', stderr: String(e.message || e) }
   }
+  if (nvCard && gpuKind === 'none') {
+    if (ran) nvidiaSkipUntil = Date.now() + 600000
+    const g = procNvidiaGpus()[0]          // 2.0.1: driver loaded but no nvidia-smi (the Rig): use the card model
+    if (g && g.vramGB) { vramTotal = g.vramGB; vramFree = Math.max(0, g.vramGB - 0.6); gpuKind = 'nvidia' }
+  }
   const amd = readAmdVram()
   if (gpuKind === 'none' && amd.discrete) gpuKind = 'amd'
   else if (gpuKind === 'none' && amd.present) gpuKind = 'apu'
@@ -219,7 +227,7 @@ export function memInfo() {
   }
   const gttFreeGB = +(amd.gttFree / (1024 ** 3)).toFixed(1)
   const miss = !vramFree
-  const line = `vram: flatpak=${inFlatpak() ? 1 : 0} cmd=${ran ? ran.cmd : 'nvidia-smi'} exit=${ran ? ran.code : 'error'} stderr=${(ran && ran.stderr || '-').slice(0, 300)} stdout=${(ran && ran.stdout || '-').trim().slice(0, 200)} vramFreeGB=${vramFree.toFixed(1)}`
+  const line = `vram: flatpak=${inFlatpak() ? 1 : 0} cmd=${ran ? ran.cmd : 'nvidia-smi'} exit=${ran ? ran.code : 'error'} stderr=${(ran && ran.stderr || '-').slice(0, 300)} stdout=${(ran && ran.stdout || '-').trim().slice(0, 200)} vramFreeGB=${(Math.round(vramFree * 2) / 2).toFixed(1)}`
   vramLog(line, { miss })
   return { ramAvailGB: +avail.toFixed(1), ramTotalGB: +total.toFixed(1), vramFreeGB: +vramFree.toFixed(1), vramTotalGB: +vramTotal.toFixed(1), gttFreeGB, gpu: gpuKind !== 'none', gpuKind }
 }
@@ -387,8 +395,13 @@ export function choose(cands, cls, rc = {}, { preferNot = [], minStrength = 0 } 
     if (cls.hard) { pick = best; why = 'hard coding task → strongest model that fits' }
     else {                                                     // normal edit: smallest/fastest model that is good enough (strength >= 3 ~ a 7B coder)
       const good = ranked.filter(c => c.strength >= (rc.normalMinStrength ?? 3))
-      pick = good.length ? good.sort((a, b) => (a.sizeGB || 99) - (b.sizeGB || 99) || b.strength - a.strength)[0] : best
-      why = pick === best ? 'coding task → best coder that fits' : 'coding task → fastest model that is good enough'
+      const prefName = rc.preferCoder ?? 'qwen3:14b'      // 2.0.1: main coder when it fits (local first, then a peer)
+      const pref = prefName ? ranked.filter(c => c.model === prefName && c.caps.tools).sort((a, b) => (a.remote ? 1 : 0) - (b.remote ? 1 : 0))[0] : null
+      if (pref) { pick = pref; why = `coding task → preferred coder ${pref.model} fits` }
+      else {
+        pick = good.length ? good.sort((a, b) => (a.sizeGB || 99) - (b.sizeGB || 99) || b.strength - a.strength)[0] : best
+        why = pick === best ? 'coding task → best coder that fits' : 'coding task → fastest model that is good enough'
+      }
     }
   }
   const stronger = ok.filter(c => c.strength > pick.strength * 1.15 && c.caps.tools).sort((a, b) => a.strength - b.strength)

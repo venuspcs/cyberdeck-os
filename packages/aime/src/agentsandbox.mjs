@@ -59,18 +59,29 @@ export function resolveBwrap() {
   return ''
 }
 
-export function sandboxArgv(cmd, args, { runtimeDir, hide = [], projectDir, bwrap } = {}) {
+// Everything under /run is hidden: the session bus, the system bus, the user's runtime folder and
+// any other socket a service left there. Only BINDS (the job's own bridge folder) come back.
+export function sandboxArgv(cmd, args, { runtimeDir, hide = [], projectDir, binds = [], bwrap } = {}) {
   const bin = bwrap || resolveBwrap()
   const argv = [
     bin, '--unshare-net', '--unshare-pid', '--new-session', '--die-with-parent',
     '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp',
   ]
+  const hidden = ['/run']
+  try { if (!fs.lstatSync('/var/run').isSymbolicLink()) hidden.push('/var/run') } catch { /* no /var/run */ }
   const uid = process.getuid?.()
   const runUser = uid != null ? `/run/user/${uid}` : ''
-  for (const dir of [runtimeDir, runUser, ...hide]) {
-    if (dir && fs.existsSync(dir)) argv.push('--tmpfs', dir)
+  for (const dir of [...hidden, runtimeDir, runUser, ...hide]) {
+    if (!dir || !fs.existsSync(dir)) continue
+    if (dir !== '/run' && dir !== '/var/run' && (dir === '/run/user' || dir.startsWith('/run/'))) continue   // already under the /run tmpfs
+    argv.push('--tmpfs', dir)
+  }
+  // System software some distributions keep under /run (NixOS), read-only. These hold no sockets.
+  for (const dir of ['/run/current-system', '/run/booted-system', '/run/opengl-driver', '/run/wrappers/bin']) {
+    try { if (fs.existsSync(dir)) argv.push('--ro-bind', dir, dir) } catch { /* skip */ }
   }
   if (projectDir) argv.push('--bind', projectDir, projectDir)
+  for (const dir of binds) if (dir) argv.push('--bind', dir, dir)
   argv.push('--', cmd, ...args)
   return argv
 }

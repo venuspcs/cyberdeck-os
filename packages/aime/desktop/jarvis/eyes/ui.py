@@ -2,7 +2,7 @@
 from PyQt6.QtCore import QPoint, QRect, QTimer, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen
 from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget, QApplication
-from ..theme import wrap_label
+from ..theme import wrap_label, current as theme_current
 
 
 class RegionPicker(QWidget):
@@ -17,8 +17,8 @@ class RegionPicker(QWidget):
         p = QPainter(self); p.drawImage(self.rect(), self.img); p.fillRect(self.rect(), QColor(0, 0, 0, 120))
         if self.a and self.b:
             r = QRect(self.a, self.b).normalized(); p.drawImage(r, self.img, QRect(int(r.x() * self.scale()), int(r.y() * self.scale()), int(r.width() * self.scale()), int(r.height() * self.scale())))
-            p.setPen(QPen(QColor('#00ffcc'), 2)); p.drawRect(r)
-        p.setPen(QColor('#00ffcc')); p.drawText(18, 28, 'Drag to choose what AIME should look at.  Esc to cancel.')
+            p.setPen(QPen(QColor(theme_current()['accent']), 2)); p.drawRect(r)
+        p.setPen(QColor(theme_current()['accent'])); p.drawText(18, 28, 'Drag to choose what AIME should look at.  Esc to cancel.')
 
     def mousePressEvent(self, e): self.a = e.position().toPoint(); self.b = self.a; self.update()
     def mouseMoveEvent(self, e):

@@ -1,37 +1,36 @@
-AIME 1.0.10. The in-app updater can install a new bundle from inside the Flatpak, and Check 3rd Party Sources searches in the background with a visible status line.
+# AIME 3.0.0
 
-## What changed
+Offline AI for your own Linux computers. Chat, write and run code, search your files and ZIM libraries, make images, and link machines so they share the work — without sending your data to the cloud.
 
-- About → Download and install runs Flatpak on the host, so it works from inside the AIME Flatpak. The bundle path is one the host can open. After a successful install or rollback, AIME tells you to restart.
-- Ticking Check 3rd Party Sources immediately searches the MCP Registry and Flathub in the background and refreshes the Tools table. A status line says when it is searching, what it found, or why it failed.
-- A Search 3rd party sources button sits next to Refresh hardware. It is off while the box is off. Unticking hides the 3rd-party rows. Recommended tools stay first.
+Built on Debian/Linux. Free and open source.
+
+## Downloads
+
+- [AIME 3.0.0 release](https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0)
+  - `AIME-3.0.0-x86_64.flatpak` (Intel/AMD)
+  - `AIME-3.0.0-aarch64.flatpak` (ARM64 / Raspberry Pi)
+  - `SHA256SUMS`
 
 ## Install
 
-1. Install Flatpak, then add Flathub if it is not there yet:
-   `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`
-2. Download `@BUNDLE@` and `SHA256SUMS` from this release.
-3. Check the download: `sha256sum -c SHA256SUMS`
-4. Install it: `flatpak install --user @BUNDLE@`
-5. Open **AIME** from your app menu, or run `flatpak run io.github.venuspcs.AIME`.
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+sha256sum -c SHA256SUMS
+flatpak install --user AIME-3.0.0-x86_64.flatpak   # or AIME-3.0.0-aarch64.flatpak
+flatpak run io.github.venuspcs.AIME
+```
 
-## Upgrade from 1.0.9
+Or use **About → Check for updates** inside AIME 2.0.3 or newer.
 
-Chat, memory, and jobs stay on this computer.
+## What is in 3.0
 
-`sha256sum -c SHA256SUMS`
-
-`flatpak install --user @BUNDLE@`
-
-Open AIME. The About tab shows 1.0.10.
-
-If About → Download and install failed on 1.0.9 with a missing `flatpak` command, install this bundle from a terminal the same way, or wait for this build and use Check for updates from a copy that already has the fix.
-
-Remove it with `flatpak uninstall --user io.github.venuspcs.AIME`.
+- Local chat and coding jobs that write, run, and check real files
+- Library: music, video, ebooks, ZIMs (full browser view), notes, offline maps
+- Linked computers that share models and jobs (x86_64 and ARM64)
+- Local image making and a browser agent that asks before each step
+- Bots and a Team that plans, works, and reviews on your models
+- Models you choose (Ollama and Hugging Face GGUFs); nothing is bundled
 
 ## Security
 
-- AIME never runs as root. The update installs with Flatpak for your user. It does not use sudo.
-- Stopping the previous AIME only signals an AIME server or another AIME Flatpak instance.
-- The coding agent runs in a sandbox with no network and no access to the host.
-- A third-party tool is not installed until you review the command. API keys are not written to the install log.
+AIME never runs as root. Coding jobs are sandboxed with no network. LAN features stay on your network.

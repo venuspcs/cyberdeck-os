@@ -177,6 +177,7 @@ class JarvisSettings(QWidget):
         self.theme_pick.blockSignals(True)
         self.theme_pick.clear()
         self.theme_pick.addItem('Jarvis')
+        for name in theme_mod.PRESETS: self.theme_pick.addItem(name)
         for name in sorted((j.get('customThemes') or {})):
             self.theme_pick.addItem(name)
         current = j.get('themeName') or 'Jarvis'
