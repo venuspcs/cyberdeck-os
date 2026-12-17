@@ -91,7 +91,7 @@ cyberdeck_catalog_installed() {
 	_s=$(cyberdeck_catalog_field "${_p}" source 2>/dev/null || true)
 	_dpkg_all() {
 		for _w in "$@"; do
-			[ "$(dpkg-query -W -f='${Status}' "${_w}" 2>/dev/null)" = "install ok installed" ] || return 1
+			dpkg-query -W -f='${Status}\n' "${_w}" 2>/dev/null | grep -qx 'install ok installed' || return 1
 		done
 		return 0
 	}
@@ -108,7 +108,6 @@ cyberdeck_catalog_installed() {
 			case "${_p}" in
 				nodejs) command -v node >/dev/null 2>&1 ;;
 				ghidra) [ -d /opt/ghidra ] ;;
-				artex) [ -x /usr/bin/cyberdeck-artex-open ] ;;
 				ollama) [ -x /usr/bin/ollama ] ;;
 				nomad) [ -f /var/lib/cyberdeck/nomad.done ] ;;
 				*) _dpkg_all ${_s} ;;

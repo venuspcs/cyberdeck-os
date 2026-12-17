@@ -1,442 +1,203 @@
-#!/bin/sh
-# Install Extras as a window. The list is the Suggested Apps catalog.
-# Installs go through pkexec. A timer calls --refresh and notifies.
-set -eu
+#!/usr/bin/python3
+"""Cyberdeck OS 2.0 Install Extras: grouped, checkbox app catalog (PyQt6, Control Panel design).
+The catalog is /usr/share/cyberdeck/extras-catalog.txt. Installs run through the existing
+installer (/usr/sbin/cyberdeck-extras-install via pkexec, inside Konsole).
+Terminal modes (--install-terminal, --setup-terminal, --refresh, --list ...) go to the legacy script."""
+import os
+import subprocess
+import sys
 
-_load_catalog_lib() {
-	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
-	if [ -f "${here}/cyberdeck-catalog.sh" ]; then
-		# shellcheck source=/dev/null
-		. "${here}/cyberdeck-catalog.sh"
-		return 0
-	fi
-	if [ -f /usr/lib/cyberdeck/cyberdeck-catalog.sh ]; then
-		# shellcheck source=/dev/null
-		. /usr/lib/cyberdeck/cyberdeck-catalog.sh
-		return 0
-	fi
-	echo "missing catalog library" >&2
-	return 1
+LEGACY = "/usr/lib/cyberdeck/cyberdeck-extras-gui-legacy"
+if len(sys.argv) > 1 and sys.argv[1].startswith("--") and sys.argv[1] != "--self-test":
+    os.execv("/bin/sh", ["/bin/sh", LEGACY] + sys.argv[1:])
+
+sys.path.insert(0, "/usr/lib/cyberdeck")
+from PyQt6.QtCore import Qt  # noqa: E402
+from PyQt6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel,  # noqa: E402
+                             QLineEdit, QMessageBox, QPushButton)
+from cyberdeck_app import AppWindow, launch, page, run  # noqa: E402
+
+CATALOG = os.environ.get("CYBERDECK_EXTRAS_CATALOG", "/usr/share/cyberdeck/extras-catalog.txt")
+GROUP_NAMES = {
+    "AI": "AI tools", "Graphics": "Graphics and photos", "Video": "Video", "Audio": "Audio and music",
+    "Ham": "Ham radio", "Maps": "Maps and navigation", "Security": "Security", "Utility": "Utilities",
+    "Gamer": "Gaming", "Full-edition": "Everyday apps", "Office": "Office", "Internet": "Internet",
+    "Electronics": "Electronics", "Development": "Development", "Media": "Media",
 }
-_load_catalog_lib
-# RC2: the recipes library tells which recipe apps are already installed.
-for _r in "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/cyberdeck-extras-recipes.sh" /usr/lib/cyberdeck/extras-recipes.sh; do
-	if [ -f "${_r}" ]; then
-		# shellcheck source=/dev/null
-		. "${_r}"
-		break
-	fi
-done
+SKIP_METHODS = {"bundle", "preset"}
+SKIP_STATUS = {"planned", "disabled", "nobundle"}
 
-# kdialog prints the picked tags; remove the divider rows.
-drop_separators() { grep -v '^__sep' || true; }
 
-SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
-# Runs inside Konsole: install the picked apps with one password prompt. The terminal closes by
-# itself on success; only on an error it stays open with a plain-words message.
-if [ "${1:-}" = "--install-terminal" ]; then
-	shift
-	# shellcheck disable=SC2086
-	rc=0
-	pkexec /usr/sbin/cyberdeck-extras-install "$@" || rc=$?
-	if [ "${rc}" -ne 0 ]; then
-		printf '\nThe apps did not all install. The messages above say why.\n\nPress Enter to close this window. '
-		read -r _x || true
-	fi
-	exit "${rc}"
-fi
-# Same rule for setup terminals (Project Nomad setup): close on success, stay open on error.
-if [ "${1:-}" = "--setup-terminal" ] && [ "${2:-}" = nomad ]; then
-	shift 2
-	# shellcheck disable=SC2086
-	rc=0
-	pkexec /usr/sbin/cyberdeck-nomad-setup --force "$@" || rc=$?
-	if [ "${rc}" -ne 0 ]; then
-		printf '\nProject Nomad setup did not finish. The messages above say why.\n\nPress Enter to close this window. '
-		read -r _x || true
-	fi
-	exit "${rc}"
-fi
+def load_catalog():
+    items = []
+    try:
+        lines = open(CATALOG, encoding="utf-8").read().splitlines()
+    except OSError:
+        return items
+    for line in lines:
+        if not line.strip() or line.startswith("#"):
+            continue
+        f = line.split("\t")
+        if len(f) < 3:
+            f = (line.split() + ["", ""])[:2]
+            f = [f[0], f[1], f[1], "existing"]
+        f += [""] * (12 - len(f))
+        cat, pid, label, method, _src, size, _lic, _url, desc, _req, status, _sec = f[:12]
+        if method in SKIP_METHODS or status in SKIP_STATUS or "nomad" in pid.lower():
+            continue
+        items.append({"cat": cat, "id": pid, "label": label.replace("_", " "), "method": method,
+                      "size": size, "desc": desc})
+    return items
 
-catalog=${CYBERDECK_EXTRAS_CATALOG:-/usr/share/cyberdeck/extras-catalog.txt}
 
-# Resolve the picked tags into the list of apps to install:
-#  - "Everything in Full" stands for every app row in this window (all categories) except Project
-#    Nomad (nobundle) and disabled/planned rows;
-#  - apps already installed are removed (same detection as the "[already installed]" mark).
-ui_app_rows() {
-	gui_rows | awk -F'\t' '$1 !~ /^__sep/ && $1 != "everything-in-full" { print $1 }' | while read -r _id; do
-		[ "$(cyberdeck_catalog_field "${_id}" status 2>/dev/null || true)" = nobundle ] && continue
-		printf '%s\n' "${_id}"
-	done
-}
+def installed_ids(ids):
+    """Ask the catalog library which ids are installed (one shell call)."""
+    script = (". /usr/lib/cyberdeck/cyberdeck-catalog.sh; "
+              "for r in /usr/lib/cyberdeck/extras-recipes.sh; do [ -f \"$r\" ] && . \"$r\"; done; "
+              "for i in \"$@\"; do cyberdeck_catalog_installed \"$i\" 2>/dev/null && echo \"$i\"; done; true")
+    try:
+        r = subprocess.run(["/bin/sh", "-c", script, "sh"] + ids, capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, CYBERDECK_EXTRAS_CATALOG=CATALOG))
+        return set(r.stdout.split())
+    except (OSError, subprocess.SubprocessError):
+        return set()
 
-resolve_picks() { # picked tags on stdin -> apps to install, one per line
-	_picked=$(cat)
-	_all=""
-	for _t in ${_picked}; do
-		case "${_t}" in
-			__sep*) continue ;;
-			everything-in-full) _all="${_all} $(ui_app_rows | tr '\n' ' ')" ;;
-			*) _all="${_all} ${_t}" ;;
-		esac
-	done
-	_seen=" "
-	for _t in ${_all}; do
-		case "${_seen}" in *" ${_t} "*) continue ;; esac
-		_seen="${_seen}${_t} "
-		if cyberdeck_catalog_installed "${_t}" 2>/dev/null; then
-			# AIME: an installed AIME older than the newest release stays in the list (update).
-			[ "${_t}" = aime ] && cyberdeck_aime_update_available || continue
-		fi
-		printf '%s\n' "${_t}"
-	done
-}
-stamp=/var/lib/cyberdeck/extras-catalog.stamp
-pending=${CYBERDECK_EXTRAS_PENDING:-/var/lib/cyberdeck/extras-pending}
 
-if [ "${1:-}" = "--self-test" ]; then
-	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-	inst="${root}/firstboot/cyberdeck-extras-install"
-	if [ ! -x "${inst}" ]; then
-		echo "installer missing or not executable: ${inst}" >&2
-		exit 1
-	fi
-	grep -q 'Graphics' "${root}/branding/image/extras-catalog.txt"
-	grep -q 'pkexec /usr/sbin/cyberdeck-extras-install' "$0"
-	grep -q 'For Testing Purposes Only' "$0"
-	grep -q 'Waiting for network' "$0"
-	grep -q 'Suggested apps from the installer catalog' "$0"
-	grep -q 'shown="${category}: ${label}"' "$0"
-	# "Everything in Full" is set apart: divider, the bundle row, divider, then the app rows.
-	t=$(mktemp -d)
-	: > "${t}/none"
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/none" "$0" --list > "${t}/rows"
-	[ "$(sed -n 1p "${t}/rows" | cut -f1)" = __sep_top__ ] || { echo "no divider above Everything in Full" >&2; exit 1; }
-	[ "$(sed -n 2p "${t}/rows" | cut -f1)" = everything-in-full ] || { echo "Everything in Full is not the first real row" >&2; exit 1; }
-	[ "$(sed -n 3p "${t}/rows" | cut -f1)" = __sep_bottom__ ] || { echo "no divider below Everything in Full" >&2; exit 1; }
-	[ "$(grep -c '^__sep' "${t}/rows")" = 2 ] || { echo "expected exactly two divider rows" >&2; exit 1; }
-	[ "$(sed -n 2p "${t}/rows" | cut -f3)" = off ] || { echo "Everything in Full must start unchecked" >&2; exit 1; }
-	# a divider that gets ticked is dropped; real picks (and their order) survive
-	got=$(printf '__sep_top__\nvlc\neverything-in-full\n__sep_bottom__\ngimp\n' | drop_separators | tr '\n' ' ')
-	[ "${got}" = "vlc everything-in-full gimp " ] || { echo "divider parsing broke the picked list: ${got}" >&2; exit 1; }
-	# every row has a tag, a label and a state; tags never contain spaces (kdialog arguments)
-	awk -F'\t' 'NF != 3 || $1 ~ / / || $2 == "" || ($3 != "on" && $3 != "off") { exit 1 }' "${t}/rows" || { echo "malformed Install Extras row" >&2; exit 1; }
-	# no preset or bundle row is listed twice, and the Full-edition group is shown
-	grep -q '^vlc	Full-edition: ' "${t}/rows" || { echo "Full-edition apps are not listed" >&2; exit 1; }
-	[ "$(cut -f1 "${t}/rows" | sort | uniq -d | wc -l)" = 0 ] || { echo "duplicate tags in the list" >&2; exit 1; }
-	# installed apps are marked
-	printf 'vlc\n' > "${t}/inst"
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst" "$0" --list | grep -q '^vlc	.*\[already installed\]' || { echo "an installed app is not marked" >&2; exit 1; }
-	grep -q '^gimp	.*already installed' "${t}/rows" && { echo "gimp marked installed with an empty package list" >&2; exit 1; }
-	# kdialog must never get an item that starts with "-" (it reads it as an option and exits).
-	mkdir -p "${t}/bin"
-	cat > "${t}/bin/kdialog" <<'K'
-#!/bin/sh
-endopts=0
-for a in "$@"; do
-	if [ ${endopts} -eq 0 ] && [ "$a" = "--" ]; then endopts=1; continue; fi
-	if [ ${endopts} -eq 0 ]; then
-		case "$a" in
-			--separate-output|--checklist|--error|--warningyesno|--title) continue ;;
-			-*) echo "kdialog: Unknown options: $a" >&2; exit 1 ;;
-		esac
-	fi
-	printf '%s\n' "$a" >> "${KD_ARGS}"
-done
-K
-	chmod 755 "${t}/bin/kdialog"
-	: > "${t}/kd"
-	PATH="${t}/bin:${PATH}" KD_ARGS="${t}/kd" CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/none" "$0" > "${t}/out" 2> "${t}/err" </dev/null || true
-	grep -q "Unknown options" "${t}/err" && { echo "kdialog got an item starting with '-': $(grep 'Unknown options' "${t}/err")" >&2; exit 1; }
-	[ "$(grep -c . "${t}/kd")" -gt 30 ] || { echo "the checklist arguments did not reach kdialog" >&2; exit 1; }
-	grep -q '^━*$' "${t}/kd" && grep -q '^━━━━━━━━━━━━━━━━━━━━━━━━━━━━$' "${t}/kd" || { echo "divider row missing" >&2; exit 1; }
-	# GnuCash starts checked
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/none" "$0" --list | grep -q '^gnucash	.*	on$' || { echo "GnuCash is not checked by default" >&2; exit 1; }
-	# "Everything in Full" = every app row in the window, minus already-installed ones, minus Nomad.
-	printf 'artex\ngnucash\ngimp\n' > "${t}/inst3"
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --preset-selection > "${t}/preset"
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --list \
-		| awk -F'\t' '$1 !~ /^__sep/ && $1 != "everything-in-full" && $1 != "nomad" && $2 !~ /already installed/ { print $1 }' > "${t}/want"
-	cmp -s "${t}/preset" "${t}/want" || { echo "Everything in Full selection differs from UI rows minus installed:" >&2; diff "${t}/want" "${t}/preset" >&2; exit 1; }
-	for id in artex gnucash gimp nomad; do
-		grep -qx "${id}" "${t}/preset" && { echo "Everything in Full must not select ${id}" >&2; exit 1; }
-	done
-	for id in android-studio octave k3b graphics-drivers qspectrumanalyzer; do
-		grep -qx "${id}" "${t}/preset" || { echo "Everything in Full is missing ${id}" >&2; exit 1; }
-	done
-	# Installed Artex/GnuCash are not ticked by default; uninstalled they are.
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --list | grep -q '^gnucash	.*	on$' && { echo "installed GnuCash is ticked by default" >&2; exit 1; }
-	# Preset confirmation: preset row label says so; OK on a ticked preset opens a second window
-	# listing the apps by name with the count and Install / Back; Back returns to the checklist
-	# with the preset still ticked; Install starts the install with the resolved list.
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --list >/dev/null
-	cat > "${t}/bin/kdialog" <<'K'
-#!/bin/sh
-mode=other
-for a in "$@"; do case "$a" in --checklist) mode=checklist ;; --yesno) mode=yesno ;; esac; done
-if [ "$mode" = checklist ]; then
-	n=$(cat "${KD_DIR}/cn" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${KD_DIR}/cn"
-	while [ $# -gt 0 ]; do
-		[ "$1" = everything-in-full ] && printf 'checklist%s preset-state=%s label=%s\n' "$n" "$3" "$2" >> "${KD_DIR}/log"
-		shift
-	done
-	echo everything-in-full
-	exit 0
-fi
-if [ "$mode" = yesno ]; then
-	n=$(cat "${KD_DIR}/yn" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${KD_DIR}/yn"
-	printf '%s\n' "$*" > "${KD_DIR}/yesno$n"
-	[ "$n" = 1 ] && exit 1   # Back
-	exit 0                   # Install
-fi
-exit 0
-K
-	printf '#!/bin/sh\necho "konsole $*" >> "${KD_DIR}/log"\n' > "${t}/bin/konsole"
-	printf '#!/bin/sh\necho "pkexec $*" >> "${KD_DIR}/log"\n' > "${t}/bin/pkexec"
-	chmod 755 "${t}/bin/kdialog" "${t}/bin/konsole" "${t}/bin/pkexec"
-	mkdir -p "${t}/kd2"
-	PATH="${t}/bin:${PATH}" KD_DIR="${t}/kd2" CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" </dev/null >/dev/null 2>&1 || { echo "preset confirmation flow failed" >&2; exit 1; }
-	grep -q 'checklist1 preset-state=off label=★ Install All Suggested Apps (shows the full list before installing)' "${t}/kd2/log" || { echo "preset row label does not say it shows the full list" >&2; cat "${t}/kd2/log" >&2; exit 1; }
-	grep -q 'checklist2 preset-state=on ' "${t}/kd2/log" || { echo "Back did not return to the checklist with the preset ticked" >&2; exit 1; }
-	[ -f "${t}/kd2/yesno2" ] || { echo "no confirmation window after the second OK" >&2; exit 1; }
-	grep -q -- '--yes-label Install --no-label Back' "${t}/kd2/yesno1" || { echo "confirmation window lacks Install / Back" >&2; exit 1; }
-	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${t}/inst3" "$0" --preset-selection > "${t}/preset"
-	_want_n=$(grep -c . "${t}/preset")
-	grep -q "will install ${_want_n} apps:" "${t}/kd2/yesno1" || { echo "confirmation window count is not ${_want_n}" >&2; exit 1; }
-	while read -r id; do
-		_nm=$(CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" sh -c ". '${root}/firstboot/cyberdeck-catalog.sh'; cyberdeck_catalog_field '$id' label")
-		grep -qF ". ${_nm}" "${t}/kd2/yesno1" || { echo "confirmation window does not list ${id} (${_nm})" >&2; exit 1; }
-	done < "${t}/preset"
-	grep -q '^konsole .*--install-terminal' "${t}/kd2/log" || grep -q '^pkexec ' "${t}/kd2/log" || { echo "Install did not start the install step" >&2; exit 1; }
-	_started=$(grep -E '^(konsole|pkexec) ' "${t}/kd2/log" | head -1)
-	for id in artex gnucash gimp nomad everything-in-full; do
-		case " ${_started} " in *" ${id} "*) echo "install step got ${id}, which must not be installed" >&2; exit 1 ;; esac
-	done
-	for id in $(cat "${t}/preset"); do
-		case " ${_started} " in *" ${id} "*) ;; *) echo "install step is missing ${id}" >&2; exit 1 ;; esac
-	done
-	rm -rf "${t}"
-	echo "extras gui self-test passed"
-	exit 0
-fi
-if [ "${1:-}" = "--refresh" ]; then
-	if [ -f "${catalog}" ]; then
-		sum=$(sha256sum "${catalog}" | awk '{print $1}')
-		old=$(cat "${stamp}" 2>/dev/null || true)
-		if [ -n "${old}" ] && [ "${old}" != "${sum}" ]; then
-			notify-send "Cyberdeck OS" "A new app was added to Install Extras." || true
-		fi
-		printf '%s\n' "${sum}" > "${stamp}" 2>/dev/null || true
-	fi
-	exit 0
-fi
-export CYBERDECK_EXTRAS_CATALOG="${catalog}"
-prompt="Install Extras
+class Extras(AppWindow):
+    def __init__(self):
+        super().__init__("Install Extras", "system-software-install",
+                         "<p><b>Add more apps to Cyberdeck OS in one go.</b> Tick <b>Install Everything</b> "
+                         "or pick individual apps, then press <b>Install Selected</b>. You type your password once; "
+                         "a window shows the progress.</p>"
+                         "<p>Apps that are already installed are marked and greyed out.</p>", size=(1060, 740))
+        self.items = load_catalog()
+        self.have = installed_ids([i["id"] for i in self.items])
+        self.boxes = []
+        self.add_page("Apps", "applications-all", self._apps())
 
-Suggested apps from the installer catalog. The size, when shown, is the download size."
-if [ -s "${pending}" ]; then
-	waiting=$(tr '\n,' '  ' < "${pending}" | awk '{$1=$1; print}')
-	prompt="${prompt}
+    def _apps(self):
+        sc, v = page("Install Extras", "%d apps in %d groups. The size, when shown, is the download size."
+                     % (len(self.items), len({i['cat'] for i in self.items})))
+        self._syncing_all = False
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search apps...")
+        self.search.textChanged.connect(self._filter)
+        v.addWidget(self.search)
+        top_row = QHBoxLayout()
+        self.install_everything = QCheckBox("Install Everything")
+        self.install_everything.setObjectName("installEverything")
+        self.install_everything.setStyleSheet("QCheckBox { font-weight: 600; font-size: 11.5pt; padding: 4px 0; }")
+        self.install_everything.setToolTip("Select or clear every available app that is not installed yet")
+        self.install_everything.toggled.connect(self._toggle_install_everything)
+        top_row.addWidget(self.install_everything)
+        top_row.addStretch(1)
+        v.addLayout(top_row)
+        groups = {}
+        for it in self.items:
+            groups.setdefault(it["cat"], []).append(it)
+        self.groupboxes = []
+        self.group_entries = []
+        for cat in sorted(groups, key=lambda c: GROUP_NAMES.get(c, c).lower()):
+            gb = QGroupBox(GROUP_NAMES.get(cat, cat))
+            gb.setStyleSheet("QGroupBox { font-weight: 600; font-size: 11.5pt; margin-top: 10px; } "
+                             "QGroupBox::title { subcontrol-origin: margin; left: 8px; }")
+            g = QGridLayout(gb)
+            gboxes = []
+            for n, it in enumerate(groups[cat]):
+                done = it["id"] in self.have
+                text = it["label"] + ("   (installed)" if done else (("   " + it["size"]) if it["size"] else ""))
+                cb = QCheckBox(text)
+                cb.setToolTip(it["desc"])
+                cb.setEnabled(not done)
+                cb.setProperty("id", it["id"])
+                cb.setProperty("hay", (it["label"] + " " + it["id"] + " " + it["desc"] + " " + cat).lower())
+                self.boxes.append(cb)
+                gboxes.append(cb)
+                g.addWidget(cb, n // 2, n % 2)
+            self.groupboxes.append(gb)
+            self.group_entries.append((gb, gboxes))
+            v.addWidget(gb)
+        v.addStretch(1)
+        row = QHBoxLayout()
+        self.count = QLabel("")
+        row.addWidget(self.count)
+        row.addStretch(1)
+        clr = QPushButton("Clear")
+        clr.clicked.connect(self._clear_all)
+        allb = QPushButton("Install All")
+        allb.clicked.connect(self._install_all)
+        self.install_selected_btn = QPushButton("Install Selected")
+        self.install_selected_btn.setObjectName("primary")
+        self.install_selected_btn.clicked.connect(self._install_selected)
+        for b in (clr, allb, self.install_selected_btn):
+            row.addWidget(b)
+        v.addLayout(row)
+        for b in self.boxes:
+            b.toggled.connect(self._update_count)
+        self._update_count()
+        return sc
 
-Waiting for network: ${waiting}"
-fi
-# One row per app: tag, label, state (tab separated). "Everything in Full" comes first, set
-# apart from the app groups by a divider line above and below it. Divider rows have tags that
-# start with __sep and are dropped from the picked list, so selecting one does nothing.
-sep_label="━━━━━━━━━━━━━━━━━━━━━━━━━━━━"   # must not start with "-" (kdialog reads that as an option)
-gui_rows() {
-	rows=$(mktemp)
-	cyberdeck_catalog_load > "${rows}"
-	printf '%s\t%s\t%s\n' __sep_top__ "${sep_label}" off
-	while IFS=$(printf '\037') read -r category package label method _source size _license _url description _requires status _section; do
-		[ "${method}" = bundle ] || continue
-		case "${status}" in planned|disabled) continue ;; esac
-		printf '%s\t%s\t%s\n' "${package}" "${label}" off
-	done < "${rows}"
-	printf '%s\t%s\t%s\n' __sep_bottom__ "${sep_label}" off
-	while IFS=$(printf '\037') read -r category package label method _source size _license _url description _requires status _section; do
-		case "${category}" in
-			"") continue ;;
-		esac
-		case "${status}" in
-			planned|disabled) continue ;;
-		esac
-		case "${method}" in
-			preset|disabled|bundle) continue ;;
-		esac
-		# Artex starts checked. Its testing-only warning still has to be accepted.
-		# GnuCash starts checked too: the "I came from Windows" window offers it (Quicken -> GnuCash).
-		state=off
-		case "${package}" in artex|gnucash) state=on ;; esac
-		# Never start with an already-installed app ticked.
-		if [ "${state}" = on ] && cyberdeck_catalog_installed "${package}"; then
-			state=off
-		fi
-		shown="${category}: ${label}"
-		if [ -n "${size}" ]; then
-			shown="${shown} (${size})"
-		fi
-		if [ -n "${description}" ]; then
-			shown="${shown} - ${description}"
-		fi
-		[ "${package}" = artex ] && shown="artex_(testing_only)"
-		if cyberdeck_catalog_installed "${package}"; then
-			# AIME: an installed AIME older than the newest release is offered as an update.
-			if [ "${package}" = aime ] && cyberdeck_aime_update_available; then
-				shown="${shown} [Update available]"
-			else
-				shown="${shown} [already installed]"
-			fi
-		fi
-		printf '%s\t%s\t%s\n' "${package}" "${shown}" "${state}"
-	done < "${rows}"
-	rm -f "${rows}"
-}
+    def _filter(self, text):
+        t = text.lower().strip()
+        for gb, gboxes in self.group_entries:
+            any_vis = False
+            for b in gboxes:
+                vis = (not t) or (t in b.property("hay"))
+                b.setVisible(vis)
+                if vis:
+                    any_vis = True
+            gb.setVisible((not t) or any_vis)
 
-if [ "${1:-}" = "--list" ]; then
-	gui_rows
-	exit 0
-fi
-# Read-only: what "Everything in Full" (or any picked tags) would install on this computer.
-#   cyberdeck-extras-gui --preset-selection [TAG...]    (default: everything-in-full)
-if [ "${1:-}" = "--preset-selection" ]; then
-	shift
-	[ $# -gt 0 ] || set -- everything-in-full
-	printf '%s\n' "$@" | resolve_picks
-	exit 0
-fi
-if ! command -v kdialog >/dev/null 2>&1; then
-	echo "kdialog is not installed." >&2
-	exit 1
-fi
-if [ ! -f "${catalog}" ]; then
-	kdialog --error "The Install Extras list is missing (${catalog})." --title "Install Extras" || true
-	exit 1
-fi
-# Preset rows (bundles such as "Everything in Full"): kdialog cannot tick the other rows when a
-# preset is ticked, so after OK a second window lists what the preset will install, with
-# Install / Back. Back returns to the checklist with the same ticks.
-is_preset_row() {
-	case "$(cyberdeck_catalog_field "$1" method 2>/dev/null || true)" in bundle|preset) return 0 ;; esac
-	return 1
-}
+    def _toggle_install_everything(self, checked):
+        if self._syncing_all:
+            return
+        self._syncing_all = True
+        try:
+            for b in self.boxes:
+                if b.isEnabled():
+                    b.setChecked(checked)
+        finally:
+            self._syncing_all = False
+        self._update_count()
 
-preset_label_note=" (shows the full list before installing)"
+    def _clear_all(self):
+        self._toggle_install_everything(False)
 
-# Plain display name of an app for the confirmation list.
-app_display_name() {
-	_n=$(cyberdeck_catalog_field "$1" label 2>/dev/null || true)
-	[ -n "${_n}" ] || _n=$1
-	printf '%s' "${_n}"
-}
+    def _update_count(self):
+        installable = [b for b in self.boxes if b.isEnabled()]
+        n = sum(1 for b in installable if b.isChecked())
+        self.count.setText("%d selected" % n)
+        self.install_selected_btn.setText(("Install Selected (%d)" % n) if n else "Install Selected")
+        if not self._syncing_all:
+            self.install_everything.setEnabled(bool(installable))
+            all_on = bool(installable) and n == len(installable)
+            self.install_everything.blockSignals(True)
+            self.install_everything.setChecked(all_on)
+            self.install_everything.blockSignals(False)
 
-# Text of the confirmation window for the resolved list (one id per line on stdin).
-confirm_text() {
-	_ids=$(cat)
-	_n=0
-	_lines=""
-	for _id in ${_ids}; do
-		_n=$((_n + 1))
-		_lines="${_lines}
-  ${_n}. $(app_display_name "${_id}")"
-	done
-	if [ "${_n}" -eq 1 ]; then _word=app; else _word=apps; fi
-	printf '%s will install %s %s:%s\n\nNothing is installed until you choose Install.' "${preset_name}" "${_n}" "${_word}" "${_lines}"
-}
+    def _run(self, ids):
+        ids = list(dict.fromkeys(ids))
+        if not ids:
+            QMessageBox.information(self, "Install Extras", "Tick at least one app first.")
+            return
+        names = [b.text().split("   ")[0] for b in self.boxes if b.property("id") in ids]
+        msg = "Install these %d apps?\n\n%s" % (len(ids), "\n".join(names[:25]) + ("\n..." if len(names) > 25 else ""))
+        if QMessageBox.question(self, "Install Extras", msg) != QMessageBox.StandardButton.Yes:
+            return
+        launch(["konsole", "--hide-menubar", "-p", "tabtitle=Installing extras", "-e", "/bin/sh", LEGACY,
+                "--install-terminal"] + ids)
 
-# Rows for the checklist. $1 = file with tags that were ticked last time (Back), or empty.
-checklist_rows() {
-	gui_rows | while IFS=$(printf '\t') read -r _tag _shown _state; do
-		if is_preset_row "${_tag}"; then
-			case "${_shown}" in *"${preset_label_note}"*) ;; *) _shown="${_shown}${preset_label_note}" ;; esac
-		fi
-		if [ -n "${1:-}" ] && [ -f "$1" ]; then
-			case "${_tag}" in
-				__sep*) ;;
-				*) if grep -qx -- "${_tag}" "$1"; then _state=on; else _state=off; fi ;;
-			esac
-		fi
-		printf '%s\t%s\t%s\n' "${_tag}" "${_shown}" "${_state}"
-	done
-}
+    def _install_selected(self):
+        self._run([b.property("id") for b in self.boxes if b.isChecked() and b.isEnabled()])
 
-back_file=""
-while :; do
-	list_file=$(mktemp)
-	checklist_rows "${back_file}" > "${list_file}"
-	set --
-	while IFS=$(printf '\t') read -r tag shown state; do
-		set -- "$@" "${tag}" "${shown}" "${state}"
-	done < "${list_file}"
-	rm -f "${list_file}"
-	if [ $# -le 6 ]; then
-		kdialog --error "The Install Extras list is empty." --title "Install Extras" || true
-		exit 1
-	fi
-	# --separate-output gives one bare name per line. Without it kdialog
-	# quotes each name and the installer finds no catalog entry.
-	# "--" ends kdialog's options, so no item can be read as an option. If kdialog still fails,
-	# say so instead of closing silently.
-	err=$(mktemp)
-	raw=$(kdialog --separate-output --title "Install Extras" --checklist "${prompt}" -- "$@" 2>"${err}")
-	rc=$?
-	if [ "${rc}" -ne 0 ]; then
-		if [ -s "${err}" ]; then
-			cat "${err}" >&2
-			kdialog --error "Install Extras could not open its list.
+    def _install_all(self):
+        self._run([b.property("id") for b in self.boxes if b.isEnabled()])
 
-$(cat "${err}")" --title "Install Extras" || true
-		fi
-		rm -f "${err}"
-		[ -n "${back_file}" ] && rm -f "${back_file}"
-		exit 0   # cancelled (no error text), or reported above
-	fi
-	rm -f "${err}"
-	raw=$(printf '%s\n' "${raw}" | drop_separators)
-	preset_name=""
-	for _t in ${raw}; do
-		if is_preset_row "${_t}"; then
-			preset_name=$(cyberdeck_catalog_field "${_t}" label 2>/dev/null || printf '%s' "${_t}")
-			break
-		fi
-	done
-	if [ -n "${preset_name}" ]; then
-		resolved=$(printf '%s\n' "${raw}" | resolve_picks)
-		if [ -z "${resolved}" ]; then
-			kdialog --msgbox "Every app that ${preset_name} would install is already installed. Nothing to do." --title "Install Extras" || true
-			[ -n "${back_file}" ] && rm -f "${back_file}"
-			exit 0
-		fi
-		text=$(printf '%s\n' "${resolved}" | confirm_text)
-		if kdialog --yesno "${text}" --title "Install Extras" --yes-label "Install" --no-label "Back" -- 2>/dev/null; then
-			break
-		fi
-		# Back: show the checklist again with the same ticks.
-		[ -n "${back_file}" ] || back_file=$(mktemp)
-		printf '%s\n' "${raw}" > "${back_file}"
-		continue
-	fi
-	break
-done
-[ -n "${back_file}" ] && rm -f "${back_file}"
-picked=${raw}
-picked=$(printf '%s\n' "${picked}" | drop_separators | resolve_picks)
-list=""
-ack=""
-for pkg in ${picked}; do
-	if [ "${pkg}" = artex ]; then
-		kdialog --warningyesno "For Testing Purposes Only - use only on your own hardware and network" --title "Artex" || continue
-		ack="--i-acknowledge"
-	fi
-	list="${list} ${pkg}"
-done
-[ -n "${list}" ] || exit 0
-# One password prompt for the whole list, with progress in a window.
-# Flatpaks are installed system-wide by the installer.
-# shellcheck disable=SC2086
-if command -v konsole >/dev/null 2>&1; then
-	exec konsole -e /bin/sh "${SELF}" --install-terminal ${list} ${ack}
-fi
-# shellcheck disable=SC2086
-exec pkexec /usr/sbin/cyberdeck-extras-install ${list} ${ack}
+
+if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        items = load_catalog()
+        assert len(items) > 20, len(items)
+        print("ok", len(items))
+        sys.exit(0)
+    sys.exit(run(Extras, desktop_name="cyberdeck-extras"))

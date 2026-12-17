@@ -215,13 +215,6 @@ install_existing() {
 				[ -f /var/lib/cyberdeck/nomad.done ] || { echo "Project Nomad setup did not finish." >&2; return 1; }
 			fi
 			;;
-		artex)
-			if [ "${ack}" -ne 1 ]; then
-				echo "Artex needs the testing warning acknowledged." >&2
-				return 1
-			fi
-			run_cmd /usr/sbin/cyberdeck-artex-install --i-acknowledge
-			;;
 		virtualbox-7.2)
 			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && command -v cyberdeck_extra_apt_sources >/dev/null 2>&1; then
 				cyberdeck_extra_apt_sources
@@ -657,14 +650,13 @@ install_windows_launcher_shortcut() {
 }
 
 # The testing-warning answer given in the installer (ack=yes in installer-extras.conf) or at
-# an earlier Artex install (artex-ack) counts as --i-acknowledge on every edition, so the
 # first-boot timer, the upgrade and Install Extras all behave the same.
 ack_recorded() {
 	_conf=${CYBERDECK_INSTALLER_EXTRAS_CONF:-/etc/cyberdeck/installer-extras.conf}
 	if [ -f "${_conf}" ] && [ "$(awk -F= '$1=="ack"{print $2; exit}' "${_conf}")" = yes ]; then
 		return 0
 	fi
-	[ -e "${CYBERDECK_STATE_DIR:-/var/lib/cyberdeck}/artex-ack" ]
+	return 1
 }
 
 # Single-instance lock. Returns 1 when another run kept the lock for the whole wait.
@@ -760,11 +752,11 @@ if [ "${1:-}" = "--self-test" ]; then
 	tmp=$(mktemp -d)
 	export CYBERDECK_EXTRAS_LOG="${tmp}/extras.log"
 	log=${CYBERDECK_EXTRAS_LOG}
-	record_failure artex "chmod: cannot access '/opt/artex/.env/.env': Not a directory"
-	grep -q "FAILED artex:" "${log}"
-	grep -q "/opt/artex/.env/.env" "${log}"
-	if grep -qx 'FAILED artex' "${log}"; then
-		echo "extras log still records only FAILED artex" >&2
+	record_failure gnucash "chmod: cannot access '/opt/gnucash/.env/.env': Not a directory"
+	grep -q "FAILED gnucash:" "${log}"
+	grep -q "/opt/gnucash/.env/.env" "${log}"
+	if grep -qx 'FAILED gnucash' "${log}"; then
+		echo "extras log still records only FAILED gnucash" >&2
 		exit 1
 	fi
 	# Two-column lines still install as method existing.
@@ -928,16 +920,16 @@ PY
 	out=$(install_pkg sigdigger); printf '%s\n' "${out}" | grep -q 'sha256 7ae8d8d5' || { echo "SigDigger is not pinned" >&2; exit 1; }
 	out=$(install_pkg github); printf '%s\n' "${out}" | grep -q 'apt-get install -y gh' || { echo "gh CLI not installed with GitHub Desktop" >&2; exit 1; }
 	# "Everything in Full": every app row of the Install Extras window except Nomad (nobundle),
-	# minus apps already installed. Installed list for the test: artex gnucash gimp.
+	# minus apps already installed. Installed list for the test: gnucash gnucash gimp.
 	_tt=$(mktemp -d)
-	printf 'artex\ngnucash\ngimp\n' > "${_tt}/inst"
+	printf 'gnucash\ngnucash\ngimp\n' > "${_tt}/inst"
 	env CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${_tt}/inst" \
 		CYBERDECK_EXTRAS_DRY_RUN=1 CYBERDECK_EXTRAS_LOG="${_tt}/log" sh "$0" everything-in-full > "${_tt}/out" 2>&1 || { echo "dry run failed" >&2; cat "${_tt}/out" >&2; exit 1; }
 	awk '/^Would install:/{sub(/^Would install:/,""); print}' "${_tt}/out" | tr ' ' '\n' | grep -v '^$' | sort > "${_tt}/got"
 	[ -s "${_tt}/got" ] || sed -n 's/^DRY RUN: //p' "${_tt}/out" | head -3
 	gui="${root}/firstboot/cyberdeck-extras-gui"
 	env CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${_tt}/inst" sh "${gui}" --preset-selection | sort > "${_tt}/want"
-	for id in artex gnucash gimp nomad; do
+	for id in gnucash gnucash gimp nomad; do
 		grep -qx "${id}" "${_tt}/got" && { echo "Everything in Full (installer) must not select ${id}" >&2; exit 1; }
 	done
 	cmp -s "${_tt}/got" "${_tt}/want" || { echo "installer Everything in Full differs from the Install Extras window:" >&2; diff "${_tt}/want" "${_tt}/got" >&2; exit 1; }

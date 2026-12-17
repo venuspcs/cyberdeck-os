@@ -3,7 +3,7 @@
 # source for the Cyberdeck OS apt repository. No private key is used here.
 set -eu
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
-VER=2026.12.05
+VER=2026.12.17
 NAME=cyberdeck-archive-keyring
 OUT="${1:-${ROOT}}"
 stage=$(mktemp -d)

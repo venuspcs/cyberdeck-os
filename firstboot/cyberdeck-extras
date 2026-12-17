@@ -103,7 +103,7 @@ if dpkg -s grok-bot >/dev/null 2>&1; then
 	fix_grok_bot
 fi
 # RC2: Full with an NVIDIA GPU gets the NVIDIA Container Toolkit so Docker apps (Project Nomad,
-# Artex) can use the GPU. Lite gets it when Project Nomad is set up.
+# Project Nomad) can use the GPU. Lite gets it when Project Nomad is set up.
 if [ "$(cat /etc/cyberdeck/profile 2>/dev/null || echo full)" != lite ] && [ -x /usr/sbin/cyberdeck-nvidia-container-toolkit ]; then
 	/usr/sbin/cyberdeck-nvidia-container-toolkit || echo "NVIDIA Container Toolkit did not install; Project Nomad Setup tries again."
 fi
@@ -125,20 +125,11 @@ if command -v flatpak >/dev/null 2>&1; then
 	done
 fi
 
-# Choices recorded by the installer. Artex needs the network and the
-# testing warning. A miss here is logged and does not stop the rest.
+# Choices recorded by the installer. Project Nomad needs the network.
+# A miss here is logged and does not stop the rest.
 conf=/etc/cyberdeck/installer-extras.conf
 if [ -f "${conf}" ]; then
-	artex=$(awk -F= '/^artex=/{print $2}' "${conf}")
 	ack=$(awk -F= '/^ack=/{print $2}' "${conf}")
-	if [ "${artex}" = yes ] && [ "${ack}" = yes ] && [ ! -x /usr/bin/cyberdeck-artex-open ]; then
-		echo "install artex"
-		if /usr/sbin/cyberdeck-extras-install artex --i-acknowledge; then
-			echo "installed artex"
-		else
-			echo "FAILED artex"
-		fi
-	fi
 	nomad=$(awk -F= '/^nomad=/{print $2}' "${conf}")
 	if [ "${nomad}" = yes ]; then
 		if [ -f /etc/cyberdeck/no-nomad ]; then
