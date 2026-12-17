@@ -1,23 +1,24 @@
 Package: cyberdeck-archive-keyring
 Architecture: all
-Version: 2026.12.17+2.0.1-2
+Version: 2026.12.17+2.0.1-3
 Priority: optional
 Section: misc
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Installed-Size: 544
-Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.17+2.0.1-2_all.deb
-Size: 165896
-MD5sum: 08e8ef7d2603a555a443578af9269d18
-SHA1: 85e24557e03b05eaf727274d4b4f35748f15e033
-SHA256: f580975c89579bc5d967bd2ebcf8d3b412734b92f5f9e74416c2df8f79dab863
-SHA512: 5d8957cca96d876f1994991864747b051d35d7358dc9685d3d54e1dee4092771e4a4bfa06502ea187a8581e820a71ff49681bc6d694c95ca9862efaaaea6a1a5
+Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.17+2.0.1-3_all.deb
+Size: 166024
+MD5sum: db135b4bea269a572f4aea90396c9c00
+SHA1: fc4ac9108bb5bf5d92a3efbbfa5c7a4ef8a24c99
+SHA256: 6645728edd5d9168e73482c2c553b88c8658f5ec4eca445d0a4eafce4e28d908
+SHA512: ff85f712d29cdd6e0d822fb98b0a6e195561ed1eaf5b871c1fd2ff598463f19b3e7d24bb1d4bec7afd96c9c8ebd0303e8f962770c5b648225d87da3c2315cb39
 Description: Signing key, apt source, and Cyberdeck OS 2.0.1 system update
  Installs the public key that signs https://venuspcs.github.io/cyberdeck-os/apt
  and its deb822 source and pinning files, and applies the Cyberdeck OS 2.0.1
  update: Light/Dark theme support for CyberNAS and CyberShield, first-run-only
  About/Donate screens across Cyberdeck OS apps, Install Everything checkbox,
- Grok Bot Desktop, and live search filtering in Install Extras, the all-new
- Cyberdeck OS 2.0.1 Manual, and the OS version bump to 2.0.1.
+ Grok Bot Desktop, live search filtering, and Wayland app icons in Install
+ Extras and Cyberdeck apps, the all-new Cyberdeck OS 2.0.1 Manual, and the
+ OS version bump to 2.0.1.
  Key fingerprint: 959E F060 D247 80D5 2F7C  F61D F6F2 F37A 1B95 5730
 
 Package: cyberdeck-nas
