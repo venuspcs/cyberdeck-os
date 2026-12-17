@@ -1,45 +1,38 @@
 -----BEGIN PGP SIGNED MESSAGE-----
 Hash: SHA512
 
-Origin: Cyberdeck OS
-Label: Cyberdeck OS
-Suite: trixie
+Architectures: amd64
 Codename: trixie
-Date: Thu, 17 Dec 2026 23:21:38 UTC
-Architectures: amd64 arm64
 Components: main
-Description: Cyberdeck OS signed APT repository
+Date: Thu, 17 Dec 2026 23:23:10 +0000
+Description: Cyberdeck OS packages
+Label: Cyberdeck OS
+Origin: Cyberdeck OS
+Suite: trixie
 MD5Sum:
- 74b4b95e46aea03d16924b699d1c9b12             1938 main/binary-amd64/Packages
- b77e0cc9a2a8075b56d6573f25131dec              929 main/binary-amd64/Packages.gz
- b23593ec13d5ff04d889fd4d2fdab356             1004 main/binary-amd64/Packages.xz
+ 4584d05c338077e16ba953b3fd2ee1e2             2424 main/binary-amd64/Packages
+ 2b06fe82a89249bdbb664d62ad2cb444             1244 main/binary-amd64/Packages.gz
+ c90f1a255aa1d875d230d2e05d355ae2             1332 main/binary-amd64/Packages.xz
  ee48d39ffb3ee7cd9c94a65a846bcd20               93 main/binary-amd64/Release
- 74b4b95e46aea03d16924b699d1c9b12             1938 main/binary-arm64/Packages
- b77e0cc9a2a8075b56d6573f25131dec              929 main/binary-arm64/Packages.gz
- b23593ec13d5ff04d889fd4d2fdab356             1004 main/binary-arm64/Packages.xz
- 6c2f9cf3ae1a6a3c3be2fe7532d58afd               93 main/binary-arm64/Release
 SHA1:
- d60409a720d426a06c2169d3f0f1069455707fa3             1938 main/binary-amd64/Packages
- 89138080e7c93d43bb15442c53e018763a246ada              929 main/binary-amd64/Packages.gz
- afec22f6bf8c23e7ba5db5cabb75a2c9a3f1688a             1004 main/binary-amd64/Packages.xz
+ 557a8088952e6db890cbe322a4f03de16a45cc57             2424 main/binary-amd64/Packages
+ d1f62d567d31eac23adbae45f4b73e5f1f9c2802             1244 main/binary-amd64/Packages.gz
+ 507d6dcaaca48ff9385681a1071d2d00ac80bd16             1332 main/binary-amd64/Packages.xz
  441ecaf9724b0fcc53e1481f92d98979e0fc1974               93 main/binary-amd64/Release
- d60409a720d426a06c2169d3f0f1069455707fa3             1938 main/binary-arm64/Packages
- 89138080e7c93d43bb15442c53e018763a246ada              929 main/binary-arm64/Packages.gz
- afec22f6bf8c23e7ba5db5cabb75a2c9a3f1688a             1004 main/binary-arm64/Packages.xz
- f79d5f6e856e202ffb607bbc3811dcf3eaa0891c               93 main/binary-arm64/Release
 SHA256:
- 64463bfac0eec8920f55a7a897e41908a211e8c69dd3741189272e18b8436850             1938 main/binary-amd64/Packages
- 1949dcf0b9489b09e768ac3dbfa1a43898a5dcd786b5b5778d96b268b5e704bf              929 main/binary-amd64/Packages.gz
- cc1460180495451de0c9e1adbc960d6d72445b927702b7ddb4f6d1cd325ba105             1004 main/binary-amd64/Packages.xz
+ 2d6f4406b1cf73b628e7a9e6167972219a5a7f257d6abcfa338ce897ac677b20             2424 main/binary-amd64/Packages
+ 6206457bf75c850d29a53c97f1e6f2583a1d12732141e2c10df65bc448cc3e5f             1244 main/binary-amd64/Packages.gz
+ 56bf37b273e29b025c77dd770c1253f3df43dfbdebb3baf3d996aa35444a30b3             1332 main/binary-amd64/Packages.xz
  9348b3d1801175d3cbf2b02e9a2c6db43268746ac4e46220334e6a07ed963fe0               93 main/binary-amd64/Release
- 64463bfac0eec8920f55a7a897e41908a211e8c69dd3741189272e18b8436850             1938 main/binary-arm64/Packages
- 1949dcf0b9489b09e768ac3dbfa1a43898a5dcd786b5b5778d96b268b5e704bf              929 main/binary-arm64/Packages.gz
- cc1460180495451de0c9e1adbc960d6d72445b927702b7ddb4f6d1cd325ba105             1004 main/binary-arm64/Packages.xz
- 60af139b2c8ed0e78caba44b4ca23ff6db76a9400053fa30920cd03cb193dd2a               93 main/binary-arm64/Release
+SHA512:
+ f1a04865ac1e266352a047d574c3c91e1533ec139c23024bbd50024ed439e1eeb3349b76fa62b20cc06d1c2751ed2d43d7b8087935ba21c4ff8f30283f839430             2424 main/binary-amd64/Packages
+ 8ae9827bfd52428aa7b32948e332f04962653528b4d8c030d62781bf8901919378197e8559e6357803f4ccc97157e0b108b3e045cdc85b61ae74d15370738a8f             1244 main/binary-amd64/Packages.gz
+ 2dfe7b80304400245a2f28969d1e970fcd3627ffbac4572dc43c0d692fa2b753d62909cfd14d1551d1128b2cedd0ab6744daa70a0d2aa182cbed183c67a12423             1332 main/binary-amd64/Packages.xz
+ 07f9d2c4f4c0f226d50e027c2bfd3b94c3dc6862d1031e35e98da55fd66a7f9d8348d57c09e29d4d821a28acf64fa33cfffee07f1fc742830b8e143cae4efbb1               93 main/binary-amd64/Release
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQSVnvBg0keA1S989h328vN6G5VXMAUCayRuggAKCRD28vN6G5VX
-MM6hAQDIiKV8+BstlQ+s2qwUXY5Pt4SrQxBpJL0HN+l5w0oDdQEAvPTh4E0VW8kF
-dy1GDFCcokQqcezeMGgadN4Tvc7kpwA=
-=dO3/
+iHUEARYKAB0WIQSVnvBg0keA1S989h328vN6G5VXMAUCayRu3gAKCRD28vN6G5VX
+MM6OAQC8HJbupI3cWHhLlrQbreSt8MIdg9RUCbBYemmf4b2hAwEA0fqwhjTzrn9C
+osjKTnlBvaXYeOQf02MDre5dRUkuwAo=
+=v4rK
 -----END PGP SIGNATURE-----
