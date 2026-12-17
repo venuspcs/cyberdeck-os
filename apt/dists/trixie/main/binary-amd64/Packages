@@ -1,56 +1,47 @@
 Package: cyberdeck-archive-keyring
-Architecture: all
-Version: 2026.12.17+2.0.1-5
-Priority: optional
+Version: 2026.12.17
 Section: misc
+Priority: optional
+Architecture: all
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
-Installed-Size: 576
-Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.17+2.0.1-5_all.deb
-Size: 169168
-MD5sum: 9e5a50a41cf8ba1229dcac4abc45f8a0
-SHA1: 3bc465b88a905b46ebc8c96bcdb14fbdbfd9fda8
-SHA256: a7a9461d8e1ca76782630de8557ec6e4256601811b200c581cb2fbc77d162e64
-SHA512: cbb919e51e23e7112eafdee483750f547dee8713cd1f1f7e3428a18a516d436ad99e8335d5dcde7403d3eca5e103ded14e1ae8e6ca7c5a3856eb3dd70c0647ac
-Description: Signing key, apt source, and Cyberdeck OS 2.0.1 system update
- Installs the public key that signs https://venuspcs.github.io/cyberdeck-os/apt
- and its deb822 source and pinning files, and applies the Cyberdeck OS 2.0.1
- update: Light/Dark theme support for CyberNAS and CyberShield, first-run-only
- About/Donate screens across Cyberdeck OS apps, Install Everything checkbox,
- Grok Bot Desktop, Google Chrome, live search filtering, Wayland app icons,
- Cyberdeck Screen Saver suite and menu launcher, the all-new Cyberdeck OS 2.0.1
- Manual, and the OS version bump to 2.0.1.
- Key fingerprint: 959E F060 D247 80D5 2F7C  F61D F6F2 F37A 1B95 5730
+Homepage: https://github.com/venuspcs/cyberdeck-os
+Description: Cyberdeck OS archive signing key and APT repository configuration
+ Installs the Cyberdeck OS archive signing key, APT repository source
+ (amd64 and arm64), and package priority pin for incremental updates.
+Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.17_all.deb
+Size: 2272
+MD5sum: ba051ecb04942a120e73c39ddfcfb4df
+SHA1: 21c0b68f7e2523949685178ea50cebcb59bf9443
+SHA256: b536506586d605e5e95d9cda3a2da793b9571c4e847089bf711feb193ddf3fe7
 
 Package: cyberdeck-nas
-Architecture: all
 Version: 0.1.0
-Priority: optional
 Section: admin
+Priority: optional
+Architecture: all
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
+Description: Cyberdeck disk dashboard
+ A local page for the drives on this computer.
 Filename: pool/main/c/cyberdeck-nas/cyberdeck-nas_0.1.0_all.deb
 Size: 1256
 MD5sum: 09f80eb8b974d220f22befca0afc9c26
 SHA1: 43e9cf2865a87d4735d5ba931e9b581ef532a107
 SHA256: a19c7b16604de63a6632c289a334b7f682919b1620448f4eacea4bfe7688a56c
-SHA512: a1d41eb409ad333f771185fd1dcf4d8fc1b62c8a0b2e7af85c16a451514ced737dfaee73ef17ff23d26bb3b3b7c46c77b8c7c3821f7d5131a0c9a485ee3606cb
-Description: Cyberdeck disk dashboard
- A local page for the drives on this computer.
 
 Package: cyberdeck-nvidia-update
-Architecture: all
 Version: 1.0.0
-Priority: optional
 Section: utils
+Priority: optional
+Architecture: all
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Depends: pciutils, mokutil, openssl, initramfs-tools, kscreen
+Description: In-place NVIDIA driver update for an installed Cyberdeck OS
+ Installs the pinned open 595 driver from NVIDIA's Debian 13 CUDA
+ repository. Does not switch the desktop session until reboot.
+ Reboot is required. This package has not been tested on hardware.
 Filename: pool/main/c/cyberdeck-nvidia-update/cyberdeck-nvidia-update_1.0.0_all.deb
 Size: 20450
 MD5sum: d3bd52ad57a2828df52202119abdd304
 SHA1: 8ba571b573b043543625f11767972742157b84d5
 SHA256: 84ec1f2293f2fd73bc5a6f1329c7968da6f04e09efe2cef50abb8608c710bfb0
-SHA512: 96740bc8186e05a2d02f2ca14d7ac26460b744b228135b2f215b8090e4740326e3cc55d8e80f82d8ccccdfc48373a302b24042e1e8c9b94f385cde92b37e6680
-Description: In-place NVIDIA driver update for an installed Cyberdeck OS
- Installs the pinned open 595 driver from NVIDIA's Debian 13 CUDA
- repository. Does not switch the desktop session until reboot.
- Reboot is required. This package has not been tested on hardware.
 
