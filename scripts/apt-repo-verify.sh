@@ -42,15 +42,17 @@ gpg --homedir "${tmp}/gnupg" --batch --no-default-keyring --keyring "${KEYRING}"
 cmp -s "${tmp}/Release.inline" "${tmp}/Release" || { echo "InRelease and Release differ" >&2; exit 1; }
 echo "OK signatures (InRelease, Release.gpg) by ${FPR}"
 
-fetch "dists/${SUITE}/main/binary-amd64/Packages" Packages
-want=$(awk '/^SHA256:/{f=1;next} /^[A-Za-z]/{f=0} f && $3=="main/binary-amd64/Packages"{print $1}' "${tmp}/Release")
-got=$(sha256sum "${tmp}/Packages" | cut -d' ' -f1)
-[ "${want}" = "${got}" ] || { echo "Packages hash mismatch" >&2; exit 1; }
-echo "OK Packages ${got}"
+for ARCH in amd64 arm64; do
+	fetch "dists/${SUITE}/main/binary-${ARCH}/Packages" "Packages-${ARCH}"
+	want=$(awk -v f="main/binary-${ARCH}/Packages" '/^SHA256:/{s=1;next} /^[A-Za-z]/{s=0} s && $3==f{print $1}' "${tmp}/Release")
+	got=$(sha256sum "${tmp}/Packages-${ARCH}" | cut -d' ' -f1)
+	[ -n "${want}" ] && [ "${want}" = "${got}" ] || { echo "Packages hash mismatch (${ARCH})" >&2; exit 1; }
+	echo "OK Packages ${ARCH} ${got}"
 
-awk '/^Filename:/{f=$2} /^SHA256:/{print $2, f}' "${tmp}/Packages" | while read -r sum file; do
-	fetch "${file}" pkg.deb
-	got=$(sha256sum "${tmp}/pkg.deb" | cut -d' ' -f1)
-	[ "${sum}" = "${got}" ] || { echo "hash mismatch ${file}" >&2; exit 1; }
-	echo "OK ${file}"
+	awk '/^Filename:/{f=$2} /^SHA256:/{print $2, f}' "${tmp}/Packages-${ARCH}" | while read -r sum file; do
+		fetch "${file}" pkg.deb
+		got=$(sha256sum "${tmp}/pkg.deb" | cut -d' ' -f1)
+		[ "${sum}" = "${got}" ] || { echo "hash mismatch ${file}" >&2; exit 1; }
+		echo "OK ${ARCH} ${file}"
+	done
 done
