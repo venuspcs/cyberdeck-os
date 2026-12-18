@@ -36,7 +36,7 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 | **AMD64 Full** | x86-64 PCs, laptops, rugged tablets, desktops | 8.90 GiB (`.iso`) | Ready-to-roll main desktop or fully loaded cyberdeck with AIME 3.1.0, ham/SDR tools, Windows & Android app support pre-installed |
 | **AMD64 Lite** | x86-64 PCs, older laptops, quick tests | 2.40 GiB (`.iso`) | Smaller download — not stripped down; its **Install Extras** offers everything Full has |
 | **Raspberry Pi 5 ARM64** | Raspberry Pi 5 (microSD / USB SSD) | 2.53 GiB (`.img.xz`) | Portable ARM64 cyberdeck and off-grid field node with auto-expanding root partition and first-boot setup |
-| **WSL2 Edition (Windows 10/11)** | Windows 10/11 PCs with WSL2 (x86-64) | 1.4 GiB (`.wsl`, single file) | Run Cyberdeck OS 2.0 inside Windows with no USB stick, repartitioning, or dual boot — AIME 3.1.0, CyberShield 1.4.1, CyberNAS 1.0.0, and the signed APT repo included |
+| **WSL2 Edition (Windows 10/11)** | Windows 10/11 PCs with WSL2 (x86-64) | 1.4 GiB (`.wsl`, single file) or ~173 KB Windows installer (`.exe`) | Run Cyberdeck OS 2.0 inside Windows with no USB stick, repartitioning, or dual boot — AIME 3.1.0, CyberShield 1.4.1, CyberNAS 1.0.0, and the signed APT repo included |
 
 ---
 
@@ -88,11 +88,23 @@ ca39b2c94a8b731c7e3cb92454fb06764d230ea58621ba7a3396f8bdd2df9dd8  Cyberdeck-OS-2
 9870608c52c898d35b7f7a1508af15bbaada4b7695b2df7f0516630e3730492e  Cyberdeck-OS-2.0-lite.iso
 d5844200d7214838619e2c6f6e479a59bde9b6c08ef34dfc5a55462520c26a8b  Cyberdeck-OS-2.0-pi5-arm64.img.xz
 128446d7f7931a8068986f1c4d201afb8ce1f2cf1f02db584328054bf291b4a8  Cyberdeck-OS-2.0-wsl-amd64.wsl
+c873bc0508717b3a7fdc4c2c1e285ea576c09a741590403b77edf59d5655797e  Cyberdeck-OS-2.0-WSL2-Setup.exe
 ```
 
 ---
 
-### WSL2 Edition (Windows 10/11) — single-file download
+### WSL2 Edition (Windows 10/11) — Windows installer or single-file download
+
+**New: one-click Windows installer.** [Cyberdeck-OS-2.0-WSL2-Setup.exe](https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-WSL2-Setup.exe) (~173 KB, 176,949 bytes) installs Cyberdeck OS 2.0 WSL2 like any other Windows app: it downloads `Cyberdeck-OS-2.0-wsl-amd64.wsl`, verifies its pinned SHA-256 checksum, imports it into WSL2, and adds Start Menu shortcuts plus Add/Remove Programs uninstall support.
+
+Verify the installer on Windows (PowerShell or Command Prompt):
+```cmd
+certutil -hashfile Cyberdeck-OS-2.0-WSL2-Setup.exe SHA256
+```
+
+**winget:** `winget install VeteranPrepper.CyberdeckOSWSL2` — submitted to [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs/pull/510822) and pending Microsoft review; this command will work once [PR #510822](https://github.com/microsoft/winget-pkgs/pull/510822) merges.
+
+**Direct `.wsl` image:**
 
 The WSL2 image is under GitHub's 2 GiB limit, so it downloads as one file from GitHub: [Cyberdeck-OS-2.0-wsl-amd64.wsl](https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl) (1.4 GiB).
 
@@ -117,6 +129,14 @@ xzcat Cyberdeck-OS-2.0-pi5-arm64.img.xz | sudo dd of=/dev/sdX bs=4M status=progr
 2. Insert the media into your Raspberry Pi 5 and power on. First-boot setup creates your user account and automatically expands the root partition to fill the drive.
 
 ### WSL2 Edition (Windows 10/11)
+**Option A — Windows installer (easiest):**
+1. Download [Cyberdeck-OS-2.0-WSL2-Setup.exe](https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-WSL2-Setup.exe) (~173 KB) and run it (or run it silently with `Cyberdeck-OS-2.0-WSL2-Setup.exe /S`).
+2. Open **Cyberdeck OS 2.0 WSL2** from the Start Menu. On first launch it downloads the official WSL2 image, verifies its pinned SHA-256 checksum, and sets it up in WSL2; later launches open straight into Cyberdeck OS 2.0.
+3. To remove it, use Windows Settings → Installed Apps → **Cyberdeck OS 2.0 WSL2**.
+
+**Option B — winget:** `winget install VeteranPrepper.CyberdeckOSWSL2` (submitted to `microsoft/winget-pkgs` and pending review — available once [PR #510822](https://github.com/microsoft/winget-pkgs/pull/510822) merges).
+
+**Option C — direct `.wsl` image:**
 1. Download [Cyberdeck-OS-2.0-wsl-amd64.wsl](https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl) and verify its SHA-256 (see above).
 2. Open PowerShell in the folder where you saved it and install it:
 ```powershell
