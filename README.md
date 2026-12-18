@@ -2,7 +2,7 @@
 
 Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debian 13 for cyberdecks, laptops, rugged tablets, desktop rigs, homestead computers, and Raspberry Pi 5. It boots and runs completely offline, carries an offline knowledge library, ships with **AIME — the offline AI super-agent**, and puts every tool you need in one place.
 
-**Status: Cyberdeck OS 2.0 is out!** [Version 2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0) (`v2.0.0`) is available now in three editions: **AMD64 Full**, **AMD64 Lite**, and **Raspberry Pi 5 ARM64**.
+**Status: Cyberdeck OS 2.0 is out!** [Version 2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0) (`v2.0.0`) is available now in four editions: **AMD64 Full**, **AMD64 Lite**, **Raspberry Pi 5 ARM64**, and the **WSL2 Edition (Windows 10/11)**.
 
 - **Project Website:** [veteranprepper.org/p/cyberdeck-os.html](https://www.veteranprepper.org/p/cyberdeck-os.html)
 - **GitHub Pages & Signed APT Repo:** [venuspcs.github.io/cyberdeck-os/](https://venuspcs.github.io/cyberdeck-os/) ([apt/](https://venuspcs.github.io/cyberdeck-os/apt/))
@@ -36,6 +36,7 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 | **AMD64 Full** | x86-64 PCs, laptops, rugged tablets, desktops | 8.90 GiB (`.iso`) | Ready-to-roll main desktop or fully loaded cyberdeck with AIME 3.1.0, ham/SDR tools, Windows & Android app support pre-installed |
 | **AMD64 Lite** | x86-64 PCs, older laptops, quick tests | 2.40 GiB (`.iso`) | Smaller download — not stripped down; its **Install Extras** offers everything Full has |
 | **Raspberry Pi 5 ARM64** | Raspberry Pi 5 (microSD / USB SSD) | 2.53 GiB (`.img.xz`) | Portable ARM64 cyberdeck and off-grid field node with auto-expanding root partition and first-boot setup |
+| **WSL2 Edition (Windows 10/11)** | Windows 10/11 PCs with WSL2 (x86-64) | 1.4 GiB (`.wsl`, single file) | Run Cyberdeck OS 2.0 inside Windows with no USB stick, repartitioning, or dual boot — AIME 3.1.0, CyberShield 1.4.1, CyberNAS 1.0.0, and the signed APT repo included |
 
 ---
 
@@ -86,9 +87,19 @@ certutil -hashfile Cyberdeck-OS-2.0-pi5-arm64.img.xz SHA256
 ca39b2c94a8b731c7e3cb92454fb06764d230ea58621ba7a3396f8bdd2df9dd8  Cyberdeck-OS-2.0-full.iso
 9870608c52c898d35b7f7a1508af15bbaada4b7695b2df7f0516630e3730492e  Cyberdeck-OS-2.0-lite.iso
 d5844200d7214838619e2c6f6e479a59bde9b6c08ef34dfc5a55462520c26a8b  Cyberdeck-OS-2.0-pi5-arm64.img.xz
+128446d7f7931a8068986f1c4d201afb8ce1f2cf1f02db584328054bf291b4a8  Cyberdeck-OS-2.0-wsl-amd64.wsl
 ```
 
 ---
+
+### WSL2 Edition (Windows 10/11) — single-file download
+
+The WSL2 image is under GitHub's 2 GiB limit, so it downloads as one file from GitHub: [Cyberdeck-OS-2.0-wsl-amd64.wsl](https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl) (1.4 GiB).
+
+Verify it on Windows (PowerShell or Command Prompt):
+```cmd
+certutil -hashfile Cyberdeck-OS-2.0-wsl-amd64.wsl SHA256
+```
 
 ## Flashing & Installing
 
@@ -105,12 +116,28 @@ xzcat Cyberdeck-OS-2.0-pi5-arm64.img.xz | sudo dd of=/dev/sdX bs=4M status=progr
 *(Replace `/dev/sdX` with your actual target drive.)*
 2. Insert the media into your Raspberry Pi 5 and power on. First-boot setup creates your user account and automatically expands the root partition to fill the drive.
 
+### WSL2 Edition (Windows 10/11)
+1. Download [Cyberdeck-OS-2.0-wsl-amd64.wsl](https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl) and verify its SHA-256 (see above).
+2. Open PowerShell in the folder where you saved it and install it:
+```powershell
+wsl --install --from-file .\Cyberdeck-OS-2.0-wsl-amd64.wsl
+```
+   Or import it manually (Windows 10 and Windows 11):
+```powershell
+wsl --import Cyberdeck-OS-2.0 C:\WSL\Cyberdeck-OS-2.0 .\Cyberdeck-OS-2.0-wsl-amd64.wsl --version 2
+wsl -d Cyberdeck-OS-2.0
+```
+3. On first launch, create your Linux username and password. Then run `cyberdeck-info` to see installed versions and quick-start tips.
+
+*(If WSL isn't set up on your PC yet, run `wsl --install` once and reboot first.)*
+
 ---
 
 ## System Requirements
 
 - **AMD64 Minimum:** 64-bit x86-64 CPU, 4 GB RAM, 64 GB storage (8 GB+ RAM and 128 GB+ storage recommended for local AI models and offline libraries).
 - **Raspberry Pi 5:** Raspberry Pi 5 (4 GB or 8 GB RAM), 32 GB+ microSD card or USB NVMe/SSD.
+- **WSL2 Edition:** Windows 10 (version 2004 or later) or Windows 11, x86-64, with WSL 2 enabled; 4 GB+ RAM recommended.
 
 ---
 
