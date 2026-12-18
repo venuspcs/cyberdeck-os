@@ -1,7 +1,167 @@
 <!doctype html>
-<meta charset="utf-8">
-<title>Cyberdeck OS</title>
-<h1>Cyberdeck OS</h1>
-<p><strong>Cyberdeck OS 1.0 is out.</strong> The latest download is <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v1.0.0">Version 1.0</a> (<code>v1.0.0</code>, 8 December 2026). It is a Full image and a Lite image. Download the split ISO parts and <code>SHA256SUMS</code> from that page. <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v0.7.0-rc1.2">Release Candidate 1.2 (Homestead)</a> stays available as the previous release candidate.</p>
-<p>The latest AIME release is <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/aime-v3.0.0">aime-v3.0.0</a>. AIME 3.0 is offline AI for your own Linux computers: local chat and coding, Library with full ZIM browsing, offline maps, local images, bots and Team, and linked machines on x86_64 and ARM64. Download <code>AIME-3.0.0-x86_64.flatpak</code> or <code>AIME-3.0.0-aarch64.flatpak</code> plus <code>SHA256SUMS</code> from the release page.</p>
-<p>The signed package repository is in <a href="apt/">apt/</a>.</p>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cyberdeck OS 2.0 — Offline, Security-First Linux for Cyberdecks, PCs &amp; Raspberry Pi 5</title>
+  <meta name="description" content="Cyberdeck OS 2.0 is a free, open-source Debian 13 Linux desktop for cyberdecks, laptops, rugged tablets, desktops, and Raspberry Pi 5. Includes AIME 3.1.0, CyberShield 1.4.0, CyberNAS 1.0.0, and a signed APT repo.">
+  <style>
+    :root {
+      --bg: #0b111b;
+      --card: #121b2b;
+      --border: #1f334d;
+      --cyan: #00cff0;
+      --amber: #ff9800;
+      --text: #e6edf3;
+      --muted: #9fb1c7;
+      --code-bg: #070c14;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { color: var(--amber); text-decoration: underline; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 64px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border: 1px solid var(--cyan);
+      border-radius: 999px;
+      font-size: 0.8rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 12px; font-size: 2.3rem; line-height: 1.2; color: #fff; }
+    h2 {
+      margin: 38px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+      color: var(--amber);
+      font-size: 1.35rem;
+    }
+    h3 { margin: 0 0 8px; color: #fff; font-size: 1.1rem; }
+    .lede { font-size: 1.1rem; color: var(--muted); max-width: 780px; margin: 0 0 24px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 10px; }
+    .btn {
+      display: inline-block;
+      padding: 11px 18px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      background: var(--cyan);
+      color: #06101b !important;
+      text-decoration: none !important;
+    }
+    .btn:hover { background: var(--amber); }
+    .btn-alt {
+      background: transparent;
+      color: var(--cyan) !important;
+      border: 1px solid var(--cyan);
+    }
+    .btn-alt:hover { border-color: var(--amber); color: var(--amber) !important; background: transparent; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .card p { margin: 0 0 10px; color: var(--muted); font-size: 0.95rem; }
+    .card p:last-child { margin-bottom: 0; }
+    .meta { font-size: 0.85rem; color: var(--cyan); font-weight: 600; margin-bottom: 8px; }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 8px; color: var(--text); }
+    li strong { color: #fff; }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 0.86rem;
+      color: #cfe4ff;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="badge">Cyberdeck OS 2.0 &bull; v2.0.0</div>
+    <h1>Cyberdeck OS 2.0</h1>
+    <p class="lede">Free, open-source, security-first Debian 13 Linux built for cyberdecks, laptops, rugged tablets, desktop rigs, homestead computers, and Raspberry Pi 5. Runs completely offline with <strong>AIME 3.1.0 &mdash; the offline AI super-agent</strong>, CyberShield 1.4.0, CyberNAS 1.0.0, and a signed APT repository.</p>
+
+    <div class="btns">
+      <a class="btn" href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0">Download on GitHub (v2.0.0)</a>
+      <a class="btn" href="https://archive.org/details/cyberdeck-os-2.0">Single-File Downloads (Internet Archive)</a>
+      <a class="btn btn-alt" href="apt/">Signed APT Repo (apt/)</a>
+      <a class="btn btn-alt" href="https://github.com/venuspcs/cyberdeck-os/blob/main/branding/image/Cyberdeck-OS-Manual.pdf">Read 2.0 Manual (PDF)</a>
+    </div>
+
+    <h2>Three Editions</h2>
+    <div class="grid">
+      <div class="card">
+        <div class="meta">x86-64 &bull; 8.90 GiB ISO</div>
+        <h3>AMD64 Full</h3>
+        <p>Everything pre-installed: AIME 3.1.0 (with live boot-straight-to-AIME mode), CyberShield 1.4.0, CyberNAS 1.0.0, ham &amp; SDR tools, Windows (<code>.exe</code>) and Android (<code>.apk</code>) app support, and the complete 2.0 Manual.</p>
+        <p><a href="https://archive.org/download/cyberdeck-os-2.0/Cyberdeck-OS-2.0-full.iso">Internet Archive ISO</a> &middot; <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0">GitHub Split Parts</a></p>
+      </div>
+      <div class="card">
+        <div class="meta">x86-64 &bull; 2.40 GiB ISO</div>
+        <h3>AMD64 Lite</h3>
+        <p>A smaller download, not a stripped-down OS. Boots fast on older PCs, laptops, and rugged tablets &mdash; and its built-in <strong>Install Extras</strong> catalog offers everything Full has, including one-click <strong>Install Everything</strong>.</p>
+        <p><a href="https://archive.org/download/cyberdeck-os-2.0/Cyberdeck-OS-2.0-lite.iso">Internet Archive ISO</a> &middot; <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0">GitHub Split Parts</a></p>
+      </div>
+      <div class="card">
+        <div class="meta">ARM64 &bull; 2.53 GiB .img.xz</div>
+        <h3>Raspberry Pi 5 ARM64</h3>
+        <p>Built for portable ARM64 cyberdecks and field nodes. Flashes straight to microSD or USB SSD with Raspberry Pi Imager, auto-expands the root partition on first boot, and includes the signed <code>arm64</code> APT repository.</p>
+        <p><a href="https://archive.org/download/cyberdeck-os-2.0/Cyberdeck-OS-2.0-pi5-arm64.img.xz">Internet Archive .img.xz</a> &middot; <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0">GitHub Split Parts</a></p>
+      </div>
+    </div>
+
+    <h2>What's Inside Cyberdeck OS 2.0</h2>
+    <ul>
+      <li><strong>AIME 3.1.0 &mdash; the offline AI super-agent:</strong> local AI chat, coding, vision, full ZIM library browsing, offline maps, local image generation, bots, Team, and linked machines.</li>
+      <li><strong>CyberShield 1.4.0:</strong> real-time security and threat protection with Light and Dark theme support.</li>
+      <li><strong>CyberNAS 1.0.0:</strong> built-in home server and NAS management with Light and Dark themes.</li>
+      <li><strong>Cyberdeck Screen Saver:</strong> built-in screen saver suite and System Settings launcher.</li>
+      <li><strong>Install Extras:</strong> one-click <strong>Install Everything</strong>, live search, <strong>Grok Bot Desktop</strong>, <strong>Google Chrome</strong>, and dozens of curated tools.</li>
+      <li><strong>Pick My OS &amp; Control Panel:</strong> one-click Windows 10, Windows 11, macOS, or KDE Plasma layouts, unified Control Panel, VM Manager, and offline GRUB installer.</li>
+      <li><strong>Signed APT Repository:</strong> pre-configured for both <code>amd64</code> and <code>arm64</code> at <a href="apt/"><code>venuspcs.github.io/cyberdeck-os/apt/</code></a> for seamless updates through Software / Discover.</li>
+    </ul>
+
+    <h2>SHA-256 Checksums</h2>
+    <pre><code>ca39b2c94a8b731c7e3cb92454fb06764d230ea58621ba7a3396f8bdd2df9dd8  Cyberdeck-OS-2.0-full.iso
+9870608c52c898d35b7f7a1508af15bbaada4b7695b2df7f0516630e3730492e  Cyberdeck-OS-2.0-lite.iso
+d5844200d7214838619e2c6f6e479a59bde9b6c08ef34dfc5a55462520c26a8b  Cyberdeck-OS-2.0-pi5-arm64.img.xz</code></pre>
+    <p>Download <code>SHA256SUMS</code> from <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0">GitHub Releases</a> or <a href="https://archive.org/download/cyberdeck-os-2.0/SHA256SUMS">Internet Archive</a> and verify with <code>sha256sum -c --ignore-missing SHA256SUMS</code>.</p>
+
+    <h2>Flashing Raspberry Pi 5 ARM64</h2>
+    <p>Use <strong>Raspberry Pi Imager</strong> (<em>Use custom</em> &rarr; select <code>Cyberdeck-OS-2.0-pi5-arm64.img.xz</code>), or flash directly on Linux:</p>
+    <pre><code>xzcat Cyberdeck-OS-2.0-pi5-arm64.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync</code></pre>
+
+    <footer>
+      <p>Built by Richard Colbert (<a href="https://x.com/VeteranPrepper">@VeteranPrepper</a>) &bull; <a href="https://www.veteranprepper.org/p/cyberdeck-os.html">veteranprepper.org</a> &bull; <a href="https://github.com/venuspcs/cyberdeck-os">GitHub Repository</a> &bull; <a href="https://guides.veteranprepper.org">Guides and Gadgets Store</a></p>
+    </footer>
+  </div>
+</body>
+</html>
