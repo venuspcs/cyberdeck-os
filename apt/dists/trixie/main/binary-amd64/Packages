@@ -1,19 +1,20 @@
 Package: cyberdeck-archive-keyring
 Architecture: all
-Version: 2026.12.17
+Version: 2026.12.18
 Priority: optional
 Section: misc
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
-Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.17_all.deb
-Size: 2174
-MD5sum: ed06a98b01b7bb0475fe3e0a63b7f6a9
-SHA1: 3cf36953a14b2a1cfacb169f484a8b1c2689624e
-SHA256: 4c1696175b5351df050e3e41e0e1174c8fcb1ab7a6232e7bdb339deab5ee191b
-SHA512: 12d464b554134afbb1863be1e616e08499b7302dabd9453fc832bbb6fab9110f943635d6217bcd059cacb7b497de857e319c4c0aa817ac794187482aa751649f
-Description: Signing key and apt source for the Cyberdeck OS repository
+Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.18_all.deb
+Size: 10290
+MD5sum: 0ca05fcdbde5da282118fdee278c4a8f
+SHA1: d3e841d5a30f7e6b5a925c5c8f0523d504a378bc
+SHA256: f6e90f43aa063bbfbc676b3bd2f083caafee804fa6a0956f74e798c31e9eb270
+SHA512: 51edf0da57ca3e9ce33f4767493dbd50bf1f4875b5b41b326c471770e1a00d4c2f991873ac3358d6a5d2c17e9297776cd520bc5ca729db49c4901300407bb825
+Description: Signing key, apt source, and Cyberdeck OS 2.0 stability fixes
  Installs the public key that signs https://venuspcs.github.io/cyberdeck-os/apt
- and a deb822 source file that points apt at it. The same package
- pins that origin above Debian so Cyberdeck packages win. Key fingerprint:
+ and a deb822 source file that points apt at it, plus Cyberdeck OS 2.0 fixes
+ for Conky GPU sensors, KDE Plasma panel day/night theme syncing, and the
+ graphics-drivers extras catalog entry. Key fingerprint:
  959E F060 D247 80D5 2F7C  F61D F6F2 F37A 1B95 5730
 
 Package: cyberdeck-nas
@@ -24,10 +25,10 @@ Section: admin
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Filename: pool/main/c/cyberdeck-nas/cyberdeck-nas_0.1.0_all.deb
 Size: 1260
-MD5sum: 10aa9a7feb2c791f704d16ef5feec5c2
-SHA1: f99d060a9a4538023e4085bc74e0601c13614280
-SHA256: bef57dc68b761e0aaca79f83a5223984b6415c7b0aedbff03a6165c5c4ba25c8
-SHA512: 2a5296da827aa7b14f3b651fdf82505f1fcb65564be5d6804ca705e2c1e86a72b64e4c32f07ecc561c3808fc03e0678a3239db84698eddb648262b609318c475
+MD5sum: 8d8d2aabb6e46f9a1709a326c0dd0e8b
+SHA1: ea02f71e8d8798251a6e37f91f972914e39a011a
+SHA256: 1894db5474712b154a8527047bcae2ea03cb293dd56d599c1e452e4d4b0a88d8
+SHA512: d2344657d4306836f7f1f2c88d8b563b4a1de5518196a5e12283fc09a88b9d473f81571edb7148b734a5c393cb9683259ed569b38f851bd7cb35e9d83ddc8274
 Description: Cyberdeck disk dashboard
  A local page for the drives on this computer.
 
@@ -39,11 +40,11 @@ Section: utils
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Depends: pciutils, mokutil, openssl, initramfs-tools, kscreen
 Filename: pool/main/c/cyberdeck-nvidia-update/cyberdeck-nvidia-update_1.0.0_all.deb
-Size: 20716
-MD5sum: 30f2067c07de3033b688ba8d4611ac17
-SHA1: 2e09af92e2927f3283bb4fd62fa7d34e03688977
-SHA256: 34c0302fd3dac2e2772ca89240d26b7c30a0578e1eed60c998104c6783df1b95
-SHA512: 88b99f36a7be7694da119e3f00c3a56da90a44258475f985207e90fdad241060b469deaa901ebbbc444974aae4f5e975508a30a5b0dc57572518cb7066b5c553
+Size: 21112
+MD5sum: 3d3cfa6740707153a23492f6d9f7c6db
+SHA1: e140fec92cb204f08f902b3ea9188742f9518261
+SHA256: 40745256ed3af59a4ebc41345ba81f7d9850265f4156282ddb0dda01268f4e3d
+SHA512: 87baa2699ffcf3dd7bcc116a687a1b59a3eaf8b86949c9a54017bf4ba7591b67b7c1d491594300591d496b886f859d35b0162f14ac4a058e21a12a3f43fe127b
 Description: In-place NVIDIA driver update for an installed Cyberdeck OS
  Installs the pinned open 595 driver from NVIDIA's Debian 13 CUDA
  repository. Does not switch the desktop session until reboot.
@@ -59,10 +60,10 @@ Installed-Size: 50420
 Depends: flatpak
 Filename: pool/main/c/cybershield/cybershield_1.4.1_amd64.deb
 Size: 51605904
-MD5sum: fc973303bfcf3435d55198f0ca870332
-SHA1: 513de0cfafedaa26d91d6ef75db8cdada7ce9eae
-SHA256: 868e1d638e0d958bb2ec9b2a9267f8ebd5b6f18d6c80cbdf07e5d36d01df1481
-SHA512: b1e6c37a7a93037b685dd59bea65dde2cc83bab5f1c995ccaa12eac0f66c63fbc2a60cd4763835880938cc7aa51e2654131c5a6a5ab52d97c55dcc046b168116
+MD5sum: d432c876534265cefb5acb08bc5b881e
+SHA1: 28816bb2c9c8ac1b2460a1701d8c1e8703750f5c
+SHA256: 0f260072c7331f5fd964ba92d54de9dc9788bea6249684b15835354b9e3886bd
+SHA512: ff605c197d3a3224451a8a3faab17d86c4082ec69e047782bf8616b4f9d74bf1a154fed911bf2098a721de523195de7467c65a9e8022b536318c1a2a74bd7d2d
 Homepage: https://github.com/venuspcs/cybershield
 Description: CyberShield 1.4.1 security suite update for Cyberdeck OS
  Installs CyberShield 1.4.1 as a system-wide Flatpak (io.github.venuspcs.CyberShield)
