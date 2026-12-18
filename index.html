@@ -140,7 +140,7 @@
         <div class="meta">Windows 10/11 &bull; WSL2 &bull; 1.4 GiB .wsl</div>
         <h3>WSL2 Edition (Windows 10/11)</h3>
         <p>Run Cyberdeck OS 2.0, built on Debian 13, right inside Windows with WSL2 &mdash; no USB stick, no repartitioning, and no dual boot. Includes the signed Cyberdeck APT repository, <strong>AIME 3.1.0 &mdash; the offline AI super-agent</strong>, <strong>CyberShield 1.4.1</strong>, and <strong>CyberNAS 1.0.0</strong>, with <code>systemd</code> enabled and a friendly first-launch setup.</p>
-        <p>Single-file download: <a href="https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl">Cyberdeck-OS-2.0-wsl-amd64.wsl</a></p>
+        <p>Windows installer: <a href="https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-WSL2-Setup.exe">Cyberdeck-OS-2.0-WSL2-Setup.exe</a> (~173 KB) &middot; Single-file download: <a href="https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl">Cyberdeck-OS-2.0-wsl-amd64.wsl</a></p>
       </div>
     </div>
 
@@ -156,7 +156,9 @@
     </ul>
 
     <h2>Install the WSL2 Edition (Windows 10/11)</h2>
-    <p>Download <a href="https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl">Cyberdeck-OS-2.0-wsl-amd64.wsl</a> (1.4 GiB, single file), then open PowerShell in your Downloads folder and run:</p>
+    <p><strong>Easiest: the one-click Windows installer.</strong> Download <a href="https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-WSL2-Setup.exe">Cyberdeck-OS-2.0-WSL2-Setup.exe</a> (~173 KB, 176,949 bytes) and run it. It downloads <code>Cyberdeck-OS-2.0-wsl-amd64.wsl</code>, verifies its pinned SHA-256 checksum, imports it into WSL2, and adds Start Menu shortcuts plus Add/Remove Programs uninstall support.</p>
+    <p><strong>winget:</strong> <code>winget install VeteranPrepper.CyberdeckOSWSL2</code> &mdash; submitted to <code>microsoft/winget-pkgs</code> and pending Microsoft review; this command will work once <a href="https://github.com/microsoft/winget-pkgs/pull/510822">PR #510822</a> merges.</p>
+    <p><strong>Or install the <code>.wsl</code> image directly:</strong> download <a href="https://github.com/venuspcs/cyberdeck-os/releases/download/v2.0.0/Cyberdeck-OS-2.0-wsl-amd64.wsl">Cyberdeck-OS-2.0-wsl-amd64.wsl</a> (1.4 GiB, single file), then open PowerShell in your Downloads folder and run:</p>
     <pre><code>wsl --install --from-file .\Cyberdeck-OS-2.0-wsl-amd64.wsl</code></pre>
     <p>Or import it manually (Windows 10 and Windows 11):</p>
     <pre><code>wsl --import Cyberdeck-OS-2.0 C:\WSL\Cyberdeck-OS-2.0 .\Cyberdeck-OS-2.0-wsl-amd64.wsl --version 2
@@ -167,7 +169,8 @@ wsl -d Cyberdeck-OS-2.0</code></pre>
     <pre><code>ca39b2c94a8b731c7e3cb92454fb06764d230ea58621ba7a3396f8bdd2df9dd8  Cyberdeck-OS-2.0-full.iso
 9870608c52c898d35b7f7a1508af15bbaada4b7695b2df7f0516630e3730492e  Cyberdeck-OS-2.0-lite.iso
 d5844200d7214838619e2c6f6e479a59bde9b6c08ef34dfc5a55462520c26a8b  Cyberdeck-OS-2.0-pi5-arm64.img.xz
-128446d7f7931a8068986f1c4d201afb8ce1f2cf1f02db584328054bf291b4a8  Cyberdeck-OS-2.0-wsl-amd64.wsl</code></pre>
+128446d7f7931a8068986f1c4d201afb8ce1f2cf1f02db584328054bf291b4a8  Cyberdeck-OS-2.0-wsl-amd64.wsl
+c873bc0508717b3a7fdc4c2c1e285ea576c09a741590403b77edf59d5655797e  Cyberdeck-OS-2.0-WSL2-Setup.exe</code></pre>
     <p>Download <code>SHA256SUMS</code> from <a href="https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0">GitHub Releases</a> or <a href="https://archive.org/download/cyberdeck-os-2.0/SHA256SUMS">Internet Archive</a> and verify with <code>sha256sum -c --ignore-missing SHA256SUMS</code>.</p>
 
     <h2>Flashing Raspberry Pi 5 ARM64</h2>
