@@ -23,7 +23,7 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 - **Cyberdeck OS Control Panel** — every setting, hardware toggle, backup, and tool in a single hub.
 - **VM Manager** — spin up and manage virtual machines right from your desktop.
 - **Windows (`.exe`) & Android (`.apk`) App Support** — built into the Full edition so you can bring your existing apps along.
-- **Project Nomad Offline Library** — self-hosted offline knowledge server (Kiwix, Jellyfin, Meshtastic Web, and more) stored on your `/library` drive.
+- **Offline Library** — self-hosted offline knowledge server (Kiwix, Jellyfin, Meshtastic Web, and more) stored on your `/library` drive.
 - **Field-Ready Desktop** — Night Vision (red-only screen filter), Sunlight high-contrast mode, Day/Night theme switching, offline GRUB installer, and the complete **Cyberdeck OS 2.0 Manual** (PDF, ODT, HTML) right on the desktop.
 - **Signed APT Repository (`amd64` and `arm64`)** — pre-configured out of the box for incremental updates through Software / Discover.
 
@@ -178,7 +178,7 @@ Updates arrive automatically through KDE Discover / Software or `sudo apt update
 | --- | --- |
 | [build/](build/README.md) | live-build configuration, split by architecture |
 | [installer/](installer/README.md) | Calamares configuration |
-| [firstboot/](firstboot/README.md) | Welcome app, Nomad install, and `/library` drive setup |
+| [firstboot/](firstboot/README.md) | Welcome app, offline library install, and `/library` drive setup |
 | [dashboard/](dashboard/README.md) | Field Dashboard Plasma widget and device drivers |
 | [packages/](packages/README.md) | Package lists for the image |
 | [devices/](devices/README.md) | Per-device ARM images |
