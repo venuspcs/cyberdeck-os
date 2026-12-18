@@ -6,10 +6,10 @@ Section: misc
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.17_all.deb
 Size: 2174
-MD5sum: e3b260dd92b06ab2ec2a810ca0f84de0
-SHA1: a795a71a04c118a4a976de7b0751fcd733119674
-SHA256: 9e74d95fcd3197c1db83ab1d841af856a90fc392d6222afee7745ef62d54b6d0
-SHA512: 55f04bf80fb4ff61536997c25641fe2481d886511b74949fd1071c18e1065c588b2836e0034f57924fad441dfe4c4b541caaaa810428ba719be75c62f95f01e3
+MD5sum: ed06a98b01b7bb0475fe3e0a63b7f6a9
+SHA1: 3cf36953a14b2a1cfacb169f484a8b1c2689624e
+SHA256: 4c1696175b5351df050e3e41e0e1174c8fcb1ab7a6232e7bdb339deab5ee191b
+SHA512: 12d464b554134afbb1863be1e616e08499b7302dabd9453fc832bbb6fab9110f943635d6217bcd059cacb7b497de857e319c4c0aa817ac794187482aa751649f
 Description: Signing key and apt source for the Cyberdeck OS repository
  Installs the public key that signs https://venuspcs.github.io/cyberdeck-os/apt
  and a deb822 source file that points apt at it. The same package
@@ -24,10 +24,10 @@ Section: admin
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Filename: pool/main/c/cyberdeck-nas/cyberdeck-nas_0.1.0_all.deb
 Size: 1260
-MD5sum: 18b39a58fb4a2af0d41fb3f9ea2f12e8
-SHA1: 5690f7c72f2c66fb029f1d7b67ddbcd6da4016fe
-SHA256: b717ec153850b639a2c9a67f3ed1d9a8e15a0d83ba1e2344f69e153b1c35affb
-SHA512: ffc2b46dcfbd83aa94edd27ef4effe69887bb062f63769a7a58a59cdc9fef05d6b179466b79951ebe53c922c3176c47ab3b7cb97d826be1d8a55985e9ecb3df1
+MD5sum: 10aa9a7feb2c791f704d16ef5feec5c2
+SHA1: f99d060a9a4538023e4085bc74e0601c13614280
+SHA256: bef57dc68b761e0aaca79f83a5223984b6415c7b0aedbff03a6165c5c4ba25c8
+SHA512: 2a5296da827aa7b14f3b651fdf82505f1fcb65564be5d6804ca705e2c1e86a72b64e4c32f07ecc561c3808fc03e0678a3239db84698eddb648262b609318c475
 Description: Cyberdeck disk dashboard
  A local page for the drives on this computer.
 
@@ -39,13 +39,36 @@ Section: utils
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Depends: pciutils, mokutil, openssl, initramfs-tools, kscreen
 Filename: pool/main/c/cyberdeck-nvidia-update/cyberdeck-nvidia-update_1.0.0_all.deb
-Size: 20714
-MD5sum: 0892327ee970f35e6149b57f0019c086
-SHA1: cf047b28e010c9a9103e0d8e7833781a109630fa
-SHA256: 410bbaddecd167860ada60c6b09aab3b7c3b6adb9846b5aa7496c500c81b7093
-SHA512: b3a1697d8c88d88707f0cced9f293a50c1714bef0f0ccf516dbfabfeeb1082cb3c425f7a1d3cbc90910f1e074d34d5fbd4cf962e821d126d702c307c5af81cb4
+Size: 20716
+MD5sum: 30f2067c07de3033b688ba8d4611ac17
+SHA1: 2e09af92e2927f3283bb4fd62fa7d34e03688977
+SHA256: 34c0302fd3dac2e2772ca89240d26b7c30a0578e1eed60c998104c6783df1b95
+SHA512: 88b99f36a7be7694da119e3f00c3a56da90a44258475f985207e90fdad241060b469deaa901ebbbc444974aae4f5e975508a30a5b0dc57572518cb7066b5c553
 Description: In-place NVIDIA driver update for an installed Cyberdeck OS
  Installs the pinned open 595 driver from NVIDIA's Debian 13 CUDA
  repository. Does not switch the desktop session until reboot.
  Reboot is required. This package has not been tested on hardware.
+
+Package: cybershield
+Architecture: amd64
+Version: 1.4.1
+Priority: optional
+Section: utils
+Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
+Installed-Size: 50420
+Depends: flatpak
+Filename: pool/main/c/cybershield/cybershield_1.4.1_amd64.deb
+Size: 51605904
+MD5sum: fc973303bfcf3435d55198f0ca870332
+SHA1: 513de0cfafedaa26d91d6ef75db8cdada7ce9eae
+SHA256: 868e1d638e0d958bb2ec9b2a9267f8ebd5b6f18d6c80cbdf07e5d36d01df1481
+SHA512: b1e6c37a7a93037b685dd59bea65dde2cc83bab5f1c995ccaa12eac0f66c63fbc2a60cd4763835880938cc7aa51e2654131c5a6a5ab52d97c55dcc046b168116
+Homepage: https://github.com/venuspcs/cybershield
+Description: CyberShield 1.4.1 security suite update for Cyberdeck OS
+ Installs CyberShield 1.4.1 as a system-wide Flatpak (io.github.venuspcs.CyberShield)
+ and allows virus-definition updates under AppArmor on Debian 13 by adding the
+ read-only rule for /etc/cybershield/freshclam.conf to the freshclam profile.
+ CyberShield 1.4.1 fixes freshclam under AppArmor, reports fail2ban truthfully
+ when it fails to start, follows the system Light or Dark theme, and opens
+ About/Donate only on the first run.
 
