@@ -15,7 +15,6 @@ libreoffice
 libreoffice-kf6
 flatpak
 mesa-vulkan-drivers
-nvidia-detect
 gqrx-sdr
 wsjtx
 fldigi

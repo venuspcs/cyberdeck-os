@@ -20,6 +20,9 @@ NIGHT_WALL = CIRCUIT + "/images_dark/3840x2160.jpg"
 LOCK_WALL = NIGHT_WALL
 DAY_SCHEME = "CyberdeckOSLight"
 NIGHT_SCHEME = "CyberdeckOSDark"
+DAY_DESKTOP_THEME = "breeze-light"
+NIGHT_DESKTOP_THEME = "breeze-dark"
+NIGHTVISION_SCHEME = "CyberdeckNightVision"
 CONF = Path("/etc/cyberdeck/theme.conf")
 
 
@@ -112,7 +115,8 @@ def choice():
 
 def is_dark_name(value):
     """True when a KDE scheme or global theme name is a dark variant."""
-    return "dark" in (value or "").casefold()
+    low = (value or "").casefold()
+    return "dark" in low or "nightvision" in low
 
 
 def read_kdeglobals(text):
@@ -135,14 +139,15 @@ def read_kdeglobals(text):
     return scheme, look
 
 
-def theme_decision(scheme, look, applied_scheme, seen_look, auto, clock_which):
+def theme_decision(scheme, look, applied_scheme, seen_look, auto, clock_which, slot_changed=True):
     """Decide what this tick may change.
 
-    Auto day/night stays on for a light theme. A dark color scheme or a
-    dark global theme that this daemon did not just apply turns it off,
-    leaves that scheme in place, and asks for the Nightwatch wallpaper.
-    Returning to a light scheme or a light global theme turns it back on.
-    Plasma's own night step (BreezeDark) is not treated as a user choice.
+    Cyberdeck OS 2.0: the user's KDE choice always wins.
+    * Auto day/night only switches the color scheme when the clock crosses into a new
+      day/night slot, never on every tick, so it cannot snap a choice back.
+    * Any color scheme or global theme the user picks (Light or Dark) that this daemon
+      did not apply turns auto off and is left alone for good. Only the wallpaper follows it.
+    * Auto comes back only with: cyberdeck-theme --auto on
     """
     scheme = scheme or ""
     look = look or ""
@@ -150,41 +155,32 @@ def theme_decision(scheme, look, applied_scheme, seen_look, auto, clock_which):
     seen_look = "" if seen_look is None else seen_look
     if auto not in ("on", "off"):
         auto = "on"
-    look_became_dark = is_dark_name(look) and look != seen_look
-    # The daemon's own night schemes are not a user choice: CyberdeckOSDark now, and
-    # BreezeDark from before the circuit theme (an upgrade leaves BreezeDark in place).
-    own_night = scheme == "BreezeDark" and applied_scheme == "BreezeDark"
-    scheme_became_dark = is_dark_name(scheme) and scheme != applied_scheme and not own_night
-    if look_became_dark or scheme_became_dark:
-        return {
-            "auto": "off",
-            "apply_scheme": None,
-            "apply_wall": None if auto == "off" else NIGHT_WALL,
-            "gtk": None if auto == "off" else "dark",
-            "applied_scheme": applied_scheme,
-            "seen_look": look,
-        }
-    if not is_dark_name(scheme) and not is_dark_name(look):
-        auto = "on"
-    if auto != "on":
-        return {
-            "auto": "off",
-            "apply_scheme": None,
-            "apply_wall": None,
-            "gtk": None,
-            "applied_scheme": applied_scheme,
-            "seen_look": look,
-        }
+    nothing = {"auto": auto, "apply_scheme": None, "apply_wall": None, "gtk": None,
+               "desktop_theme": None,
+               "applied_scheme": applied_scheme, "seen_look": look}
+    if scheme == NIGHTVISION_SCHEME:
+        # Never override or turn off auto day/night while Night Vision is active.
+        return nothing
+    if auto == "off":
+        return nothing
+    look_changed = bool(seen_look) and look != seen_look
+    scheme_changed = bool(scheme) and bool(applied_scheme) and scheme != applied_scheme
+    first_dark = not applied_scheme and (is_dark_name(scheme) or is_dark_name(look))
+    if look_changed or scheme_changed or first_dark:
+        dark = is_dark_name(scheme) or is_dark_name(look)
+        return {"auto": "off", "apply_scheme": None,
+                "apply_wall": NIGHT_WALL if dark else DAY_WALL,
+                "gtk": "dark" if dark else "light",
+                "desktop_theme": NIGHT_DESKTOP_THEME if dark else DAY_DESKTOP_THEME,
+                "applied_scheme": applied_scheme, "seen_look": look}
+    if not slot_changed and applied_scheme:
+        return nothing
     wall = DAY_WALL if clock_which == "day" else NIGHT_WALL
     applied = DAY_SCHEME if clock_which == "day" else NIGHT_SCHEME
-    return {
-        "auto": "on",
-        "apply_scheme": applied,
-        "apply_wall": wall,
-        "gtk": "light" if clock_which == "day" else "dark",
-        "applied_scheme": applied,
-        "seen_look": look,
-    }
+    return {"auto": "on", "apply_scheme": applied, "apply_wall": wall,
+            "gtk": "light" if clock_which == "day" else "dark",
+            "desktop_theme": DAY_DESKTOP_THEME if clock_which == "day" else NIGHT_DESKTOP_THEME,
+            "applied_scheme": applied, "seen_look": look}
 
 
 def gtk_appearance(mode):
@@ -270,7 +266,7 @@ def state_path():
 
 def load_state():
     path = state_path()
-    data = {"auto": "on", "applied_scheme": "", "seen_look": "", "gtk": ""}
+    data = {"auto": "on", "applied_scheme": "", "seen_look": "", "gtk": "", "last_slot": "", "desktop_theme": ""}
     if not path.exists():
         return data
     for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -287,7 +283,7 @@ def save_state(data):
     path = state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        "auto={auto}\napplied_scheme={applied_scheme}\nseen_look={seen_look}\ngtk={gtk}\n".format(**data),
+        "auto={auto}\napplied_scheme={applied_scheme}\nseen_look={seen_look}\ngtk={gtk}\nlast_slot={last_slot}\ndesktop_theme={desktop_theme}\n".format(**data),
         encoding="utf-8",
     )
 
@@ -306,7 +302,7 @@ def config_home():
     return Path.home()
 
 
-def apply_desktop(wall, scheme):
+def apply_desktop(wall, scheme, desktop_theme=None):
     import subprocess
 
     if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
@@ -316,6 +312,8 @@ def apply_desktop(wall, scheme):
     # A dark choice the user made is passed as scheme None and is not replaced.
     if scheme:
         subprocess.run(["plasma-apply-colorscheme", scheme], check=False)
+    if desktop_theme:
+        subprocess.run(["plasma-apply-desktoptheme", desktop_theme], check=False)
     if not wall:
         return
     # Circuit theme: the lock screen (white clock and password text) always uses the Dark
@@ -526,7 +524,9 @@ def once():
         state["seen_look"],
         state["auto"],
         which,
+        slot_changed=(state.get("last_slot", "") != which),
     )
+    state["last_slot"] = which
     state["auto"] = decision["auto"]
     state["applied_scheme"] = decision["applied_scheme"]
     state["seen_look"] = decision["seen_look"]
@@ -537,8 +537,16 @@ def once():
             handle.write(f"{hour:02d}:{minute:02d} {zone} -> {which} auto={decision['auto']}\n")
     except OSError:
         pass
-    if decision["apply_wall"] or decision["apply_scheme"]:
-        apply_desktop(decision["apply_wall"], decision["apply_scheme"])
+    want_dt = decision["desktop_theme"]
+    if want_dt is None and scheme_now != NIGHTVISION_SCHEME and not state.get("desktop_theme"):
+        dark_now = is_dark_name(scheme_now) or is_dark_name(look_now)
+        if not scheme_now and not look_now and state["auto"] == "on":
+            dark_now = which == "night"
+        want_dt = NIGHT_DESKTOP_THEME if dark_now else DAY_DESKTOP_THEME
+    if decision["apply_wall"] or decision["apply_scheme"] or want_dt:
+        apply_desktop(decision["apply_wall"], decision["apply_scheme"], want_dt)
+        if want_dt:
+            state["desktop_theme"] = want_dt
     if decision["gtk"] and decision["gtk"] != state.get("gtk"):
         sync_gtk(decision["gtk"])
         state["gtk"] = decision["gtk"]
@@ -572,6 +580,19 @@ def main():
             sys.exit(1)
         removed = drop_hidden_theme_override(sys.argv[index + 1])
         print("removed" if removed else "kept")
+        return
+    if "--auto" in sys.argv:
+        i = sys.argv.index("--auto")
+        val = sys.argv[i + 1] if i + 1 < len(sys.argv) else "on"
+        st = load_state()
+        st["auto"] = "on" if val == "on" else "off"
+        st["applied_scheme"] = ""
+        st["last_slot"] = ""
+        st["desktop_theme"] = ""
+        save_state(st)
+        print("auto day/night", st["auto"])
+        if st["auto"] == "on":
+            once()
         return
     if "--watch" in sys.argv:
         watch()

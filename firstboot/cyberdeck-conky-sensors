@@ -57,9 +57,12 @@ amd_device() {
 
 nvidia_query() {
 	# $1 = nvidia-smi field, e.g. temperature.gpu
+	[ -r "${CYBERDECK_PROC:-/proc}/driver/nvidia/version" ] || return 1
 	command -v nvidia-smi >/dev/null 2>&1 || return 1
-	val=$(nvidia-smi --query-gpu="$1" --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -d ' ')
-	[ -n "${val}" ] && [ "${val}" != "N/A" ] && [ "${val}" != "[N/A]" ] || return 1
+	val=$(nvidia-smi --query-gpu="$1" --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -d ' \r\t') || return 1
+	case "${val}" in
+		''|*[!0-9.]*) return 1 ;;
+	esac
 	printf '%s\n' "${val}"
 }
 

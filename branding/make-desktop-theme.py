@@ -127,7 +127,7 @@ ColorScheme=BreezeLight
 Theme=breeze
 
 [plasmarc][Theme]
-name=breeze-dark
+name=breeze-light
 
 [Wallpaper]
 Image=/usr/share/wallpapers/cyberdeck/daybreak.jpg
