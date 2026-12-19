@@ -14,7 +14,7 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 
 ## What's in Cyberdeck OS 2.0
 
-- **AIME 3.2.0 — the offline AI super-agent** — local AI chat, coding, vision, offline ZIM library browsing, offline maps, local image generation, bots, Team, and linked machines (pre-installed on Full, with live boot-straight-to-AIME mode; one-click install on Lite & Pi 5).
+- **AIME 3.2.1 — the offline AI super-agent** — local AI chat, coding, vision, offline ZIM library browsing, offline maps, local image generation, bots, Team, and linked machines (pre-installed on Full, with live boot-straight-to-AIME mode; one-click install on Lite & Pi 5).
 - **CyberShield 1.4.0** — real-time security, firewall, and threat protection with Light and Dark theme support.
 - **CyberNAS 1.0.0** — built-in NAS and home server management with Light and Dark themes.
 - **Cyberdeck Screen Saver** — built-in screen saver suite and System Settings launcher.
@@ -33,10 +33,10 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 
 | Edition | Architecture | Size | Best For |
 | --- | --- | --- | --- |
-| **AMD64 Full** | x86-64 PCs, laptops, rugged tablets, desktops | 8.90 GiB (`.iso`) | Ready-to-roll main desktop or fully loaded cyberdeck with AIME 3.2.0, ham/SDR tools, Windows & Android app support pre-installed |
+| **AMD64 Full** | x86-64 PCs, laptops, rugged tablets, desktops | 8.90 GiB (`.iso`) | Ready-to-roll main desktop or fully loaded cyberdeck with AIME 3.2.1, ham/SDR tools, Windows & Android app support pre-installed |
 | **AMD64 Lite** | x86-64 PCs, older laptops, quick tests | 2.40 GiB (`.iso`) | Smaller download — not stripped down; its **Install Extras** offers everything Full has |
 | **Raspberry Pi 5 ARM64** | Raspberry Pi 5 (microSD / USB SSD) | 2.53 GiB (`.img.xz`) | Portable ARM64 cyberdeck and off-grid field node with auto-expanding root partition and first-boot setup |
-| **WSL2 Edition (Windows 10/11)** | Windows 10/11 PCs with WSL2 (x86-64) | 1.4 GiB (`.wsl`, single file) or ~173 KB Windows installer (`.exe`) | Run Cyberdeck OS 2.0 inside Windows with no USB stick, repartitioning, or dual boot — AIME 3.2.0, CyberShield 1.4.1, CyberNAS 1.0.0, and the signed APT repo included |
+| **WSL2 Edition (Windows 10/11)** | Windows 10/11 PCs with WSL2 (x86-64) | 1.4 GiB (`.wsl`, single file) or ~173 KB Windows installer (`.exe`) | Run Cyberdeck OS 2.0 inside Windows with no USB stick, repartitioning, or dual boot — AIME 3.2.1, CyberShield 1.4.1, CyberNAS 1.0.0, and the signed APT repo included |
 
 ---
 
