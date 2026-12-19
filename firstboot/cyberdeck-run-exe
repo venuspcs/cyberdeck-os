@@ -1,0 +1,62 @@
+#!/bin/bash
+# Cyberdeck OS 2.0: double-click any Windows .exe / .msi / .bat and it runs with Wine.
+# The first time, it quietly builds the Windows environment (~/.wine) and says so.
+#
+# Dec 19, 2026 Wine fix: the prefix is no longer created with
+# WINEDLLOVERRIDES="mscoree,mshtml=", which disabled Wine Mono (.NET) and the
+# mshtml HTML engine. Wine now installs the bundled Wine Mono and Wine Gecko
+# from /usr/share/wine/{mono,gecko} into the prefix, so .NET apps (e.g. Winlink
+# Express) and HTML/IE-control windows (e.g. the Unigine Heaven launcher) work.
+# Existing prefixes that were created without Mono/Gecko or without the
+# text/html MIME registration are repaired once, without deleting anything.
+f="${1:-}"
+say() { command -v kdialog >/dev/null && kdialog --title "Windows apps" --passivepopup "$1" 8 2>/dev/null || notify-send "Windows apps" "$1" 2>/dev/null || echo "$1"; }
+err() { command -v kdialog >/dev/null && kdialog --title "Windows apps" --error "$1" 2>/dev/null || echo "ERROR: $1" >&2; }
+if [ -z "$f" ]; then err "No Windows program was given. Double-click a .exe file to run it."; exit 2; fi
+if [ ! -f "$f" ]; then err "This file does not exist: $f"; exit 2; fi
+command -v wine >/dev/null || { err "Wine is not installed. Open Control Panel > Windows and Android Apps."; exit 1; }
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
+export WINEDEBUG="${WINEDEBUG:--all}"
+
+prefix_needs_repair() {
+    # Mono missing, Gecko missing, or the text/html MIME mapping missing.
+    [ -d "$WINEPREFIX/drive_c/windows/mono/mono-2.0" ] || return 0
+    if [ ! -d "$WINEPREFIX/drive_c/windows/system32/gecko/2.47.4" ] && \
+       [ ! -d "$WINEPREFIX/drive_c/windows/syswow64/gecko/2.47.4" ]; then return 0; fi
+    grep -q 'MIME\\\\Database\\\\Content Type\\\\text/html' "$WINEPREFIX/system.reg" 2>/dev/null || return 0
+    return 1
+}
+
+apply_appdefaults() {
+    local reg=/usr/share/cyberdeck/wine-appdefaults.reg
+    [ -f "$reg" ] || return 0
+    if ! grep -q 'AppDefaults\\\\Unigine.exe\\\\DllOverrides' "$WINEPREFIX/user.reg" 2>/dev/null; then
+        wine regedit /s "$reg" >/dev/null 2>&1 || true
+    fi
+}
+
+if [ ! -f "$WINEPREFIX/system.reg" ]; then
+    say "Setting up Windows app support (first time only, about a minute)..."
+    wineboot --init >/dev/null 2>&1
+    wineserver -w 2>/dev/null
+    apply_appdefaults
+    wineserver -w 2>/dev/null
+    say "Windows app support is ready. Starting $(basename "$f")..."
+elif prefix_needs_repair && [ ! -e "$WINEPREFIX/.cyberdeck-wine-repaired" ]; then
+    # Refresh the prefix from Wine's bundled Mono/Gecko and wine.inf. Keeps all installed apps.
+    wineboot -u >/dev/null 2>&1
+    wineserver -w 2>/dev/null
+    touch "$WINEPREFIX/.cyberdeck-wine-repaired"
+    apply_appdefaults
+    wineserver -w 2>/dev/null
+else
+    apply_appdefaults
+fi
+dir=$(dirname -- "$f")
+cd -- "$dir" 2>/dev/null || true
+case "${f,,}" in
+    *.msi) exec wine msiexec /i "$f" ;;
+    *.bat|*.cmd) exec wine cmd /c "$f" ;;
+    *.lnk) exec wine start "$f" ;;
+    *) exec wine start /unix "$f" ;;
+esac

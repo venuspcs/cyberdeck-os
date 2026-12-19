@@ -463,4 +463,9 @@ echo "glx alternative is auto -> /usr/lib/nvidia"
 EOF
 chmod 755 config/hooks/normal/9100-cyberdeck-glx-auto.hook.chroot
 
+# Wine support for Windows apps: double-click .exe/.msi launcher (Dec 19, 2026 Wine fix).
+install -m 0755 "${ROOT}/firstboot/cyberdeck-run-exe" config/includes.chroot_after_packages/usr/bin/cyberdeck-run-exe
+install -m 0644 "${ROOT}/firstboot/cyberdeck-run-exe.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-run-exe.desktop
+chmod 755 config/hooks/normal/0700-cyberdeck-wine.hook.chroot
+
 echo "Cyberdeck OS live-build config ready (profile ${PROFILE})."

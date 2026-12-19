@@ -1,0 +1,91 @@
+#!/bin/bash
+# Cyberdeck OS 2: Wine + Winetricks with everything 32-bit Windows apps need.
+#
+# Fixes found on Cyberdeck OS 2.0.1 (Dec 19, 2026):
+#  * Wine Mono and Wine Gecko were not shipped and the first-run prefix setup
+#    disabled mscoree/mshtml, so .NET apps (Winlink Express, the Unigine Heaven
+#    launcher) failed with "Wine Mono is not installed" and HTML/IE-control
+#    windows (Heaven's settings launcher) stayed blank.
+#  * Only 64-bit Mesa/OpenGL/Vulkan libraries were installed, so 32-bit Windows
+#    programs failed with "Failed to load libGL: libGL.so.1" and no Direct3D.
+#
+# Installs Wine (64-bit + 32-bit), Winetricks, the 32-bit Mesa/OpenGL/Vulkan
+# libraries (trixie-backports pin keeps them on the same 26.1.x as 64-bit Mesa),
+# and the official Wine Mono 9.4.0 / Wine Gecko 2.47.4 MSIs (SHA-256 checked)
+# into /usr/share/wine/{mono,gecko}, where Wine installs them into each new
+# prefix offline, with no download pop-up. Never removes packages; checks NVIDIA.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+
+if [ "$(dpkg --print-architecture)" != "amd64" ]; then
+	exit 0
+fi
+profile=$(cat /etc/cyberdeck/profile 2>/dev/null || echo "${CYBERDECK_PROFILE:-full}")
+if [ "$profile" = "lite" ]; then
+	exit 0
+fi
+
+if [ -r /usr/lib/cyberdeck/net-retry.sh ]; then
+	. /usr/lib/cyberdeck/net-retry.sh
+fi
+if ! command -v cyberdeck_fetch >/dev/null 2>&1; then
+	cyberdeck_fetch() { curl -fsSL -o "$2" "$1"; }
+fi
+
+nvidia_list() { dpkg-query -W -f='${db:Status-Abbrev} ${Package} ${Version}\n' 'nvidia*' 2>/dev/null | grep '^ii' | sort || true; }
+nvidia_before=$(nvidia_list)
+
+dpkg --add-architecture i386
+apt-get update -o Acquire::Retries=5
+
+apt-get install -y --no-remove -o Acquire::Retries=5 \
+	wine wine64 wine32:i386 libwine:i386 winetricks fonts-wine cabextract zenity \
+	libgl1:i386 libglx0:i386 libglvnd0:i386 \
+	libgl1-mesa-dri:i386 libglx-mesa0:i386 mesa-vulkan-drivers:i386
+
+nvidia_after=$(nvidia_list)
+gone=$(comm -23 <(printf '%s\n' "$nvidia_before" | sed '/^$/d') <(printf '%s\n' "$nvidia_after" | sed '/^$/d'))
+if [ -n "$gone" ]; then
+	echo "ERROR: NVIDIA packages removed or changed by the Wine install: $gone" >&2
+	exit 1
+fi
+
+# 32-bit OpenGL must be loadable.
+if [ ! -e /usr/lib/i386-linux-gnu/libGL.so.1 ]; then
+	echo "ERROR: /usr/lib/i386-linux-gnu/libGL.so.1 missing after installing libgl1:i386" >&2
+	exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+install -d -m 0755 /usr/share/wine/mono /usr/share/wine/gecko
+
+fetch_checked() {
+	# fetch_checked URL SHA256 DEST
+	cyberdeck_fetch "$1" "$tmp/dl"
+	echo "$2  $tmp/dl" | sha256sum -c -
+	install -m 0644 "$tmp/dl" "$3"
+	rm -f "$tmp/dl"
+}
+
+fetch_checked https://dl.winehq.org/wine/wine-mono/9.4.0/wine-mono-9.4.0-x86.msi \
+	cf6173ae94b79e9de13d9a74cdb2560a886fc3d271f9489acb1cfdbd961cacb2 \
+	/usr/share/wine/mono/wine-mono-9.4.0-x86.msi
+fetch_checked https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.msi \
+	26cecc47706b091908f7f814bddb074c61beb8063318e9efc5a7f789857793d6 \
+	/usr/share/wine/gecko/wine-gecko-2.47.4-x86.msi
+fetch_checked https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.msi \
+	e590b7d988a32d6aa4cf1d8aa3aa3d33766fdd4cf4c89c2dcc2095ecb28d066f \
+	/usr/share/wine/gecko/wine-gecko-2.47.4-x86_64.msi
+
+# Per-app defaults merged into each user's ~/.wine by cyberdeck-run-exe.
+# Unigine Heaven 2.1 ships its own .NET interop assembly named SHDocVw.dll;
+# Wine's builtin shdocvw hides it and the launcher exits right away.
+install -d -m 0755 /usr/share/cyberdeck
+cat > /usr/share/cyberdeck/wine-appdefaults.reg <<'REG'
+REGEDIT4
+
+[HKEY_CURRENT_USER\Software\Wine\AppDefaults\Unigine.exe\DllOverrides]
+"shdocvw"="native"
+REG
+chmod 0644 /usr/share/cyberdeck/wine-appdefaults.reg
