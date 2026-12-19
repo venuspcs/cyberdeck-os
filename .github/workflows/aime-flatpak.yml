@@ -16,7 +16,7 @@ jobs:
   scrub:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Scrub check (no personal data in the shipped tree)
         run: node packages/aime/test/scrub.test.mjs && node packages/aime/test/vram.test.mjs && python3 packages/aime/test/service_build_test.py
   flatpak:
@@ -26,10 +26,10 @@ jobs:
       actions: write
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08@sha256:27e4a96006881798091f9f93c62fe3c50629607f1f0efae6cdf5d4d66609ec65
       options: --privileged
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Stamp this commit into the bundle
         run: |
           set -eu
@@ -61,7 +61,7 @@ jobs:
             sleep 30
           done
           test "$ok" = 1
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           bundle: AIME-x86_64.flatpak
           manifest-path: packages/aime/flatpak/io.github.venuspcs.AIME.yml
@@ -75,7 +75,7 @@ jobs:
   aime-priv:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build the host helper package
         id: deb
         run: |
@@ -87,7 +87,7 @@ jobs:
           esac
           bash packages/aime/host/build-deb.sh "$ver" "${RUNNER_TEMP}/aime-priv_${ver}_all.deb"
           echo "version=${ver}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: aime-priv-${{ steps.deb.outputs.version }}
           path: ${{ runner.temp }}/aime-priv_${{ steps.deb.outputs.version }}_all.deb
@@ -112,8 +112,8 @@ jobs:
             image: archlinux:latest
             manager: pacman
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: AIME-x86_64
           path: distro-bundle

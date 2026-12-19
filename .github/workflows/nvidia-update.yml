@@ -14,11 +14,14 @@ on:
       - "scripts/check-beta2.sh"
       - ".github/workflows/nvidia-update.yml"
 
+permissions:
+  contents: read
+
 jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
@@ -47,7 +50,7 @@ jobs:
       - name: Build deb and tarball
         run: packages/nvidia-update/build-deb.sh "${{ github.workspace }}/dist/nvidia-update"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cyberdeck-nvidia-update
           path: dist/nvidia-update/*

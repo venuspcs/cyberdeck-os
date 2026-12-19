@@ -8,11 +8,14 @@ on:
       - "packages/nvidia-update/**"
       - ".github/workflows/nvidia-kernel.yml"
 
+permissions:
+  contents: read
+
 jobs:
   nvidia-kernel-73:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build open modules against trixie-backports headers
         run: |
           docker run --rm \
@@ -21,7 +24,7 @@ jobs:
             -v "$PWD":/src -w /src \
             debian:13 \
             sh scripts/test-nvidia-kernel.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: nvidia-kernel-73
