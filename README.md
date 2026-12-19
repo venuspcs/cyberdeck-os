@@ -10,6 +10,23 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 - **Internet Archive (single-file direct downloads):** [archive.org/details/cyberdeck-os-2.0](https://archive.org/details/cyberdeck-os-2.0)
 - **Cyberdeck OS 2.0 Manual:** [Cyberdeck-OS-Manual.pdf](branding/image/Cyberdeck-OS-Manual.pdf)
 
+## Watch: Cyberdeck OS 2 - Your Private Digital Fortress
+
+[![Watch Cyberdeck OS 2: Your Private Digital Fortress on YouTube](https://img.youtube.com/vi/j5BixHKhTME/hqdefault.jpg)](https://youtu.be/j5BixHKhTME)
+
+**[Watch the full Cyberdeck OS 2 walkthrough on YouTube](https://youtu.be/j5BixHKhTME)**: installation and first boot, Install Extras (81 apps), the Windows 11 theme with Light and Dark Mode, AIME (the offline AI super-agent), CyberShield and CyberNAS.
+
+| Chapter | Time |
+| --- | --- |
+| Intro & Cyberdeck OS 2 Installation | [00:00](https://youtu.be/j5BixHKhTME) |
+| First Boot & Install Extras (81 Apps) | [01:16](https://youtu.be/j5BixHKhTME?t=76) |
+| Windows 11 Theme & Light/Dark Mode | [02:26](https://youtu.be/j5BixHKhTME?t=146) |
+| Curated App Categories Tour | [03:19](https://youtu.be/j5BixHKhTME?t=199) |
+| CyberShield 1.4.1 Security Suite | [04:21](https://youtu.be/j5BixHKhTME?t=261) |
+| AIME 3.2.1 - The Offline AI Super-Agent | [05:27](https://youtu.be/j5BixHKhTME?t=327) |
+| CyberNAS 1.0.0 - Home NAS & Media Server | [06:53](https://youtu.be/j5BixHKhTME?t=413) |
+| Outro & Free Downloads (veteranprepper.org) | [07:58](https://youtu.be/j5BixHKhTME?t=478) |
+
 ---
 
 ## What's in Cyberdeck OS 2.0
