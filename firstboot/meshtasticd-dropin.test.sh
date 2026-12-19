@@ -17,21 +17,4 @@ if [ -f "$here/../lib/systemd/system/meshtasticd.service" ]; then
 	exit 1
 fi
 
-# shellcheck source=nomad-meshtastic.sh
-. "$here/nomad-meshtastic.sh"
-CYBERDECK_MESHTASTICD=1
-supply_skip_meshtastic meshtastic
-CYBERDECK_MESHTASTICD=0
-if supply_skip_meshtastic meshtastic; then
-	echo 'a machine without meshtasticd skipped the supply app' >&2
-	exit 1
-fi
-sql=$(nomad_meshtastic_sql 1)
-printf '%s\n' "$sql" | grep -q "ui_location = 'https:9443'"
-printf '%s\n' "$sql" | grep -q 'is_user_modified = 1'
-printf '%s\n' "$sql" | grep -q 'https://localhost:9443'
-if printf '%s\n' "$sql" | grep -q '8450'; then
-	echo 'the update still mentions port 8450' >&2
-	exit 1
-fi
 echo PASS meshtastic drop-in

@@ -12,9 +12,8 @@ fail() {
 }
 
 stop="${root}/firstboot/cyberdeck-nomad-stop"
-# Comments may name the command. Executable lines must not run it.
-if grep -v '^[[:space:]]*#' "${stop}" | grep -E -q 'docker[[:space:]]+compose|docker-compose|compose[[:space:]]+stop'; then
-	fail "nomad stop script still runs compose stop"
+if [ -f "${stop}" ]; then
+	fail "nomad stop script is still shipped"
 fi
 
 unit="${root}/branding/image/systemd/cyberdeck-nomad-stop.service"

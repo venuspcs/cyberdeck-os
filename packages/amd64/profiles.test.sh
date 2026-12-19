@@ -50,12 +50,10 @@ if printf '%s\n' "$cfg" | grep -q 'cyberdeck-welcome-autostart.desktop'; then
 	echo 'Project Nomad must not auto-start its installer' >&2
 	exit 1
 fi
-grep -q 'cyberdeck-nomad-setup --force' "$root/branding/image/desktop/Project-Nomad-Setup.desktop"
 if grep -q 'Open-WebUI.desktop" /etc/skel' "$root/installer/cyberdeck-apply-image"; then
 	echo 'Open WebUI icon must wait for Project Nomad' >&2
 	exit 1
 fi
-grep -q 'cyberdeck-nomad-icons' "$root/firstboot/cyberdeck-nomad-setup"
 grep -q 'usr/share/cyberdeck/extras-catalog.txt' "$root/build/amd64/auto/config"
 grep -q -- '--separate-output' "$root/firstboot/cyberdeck-extras-gui"
 grep -q 'package}" = artex ] && state=on' "$root/firstboot/cyberdeck-extras-gui"

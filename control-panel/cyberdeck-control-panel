@@ -103,8 +103,6 @@ TILES = [
     ("Cyberdeck tools", "SDRplay", "/usr/bin/cyberdeck-sdrplay", None),
     ("Cyberdeck tools", "AIME", "/usr/bin/cyberdeck-aime-open", None),
     ("Cyberdeck tools", "Artex", "/usr/bin/cyberdeck-artex-open", None),
-    ("Cyberdeck tools", "Project Nomad", "xdg-open https://127.0.0.1:8443", None),
-    ("Cyberdeck tools", "Nomad Setup", "konsole -e /bin/sh /usr/bin/cyberdeck-extras-gui --setup-terminal nomad", None),
     ("Cyberdeck tools", "Backups (snapshots)",
      "btrfs-assistant", "konsole --hold -e sh -c 'echo Cyberdeck OS snapshots:; pkexec snapper list'"),
     ("Cyberdeck tools", "Manual", f"okular {MANUAL}", f"xdg-open {MANUAL}"),
@@ -206,7 +204,7 @@ def self_test():
     sections = [t[0] for t in TILES]
     labels = [t[1] for t in TILES]
     need = ["Display", "Night vision", "Network", "Sound", "Power", "Updates", "Install Extras",
-            "Artex", "AIME", "Project Nomad", "Backups (snapshots)", "Manual",
+            "Artex", "AIME", "Backups (snapshots)", "Manual",
             "Android apps\n(Waydroid)", "GPSBabel", "SDRplay"]
     missing = [n for n in need if n not in labels]
     assert not missing, f"Control Panel is missing tiles: {missing}"

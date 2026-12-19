@@ -83,10 +83,6 @@ fi
 check "$ROOT/build/amd64/config/hooks/normal/0800-cyberdeck-bootmenu.hook.binary" "efi_gop"
 check "$ROOT/docs/ROADMAP.md" "Pi V3D"
 check "$ROOT/docs/ROADMAP.md" "Panfrost"
-if grep -q 'meshcore-web:latest' "$ROOT/firstboot/nomad-supply.yml.in"; then
-	echo "meshcore image is back in the supply file" >&2
-	fail=1
-fi
 if grep -q '^deb ' "$ROOT/branding/image/debian.sources"; then
 	echo "debian.sources still has a one-line deb entry" >&2
 	fail=1

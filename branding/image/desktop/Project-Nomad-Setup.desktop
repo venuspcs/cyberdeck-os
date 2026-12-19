@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Project Nomad Setup
-Comment=Choose the /library drive and start Project Nomad
-Exec=konsole -e /bin/sh /usr/bin/cyberdeck-extras-gui --setup-terminal nomad
-Icon=preferences-system
-Terminal=false
-Categories=System;

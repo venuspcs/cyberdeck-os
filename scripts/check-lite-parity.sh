@@ -62,7 +62,6 @@ for tag in docker-ce podman distrobox crun ollama meshtasticd; do
 	inc "${tag}" && ok "Full image app ${tag} is offered on Lite" || bad "Full image app ${tag} is not in the catalog"
 done
 req "Full installs Docker + buildx + compose" 'docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin' "${ROOT}/installer/cyberdeck-apply-image"
-req "Project Nomad is offered (it is only a setup icon on Full)" 'cyberdeck-nomad-setup --unattended' "${ROOT}/firstboot/cyberdeck-extras-install"
 
 # --- the catalog itself
 awk -F'\t' '/^#/ || NF < 4 { next } $1 == "Full-edition" { n++ ; if (($4 == "apt" || $4 == "existing") && $5 == "") e++ ; if ($4 !~ /^(apt|existing|flatpak)$/) m++ } END { exit !(n >= 20 && !e && !m) }' "${CAT}" \

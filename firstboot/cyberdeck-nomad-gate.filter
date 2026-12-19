@@ -1,3 +1,0 @@
-[Definition]
-failregex = PAM: user '.*' - not authenticated:.*, client: <HOST>
-ignoreregex =

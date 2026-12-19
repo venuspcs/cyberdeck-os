@@ -205,16 +205,6 @@ install_existing() {
 		ollama)
 			run_cmd /usr/sbin/cyberdeck-ollama-install
 			;;
-		nomad)
-			# Lite marks itself no-nomad; picking Project Nomad here is the explicit request.
-			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
-				printf 'RUN cyberdeck-nomad-setup --unattended\n'
-			else
-				rm -f /etc/cyberdeck/no-nomad
-				/usr/sbin/cyberdeck-nomad-setup --unattended
-				[ -f /var/lib/cyberdeck/nomad.done ] || { echo "Project Nomad setup did not finish." >&2; return 1; }
-			fi
-			;;
 		virtualbox-7.2)
 			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && command -v cyberdeck_extra_apt_sources >/dev/null 2>&1; then
 				cyberdeck_extra_apt_sources
@@ -929,7 +919,7 @@ PY
 	[ -s "${_tt}/got" ] || sed -n 's/^DRY RUN: //p' "${_tt}/out" | head -3
 	gui="${root}/firstboot/cyberdeck-extras-gui"
 	env CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${_tt}/inst" sh "${gui}" --preset-selection | sort > "${_tt}/want"
-	for id in gnucash gnucash gimp nomad; do
+	for id in gnucash gimp; do
 		grep -qx "${id}" "${_tt}/got" && { echo "Everything in Full (installer) must not select ${id}" >&2; exit 1; }
 	done
 	cmp -s "${_tt}/got" "${_tt}/want" || { echo "installer Everything in Full differs from the Install Extras window:" >&2; diff "${_tt}/want" "${_tt}/got" >&2; exit 1; }

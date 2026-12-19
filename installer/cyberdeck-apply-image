@@ -255,9 +255,6 @@ if [ -f "$B/Cyberdeck-OS-Manual.pdf" ]; then
 	install -m 0755 "$B/desktop/Cyberdeck-OS-Manual.desktop" /usr/share/applications/cyberdeck-manual.desktop
 	install -m 0755 "$B/desktop/Cyberdeck-OS-Manual.desktop" /etc/skel/Desktop/Cyberdeck-OS-Manual.desktop
 	install -m 0755 "$B/desktop/Install-Extras.desktop" /etc/skel/Desktop/Install-Extras.desktop
-	install -m 0755 "$B/desktop/Project-Nomad-Setup.desktop" /etc/skel/Desktop/Project-Nomad-Setup.desktop
-	# Open WebUI is part of Project Nomad. cyberdeck-nomad-icons adds its
-	# menu and desktop icons once Nomad is installed.
 	install -m 0755 "$B/desktop/Install-System.desktop" /usr/share/applications/cyberdeck-install-system.desktop
 fi
 # AIME is not installed. The shortcut only opens the download page.
@@ -578,9 +575,6 @@ if [ "${1:-}" = "--packages" ]; then
 	systemctl enable unattended-upgrades.service || true
 	systemctl enable systemd-timesyncd.service || true
 	systemctl enable cyberdeck-lan-firewall.service || true
-	systemctl enable cyberdeck-nomad-gate.service || true
-	systemctl enable cyberdeck-nomad-bind.path || true
-	systemctl enable cyberdeck-nomad-bind.service || true
 	systemctl disable nginx.service || true
 	systemctl mask nginx.service || true
 	systemctl enable fail2ban.service || true

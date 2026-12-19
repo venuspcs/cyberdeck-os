@@ -48,10 +48,8 @@ mkdir -p config/package-lists \
 	config/includes.chroot_after_packages/etc/systemd/system \
 	config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants \
 	config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants \
-	config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants \
 	config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d \
 	config/includes.chroot_after_packages/etc/meshtasticd/config.d \
-	config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate \
 	config/includes.chroot_after_packages/etc/pam.d \
 	config/includes.chroot_after_packages/etc/security \
 	config/includes.chroot_after_packages/etc/fail2ban/jail.d \
@@ -155,7 +153,6 @@ cp "${ROOT}/branding/image/clamav-freshclam.service.d/cyberdeck.conf" \
 	config/includes.chroot_after_packages/etc/systemd/system/clamav-freshclam.service.d/cyberdeck.conf
 cp "${ROOT}/branding/image/udev/80-cyberdeck-meshtastic.rules" \
 	config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
-cp "${ROOT}/firstboot/cyberdeck-nomad-setup" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-setup
 cp "${ROOT}/firstboot/cyberdeck-welcome" config/includes.chroot_after_packages/usr/bin/cyberdeck-welcome
 cp "${ROOT}/control-panel/cyberdeck-control-panel" config/includes.chroot_after_packages/usr/bin/cyberdeck-control-panel
 cp "${ROOT}/firstboot/cyberdeck-zram" config/includes.chroot_after_packages/usr/bin/cyberdeck-zram
@@ -175,10 +172,6 @@ ln -sfn ../cyberdeck-zram-ensure.service config/includes.chroot_after_packages/e
 install -m 0755 "${ROOT}/firstboot/cyberdeck-nouveau-entry" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nouveau-entry
 cp "${ROOT}/firstboot/cyberdeck-nouveau-entry.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nouveau-entry.service
 ln -sfn ../cyberdeck-nouveau-entry.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nouveau-entry.service
-cp "${ROOT}/firstboot/nomad-compose.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-compose.yml.in
-cp "${ROOT}/firstboot/nomad-ollama.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-ollama.sh
-cp "${ROOT}/firstboot/nomad-meshtastic.sh" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-meshtastic.sh
-cp "${ROOT}/firstboot/nomad-supply.sh" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-supply-fix
 cp "${ROOT}/firstboot/live-sddm-autologin" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-sddm
 cp "${ROOT}/installer/calamares/settings.conf" config/includes.chroot_after_packages/etc/calamares/settings.conf
 cp "${ROOT}/installer/calamares/modules/"*.conf config/includes.chroot_after_packages/etc/calamares/modules/
@@ -188,8 +181,7 @@ install -m 0755 "${ROOT}/installer/calamares-install-debian" config/includes.chr
 cp "${ROOT}/installer/49-cyberdeck-calamares.rules" config/includes.chroot_after_packages/etc/polkit-1/rules.d/49-cyberdeck-calamares.rules
 cp "${ROOT}/firstboot/cyberdeck-welcome.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-welcome.desktop
 cp "${ROOT}/firstboot/cyberdeck-control-panel.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-control-panel.desktop
-# Project Nomad no longer installs itself at first login. The desktop and menu Setup links stay.
-rm -f config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-welcome.desktop config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-nomad-setup.desktop
+rm -f config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-welcome.desktop
 cp "${ROOT}/installer/80cyberdeck-snapper" config/includes.chroot_after_packages/etc/apt/apt.conf.d/80cyberdeck-snapper
 cp "${ROOT}/installer/cyberdeck-backports.list" config/includes.chroot_after_packages/etc/apt/sources.list.d/cyberdeck-backports.list
 cp "${ROOT}/installer/cyberdeck-kernel.pref" config/includes.chroot_after_packages/etc/apt/preferences.d/cyberdeck-kernel
@@ -219,7 +211,6 @@ for gtkv in gtk-3.0 gtk-4.0; do
 	mkdir -p "config/includes.chroot_after_packages/etc/${gtkv}"
 	printf '[Settings]\ngtk-decoration-layout=icon:minimize,maximize,close\n' > "config/includes.chroot_after_packages/etc/${gtkv}/settings.ini"
 done
-cp "${ROOT}/firstboot/cyberdeck-nomad-icons" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-icons
 cp "${ROOT}/firstboot/cyberdeck-secureboot-sign" config/includes.chroot_after_packages/usr/sbin/cyberdeck-secureboot-sign
 install -D -m 0644 "${ROOT}/firstboot/cyberdeck-secureboot-sign.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-secureboot-sign.desktop
 cp "${ROOT}/firstboot/cyberdeck-vboxdrv-start" config/includes.chroot_after_packages/usr/sbin/cyberdeck-vboxdrv-start
@@ -278,7 +269,6 @@ cp "${ROOT}/firstboot/cyberdeck-session-chooser.desktop" config/includes.chroot_
 cp "${ROOT}/branding/image/PlasmaDiscoverUpdates" config/includes.chroot_after_packages/etc/xdg/PlasmaDiscoverUpdates
 cp "${ROOT}/branding/image/discoverrc" config/includes.chroot_after_packages/etc/xdg/discoverrc
 cp "${ROOT}/installer/cyberdeck-lan-firewall" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lan-firewall
-cp "${ROOT}/firstboot/nomad-supply.yml.in" config/includes.chroot_after_packages/usr/share/cyberdeck/nomad-supply.yml.in
 cp "${ROOT}/firstboot/cyberdeck-verbose.sh" config/includes.chroot_after_packages/usr/lib/cyberdeck/verbose.sh
 cp "${ROOT}/firstboot/cyberdeck-conky-toggle" config/includes.chroot_after_packages/usr/bin/cyberdeck-conky-toggle
 cp "${ROOT}/firstboot/cyberdeck-conky-toggle.desktop" config/includes.chroot_after_packages/usr/share/applications/cyberdeck-conky-toggle.desktop
@@ -287,7 +277,6 @@ cp "${ROOT}/firstboot/cyberdeck-autorotate.desktop" config/includes.chroot_after
 cp "${ROOT}/firstboot/cyberdeck-touch-input" config/includes.chroot_after_packages/usr/bin/cyberdeck-touch-input
 cp "${ROOT}/firstboot/cyberdeck-touch-input.desktop" config/includes.chroot_after_packages/etc/xdg/autostart/cyberdeck-touch-input.desktop
 cp "${ROOT}/firstboot/cyberdeck-lock-auth" config/includes.chroot_after_packages/usr/sbin/cyberdeck-lock-auth
-install -m 0755 "${ROOT}/firstboot/cyberdeck-nomad-stop" config/includes.chroot_after_packages/usr/libexec/cyberdeck/cyberdeck-nomad-stop
 cp "${ROOT}/firstboot/9990-cyberdeck-groups" config/includes.chroot_after_packages/usr/lib/live/config/9990-cyberdeck-groups
 # Calamares searches "local" (the settings.conf directory) and
 # /usr/lib/calamares/modules. /etc/calamares/modules is not searched,
@@ -299,45 +288,20 @@ sh "${ROOT}/packages/cyberdeck-archive-keyring/build-deb.sh" "${debdir}"
 cp "${debdir}"/cyberdeck-archive-keyring_*.deb config/includes.chroot_after_packages/usr/share/cyberdeck/
 rm -rf "${debdir}"
 cp "${ROOT}/installer/cyberdeck-install-system" config/includes.chroot_after_packages/usr/bin/cyberdeck-install-system
-cp "${ROOT}/firstboot/cyberdeck-nomad-launch" config/includes.chroot_after_packages/usr/bin/cyberdeck-nomad-launch
 cp "${ROOT}/firstboot/cyberdeck-multiwan" config/includes.chroot_after_packages/usr/sbin/cyberdeck-multiwan
 cp "${ROOT}/firstboot/meshtasticd-cyberdeck-web.yaml" config/includes.chroot_after_packages/etc/meshtasticd/config.d/cyberdeck-web.yaml
 mkdir -p config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d \
 	config/includes.chroot_after_packages/etc/udev/rules.d
 cp "${ROOT}/firstboot/meshtasticd.service.d.conf" config/includes.chroot_after_packages/etc/systemd/system/meshtasticd.service.d/cyberdeck.conf
 cp "${ROOT}/firstboot/80-cyberdeck-meshtastic.rules" config/includes.chroot_after_packages/etc/udev/rules.d/80-cyberdeck-meshtastic.rules
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-gate
-install -m 0755 "${ROOT}/firstboot/nomad-gate-auth.py" config/includes.chroot_after_packages/usr/libexec/cyberdeck/nomad-gate-auth
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/nginx.conf
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth-locations.conf" config/includes.chroot_after_packages/etc/cyberdeck/nomad-gate/auth-locations.conf
-cp "${ROOT}/firstboot/cyberdeck-nomad.pam" config/includes.chroot_after_packages/etc/pam.d/cyberdeck-nomad
-cp "${ROOT}/firstboot/access-cyberdeck-nomad.conf" config/includes.chroot_after_packages/etc/security/access-cyberdeck-nomad.conf
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate-auth.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-auth.service
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate-keygen.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate-keygen.service
-cp "${ROOT}/firstboot/cyberdeck-nomad-bind.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.service
-cp "${ROOT}/firstboot/cyberdeck-nomad-bind.path" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-bind.path
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate.filter" config/includes.chroot_after_packages/etc/fail2ban/filter.d/cyberdeck-nomad-gate.conf
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate.jail" config/includes.chroot_after_packages/etc/fail2ban/jail.d/cyberdeck-nomad-gate.conf
 cp "${ROOT}/branding/image/docker-cyberdeck-firewall.conf" config/includes.chroot_after_packages/etc/systemd/system/docker.service.d/cyberdeck-firewall.conf
-cp "${ROOT}/firstboot/cyberdeck-nomad-gate.tmpfiles" config/includes.chroot_after_packages/etc/tmpfiles.d/cyberdeck-nomad-gate.conf
 cp "${ROOT}/firstboot/cyberdeck.sysusers" config/includes.chroot_after_packages/usr/lib/sysusers.d/cyberdeck.conf
-ln -sfn ../cyberdeck-nomad-bind.path config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.path
-ln -sfn ../cyberdeck-nomad-bind.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-bind.service
-ln -sfn ../cyberdeck-nomad-gate.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-gate.service
-ln -sfn ../cyberdeck-nomad-gate-auth.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-auth.service
-ln -sfn ../cyberdeck-nomad-gate-keygen.service config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-gate.service.wants/cyberdeck-nomad-gate-keygen.service
 cp "${ROOT}/firstboot/90-cyberdeck-multiwan" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/90-cyberdeck-multiwan
 cp "${ROOT}/firstboot/95-cyberdeck-docker-egress" config/includes.chroot_after_packages/etc/NetworkManager/dispatcher.d/95-cyberdeck-docker-egress
 mkdir -p config/includes.chroot_after_packages/etc/docker
 cp "${ROOT}/firstboot/docker-daemon.json" config/includes.chroot_after_packages/etc/docker/daemon.json
 cp "${ROOT}/firstboot/cyberdeck-docker-egress" config/includes.chroot_after_packages/usr/sbin/cyberdeck-docker-egress
-cp "${ROOT}/firstboot/cyberdeck-nomad-update-all" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-update-all
-cp "${ROOT}/firstboot/cyberdeck-nomad-update-ui" config/includes.chroot_after_packages/usr/sbin/cyberdeck-nomad-update-ui
 mkdir -p config/includes.chroot_after_packages/usr/share/cyberdeck
-cp "${ROOT}/firstboot/cyberdeck-update-all.js" config/includes.chroot_after_packages/usr/share/cyberdeck/cyberdeck-update-all.js
-cp "${ROOT}/firstboot/cyberdeck-nomad-update-ui.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-nomad-update-ui.service
-ln -sfn ../cyberdeck-nomad-update-ui.service config/includes.chroot_after_packages/etc/systemd/system/multi-user.target.wants/cyberdeck-nomad-update-ui.service
 cp "${ROOT}/firstboot/cyberdeck-multiwan.service" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.service
 cp "${ROOT}/firstboot/cyberdeck-multiwan.timer" config/includes.chroot_after_packages/etc/systemd/system/cyberdeck-multiwan.timer
 ln -sfn ../cyberdeck-multiwan.timer config/includes.chroot_after_packages/etc/systemd/system/timers.target.wants/cyberdeck-multiwan.timer
@@ -352,7 +316,7 @@ install -m 0644 "${ROOT}/firstboot/cyberdeck-extras-recipes.sh" "${I}/usr/lib/cy
 for f in cyberdeck-open-web cyberdeck-seeker cyberdeck-esphome-dashboard cyberdeck-convert-mp4 cyberdeck-steam-notice; do
 	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/bin/${f}"
 done
-for f in cyberdeck-home-perms cyberdeck-nvidia-container-toolkit cyberdeck-nomad-autoinstall cyberdeck-menu-refresh; do
+for f in cyberdeck-home-perms cyberdeck-nvidia-container-toolkit cyberdeck-menu-refresh; do
 	install -m 0755 "${ROOT}/firstboot/${f}" "${I}/usr/sbin/${f}"
 done
 install -m 0644 "${ROOT}/firstboot/cyberdeck-home-perms.service" "${I}/etc/systemd/system/cyberdeck-home-perms.service"
@@ -402,11 +366,9 @@ cp "${ROOT}/firstboot/cyberdeck-live-ready.service" config/includes.chroot_after
 if [ "${PROFILE}" = "lite" ]; then
 	APT_RECOMMENDS=false
 	COMPRESSION=xz
-	printf '%s\n' lite > config/includes.chroot_after_packages/etc/cyberdeck/no-nomad
 else
 	APT_RECOMMENDS=true
 	COMPRESSION=gzip
-	rm -f config/includes.chroot_after_packages/etc/cyberdeck/no-nomad
 fi
 
 lb config noauto \

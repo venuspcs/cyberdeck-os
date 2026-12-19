@@ -81,10 +81,4 @@ sh "$here/95-cyberdeck-docker-egress" wlan0 up
 sh "$here/95-cyberdeck-docker-egress" wlan0 dhcp4-change
 test "$(grep -c '^refresh$' "$tmp/systemctl.log")" -eq 2
 
-grep -q 'WEBUI_AUTH_TRUSTED_EMAIL_HEADER=X-Cyberdeck-Email' "$here/nomad-gate-auth.py"
-grep -q 'WEBUI_AUTH_TRUSTED_NAME_HEADER=X-Cyberdeck-Name' "$here/nomad-gate-auth.py"
-grep -q 'ENABLE_SIGNUP=false' "$here/nomad-gate-auth.py"
-grep -q 'DEFAULT_USER_ROLE=pending' "$here/nomad-gate-auth.py"
-grep -q 'webui_mode on' "$here/cyberdeck-nomad-gate"
-grep -q 'apply-bind' "$here/cyberdeck-nomad-bind.service"
 echo PASS docker egress

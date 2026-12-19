@@ -109,7 +109,6 @@ cyberdeck_catalog_installed() {
 				nodejs) command -v node >/dev/null 2>&1 ;;
 				ghidra) [ -d /opt/ghidra ] ;;
 				ollama) [ -x /usr/bin/ollama ] ;;
-				nomad) [ -f /var/lib/cyberdeck/nomad.done ] ;;
 				*) _dpkg_all ${_s} ;;
 			esac
 			;;

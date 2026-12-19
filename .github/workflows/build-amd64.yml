@@ -70,6 +70,7 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-efi-amd64-bin grub-efi-amd64-signed grub-efi-ia32-bin grub-pc-bin shim-signed sbsigntool isolinux syslinux-utils mtools dosfstools qemu-system-x86 ovmf
           curl -fsSL -o /tmp/live-build.deb https://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb
+          echo "58e09779881cbcc631c49ceb703413e0247a87db01823e597b2a1c40a2afd8f4  /tmp/live-build.deb" | sha256sum -c -
           sudo apt-get install -y /tmp/live-build.deb
           lb --version
 
@@ -124,14 +125,11 @@ jobs:
           firstboot/cyberdeck-nouveau-entry --self-test
           sh scripts/test-nvidia-kernel.sh --self-test
           firstboot/cyberdeck-lock-auth --self-test
-          firstboot/cyberdeck-nomad-stop --self-test
           firstboot/cyberdeck-shutdown.test.sh
           installer/calamares-install-debian --self-test
           firstboot/cyberdeck-extras-install --self-test
           scripts/check-installer-pages.sh
           firstboot/cyberdeck-nvidia-flatpak-gl --self-test
-          firstboot/cyberdeck-nomad-icons --self-test
-          firstboot/cyberdeck-nomad-gate --self-test
           installer/cyberdeck-lan-firewall --self-test
           scripts/check-discover-updates.sh
           scripts/check-secure-boot-efi.sh --self-test
@@ -139,7 +137,6 @@ jobs:
           scripts/check-release-workflow.sh
           installer/cyberdeck-apt-finalize.test.sh
           firstboot/aime-link.test.sh
-          firstboot/nomad-docker-install.test.sh
           firstboot/cyberdeck-extras-gui --self-test
           installer/cyberdeck-debrand --self-test
 
