@@ -5,11 +5,11 @@ Priority: optional
 Section: misc
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Filename: pool/main/c/cyberdeck-archive-keyring/cyberdeck-archive-keyring_2026.12.18_all.deb
-Size: 10286
-MD5sum: 757af53efcd91d9d650a32e490cab505
-SHA1: 0e5f2a6d680a90417957e775168de0a3e4f6fd15
-SHA256: 2d50ea903d301ecbf44683ca47ba6fb68f8667c1f6e6116f48e2585964c329be
-SHA512: 87981216498e39263f9310c2d58ef2bb0aa0dd160e6d5b5c22a874ad68afb133c4e0bd6200788c0a21b92496f55a27dc8ceb7417042ab808d59168f96a5fce89
+Size: 10292
+MD5sum: fb7368c7e3265eb1cc771562a788d3bf
+SHA1: a80d9def41161d511f0ac568fa0fd5c2e030dd75
+SHA256: f1ab8f3fad23d8588d8572fbf90a7245b2dbfdfbcc38162f130acf4b75a9a481
+SHA512: 495cdc39ca7c992265c514d4b45eba402d17232879176371d9b9ef50a332e49714933aa2dc29d64be292c627424fd28a2d023c1fcb88b68b6927e315edaf55e1
 Description: Signing key, apt source, and Cyberdeck OS 2.0 stability fixes
  Installs the public key that signs https://venuspcs.github.io/cyberdeck-os/apt
  and a deb822 source file that points apt at it, plus Cyberdeck OS 2.0 fixes
@@ -24,11 +24,11 @@ Priority: optional
 Section: admin
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Filename: pool/main/c/cyberdeck-nas/cyberdeck-nas_0.1.0_all.deb
-Size: 1262
-MD5sum: 6ac54e304f19ba600a309f7644664657
-SHA1: a0dbf26d0999dd9e35d957e9a9d64d30b9c230a7
-SHA256: 4bd01fd68a2f6226bee51dc18c7bb66f87efedfd848c7399b585104b0f79f9f4
-SHA512: ea63f76a8c0a63a12aff2fd094bcda3b17bf9164a6afd55a1c2282b98f29e7c6dd55dec0c2eff6d9eb19f93464621461984cd22f23d6c1a7a2b2b559d0aafc21
+Size: 1260
+MD5sum: 02838d3847663291bc887b91fb4b8d6d
+SHA1: 5eec6f74fbaa49811ab88de6c667dffe0b64520d
+SHA256: 61d0d63761dd1fa07a691e342f7a05c42d40633526cb44f2536aa84aa737f1b1
+SHA512: f600108647c5dd22caac412ecd57568ec4333a765ddb2619ec2893c139a58238a510dc6d6e88b0f754122218e5722e1a4f10f9a2fc727d958731d9f7527963b3
 Description: Cyberdeck disk dashboard
  A local page for the drives on this computer.
 
@@ -40,11 +40,11 @@ Section: utils
 Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Depends: pciutils, mokutil, openssl, initramfs-tools, kscreen
 Filename: pool/main/c/cyberdeck-nvidia-update/cyberdeck-nvidia-update_1.0.0_all.deb
-Size: 21114
-MD5sum: 2f69816f80a3d98a39afcf806951fd48
-SHA1: f3407a307cd80f77dbae0fb696881731d0d13f00
-SHA256: 5676fd7ca4f4f5f20b8a56d2d6e8f7e8d1eafb3bafe376ad88bb2ba7122f9b55
-SHA512: 744c5025b6b1aedf5959138a05b04b9dc9191e1168d014a80546dedb50f0ae931004133c3864b309a612f601c3fc960a9c1d49ebdd8f2e32f2ac5a275e674b95
+Size: 21116
+MD5sum: 1700ef87bb926e49235414d0e22b8080
+SHA1: 642517f7697e4e779db8f272b6fad139f95c92ae
+SHA256: 79e5fb2dca098479854261fafde16a1ae4c8d297816747b9314442defdca7272
+SHA512: a0aa57aecf4ebf0fc77ef9433e0e4370fec9be21b58bc0bfb3371b99f90e078363ef3bb174c59d390229ffa848ccd36ae539edaa90f490770ad29c8125f72f35
 Description: In-place NVIDIA driver update for an installed Cyberdeck OS
  Installs the pinned open 595 driver from NVIDIA's Debian 13 CUDA
  repository. Does not switch the desktop session until reboot.
@@ -59,11 +59,11 @@ Maintainer: Cyberdeck OS <cyberdeck-os@users.noreply.github.com>
 Installed-Size: 50420
 Depends: flatpak
 Filename: pool/main/c/cybershield/cybershield_1.4.1_amd64.deb
-Size: 51605908
-MD5sum: 6ed5148322d23134faeb08bc231c290e
-SHA1: 923b48c928f751fc0fbbbfda8f8df73f3656d762
-SHA256: 424695509736d5daefad301bd4641afdebdce5e53f1fe4253918964007966c36
-SHA512: 11cbd1619383da0130b921e3fcc8595e84df65d047ea7dc5afa103a626c396eadd1ae5f2e776bb1994ee8b5032f67116d014fde70c3215239ac14e3c0ea44499
+Size: 51605916
+MD5sum: 29b1d6407e11cbbb2ed33c79de193759
+SHA1: f17e81ade8996b52eb034791db83e380639a7c48
+SHA256: 2d5dc8637df411910d5bf5595446876607b5b4577dea2efee24a2585a03fefb7
+SHA512: c2d2790aca6bd2a38c1437f8dc3802cff72ac35fc4c429ee819d42f5fccb085f67fb46cde88b9b935a266b8d7799fc21090393977f2ac3874f2c5a167c42d579
 Homepage: https://github.com/venuspcs/cybershield
 Description: CyberShield 1.4.1 security suite update for Cyberdeck OS
  Installs CyberShield 1.4.1 as a system-wide Flatpak (io.github.venuspcs.CyberShield)
