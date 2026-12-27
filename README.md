@@ -1,5 +1,7 @@
 # Cyberdeck OS 2.0
 
+> **[💖 Help me keep this free - Sponsor Now →](https://github.com/sponsors/venuspcs)**
+
 Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debian 13 for cyberdecks, laptops, rugged tablets, desktop rigs, homestead computers, and Raspberry Pi 5. It boots and runs completely offline, carries an offline knowledge library, ships with **AIME — the offline AI super-agent**, and puts every tool you need in one place.
 
 **Status: Cyberdeck OS 2.0 is out!** [Version 2.0](https://github.com/venuspcs/cyberdeck-os/releases/tag/v2.0.0) (`v2.0.0`) is available now in four editions: **AMD64 Full**, **AMD64 Lite**, **Raspberry Pi 5 ARM64**, and the **WSL2 Edition (Windows 10/11)**.
