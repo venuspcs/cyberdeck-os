@@ -1,0 +1,1130 @@
+#!/bin/sh
+# Install one Suggested Apps package, or every package in a category.
+# The desktop GUI calls this through pkexec. The extras.done timer still
+# runs /usr/sbin/cyberdeck-extras and is not changed here.
+# Flatpaks are always installed system-wide (one copy for every user). An app that is
+# already installed in either scope is skipped. CYBERDECK_EXTRAS_SCOPE is ignored.
+set -eu
+
+catalog_default=/usr/share/cyberdeck/extras-catalog.txt
+
+_load_catalog_lib() {
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	if [ -f "${here}/cyberdeck-catalog.sh" ]; then
+		# shellcheck source=/dev/null
+		. "${here}/cyberdeck-catalog.sh"
+		return 0
+	fi
+	if [ -f /usr/lib/cyberdeck/cyberdeck-catalog.sh ]; then
+		# shellcheck source=/dev/null
+		. /usr/lib/cyberdeck/cyberdeck-catalog.sh
+		return 0
+	fi
+	echo "missing catalog library" >&2
+	return 1
+}
+_load_catalog_lib
+
+# Shared apt/dpkg preparation and repair (live-medium source, man dirs, lock waits).
+_load_apt_repair() {
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	if [ -f "${here}/cyberdeck-apt-repair.sh" ]; then
+		# shellcheck source=/dev/null
+		. "${here}/cyberdeck-apt-repair.sh"
+	elif [ -f /usr/lib/cyberdeck/apt-repair.sh ]; then
+		# shellcheck source=/dev/null
+		. /usr/lib/cyberdeck/apt-repair.sh
+	else
+		echo "missing apt repair library" >&2
+		return 1
+	fi
+}
+_load_apt_repair
+
+# RC2 recipes (AppImages, tarballs, pipx, web shortcuts, Firefly III, Seeker...).
+_load_recipes() {
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	if [ -f "${here}/cyberdeck-extras-recipes.sh" ]; then
+		# shellcheck source=/dev/null
+		. "${here}/cyberdeck-extras-recipes.sh"
+	elif [ -f /usr/lib/cyberdeck/extras-recipes.sh ]; then
+		# shellcheck source=/dev/null
+		. /usr/lib/cyberdeck/extras-recipes.sh
+	else
+		echo "missing extras recipes library" >&2
+		return 1
+	fi
+}
+_load_recipes
+
+record_failure() {
+	pkg=$1
+	out=$2
+	printf '%s\n' "${out}" >> "${log}"
+	echo "FAILED ${pkg}: ${out}" | tee -a "${log}"
+}
+
+run_cmd() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN'
+		# shellcheck disable=SC2145
+		printf ' %s' "$@"
+		printf '\n'
+		return 0
+	fi
+	"$@"
+}
+
+# runuser does not accept "#<uid>"; it needs a user name. Resolve the
+# desktop user's name from the uid (getent), then SUDO_USER, then loginctl.
+run_as_desktop_user() {
+	_u=$1
+	shift
+	_n=$(getent passwd "${_u}" 2>/dev/null | cut -d: -f1)
+	[ -n "${_n}" ] || _n=${SUDO_USER:-}
+	if [ -z "${_n}" ] && command -v loginctl >/dev/null 2>&1; then
+		_n=$(loginctl list-users --no-legend 2>/dev/null | awk -v u="${_u}" '$1==u{print $2; exit}')
+	fi
+	if [ -z "${_n}" ]; then
+		echo "Could not resolve the desktop user name for uid ${_u}." >&2
+		return 1
+	fi
+	run_cmd runuser -u "${_n}" -- "$@"
+}
+
+# Is this Flatpak app installed in one scope? $1 system|user, $2 app id. For user, root asks
+# the desktop user's own installation (not root's).
+flatpak_info_in() {
+	if [ "$1" = system ]; then
+		flatpak info --system "$2" >/dev/null 2>&1
+		return
+	fi
+	if [ "$(id -u)" -ne 0 ]; then
+		flatpak info --user "$2" >/dev/null 2>&1
+		return
+	fi
+	_uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	[ -n "${_uid}" ] && command -v runuser >/dev/null 2>&1 || return 1
+	_n=$(getent passwd "${_uid}" 2>/dev/null | cut -d: -f1)
+	[ -n "${_n}" ] || return 1
+	runuser -u "${_n}" -- flatpak info --user "$2" >/dev/null 2>&1
+}
+
+# Prints the scope that has the app and returns 0, or returns 1 when it is in neither.
+flatpak_present() {
+	have_flatpak || return 1
+	for _sc in system user; do
+		if flatpak_info_in "${_sc}" "$1"; then
+			printf '%s\n' "${_sc}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+install_requires() {
+	reqs=$1
+	for token in ${reqs}; do
+		case "${token}" in
+			"") ;;
+			apt:*)
+				name=${token#apt:}
+				[ -n "${name}" ] || return 1
+				run_cmd apt-get install -y "${name}"
+				;;
+			repo:*) ;; # handled before the install by prepare_repos
+			*)
+				echo "unknown requirement ${token}" >&2
+				return 1
+				;;
+		esac
+	done
+}
+
+have_flatpak() {
+	case "${CYBERDECK_HAVE_FLATPAK:-}" in
+		0) return 1 ;;
+		1) return 0 ;;
+	esac
+	command -v flatpak >/dev/null 2>&1
+}
+
+# Lite ships without flatpak to stay lean. Install it only when a Flatpak
+# app is chosen. This runs as root (first boot or pkexec).
+ensure_flatpak() {
+	if have_flatpak; then
+		return 0
+	fi
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
+		echo "flatpak is not installed and this is not running as root" >&2
+		return 1
+	fi
+	echo "flatpak is not installed; installing it first"
+	run_cmd apt-get install -y flatpak
+}
+
+# Run a flatpak install. "already installed" is success (a rerun or a second
+# category pass), reported as a note and not as a failure.
+flatpak_install_ok() {
+	_fo=$("$@" 2>&1) && { [ -z "${_fo}" ] || printf '%s\n' "${_fo}"; return 0; }
+	_rc=$?
+	printf '%s\n' "${_fo}"
+	case "${_fo}" in
+		*"already installed"*)
+			echo "note: already installed, nothing to do"
+			return 0
+			;;
+	esac
+	return "${_rc}"
+}
+
+install_flatpak() {
+	app=$1
+	ensure_flatpak
+	if have_scope=$(flatpak_present "${app}"); then
+		echo "note: ${app} is already installed (${have_scope}), nothing to do"
+		return 0
+	fi
+	run_cmd flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+	flatpak_install_ok run_cmd flatpak install -y --noninteractive --system flathub "${app}"
+	# the scope is printed so a dry run shows it
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'SCOPE --system\n'
+	fi
+}
+
+install_existing() {
+	pkg=$1
+	case "${pkg}" in
+		nodejs)
+			run_cmd /usr/sbin/cyberdeck-ai-tools --node
+			;;
+		ghidra)
+			run_cmd /usr/sbin/cyberdeck-ai-tools --ghidra
+			;;
+		ollama)
+			run_cmd /usr/sbin/cyberdeck-ollama-install
+			;;
+		nomad)
+			# Lite marks itself no-nomad; picking Project Nomad here is the explicit request.
+			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+				printf 'RUN cyberdeck-nomad-setup --unattended\n'
+			else
+				rm -f /etc/cyberdeck/no-nomad
+				/usr/sbin/cyberdeck-nomad-setup --unattended
+				[ -f /var/lib/cyberdeck/nomad.done ] || { echo "Project Nomad setup did not finish." >&2; return 1; }
+			fi
+			;;
+		virtualbox-7.2)
+			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && command -v cyberdeck_extra_apt_sources >/dev/null 2>&1; then
+				cyberdeck_extra_apt_sources
+			fi
+			if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ]; then
+				apt-get update >> "${log}" 2>&1 || true
+			fi
+			run_cmd apt-get install -y "${pkg}"
+			# --no-enroll: this runs inside a captured subshell, so a password prompt would be
+			# invisible and the install would wait forever. Enrollment is a separate, visible
+			# step (see the notice printed when the install finishes).
+			if [ -x /usr/sbin/cyberdeck-secureboot-sign ]; then
+				if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+					run_cmd /usr/sbin/cyberdeck-secureboot-sign --no-enroll
+				else
+					/usr/sbin/cyberdeck-secureboot-sign --no-enroll </dev/null \
+						|| echo "VirtualBox module signing did not finish." | tee -a "${log}"
+				fi
+			fi
+			;;
+		*)
+			run_cmd apt-get install -y "${pkg}"
+			;;
+	esac
+}
+
+verify_sha256() {
+	file=$1
+	sum=$2
+	printf '%s  %s\n' "${sum}" "${file}" | sha256sum -c -
+}
+
+install_binary_deb() {
+	source=$1
+	pkg=$2
+	# shellcheck disable=SC2086
+	set -- ${source}
+	url=${1:-}
+	sum=${2:-}
+	if [ -z "${url}" ] || [ "${#sum}" -ne 64 ]; then
+		echo "${pkg} needs a URL and a 64-character sha256" >&2
+		return 1
+	fi
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN curl -fsSL %s\n' "${url}"
+		printf 'RUN sha256sum -c %s\n' "${sum}"
+		printf 'RUN apt-get install -y %s\n' "$(basename "${url}")"
+		if [ "${pkg}" = etcher ]; then
+			printf 'RUN etcher service menu\n'
+		fi
+		return 0
+	fi
+	work=$(mktemp -d)
+	file="${work}/$(basename "${url}")"
+	uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ] && command -v runuser >/dev/null 2>&1; then
+		chown "${uid}" "${work}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${file}" "${url}"
+	else
+		curl -fsSL -o "${file}" "${url}"
+	fi
+	if ! verify_sha256 "${file}" "${sum}"; then
+		echo "${pkg} checksum did not match. Nothing was installed." >&2
+		rm -rf "${work}"
+		return 1
+	fi
+	echo "checksum verified for ${pkg}"
+	apt-get install -y "${file}"
+	rm -rf "${work}"
+	if [ "${pkg}" = etcher ]; then
+		install_etcher_service_menu
+	fi
+}
+
+install_etcher_service_menu() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN etcher service menu\n'
+		return 0
+	fi
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	repo=$(CDPATH= cd -- "${here}/.." && pwd)
+	desktop=/usr/share/cyberdeck/cyberdeck-image-tools.desktop
+	flash=/usr/share/cyberdeck/cyberdeck-etcher-flash
+	mounter=/usr/share/cyberdeck/cyberdeck-image-mount
+	if [ ! -f "${desktop}" ]; then
+		desktop=${repo}/firstboot/cyberdeck-image-tools.desktop
+		flash=${repo}/firstboot/cyberdeck-etcher-flash
+		mounter=${repo}/firstboot/cyberdeck-image-mount
+	fi
+	install -d -m 0755 /usr/share/kio/servicemenus /usr/bin
+	install -m 0644 "${desktop}" /usr/share/kio/servicemenus/cyberdeck-image-tools.desktop
+	install -m 0755 "${flash}" /usr/bin/cyberdeck-etcher-flash
+	install -m 0755 "${mounter}" /usr/bin/cyberdeck-image-mount
+}
+
+install_apt_source() {
+	# Every word in source is a Debian package name.
+	# shellcheck disable=SC2086
+	run_cmd apt-get install -y "$@"
+}
+
+AIME_REPO="${AIME_REPO:-venuspcs/aime}"  # 2.0.2: AIME releases moved to venuspcs/aime (v* tags)
+
+# Reads releases JSON on stdin (one or more concatenated API pages), prints:
+# <tag> <flatpak_url> <sha256sums_url>
+# The newest aime-v* release is the highest VERSION, not the first one the API lists (the API
+# orders by creation date, so a re-cut older version can come first: RC1.1 installed 1.0.9
+# while 1.0.10 was published). Drafts, prereleases and releases without both assets are skipped.
+aime_pick_release() {
+	python3 -c '
+import json, os, platform, re, sys
+text = sys.stdin.read()
+dec = json.JSONDecoder()
+rels, i = [], 0
+while i < len(text):
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i >= len(text):
+        break
+    try:
+        page, i = dec.raw_decode(text, i)
+    except ValueError:
+        break
+    rels.extend(page if isinstance(page, list) else [])
+# 2.0.2: AIME releases live on venuspcs/aime with v* tags (v3.3.0); the older
+# venuspcs/cyberdeck-os releases used aime-v* tags. Both are accepted.
+TAG_RE = re.compile(r"^(?:aime-)?v(\d+(?:\.\d+)*)$")
+m = os.environ.get("CYBERDECK_AIME_ARCH") or platform.machine()
+ARCH = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(m, m)
+ARCHES = ("x86_64", "aarch64", "amd64", "arm64")
+def ok(r):
+    return bool(TAG_RE.match(str(r.get("tag_name", "")))) and not r.get("draft") and not r.get("prerelease")
+def assets(r):
+    fps = [a for a in r.get("assets", []) if a.get("name", "").endswith(".flatpak")]
+    pick = next((a for a in fps if ARCH in a["name"]), None)
+    if pick is None:
+        # A bundle that names no architecture is taken as is; a bundle for the other
+        # architecture is never installed.
+        pick = next((a for a in fps if not any(x in a["name"] for x in ARCHES)), None)
+    sums = next((a for a in r.get("assets", []) if a.get("name") == "SHA256SUMS"), None)
+    if sums is None:
+        sums = next((a for a in r.get("assets", []) if a.get("name") == "SHA256SUMS.txt"), None)
+    return (pick or {}).get("browser_download_url", ""), (sums or {}).get("browser_download_url", "")
+def key(r):
+    return tuple(int(n) for n in TAG_RE.match(r["tag_name"]).group(1).split("."))
+cand = [r for r in rels if ok(r) and all(assets(r))]
+if not cand:
+    sys.exit(1)
+r = max(cand, key=key)
+fp, sums = assets(r)
+print(r["tag_name"], fp, sums)
+'
+}
+# AIME is not shipped in the ISO. This installs the newest published AIME
+# release (newest non-draft, non-prerelease release; v* or aime-v* tag) and verifies its sha256
+# against the SHA256SUMS published with that release. No pinned version.
+# Uses only curl and python3, so it works on an installed machine with no gh.
+# AIME is installed for the desktop user. When this script runs as root (pkexec from the
+# Install Extras window, or first boot), the Flatpak commands run as that user through
+# runuser, with that user's HOME, never as root and never with sudo.
+# Sets aime_user (empty when already that user), aime_uid and aime_home.
+aime_resolve_desktop_user() {
+	aime_user=""
+	if [ "$(id -u)" -ne 0 ]; then
+		aime_uid=$(id -u)
+		aime_home=${HOME:-$(getent passwd "${aime_uid}" | cut -d: -f6)}
+		return 0
+	fi
+	aime_uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ -z "${aime_uid}" ] || [ "${aime_uid}" = 0 ]; then
+		# First boot runs as root with no caller: use the one normal desktop account.
+		aime_uid=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// && $7 !~ /(nologin|false)$/ { print $3; exit }')
+	fi
+	[ -n "${aime_uid}" ] || return 1
+	aime_user=$(getent passwd "${aime_uid}" 2>/dev/null | cut -d: -f1)
+	aime_home=$(getent passwd "${aime_uid}" 2>/dev/null | cut -d: -f6)
+	[ -n "${aime_user}" ] && [ -n "${aime_home}" ] || return 1
+	command -v runuser >/dev/null 2>&1 || return 1
+	return 0
+}
+
+aime_as_user() {
+	if [ -n "${aime_user:-}" ]; then
+		run_cmd runuser -u "${aime_user}" -- env HOME="${aime_home}" XDG_RUNTIME_DIR="/run/user/${aime_uid}" "$@"
+	else
+		run_cmd "$@"
+	fi
+}
+
+install_aime() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN curl https://api.github.com/repos/%s/releases\n' "${AIME_REPO}"
+		printf 'RUN sha256sum -c SHA256SUMS\n'
+		printf 'RUN flatpak install AIME --user (for the desktop user, never as root)\n'
+		return 0
+	fi
+	# Up to three pages of 100, so aime-v* releases are found however many other releases exist.
+	json=""
+	for page in 1 2 3; do
+		api="https://api.github.com/repos/${AIME_REPO}/releases?per_page=100&page=${page}"
+		pj=$(curl -fsSL -H 'Accept: application/vnd.github+json' "${api}") || {
+			[ "${page}" = 1 ] || break
+			echo "Could not reach GitHub to find the newest AIME release." >&2
+			return 1
+		}
+		json="${json}${pj}"
+		[ "$(printf '%s' "${pj}" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)" -ge 100 ] || break
+	done
+	# shellcheck disable=SC2046
+	set -- $(printf '%s' "${json}" | aime_pick_release) || {
+		echo "No published AIME release with a .flatpak and SHA256SUMS was found." >&2
+		return 1
+	}
+	if [ "$#" -lt 3 ]; then
+		echo "No published AIME release was found." >&2
+		return 1
+	fi
+	tag=$1; fp_url=$2; sums_url=$3
+	echo "Installing AIME ${tag}"
+	work=$(mktemp -d)
+	base=$(basename "${fp_url}")
+	uid=${PKEXEC_UID:-${SUDO_UID:-}}
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid}" ] && command -v runuser >/dev/null 2>&1; then
+		chown "${uid}" "${work}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${work}/${base}" "${fp_url}"
+		run_as_desktop_user "${uid}" curl -fsSL -o "${work}/SHA256SUMS" "${sums_url}"
+	else
+		curl -fsSL -o "${work}/${base}" "${fp_url}"
+		curl -fsSL -o "${work}/SHA256SUMS" "${sums_url}"
+	fi
+	if ! ( cd "${work}" && grep -F "${base}" SHA256SUMS | sha256sum -c - ); then
+		echo "AIME checksum did not match. Nothing was installed." >&2
+		rm -rf "${work}"
+		return 1
+	fi
+	echo "checksum verified for AIME ${tag}"
+	ensure_flatpak
+	# AIME 1.2.0: AIME never runs as root. It is installed with Flatpak for the desktop user
+	# (--user, as in the AIME 1.2.0 release notes), not system-wide and never with sudo.
+	if ! aime_resolve_desktop_user; then
+		echo "Could not find the desktop user to install AIME for. Nothing was installed." >&2
+		rm -rf "${work}"
+		return 1
+	fi
+	# The desktop user must be able to read the verified bundle (mktemp dirs are 0700).
+	chmod 755 "${work}"
+	chmod 644 "${work}/${base}"
+	aime_as_user flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+	# The release tag that is installed is recorded, because flatpak will not replace an
+	# installed app with a bundle. A different (older) tag is uninstalled first; the app's
+	# data in ~/.var/app is kept.
+	vfile=${CYBERDECK_STATE_DIR:-/var/lib/cyberdeck}/aime-version
+	if aime_as_user flatpak info --user io.github.venuspcs.AIME >/dev/null 2>&1; then
+		if [ "$(cat "${vfile}" 2>/dev/null || true)" = "${tag}" ]; then
+			echo "note: AIME ${tag} is already installed, nothing to do"
+			rm -rf "${work}"
+			return 0
+		fi
+		echo "Replacing the installed AIME with ${tag} (your AIME data is kept)"
+		aime_as_user flatpak uninstall --user -y --noninteractive io.github.venuspcs.AIME || true
+	fi
+	flatpak_install_ok aime_as_user flatpak install -y --user --noninteractive "${work}/${base}"
+	mkdir -p "$(dirname "${vfile}")" && printf '%s\n' "${tag}" > "${vfile}" || true
+	if flatpak info --system io.github.venuspcs.AIME >/dev/null 2>&1; then
+		echo "note: an older system-wide AIME is still installed. AIME is per-user from 1.2.0."
+		echo "An administrator can remove the system-wide copy with: flatpak uninstall --system io.github.venuspcs.AIME"
+	fi
+	rm -rf "${work}"
+}
+
+# requires tokens that add a third-party apt source before the install: repo:extra (Grok Bot,
+# Brave, Signal, VS Code) and repo:meshtastic (shipped as files in every image).
+prepare_repos() {
+	for _t in $1; do
+		case "${_t}" in
+			repo:extra)
+				if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+					printf 'RUN add third-party apt sources (repo:extra)\n'
+				else
+					command -v cyberdeck_extra_apt_sources >/dev/null 2>&1 && cyberdeck_extra_apt_sources
+					apt-get update >> "${log}" 2>&1 || true
+				fi
+				;;
+			repo:meshtastic)
+				if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+					printf 'RUN add the Meshtastic apt source (repo:meshtastic)\n'
+				else
+					[ -f /usr/share/keyrings/meshtastic-archive-keyring.gpg ] || install -D -m 0644 /usr/share/cyberdeck/meshtastic-archive-keyring.gpg /usr/share/keyrings/meshtastic-archive-keyring.gpg
+					[ -f /etc/apt/sources.list.d/meshtastic.sources ] || install -D -m 0644 /usr/share/cyberdeck/meshtastic.sources /etc/apt/sources.list.d/meshtastic.sources
+					apt-get update >> "${log}" 2>&1 || true
+				fi
+				;;
+		esac
+	done
+}
+
+install_pkg() {
+	pkg=$1
+	method=$(cyberdeck_catalog_field "${pkg}" method) || {
+		echo "No catalog entry for ${pkg}" >&2
+		return 1
+	}
+	status=$(cyberdeck_catalog_field "${pkg}" status || true)
+	source=$(cyberdeck_catalog_field "${pkg}" source)
+	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
+	case "${status}" in
+		planned|disabled)
+			if [ "${status}" = disabled ] && [ "$(dpkg --print-architecture 2>/dev/null)" = arm64 ]; then
+				case "$(cyberdeck_catalog_field "${pkg}" description 2>/dev/null || true)" in
+					*"Not available on ARM64"*)
+						echo "${pkg} is not available on ARM64 (Raspberry Pi): there is no ARM64 version of this app. Nothing was installed." >&2
+						return 1 ;;
+				esac
+			fi
+			echo "refusing ${pkg}: ${status}" >&2
+			return 1
+			;;
+	esac
+	prepare_repos "${reqs}"
+	case "${method}" in
+		bundle)
+			echo "${pkg} is a bundle; it is expanded before installing" >&2
+			return 1
+			;;
+		disabled)
+			echo "refusing ${pkg}: disabled" >&2
+			return 1
+			;;
+		existing) install_existing "${pkg}" ;;
+		apt)
+			# shellcheck disable=SC2086
+			install_apt_source ${source}
+			;;
+		flatpak) install_flatpak "${source}" ;;
+		aime-flatpak) install_aime ;;
+		binary-deb) install_binary_deb "${source}" "${pkg}" ;;
+		recipe) install_recipe "${source}" ;;
+		preset)
+			echo "preset ${pkg} is recorded by the installer and is not a package"
+			;;
+		*)
+			echo "unsupported method ${method} for ${pkg}" >&2
+			return 1
+			;;
+	esac
+	case "${pkg}" in
+		steam|heroic|lutris|bottles|cartridges|itch|windows-launchers|wine-compat)
+			note_nvidia_gl "${pkg}"
+			;;
+	esac
+	if [ "${pkg}" = steam ]; then
+		# RC2: the first Steam start downloads about 500 MB with no window. A one-time
+		# notice (cyberdeck-steam-notice, autostart) tells the person to wait.
+		run_cmd touch /var/lib/cyberdeck/steam-first-launch-notice || true
+	fi
+	if [ "${pkg}" = windows-launchers ]; then
+		install_windows_launcher_shortcut || echo "warning: the Windows launcher desktop shortcut was not added" >&2
+	fi
+	case "${pkg}" in
+		server-services)
+			# A web server must not start listening on a fresh machine (Full ships it off).
+			run_cmd systemctl disable --now nginx.service || true
+			run_cmd systemctl mask nginx.service || true
+			;;
+		meshtastic)
+			# No radio yet: do not start the daemon (same as the Full image).
+			run_cmd systemctl disable --now meshtasticd.service || true
+			;;
+	esac
+	if [ "${pkg}" = kdeconnect ]; then
+		if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+			printf 'RUN cyberdeck-lan-firewall --phone-link\n'
+		elif [ -x /usr/sbin/cyberdeck-lan-firewall ]; then
+			/usr/sbin/cyberdeck-lan-firewall --phone-link || echo "Phone Link firewall rule was not added" >&2
+		fi
+	fi
+	install_requires "${reqs}"
+}
+
+note_nvidia_gl() {
+	pkg=$1
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN cyberdeck-nvidia-flatpak-gl --selected %s\n' "${pkg}"
+		return 0
+	fi
+	script=/usr/sbin/cyberdeck-nvidia-flatpak-gl
+	if [ ! -x "${script}" ]; then
+		here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+		if [ -x "${here}/cyberdeck-nvidia-flatpak-gl" ]; then
+			script=${here}/cyberdeck-nvidia-flatpak-gl
+		else
+			echo "NVIDIA Flatpak GL helper is not installed; skipping" >&2
+			return 0
+		fi
+	fi
+	"${script}" --selected "${pkg}" || echo "NVIDIA Flatpak GL extension was not installed" >&2
+	return 0
+}
+
+install_windows_launcher_shortcut() {
+	if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+		printf 'RUN windows-launchers shortcut\n'
+		return 0
+	fi
+	here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	repo=$(CDPATH= cd -- "${here}/.." && pwd)
+	desktop=/usr/share/cyberdeck/cyberdeck-windows-launchers.desktop
+	readme=/usr/share/cyberdeck/windows-launchers.txt
+	launcher=/usr/bin/cyberdeck-lutris-launchers
+	if [ ! -f "${desktop}" ]; then
+		desktop=${repo}/firstboot/cyberdeck-windows-launchers.desktop
+		readme=${repo}/firstboot/windows-launchers.txt
+		launcher=${repo}/firstboot/cyberdeck-lutris-launchers
+	fi
+	if [ ! -f "${desktop}" ] || [ ! -f "${readme}" ]; then
+		echo "Windows launcher shortcut files are missing" >&2
+		return 1
+	fi
+	scope=system
+	if [ "${scope}" = system ]; then
+		install -d -m 0755 /usr/share/applications /usr/share/cyberdeck /usr/bin
+		install -m 0644 "${desktop}" /usr/share/applications/cyberdeck-windows-launchers.desktop
+		install -m 0644 "${readme}" /usr/share/cyberdeck/windows-launchers.txt
+		if [ -f "${launcher}" ]; then
+			install -m 0755 "${launcher}" /usr/bin/cyberdeck-lutris-launchers
+		fi
+		return 0
+	fi
+	home_dir=${HOME:-}
+	if [ "$(id -u)" -eq 0 ]; then
+		uid=${PKEXEC_UID:-${SUDO_UID:-}}
+		if [ -n "${uid}" ]; then
+			home_dir=$(getent passwd "${uid}" | awk -F: '{print $6}')
+		fi
+	fi
+	if [ -z "${home_dir}" ]; then
+		echo "Windows launcher shortcut needs the desktop user" >&2
+		return 1
+	fi
+	# Never leave a folder in the home directory owned by root (RC2 fix).
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid:-}" ]; then
+		for _d in "${home_dir}/.local" "${home_dir}/.local/share" "${home_dir}/.local/share/applications" "${home_dir}/.local/share/cyberdeck"; do
+			[ -d "${_d}" ] || install -d -m 0755 -o "${uid}" -g "${uid}" "${_d}"
+		done
+	else
+		install -d -m 0755 "${home_dir}/.local/share/applications" "${home_dir}/.local/share/cyberdeck"
+	fi
+	install -m 0644 "${desktop}" "${home_dir}/.local/share/applications/cyberdeck-windows-launchers.desktop"
+	install -m 0644 "${readme}" "${home_dir}/.local/share/cyberdeck/windows-launchers.txt"
+	if [ "$(id -u)" -eq 0 ] && [ -n "${uid:-}" ]; then
+		chown -R "${uid}:${uid}" "${home_dir}/.local/share/applications/cyberdeck-windows-launchers.desktop" "${home_dir}/.local/share/cyberdeck"
+	fi
+}
+
+# The testing-warning answer given in the installer (ack=yes in installer-extras.conf) or at
+# first-boot timer, the upgrade and Install Extras all behave the same.
+ack_recorded() {
+	_conf=${CYBERDECK_INSTALLER_EXTRAS_CONF:-/etc/cyberdeck/installer-extras.conf}
+	if [ -f "${_conf}" ] && [ "$(awk -F= '$1=="ack"{print $2; exit}' "${_conf}")" = yes ]; then
+		return 0
+	fi
+	return 1
+}
+
+# Single-instance lock. Returns 1 when another run kept the lock for the whole wait.
+acquire_extras_lock() {
+	if [ -n "${CYBERDECK_EXTRAS_LOCK_HELD:-}" ] && [ -d "/proc/${CYBERDECK_EXTRAS_LOCK_HELD}" ]; then
+		return 0
+	fi
+	command -v flock >/dev/null 2>&1 || return 0
+	exec 9> "${CYBERDECK_EXTRAS_LOCK:-/run/cyberdeck-extras.lock}" || return 0
+	if ! flock -n 9; then
+		echo "Another Install Extras is already running. Waiting for it to finish (up to $(( ${CYBERDECK_EXTRAS_LOCK_WAIT:-900} / 60 )) minutes)..."
+		if ! flock -w "${CYBERDECK_EXTRAS_LOCK_WAIT:-900}" 9; then
+			echo "Another Install Extras is still running. Nothing was changed. Try again when it has finished." >&2
+			return 1
+		fi
+	fi
+	CYBERDECK_EXTRAS_LOCK_HELD=$$
+	export CYBERDECK_EXTRAS_LOCK_HELD
+	return 0
+}
+
+pkg_needs_root() {
+	pkg=$1
+	method=$(cyberdeck_catalog_field "${pkg}" method || true)
+	reqs=$(cyberdeck_catalog_field "${pkg}" requires || true)
+	case "${method}" in
+		existing|apt|binary-deb|recipe) return 0 ;;
+		flatpak|aime-flatpak) have_flatpak || return 0 ;;
+	esac
+	case "${reqs}" in
+		*apt:*) return 0 ;;
+	esac
+	return 1
+}
+
+collect_packages() {
+	rows=$(mktemp)
+	cyberdeck_catalog_load > "${rows}"
+	out=""
+	for target in "$@"; do
+		found=0
+		while IFS=$(printf '\037') read -r category package _label _method _source _size _license _url _description _requires status _section; do
+			[ -n "${package}" ] || continue
+			explicit=0
+			catmatch=0
+			[ "${target}" = "${package}" ] && explicit=1
+			[ "${target}" = "${category}" ] && catmatch=1
+			if [ "${explicit}" -eq 0 ] && [ "${catmatch}" -eq 0 ]; then
+				continue
+			fi
+			if [ "${explicit}" -eq 0 ]; then
+				case "${status}" in
+					planned|disabled|nobundle) continue ;;
+				esac
+				# a bundle row is never installed itself
+				[ "${_method}" = bundle ] && continue
+			fi
+			case " ${out} " in
+				*" ${package} "*) ;;
+				*) out="${out} ${package}" ;;
+			esac
+			found=1
+		done < "${rows}"
+		if [ "${found}" -ne 1 ]; then
+			echo "No catalog entry for ${target}" >&2
+			rm -f "${rows}"
+			return 1
+		fi
+	done
+	rm -f "${rows}"
+	# shellcheck disable=SC2086
+	set -- ${out}
+	if [ $# -eq 0 ]; then
+		echo "No catalog entry" >&2
+		return 1
+	fi
+	printf '%s\n' "$@"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+	test -x "${root}/firstboot/cyberdeck-extras-install"
+	test -f "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q 'Cyberdeck OS: install the selected extra' "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q '/usr/sbin/cyberdeck-extras-install' "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q 'auth_admin' "${root}/branding/image/org.cyberdeck.extras.policy"
+	grep -q 'cyberdeck-secureboot-sign' "${root}/firstboot/cyberdeck-extras-install"
+	grep -q 'record_failure "${pkg}" "${out}"' "${root}/firstboot/cyberdeck-extras-install"
+	if grep -q 'auth_admin_keep\|allow_any>yes\|NOPASSWD' "${root}/branding/image/org.cyberdeck.extras.policy"; then
+		echo "extras policy must ask for a password" >&2
+		exit 1
+	fi
+	tmp=$(mktemp -d)
+	export CYBERDECK_EXTRAS_LOG="${tmp}/extras.log"
+	log=${CYBERDECK_EXTRAS_LOG}
+	record_failure gnucash "chmod: cannot access '/opt/gnucash/.env/.env': Not a directory"
+	grep -q "FAILED gnucash:" "${log}"
+	grep -q "/opt/gnucash/.env/.env" "${log}"
+	if grep -qx 'FAILED gnucash' "${log}"; then
+		echo "extras log still records only FAILED gnucash" >&2
+		exit 1
+	fi
+	# Two-column lines still install as method existing.
+	printf 'Graphics gimp\n' > "${tmp}/legacy.txt"
+	CYBERDECK_EXTRAS_CATALOG="${tmp}/legacy.txt"
+	export CYBERDECK_EXTRAS_CATALOG
+	test "$(cyberdeck_catalog_field gimp method)" = existing
+	test "$(cyberdeck_catalog_field gimp source)" = gimp
+	# apt and flatpak methods, including system scope.
+	printf '%s\n' \
+		"Utility	demofp	Demo	flatpak	org.example.Demo					Example flatpak" \
+		"Utility	demoapt	Demo apt	apt	hello-pkg other-pkg					Example apt" \
+		"Utility	later	Later	disabled	later					Not yet		planned" \
+		> "${tmp}/catalog.txt"
+	# The printf above used literal tabs only if the source has them.
+	# Write the rows in Python so the separators are tabs.
+	python3 - "${tmp}/catalog.txt" << 'PY'
+import sys
+rows = [
+    ["Utility", "demofp", "Demo", "flatpak", "org.example.Demo", "", "", "", "Example flatpak", "", "", ""],
+    ["Utility", "demoapt", "Demo apt", "apt", "hello-pkg other-pkg", "", "", "", "Example apt", "", "", ""],
+    ["Utility", "later", "Later", "disabled", "later", "", "", "", "Not yet", "", "planned", ""],
+]
+open(sys.argv[1], "w", encoding="utf-8").write("".join("\t".join(r) + "\n" for r in rows))
+PY
+	CYBERDECK_EXTRAS_CATALOG="${tmp}/catalog.txt"
+	export CYBERDECK_EXTRAS_DRY_RUN=1
+	export CYBERDECK_EXTRAS_SCOPE=system
+	fp=$(install_pkg demofp)
+	printf '%s\n' "${fp}" | grep -q 'flatpak install -y --noninteractive --system flathub org.example.Demo'
+	printf '%s\n' "${fp}" | grep -q 'https://dl.flathub.org/repo/flathub.flatpakrepo'
+	# a user-scope request is ignored: Flatpaks are system-wide only
+	export CYBERDECK_EXTRAS_SCOPE=user
+	userfp=$(install_pkg demofp)
+	printf '%s\n' "${userfp}" | grep -q 'flatpak install -y --noninteractive --system flathub org.example.Demo'
+	if printf '%s\n' "${userfp}" | grep -q -- '--user'; then
+		echo "a Flatpak was installed with --user" >&2
+		exit 1
+	fi
+	aptout=$(install_pkg demoapt)
+	printf '%s\n' "${aptout}" | grep -q 'apt-get install -y hello-pkg other-pkg'
+	if install_pkg later >/dev/null 2>"${tmp}/later.err"; then
+		echo "planned row was installed" >&2
+		exit 1
+	fi
+	grep -q 'refusing later' "${tmp}/later.err"
+	export CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt"
+	export CYBERDECK_EXTRAS_SCOPE=system
+	steam=$(install_pkg steam)
+	printf '%s\n' "${steam}" | grep -q 'flatpak install -y --noninteractive --system flathub com.valvesoftware.Steam'
+	printf '%s\n' "${steam}" | grep -q 'apt-get install -y steam-devices'
+	printf '%s\n' "${steam}" | grep -q 'cyberdeck-nvidia-flatpak-gl --selected steam'
+	nofp=$(CYBERDECK_HAVE_FLATPAK=0 install_pkg chirp-next)
+	printf '%s\n' "${nofp}" | grep -q 'apt-get install -y flatpak'
+	printf '%s\n' "${nofp}" | grep -q 'flathub com.chirpmyradio.chirp'
+	if ! CYBERDECK_HAVE_FLATPAK=0 pkg_needs_root chirp-next; then
+		echo "a Flatpak app on a system without flatpak must run apt-get update" >&2
+		exit 1
+	fi
+	withfp=$(CYBERDECK_HAVE_FLATPAK=1 install_pkg chirp-next)
+	if printf '%s\n' "${withfp}" | grep -q 'apt-get install -y flatpak'; then
+		echo "flatpak was reinstalled although it is present" >&2
+		exit 1
+	fi
+	launchers=$(install_pkg windows-launchers)
+	printf '%s\n' "${launchers}" | grep -q 'flathub net.lutris.Lutris'
+	printf '%s\n' "${launchers}" | grep -q 'windows-launchers shortcut'
+	if grep -q sudo "${root}/firstboot/cyberdeck-lutris-launchers" "${root}/firstboot/cyberdeck-windows-launchers.desktop"; then
+		echo "Windows launcher shortcut uses sudo" >&2
+		exit 1
+	fi
+	node=$(install_pkg nodejs)
+	printf '%s\n' "${node}" | grep -q '/usr/sbin/cyberdeck-ai-tools --node'
+	if install_pkg winapps >/dev/null 2>"${tmp}/winapps.err"; then
+		echo "WinApps installed without a pinned source" >&2
+		exit 1
+	fi
+	grep -q 'refusing winapps' "${tmp}/winapps.err"
+	wine=$(install_pkg wine-compat)
+	printf '%s\n' "${wine}" | grep -q 'flathub com.usebottles.bottles'
+	if install_pkg win11-theme >/dev/null 2>"${tmp}/win11.err"; then
+		echo "Windows 11 look-alike installed" >&2
+		exit 1
+	fi
+	grep -q 'refusing win11-theme' "${tmp}/win11.err"
+	phone=$(install_pkg kdeconnect)
+	printf '%s\n' "${phone}" | grep -q 'apt-get install -y kdeconnect'
+	printf '%s\n' "${phone}" | grep -q 'cyberdeck-lan-firewall --phone-link'
+	if grep -qx kdeconnect "${root}/packages/amd64/"*.list.chroot; then
+		echo "KDE Connect must not be preinstalled" >&2
+		exit 1
+	fi
+	chirp=$(install_pkg chirp-next)
+	printf '%s\n' "${chirp}" | grep -q 'flathub com.chirpmyradio.chirp'
+	if grep -qx chirp "${root}/packages/amd64/full.list.chroot"; then
+		echo "Debian chirp is still in the Full image" >&2
+		exit 1
+	fi
+	printf 'hello\n' > "${tmp}/hello"
+	good=$(sha256sum "${tmp}/hello" | awk '{print $1}')
+	verify_sha256 "${tmp}/hello" "${good}"
+	if verify_sha256 "${tmp}/hello" 0000000000000000000000000000000000000000000000000000000000000000; then
+		echo "a bad checksum was accepted" >&2
+		exit 1
+	fi
+	etcher=$(install_pkg etcher)
+	printf '%s\n' "${etcher}" | grep -q 'https://github.com/balena-io/etcher/releases/download/v2.1.9/balena-etcher_2.1.9_amd64.deb'
+	printf '%s\n' "${etcher}" | grep -q '7e0d0e0986e5d0f3d9c03a4c0004f9891235150e0da99fa0bc332d8c03f1a4c0'
+	printf '%s\n' "${etcher}" | grep -q 'apt-get install -y balena-etcher_2.1.9_amd64.deb'
+	printf '%s\n' "${etcher}" | grep -q 'etcher service menu'
+	grep -q 'Exec=/usr/bin/cyberdeck-image-mount %f' "${root}/firstboot/cyberdeck-image-tools.desktop"
+	"${root}/firstboot/cyberdeck-image-mount" --self-test
+	if grep -q sudo "${root}/firstboot/cyberdeck-image-tools.desktop" "${root}/firstboot/cyberdeck-etcher-flash"; then
+		echo "Etcher actions use sudo" >&2
+		exit 1
+	fi
+	if command -v desktop-file-validate >/dev/null 2>&1; then
+		# KDE service menus use Type=Service. desktop-file-validate only
+		# allows MimeType and Actions on Type=Application. Stock KDE menus
+		# get the same two messages. Anything else is a real error.
+		notes=$(desktop-file-validate "${root}/firstboot/cyberdeck-image-tools.desktop" 2>&1 || true)
+		other=$(printf '%s\n' "${notes}" | grep -v 'only valid for type "Application"' || true)
+		if [ -n "${other}" ]; then
+			printf '%s\n' "${other}" >&2
+			echo "Etcher service menu did not parse" >&2
+			exit 1
+		fi
+	fi
+	"${root}/firstboot/cyberdeck-nvidia-flatpak-gl" --self-test
+	rm -rf "${tmp}"
+	# AIME via Install Extras: dry run shows the fetch, verify and install.
+	export CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt"
+	export CYBERDECK_EXTRAS_DRY_RUN=1
+	export CYBERDECK_EXTRAS_SCOPE=user
+	aimeout=$(install_pkg aime)
+	printf '%s\n' "${aimeout}" | grep -q 'api.github.com/repos/venuspcs/aime/releases'
+	printf '%s\n' "${aimeout}" | grep -q 'sha256sum -c SHA256SUMS'
+	printf '%s\n' "${aimeout}" | grep -q 'flatpak install AIME'
+	# The release picker takes the newest non-draft, non-prerelease aime-v*.
+	pick=$(printf '%s' '[{"tag_name":"v0.7.0-rc1","draft":false,"prerelease":true,"assets":[]},{"tag_name":"aime-v1.0.11","draft":true,"prerelease":false,"assets":[{"name":"AIME-aime-v1.0.11-x86_64.flatpak","browser_download_url":"https://x/f"},{"name":"SHA256SUMS","browser_download_url":"https://x/s"}]},{"tag_name":"aime-v1.0.10","draft":false,"prerelease":false,"assets":[{"name":"AIME-aime-v1.0.10-x86_64.flatpak","browser_download_url":"https://x/f10"},{"name":"SHA256SUMS","browser_download_url":"https://x/s10"}]}]' | aime_pick_release)
+	set -- ${pick}
+	[ "$1" = "aime-v1.0.10" ] || { echo "aime picker chose $1, expected aime-v1.0.10" >&2; exit 1; }
+	# Highest version wins even when the API lists an older one first (RC1.1 installed 1.0.9
+	# although 1.0.10 was published), across several pages, skipping releases with no assets.
+	rel() { printf '{"tag_name":"%s","draft":false,"prerelease":false,"assets":[{"name":"A-%s.flatpak","browser_download_url":"https://x/%s"},{"name":"SHA256SUMS","browser_download_url":"https://x/s%s"}]}' "$1" "$1" "$1" "$1"; }
+	pick=$( { printf '[%s,%s]' "$(rel aime-v1.0.9)" "$(rel aime-v1.0.10)"; printf '[%s,{"tag_name":"aime-v1.0.12","draft":false,"prerelease":false,"assets":[]}]' "$(rel aime-v1.0.8)"; } | aime_pick_release)
+	set -- ${pick}
+	[ "$1" = "aime-v1.0.10" ] || { echo "aime picker chose $1 (API order?), expected aime-v1.0.10" >&2; exit 1; }
+	[ "$2" = "https://x/aime-v1.0.10" ] || { echo "aime picker took the wrong asset: $2" >&2; exit 1; }
+	# Toolkit installs through apt with the whole tool list.
+	tk=$(install_pkg cyberdeck-toolkit)
+	printf '%s\n' "${tk}" | grep -q 'apt-get install -y nmap'
+	printf '%s\n' "${tk}" | grep -q 'testdisk'
+	# RC2: every new Install Extras row installs in a dry run (recipes, flatpaks, apt).
+	CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt"
+	export CYBERDECK_EXTRAS_CATALOG
+	for id in android-studio github copilot esphome esptool-js esp-flasher waydroid gnucash kmymoney homebank money-manager-ex firefly-iii qalculate kcalc octave gnuplot r-base pspp gpxsee qgroundcontrol gpsbabel seeker k3b k3b-utilities qflipper sdrpp gqrx sdrconnect sdrplay gnuradio sigdigger qspectrumanalyzer; do
+		out=$(have_flatpak() { return 0; }; flatpak_present() { return 1; }; install_pkg "${id}" 2>&1) || { echo "dry run of ${id} failed: ${out}" >&2; exit 1; }
+	done
+	out=$(install_pkg seeker); printf '%s\n' "${out}" | grep -q '47298d99d81b7746a1abb0bfff4dd89e6eb25ec7' || { echo "Seeker is not pinned" >&2; exit 1; }
+	out=$(install_pkg sigdigger); printf '%s\n' "${out}" | grep -q 'sha256 7ae8d8d5' || { echo "SigDigger is not pinned" >&2; exit 1; }
+	out=$(install_pkg github); printf '%s\n' "${out}" | grep -q 'apt-get install -y gh' || { echo "gh CLI not installed with GitHub Desktop" >&2; exit 1; }
+	# "Everything in Full": every app row of the Install Extras window except Nomad (nobundle),
+	# minus apps already installed. Installed list for the test: gnucash gnucash gimp.
+	_tt=$(mktemp -d)
+	printf 'gnucash\ngnucash\ngimp\n' > "${_tt}/inst"
+	env CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${_tt}/inst" \
+		CYBERDECK_EXTRAS_DRY_RUN=1 CYBERDECK_EXTRAS_LOG="${_tt}/log" sh "$0" everything-in-full > "${_tt}/out" 2>&1 || { echo "dry run failed" >&2; cat "${_tt}/out" >&2; exit 1; }
+	awk '/^Would install:/{sub(/^Would install:/,""); print}' "${_tt}/out" | tr ' ' '\n' | grep -v '^$' | sort > "${_tt}/got"
+	[ -s "${_tt}/got" ] || sed -n 's/^DRY RUN: //p' "${_tt}/out" | head -3
+	gui="${root}/firstboot/cyberdeck-extras-gui"
+	env CYBERDECK_EXTRAS_CATALOG="${root}/branding/image/extras-catalog.txt" CYBERDECK_INSTALLED_LIST="${_tt}/inst" sh "${gui}" --preset-selection | sort > "${_tt}/want"
+	for id in gnucash gnucash gimp nomad; do
+		grep -qx "${id}" "${_tt}/got" && { echo "Everything in Full (installer) must not select ${id}" >&2; exit 1; }
+	done
+	cmp -s "${_tt}/got" "${_tt}/want" || { echo "installer Everything in Full differs from the Install Extras window:" >&2; diff "${_tt}/want" "${_tt}/got" >&2; exit 1; }
+	rm -rf "${_tt}"
+	echo "extras install self-test passed"
+	exit 0
+fi
+
+# Arguments first, so "--dry-run" (only prints what would be installed) can be used by a normal
+# user to check a selection, for example "Everything in Full".
+ack=0
+targets=""
+for arg in "$@"; do
+	case "${arg}" in
+		--i-acknowledge) ack=1 ;;
+		--dry-run) CYBERDECK_EXTRAS_DRY_RUN=1; export CYBERDECK_EXTRAS_DRY_RUN ;;
+		*) targets="${targets} ${arg}" ;;
+	esac
+done
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
+	echo "Install with pkexec so the prompt is named." >&2
+	exit 1
+fi
+if [ "${ack}" -ne 1 ] && ack_recorded; then
+	ack=1
+fi
+if [ -z "${targets}" ]; then
+	echo "usage: cyberdeck-extras-install PACKAGE-or-CATEGORY" >&2
+	exit 2
+fi
+
+catalog=${CYBERDECK_EXTRAS_CATALOG:-${catalog_default}}
+export CYBERDECK_EXTRAS_CATALOG="${catalog}"
+if [ ! -f "${catalog}" ]; then
+	echo "Missing extras catalog ${catalog}" >&2
+	exit 1
+fi
+
+# "Everything in Full" stands for every app listed in the Install Extras window (all categories),
+# except Project Nomad (status nobundle) and disabled/planned rows. Apps already installed are
+# dropped later, so the preset only installs what is missing. Other bundles keep the old rule:
+# every app in the category named in the bundle's source.
+everything_rows() {
+	_rows=$(mktemp)
+	cyberdeck_catalog_load > "${_rows}"
+	while IFS=$(printf '\037') read -r _c _p _l _m _s _sz _lic _u _d _r _st _sec; do
+		[ -n "${_p}" ] || continue
+		[ -n "${_c}" ] || continue
+		case "${_st}" in planned|disabled|nobundle) continue ;; esac
+		case "${_m}" in preset|disabled|bundle) continue ;; esac
+		printf '%s\n' "${_p}"
+	done < "${_rows}"
+	rm -f "${_rows}"
+}
+
+expanded=""
+for _t in ${targets}; do
+	if [ "$(cyberdeck_catalog_field "${_t}" method 2>/dev/null || true)" = bundle ]; then
+		if [ "${_t}" = everything-in-full ]; then
+			expanded="${expanded} $(everything_rows | tr '\n' ' ')"
+		else
+			expanded="${expanded} $(cyberdeck_catalog_field "${_t}" source)"
+		fi
+	else
+		expanded="${expanded} ${_t}"
+	fi
+done
+targets=${expanded}
+# shellcheck disable=SC2086
+packages=$(collect_packages ${targets}) || exit 1
+# Never install what is already installed (same detection as the "[already installed]" mark in
+# the Install Extras window). Say so in plain words.
+_keep=""
+_skip=""
+_update=""
+for _p in ${packages}; do
+	if cyberdeck_catalog_installed "${_p}" 2>/dev/null; then
+		# AIME: an installed AIME older than the newest release is updated, not skipped.
+		if [ "${_p}" = aime ] && cyberdeck_aime_update_available; then
+			_keep="${_keep} ${_p}"
+			_update="${_update} ${_p}"
+		else
+			_skip="${_skip} ${_p}"
+		fi
+	else
+		_keep="${_keep} ${_p}"
+	fi
+done
+if [ -n "${_update}" ]; then
+	echo "Update available, updating:${_update}"
+fi
+if [ -n "${_skip}" ]; then
+	echo "Already installed, skipping:${_skip}"
+fi
+packages=${_keep}
+if [ -z "$(echo ${packages})" ]; then
+	echo "Everything you chose is already installed. Nothing to do."
+	exit 0
+fi
+
+log=${CYBERDECK_EXTRAS_LOG:-/var/log/cyberdeck-extras-install.log}
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" = 1 ]; then
+	[ -w "${log}" ] || [ -w "$(dirname "${log}")" ] || log=/dev/null
+fi
+mkdir -p "$(dirname "${log}")"
+touch "${log}"
+chmod 644 "${log}" || true
+
+echo "Would install:${packages}"
+
+export DEBIAN_FRONTEND=noninteractive
+if [ -f /usr/lib/cyberdeck/apt-source.sh ]; then
+	# shellcheck disable=SC1091
+	. /usr/lib/cyberdeck/apt-source.sh
+fi
+
+# One Install Extras at a time (the first-boot service, the GUI and the in-place upgrade used to
+# collide). The lock covers the whole run, not just apt. Subshells and child processes inherit
+# the open lock and the marker below, so a nested call in the same run never waits on itself.
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+	acquire_extras_lock || exit 75
+fi
+need_apt=0
+for pkg in ${packages}; do
+	if pkg_needs_root "${pkg}"; then
+		need_apt=1
+	fi
+done
+if [ "${need_apt}" -eq 1 ] && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+	{
+		cyberdeck_apt_prepare
+		cyberdeck_ensure_desktop_file_utils
+		apt-get update || echo "apt-get update failed, trying anyway"
+	} >> "${log}" 2>&1
+fi
+failed=""
+for pkg in ${packages}; do
+	echo "install ${pkg}" | tee -a "${log}"
+	if ! out=$( ( set -e; install_pkg "${pkg}" ) 2>&1 ); then
+		if [ -z "${out}" ]; then
+			out="details in ${log}"
+		fi
+		record_failure "${pkg}" "${out}"
+		failed="${failed} ${pkg}"
+		continue
+	fi
+	if [ -n "${out}" ]; then
+		printf '%s\n' "${out}" >> "${log}"
+	fi
+	echo "installed ${pkg}" | tee -a "${log}"
+done
+if [ "${need_apt}" -eq 1 ] && [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+	# Finish half-configured packages and fix dependencies left by any failed install.
+	cyberdeck_apt_finish >> "${log}" 2>&1
+fi
+mok_notice() {
+	[ -e "${CYBERDECK_MOK_STATE:-/var/lib/cyberdeck}/mok-enroll-needed" ] || return 0
+	[ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] || return 0
+	echo
+	echo "One more step for VirtualBox: this computer has Secure Boot on, so you need to approve its driver key once."
+	echo "Open \"Set up VirtualBox for Secure Boot\" in the menu (it explains each click), or run in a terminal:"
+	echo "  sudo cyberdeck-secureboot-sign --enroll"
+}
+# RC2: never leave a root-owned folder in a home directory.
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ -x /usr/sbin/cyberdeck-home-perms ]; then
+	/usr/sbin/cyberdeck-home-perms >> "${log}" 2>&1 || true
+fi
+# RC2: new menu entries (for example Ghidra) show up without logging out.
+if [ "${CYBERDECK_EXTRAS_DRY_RUN:-}" != 1 ] && [ -x /usr/sbin/cyberdeck-menu-refresh ]; then
+	/usr/sbin/cyberdeck-menu-refresh >> "${log}" 2>&1 || true
+fi
+if [ -n "${failed}" ]; then
+	echo "Some extras did not install:${failed}"
+	mok_notice
+	exit 1
+fi
+echo "All selected extras are installed."
+mok_notice

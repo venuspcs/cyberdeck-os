@@ -1,0 +1,99 @@
+#!/bin/sh
+# Google Chrome is not redistributed in the ISO. When the machine is online,
+# install the stable package from Google's apt repository.
+# Version 1: Chrome is the default browser once it is installed; Brave stays installed
+# as the fallback (mimeapps.list lists google-chrome.desktop;brave-browser.desktop).
+set -u
+# 2.0.2: Flatpak Google Chrome (com.google.Chrome) counts as installed, so the native
+# package is not installed next to it, and a browser the user picked is never replaced.
+FP_HELPER=/usr/lib/cyberdeck/cyberdeck-chrome-flatpak
+
+flatpak_chrome() {
+	[ -x "${FP_HELPER}" ] && "${FP_HELPER}" --installed
+}
+
+# Browser ids that ship with Cyberdeck OS or that KDE falls back to. Anything else in a
+# user's mimeapps.list or kdeglobals is a choice the user made.
+stock_browser() {
+	case "$1" in
+		""|google-chrome.desktop|com.google.Chrome.desktop|brave-browser.desktop|firefox-esr.desktop|firefox.desktop|chromium.desktop|chromium-browser.desktop) return 0 ;;
+	esac
+	return 1
+}
+
+user_chose_browser() {
+	# 0 when any desktop user picked a browser other than the shipped defaults.
+	for h in $(getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 { print $6 }' | sort -u); do
+		for f in "${h}/.config/mimeapps.list" "${h}/.config/plasma-mimeapps.list"; do
+			[ -f "${f}" ] || continue
+			vals=$(awk '
+				/^\[/ { indef = ($0 ~ /^\[Default Applications\]/) ; next }
+				indef && /^(text\/html|application\/xhtml\+xml|x-scheme-handler\/http|x-scheme-handler\/https)=/ {
+					sub(/^[^=]*=/, ""); print
+				}' "${f}")
+			for v in ${vals}; do
+				for id in $(echo "${v}" | tr ';' ' '); do
+					stock_browser "${id}" || return 0
+				done
+			done
+		done
+		k="${h}/.config/kdeglobals"
+		if [ -f "${k}" ]; then
+			b=$(awk -F= '/^BrowserApplication=/ { print $2; exit }' "${k}" | sed 's/^!//; s#.*/##')
+			stock_browser "${b}" || return 0
+		fi
+	done
+	return 1
+}
+
+if flatpak_chrome; then
+	echo "cyberdeck-chrome-install: Flatpak Google Chrome (com.google.Chrome) is installed; not installing the native package" >&2
+	"${FP_HELPER}" --apply || true
+elif [ ! -x /usr/bin/google-chrome-stable ]; then
+	if ! curl -fsS --max-time 20 -o /dev/null https://dl.google.com/linux/chrome/deb/dists/stable/Release; then
+		echo "cyberdeck-chrome-install: offline, will try again later" >&2
+	else
+		export DEBIAN_FRONTEND=noninteractive
+		# shellcheck disable=SC1091
+		. /usr/lib/cyberdeck/apt-source.sh
+		cyberdeck_clear_duplicate_sources_list
+		cyberdeck_chrome_apt_source
+		# Another apt (first-boot extras, the in-place upgrade, Discover) may hold the lists lock; apt-get
+		# update does not wait for it, so try a few times before giving up.
+		updated=0
+		for _try in 1 2 3 4 5 6 7 8 9 10; do
+			if apt-get update 2> /tmp/.chrome-apt.$$; then updated=1; cat /tmp/.chrome-apt.$$ >&2; break; fi
+			cat /tmp/.chrome-apt.$$ >&2
+			# only a held lock is worth waiting for; any other failure will not fix itself in 30 seconds
+			grep -q 'Could not get lock' /tmp/.chrome-apt.$$ || break
+			sleep 30
+		done
+		rm -f /tmp/.chrome-apt.$$
+		if [ "${updated}" = 0 ]; then
+			echo "cyberdeck-chrome-install: apt-get update failed" >&2
+		else
+			apt-get install -y google-chrome-stable
+			cyberdeck_chrome_apt_source
+		fi
+	fi
+fi
+if [ -x /usr/bin/google-chrome-stable ]; then
+	# Chrome above Brave (150). Automatic mode, so the best installed browser is used.
+	for alt in x-www-browser gnome-www-browser; do
+		update-alternatives --install "/usr/bin/${alt}" "${alt}" /usr/bin/google-chrome-stable 300 || true
+		update-alternatives --auto "${alt}" >/dev/null 2>&1 || true
+	done
+fi
+# Older images (RC3 and earlier) shipped Brave-only browser defaults in /etc/xdg and skel.
+# Change exactly those lines to Chrome first, Brave as the fallback. Any other value (a
+# choice made later) is left alone.
+if user_chose_browser; then
+	echo "cyberdeck-chrome-install: a user picked a different default browser; leaving browser defaults alone" >&2
+else
+	for apps in /etc/xdg/mimeapps.list /etc/skel/.config/mimeapps.list; do
+		if [ -f "${apps}" ]; then
+			sed -i -E 's#^(text/html|application/xhtml\+xml|x-scheme-handler/https?)=brave-browser\.desktop$#\1=google-chrome.desktop;brave-browser.desktop#' "${apps}"
+		fi
+	done
+fi
+exit 0

@@ -1,0 +1,539 @@
+#!/usr/bin/python3
+"""Control Panel (Cyberdeck OS 2.0).
+
+One organized place for every common setting and every Cyberdeck tool.
+Two looks, picked from the desktop style (and switchable under View):
+  * Windows 11 Control Panel look ("Adjust your computer's settings", categories with links)
+    on Windows-themed installs (taskbar at the bottom).
+  * KDE Info Center look (sidebar + page) on Linux-themed installs.
+It opens to About this System with the Why It's Free link, and a Why it's free button is always
+visible at the bottom right.
+
+  cyberdeck-control-panel [--page ID] [--style windows|kde] [--self-test [DIR]]
+"""
+import os
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/cyberdeck")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "cyberdeck"))
+from PyQt6.QtCore import Qt, QSize, QTimer  # noqa: E402
+from PyQt6.QtGui import QIcon, QAction, QFont  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,  # noqa: E402
+                             QPushButton, QListWidget, QListWidgetItem, QStackedWidget, QScrollArea,
+                             QGridLayout, QFileDialog, QMessageBox, QFrame, QSizePolicy)
+from cyberdeck_donate import donate_box, add_corner_donate, open_url  # noqa: E402
+from cyberdeck_app import follow_theme, first_run_about, version  # noqa: E402  (also selects the KDE platform theme)
+
+VERSION = version()
+AIME_APP = "io.github.venuspcs.AIME"
+SHIELD_APP = "io.github.venuspcs.CyberShield"
+
+
+def have(cmd):
+    first = shlex.split(cmd)[0]
+    return bool(shutil.which(first)) or (os.path.isabs(first) and os.access(first, os.X_OK))
+
+
+def flatpak_has(app_id):
+    if not shutil.which("flatpak"):
+        return False
+    try:
+        r = subprocess.run(["flatpak", "info", app_id], capture_output=True, timeout=10)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def run_detached(cmd):
+    try:
+        subprocess.Popen(cmd if isinstance(cmd, list) else shlex.split(cmd),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+def kcm(module):
+    """Open a KDE settings module (Plasma 6)."""
+    if have("systemsettings"):
+        return "systemsettings " + module
+    return "kcmshell6 " + module
+
+
+def read_os():
+    info = {}
+    try:
+        with open("/etc/os-release") as f:
+            for line in f:
+                if "=" in line:
+                    k, v = line.rstrip("\n").split("=", 1)
+                    info[k] = v.strip('"')
+    except OSError:
+        pass
+    return info
+
+
+def sh(cmd, timeout=5):
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except Exception:
+        return ""
+
+
+def system_info():
+    osr = read_os()
+    cpu = ""
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    cpu = line.split(":", 1)[1].strip()
+                    break
+    except OSError:
+        pass
+    mem = ""
+    try:
+        with open("/proc/meminfo") as f:
+            kb = int(f.readline().split()[1])
+            mem = "%.1f GB" % (kb / 1024 / 1024)
+    except Exception:
+        pass
+    gpu = sh("lspci 2>/dev/null | grep -E 'VGA|3D|Display' | sed 's/^[^:]*: //'") or "Unknown"
+    du = shutil.disk_usage("/")
+    disk = "%.0f GB free of %.0f GB" % (du.free / 1e9, du.total / 1e9)
+    live = "boot=live" in open("/proc/cmdline").read() if os.path.exists("/proc/cmdline") else False
+    return [
+        ("Operating system", osr.get("PRETTY_NAME", "Cyberdeck OS") + ("  (Live USB)" if live else "")),
+        ("Computer name", platform.node()),
+        ("Processor", "%s (%d threads)" % (cpu or platform.processor() or "Unknown", os.cpu_count() or 1)),
+        ("Memory (RAM)", mem),
+        ("Graphics", gpu.replace("\n", "; ")),
+        ("System drive", disk),
+        ("Kernel", platform.release()),
+        ("Desktop", "KDE Plasma (%s session)" % os.environ.get("XDG_SESSION_TYPE", "unknown")),
+    ]
+
+
+def detect_style():
+    """'windows' when the user picked a Windows look (taskbar at the bottom), else 'kde'."""
+    cfg = os.path.expanduser("~/.config/cyberdeck/style")
+    try:
+        s = open(cfg).read().strip().lower()
+        if s.startswith("win"):
+            return "windows"
+        if s in ("linux", "mac", "kde"):
+            return "kde"
+    except OSError:
+        pass
+    rc = os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+    try:
+        txt = open(rc).read()
+        if "plugin=org.kde.plasma.panel" in txt or "formfactor=2" in txt:
+            # location=4 is bottom; Cyberdeck's Linux layout puts the bar on top (location=3).
+            if "location=3" in txt and "location=4" not in txt:
+                return "kde"
+            if "location=4" in txt:
+                return "windows"
+    except OSError:
+        pass
+    return "kde"
+
+
+def pick_and_run(parent, title, filt, runner):
+    path, _ = QFileDialog.getOpenFileName(parent, title, os.path.expanduser("~/Downloads"), filt)
+    if path:
+        run_detached([runner, path])
+
+
+# Category model: id, title, icon, one-line description, list of (label, command or callable)
+def categories(win):
+    def exe(_=False):
+        pick_and_run(win, "Open a Windows program", "Windows programs (*.exe *.msi *.EXE *.MSI);;All files (*)",
+                     "cyberdeck-run-exe")
+
+    def apk(_=False):
+        pick_and_run(win, "Install an Android app", "Android apps (*.apk *.APK);;All files (*)", "cyberdeck-open-apk")
+
+    aime = "flatpak run " + AIME_APP
+    shield = "flatpak run " + SHIELD_APP
+    return [
+        ("about", "About this System", "help-about", "Your computer, Cyberdeck OS version, and how to support it", []),
+        ("system", "System and Security", "preferences-system",
+         "Users, date and time, sound, power, startup apps, system monitor", [
+             ("All system settings", "systemsettings"),
+             ("Sound", kcm("kcm_pulseaudio")),
+             ("Power and battery", kcm("kcm_powerdevilprofilesconfig")),
+             ("Users and passwords", kcm("kcm_users")),
+             ("Date and time", kcm("kcm_clock")),
+             ("Autostart (startup apps)", kcm("kcm_autostart")),
+             ("System Monitor (Task Manager)", "plasma-systemmonitor"),
+             ("Printers", kcm("kcm_printer_manager")),
+             ("Cyberdeck OS Manual", "xdg-open /usr/share/doc/cyberdeck-os/Cyberdeck-OS-Manual.pdf"),
+         ]),
+        ("display", "Display and Screensaver", "video-display",
+         "Screen resolution, scaling, night vision, Windows-style screensavers", [
+             ("Screensaver", "cyberdeck-screensaver"),
+             ("Display resolution and scaling", kcm("kcm_kscreen")),
+             ("Night vision (red screen)", "cyberdeck-nightvision"),
+             ("Screen locking", kcm("kcm_screenlocker")),
+             ("Energy saving (dim / sleep)", kcm("kcm_powerdevilprofilesconfig")),
+         ]),
+        ("network", "Network and Internet", "network-wireless",
+         "Wi-Fi, wired, Bluetooth, VPN and sharing", [
+             ("Wi-Fi and network connections", kcm("kcm_networkmanagement")),
+             ("Bluetooth", kcm("kcm_bluetooth")),
+             ("Firewall and VPN (CyberShield)", shield),
+         ]),
+        ("storage", "Storage and CyberNAS", "drive-harddisk",
+         "Drives, partitions, backups and your CyberNAS home server", [
+             ("Open CyberNAS", "cybernas-open"),
+             ("Partition Manager", "partitionmanager"),
+             ("Disk usage (Filelight)", "filelight"),
+             ("Disk speed test (KDiskMark)", "flatpak run io.github.jonmagon.kdiskmark"),
+         ]),
+        ("security", "Firewall and CyberShield", "security-high",
+         "Firewall, antivirus, rootkit checks and VPN in one app", [
+             ("Open CyberShield", shield),
+         ]),
+        ("aime", "AIME", "io.github.venuspcs.AIME",
+         "AIME the offline AI super-agent: chat, code, library, maps", [
+             ("Open AIME", aime),
+         ]),
+        ("vms", "Virtual Machines", "computer",
+         "Run another operating system in a window: pick an ISO, press Start", [
+             ("Open VM Manager", "cyberdeck-vm-manager"),
+         ]),
+        ("apps", "Windows and Android Apps", "wine",
+         "Double-click .exe and .apk files; they just run", [
+             ("Run a Windows program (.exe / .msi)...", exe),
+             ("Install an Android app (.apk)...", apk),
+             ("Show Android (full screen)", "cyberdeck-open-apk --show"),
+             ("Wine settings (advanced)", "winecfg"),
+             ("Install extra Windows components (Winetricks)", "winetricks --gui"),
+         ]),
+        ("updates", "Updates", "system-software-update",
+         "Updates for Cyberdeck OS, AIME, CyberShield, CyberNAS and Cyberdeck Password Manager", [
+             ("Check for AIME / CyberShield / CyberNAS / Password Manager updates", "cyberdeck-app-updater --gui"),
+             ("System updates (Software)", "plasma-discover --mode update"),
+             ("Install Extras", "cyberdeck-extras-gui"),
+         ]),
+        ("appearance", "Appearance and Personalization", "preferences-desktop-theme",
+         "Desktop style (Windows 10/11, Mac, Linux), themes, wallpaper", [
+             ("Pick My OS (Windows 10 / 11 or macOS style)", "cyberdeck-windows-picker"),
+             ("Themes", kcm("kcm_lookandfeel")),
+             ("Wallpaper", kcm("kcm_wallpaper")),
+             ("Fonts", kcm("kcm_fonts")),
+         ]),
+    ]
+
+
+class ControlPanel(QMainWindow):
+    def __init__(self, style, page="about"):
+        super().__init__()
+        self.style_name = style
+        self.setWindowTitle("Control Panel")
+        self.setWindowIcon(QIcon.fromTheme("preferences-system"))
+        self.resize(1100, 760)
+        self.cats = categories(self)
+        self.page_index = {}
+        self.build()
+        add_corner_donate(self, lambda _=False: self.goto("about"))
+        self.statusBar().showMessage("Cyberdeck OS %s Control Panel" % VERSION)
+        m = self.menuBar().addMenu("&View")
+        for key, label in (("windows", "Windows 11 Control Panel look"), ("kde", "KDE Info Center look")):
+            a = QAction(label, self)
+            a.triggered.connect(lambda _=False, k=key: self.switch_style(k))
+            m.addAction(a)
+        self.goto(page)
+
+    # ---- shared page bodies ----
+    def action_button(self, label, cmd):
+        b = QPushButton(label)
+        b.setMinimumHeight(40)
+        if callable(cmd):
+            b.clicked.connect(cmd)
+            return b
+        ok = have(cmd)
+        if cmd.startswith("flatpak run "):
+            ok = flatpak_has(cmd.split()[2])
+        if not ok:
+            b.setEnabled(False)
+            b.setText(label + "  (not installed)")
+        b.clicked.connect(lambda _=False, c=cmd: run_detached(c))
+        return b
+
+    def about_page(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        osr = read_os()
+        t = QLabel("About this System")
+        t.setObjectName("pageTitle")
+        v.addWidget(t)
+        logo = QLabel()
+        ic = QIcon.fromTheme("cyberdeck-os", QIcon.fromTheme("computer"))
+        logo.setPixmap(ic.pixmap(96, 96))
+        row = QHBoxLayout()
+        row.addWidget(logo)
+        name = QLabel("<b style='font-size:20pt'>%s</b><br>Version %s" %
+                      (osr.get("NAME", "Cyberdeck OS"), osr.get("VERSION_ID", VERSION)))
+        name.setTextFormat(Qt.TextFormat.RichText)
+        row.addWidget(name, 1)
+        v.addLayout(row)
+        v.addWidget(donate_box(w, "Cyberdeck OS"))
+        grid = QGridLayout()
+        for i, (k, val) in enumerate(system_info()):
+            a = QLabel("<b>%s</b>" % k)
+            b = QLabel(val)
+            b.setWordWrap(True)
+            b.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            grid.addWidget(a, i, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(b, i, 1)
+        v.addLayout(grid)
+        h = QHBoxLayout()
+        for label, url in (("veteranprepper.org", "https://veteranprepper.org"),
+                           ("Source code", "https://github.com/venuspcs/cyberdeck-os"),
+                           ("Report a bug", "https://github.com/venuspcs/cyberdeck-os/issues")):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, u=url: open_url(u))
+            h.addWidget(b)
+        if have("kinfocenter"):
+            h.addWidget(self.action_button("Full hardware details (Info Center)", "kinfocenter"))
+        v.addLayout(h)
+        v.addStretch(1)
+        return self.scroll(w)
+
+    def category_page(self, cat):
+        cid, title, icon, desc, actions = cat
+        if cid == "about":
+            return self.about_page()
+        w = QWidget()
+        v = QVBoxLayout(w)
+        top = QHBoxLayout()
+        ic = QLabel()
+        ic.setPixmap(QIcon.fromTheme(icon, QIcon.fromTheme("preferences-system")).pixmap(48, 48))
+        top.addWidget(ic)
+        t = QLabel(title)
+        t.setObjectName("pageTitle")
+        top.addWidget(t, 1)
+        v.addLayout(top)
+        d = QLabel(desc)
+        d.setWordWrap(True)
+        v.addWidget(d)
+        status = self.status_text(cid)
+        if status:
+            s = QLabel(status)
+            s.setWordWrap(True)
+            s.setObjectName("statusBox")
+            v.addWidget(s)
+        for label, cmd in actions:
+            v.addWidget(self.action_button(label, cmd))
+        v.addStretch(1)
+        return self.scroll(w)
+
+    def status_text(self, cid):
+        if cid == "storage":
+            lines = []
+            for mnt in ("/", "/home"):
+                if os.path.ismount(mnt) or mnt == "/":
+                    du = shutil.disk_usage(mnt)
+                    lines.append("%s: %.0f GB free of %.0f GB" % (mnt, du.free / 1e9, du.total / 1e9))
+            return "\n".join(lines)
+        if cid == "apps":
+            wine = sh("wine --version 2>/dev/null") or "not installed"
+            wd = "installed" if have("waydroid") else "not installed"
+            return "Windows apps: %s (double-click any .exe)\nAndroid apps: Waydroid %s (double-click any .apk)" % (wine, wd)
+        if cid == "security":
+            return "Firewall service: %s" % (sh("systemctl is-active ufw 2>/dev/null") or "unknown")
+        if cid == "vms":
+            kvm = "available (fast)" if os.path.exists("/dev/kvm") else "not available (VMs will be slow)"
+            return "Hardware virtualization (KVM): " + kvm
+        if cid == "updates":
+            return sh("cyberdeck-app-updater --status 2>/dev/null", 8)
+        return ""
+
+    def scroll(self, w):
+        s = QScrollArea()
+        s.setWidgetResizable(True)
+        s.setWidget(w)
+        s.setFrameShape(QFrame.Shape.NoFrame)
+        return s
+
+    # ---- the two looks ----
+    def build(self):
+        self.stack = QStackedWidget()
+        self.page_index = {}
+        if self.style_name == "windows":
+            self.build_windows()
+        else:
+            self.build_kde()
+
+    def build_kde(self):
+        root = QWidget()
+        h = QHBoxLayout(root)
+        h.setContentsMargins(0, 0, 0, 0)
+        self.side = QListWidget()
+        self.side.setIconSize(QSize(28, 28))
+        self.side.setFixedWidth(270)
+        for cat in self.cats:
+            it = QListWidgetItem(QIcon.fromTheme(cat[2], QIcon.fromTheme("preferences-system")), cat[1])
+            it.setData(Qt.ItemDataRole.UserRole, cat[0])
+            self.side.addItem(it)
+            self.page_index[cat[0]] = self.stack.addWidget(self.category_page(cat))
+        self.side.currentRowChanged.connect(lambda r: self.stack.setCurrentIndex(r))
+        h.addWidget(self.side)
+        h.addWidget(self.stack, 1)
+        self.setCentralWidget(root)
+        self.setStyleSheet("QLabel#pageTitle { font-size: 18pt; font-weight: bold; }"
+                           "QLabel#statusBox { border: 1px solid palette(mid); border-radius: 6px; padding: 8px; }"
+                           "QListWidget { font-size: 11pt; }")
+
+    def build_windows(self):
+        home = QWidget()
+        v = QVBoxLayout(home)
+        hdr = QHBoxLayout()
+        t = QLabel("Adjust your computer's settings")
+        t.setObjectName("winTitle")
+        hdr.addWidget(t, 1)
+        hdr.addWidget(QLabel("View by:  <b>Category</b>"))
+        v.addLayout(hdr)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(40)
+        grid.setVerticalSpacing(18)
+        for i, cat in enumerate(self.cats):
+            cell = QWidget()
+            ch = QHBoxLayout(cell)
+            ic = QLabel()
+            ic.setPixmap(QIcon.fromTheme(cat[2], QIcon.fromTheme("preferences-system")).pixmap(48, 48))
+            ch.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
+            col = QVBoxLayout()
+            link = QPushButton(cat[1])
+            link.setObjectName("catLink")
+            link.setCursor(Qt.CursorShape.PointingHandCursor)
+            link.clicked.connect(lambda _=False, c=cat[0]: self.goto(c))
+            col.addWidget(link, 0, Qt.AlignmentFlag.AlignLeft)
+            for label, cmd in cat[4][:3]:
+                sub = QPushButton(label)
+                sub.setObjectName("subLink")
+                sub.setCursor(Qt.CursorShape.PointingHandCursor)
+                if callable(cmd):
+                    sub.clicked.connect(cmd)
+                else:
+                    sub.clicked.connect(lambda _=False, c=cmd: run_detached(c))
+                col.addWidget(sub, 0, Qt.AlignmentFlag.AlignLeft)
+            if cat[0] == "about":
+                d = QLabel(cat[3])
+                d.setWordWrap(True)
+                col.addWidget(d)
+            ch.addLayout(col, 1)
+            grid.addWidget(cell, i // 2, i % 2)
+        v.addLayout(grid)
+        v.addStretch(1)
+        self.page_index["home"] = self.stack.addWidget(self.scroll(home))
+        for cat in self.cats:
+            page = QWidget()
+            pv = QVBoxLayout(page)
+            crumb = QHBoxLayout()
+            back = QPushButton("\u2190 Control Panel")
+            back.setObjectName("crumb")
+            back.clicked.connect(lambda _=False: self.goto("home"))
+            crumb.addWidget(back)
+            crumb.addWidget(QLabel("\u203a  " + cat[1]))
+            crumb.addStretch(1)
+            pv.addLayout(crumb)
+            pv.addWidget(self.category_page(cat), 1)
+            self.page_index[cat[0]] = self.stack.addWidget(page)
+        self.setCentralWidget(self.stack)
+        self.setStyleSheet(
+            "QMainWindow, QWidget { font-family: 'Segoe UI', 'Noto Sans'; font-size: 10.5pt; }"
+            "QLabel#winTitle { font-size: 16pt; color: palette(highlight); }"
+            "QLabel#pageTitle { font-size: 16pt; color: palette(highlight); }"
+            "QPushButton#catLink { border: none; background: transparent; color: palette(link); font-size: 13pt; text-align: left; padding: 0; }"
+            "QPushButton#catLink:hover { text-decoration: underline; }"
+            "QPushButton#subLink { border: none; background: transparent; color: palette(link); text-align: left; padding: 0; }"
+            "QPushButton#subLink:hover { text-decoration: underline; }"
+            "QPushButton#crumb { border: none; background: transparent; color: palette(link); }"
+            "QPushButton { background: palette(button); color: palette(button-text); border: 1px solid palette(mid); border-radius: 4px; padding: 6px 12px; text-align: left; }"
+            "QPushButton:hover { border-color: palette(highlight); }"
+            "QPushButton:disabled { color: palette(placeholder-text); }"
+            "QLabel#statusBox { background: palette(alternate-base); border: 1px solid palette(mid); border-radius: 4px; padding: 8px; }")
+
+    def goto(self, page):
+        if page not in self.page_index:
+            page = "about"
+        idx = self.page_index[page]
+        self.stack.setCurrentIndex(idx)
+        if self.style_name == "kde":
+            for r in range(self.side.count()):
+                if self.side.item(r).data(Qt.ItemDataRole.UserRole) == page:
+                    self.side.setCurrentRow(r)
+
+    def switch_style(self, style):
+        os.makedirs(os.path.expanduser("~/.config/cyberdeck"), exist_ok=True)
+        with open(os.path.expanduser("~/.config/cyberdeck/control-panel-look"), "w") as f:
+            f.write(style + "\n")
+        self.style_name = style
+        self.build()
+        self.goto("about")
+
+
+def chosen_style(arg):
+    if arg:
+        return arg
+    try:
+        s = open(os.path.expanduser("~/.config/cyberdeck/control-panel-look")).read().strip()
+        if s in ("windows", "kde"):
+            return s
+    except OSError:
+        pass
+    return detect_style()
+
+
+def self_test(outdir):
+    os.makedirs(outdir, exist_ok=True)
+    app = QApplication.instance() or QApplication(sys.argv)
+    errors = 0
+    for style in ("windows", "kde"):
+        w = ControlPanel(style)
+        w.show()
+        app.processEvents()
+        for cid in list(w.page_index):
+            w.goto(cid)
+            app.processEvents()
+            pix = w.grab()
+            if pix.isNull():
+                errors += 1
+            if cid in ("about", "home", "apps"):
+                pix.save(os.path.join(outdir, "control-panel-%s-%s.png" % (style, cid)))
+        print("style %s: %d pages OK" % (style, len(w.page_index)))
+        w.close()
+    print("SELFTEST", "OK" if errors == 0 else "FAIL %d" % errors)
+    return 0 if errors == 0 else 1
+
+
+def main():
+    args = sys.argv[1:]
+    if "--self-test" in args:
+        i = args.index("--self-test")
+        out = args[i + 1] if len(args) > i + 1 else "/tmp/cp-selftest"
+        sys.exit(self_test(out))
+    style_name = chosen_style(args[args.index("--style") + 1] if "--style" in args else None)
+    if "--page" in args:
+        page = args[args.index("--page") + 1]
+    else:
+        page = "about" if first_run_about("cyberdeck-control-panel") else ("home" if style_name == "windows" else "system")
+    app = QApplication(sys.argv)
+    app.setApplicationName("Control Panel")
+    app.setDesktopFileName("cyberdeck-control-panel")
+    app.setWindowIcon(QIcon.fromTheme("preferences-system", QIcon("/usr/share/cyberdeck/branding/logo.png")))
+    follow_theme(app)
+    w = ControlPanel(style_name, page)
+    w.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

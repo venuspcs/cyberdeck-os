@@ -1,0 +1,18 @@
+	# cyberdeck_apt_retry_202: apt's lists lock is not covered by DPkg::Lock::Timeout, so wait
+	# for every apt/dpkg lock first and retry when another apt run still holds one.
+	_cd_try=0
+	while :; do
+		if command -v cyberdeck_wait_apt >/dev/null 2>&1; then cyberdeck_wait_apt 900; fi
+		_cd_out=$(mktemp)
+		apt-get -o DPkg::Lock::Timeout=600 "$@" 2>&1 | tee "${_cd_out}"
+		_cd_rc=${PIPESTATUS[0]}
+		if [ "${_cd_rc}" -ne 0 ] && grep -q "Could not get lock" "${_cd_out}" && [ "${_cd_try}" -lt 60 ]; then
+			rm -f "${_cd_out}"
+			_cd_try=$((_cd_try + 1))
+			echo "Another apt run holds the package lock; retrying (${_cd_try})."
+			sleep 10
+			continue
+		fi
+		rm -f "${_cd_out}"
+		return "${_cd_rc}"
+	done

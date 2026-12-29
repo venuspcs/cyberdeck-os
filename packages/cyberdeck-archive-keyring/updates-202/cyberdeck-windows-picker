@@ -1,0 +1,289 @@
+#!/usr/bin/python3
+"""Cyberdeck OS 2.0 - Pick My OS / Choose your desktop style.
+Native PyQt6 window (Control Panel design): About + Donate, desktop styles
+(Windows 10, Windows 11, macOS, Cyberdeck default), Undo, and Windows-to-Linux app equivalents."""
+import datetime
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/cyberdeck")
+from PyQt6.QtWidgets import (QCheckBox, QHBoxLayout, QHeaderView, QMessageBox,  # noqa: E402
+                             QPushButton, QTableWidget, QTableWidgetItem)
+from cyberdeck_app import AppWindow, card, launch, page, run, which  # noqa: E402
+
+CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+DONE = os.path.join(CONFIG, "cyberdeck", "windows-picker.done")
+APPLETS = os.path.join(CONFIG, "plasma-org.kde.plasma.desktop-appletsrc")
+BACKUP_DIR = os.path.join(CONFIG, "cyberdeck", "windows-picker-backup")
+
+def cyberdeck_chrome_command():
+    """2.0.2: native Chrome if installed, else Flatpak Chrome, else Chromium (arm64), else Brave."""
+    import shutil as _sh
+    import subprocess as _sp
+    for b in ("google-chrome-stable", "google-chrome"):
+        if _sh.which(b):
+            return b
+    if _sh.which("flatpak"):
+        for scope in ("--system", "--user"):
+            try:
+                if _sp.run(["flatpak", "info", scope, "com.google.Chrome"], stdout=_sp.DEVNULL, stderr=_sp.DEVNULL).returncode == 0:
+                    return "flatpak run com.google.Chrome"
+            except OSError:
+                break
+    for b in ("chromium", "chromium-browser", "brave-browser"):
+        if _sh.which(b):
+            return b
+    return "xdg-open https://"
+
+
+APP_MAP = [
+    ("Microsoft Word", "LibreOffice Writer", "libreoffice --writer"),
+    ("Microsoft Excel", "LibreOffice Calc", "libreoffice --calc"),
+    ("Microsoft PowerPoint", "LibreOffice Impress", "libreoffice --impress"),
+    ("Notepad", "Kate", "kate"),
+    ("Paint", "Krita", "krita"),
+    ("Photoshop", "GIMP", "gimp"),
+    ("File Explorer", "Dolphin", "dolphin"),
+    ("Task Manager", "System Monitor", "plasma-systemmonitor"),
+    ("Control Panel / Settings", "Control Panel", "cyberdeck-control-panel"),
+    ("Microsoft Store", "Software", "plasma-discover"),
+    ("Edge", "Google Chrome", "cyberdeck-chrome"),
+    ("Command Prompt / PowerShell", "Konsole", "konsole"),
+    ("Snipping Tool", "Spectacle", "spectacle"),
+    ("Calculator", "KCalc", "kcalc"),
+    ("Photos", "Gwenview", "gwenview"),
+    ("Adobe Reader", "Okular", "okular"),
+    ("Windows Media Player", "VLC", "vlc"),
+    ("Hyper-V / VirtualBox", "VM Manager", "cyberdeck-vm-manager"),
+    ("Windows programs (.exe)", "Wine (double-click any .exe)", "dolphin"),
+    ("Android apps (.apk)", "Waydroid (double-click any .apk)", "dolphin"),
+]
+
+# Plasma scripting (org.kde.PlasmaShell.evaluateScript). Old panels are removed after a backup.
+_CLEAR = "var old = panels(); for (var i = 0; i < old.length; ++i) { old[i].remove(); }\n"
+_KICKOFF_LIST = """
+function startMenu(p) {
+  var k = p.addWidget("org.kde.plasma.kickoff");
+  k.currentConfigGroup = ["General"];
+  k.writeConfig("icon", "start-here-kde");
+  k.writeConfig("favoritesDisplay", 1);
+  k.writeConfig("applicationsDisplay", 1);
+  k.writeConfig("compactMode", false);
+  return k;
+}
+"""
+_KICKOFF_GRID = """
+function startMenu(p) {
+  var k = p.addWidget("org.kde.plasma.kickoff");
+  k.currentConfigGroup = ["General"];
+  k.writeConfig("icon", "start-here-kde");
+  k.writeConfig("favoritesDisplay", 0);
+  k.writeConfig("applicationsDisplay", 0);
+  k.writeConfig("showActionButtonCaptions", false);
+  k.writeConfig("compactMode", false);
+  k.writeConfig("paneSwap", true);
+  return k;
+}
+"""
+_PINS = ('k.currentConfigGroup = ["General"]; k.writeConfig("favorites", '
+         '"applications:org.kde.dolphin.desktop,applications:google-chrome.desktop,'
+         'applications:cyberdeck-control-panel.desktop,applications:org.kde.konsole.desktop,'
+         'applications:org.kde.discover.desktop");\n')
+LAYOUTS = {
+    # Windows 10: full-width bottom taskbar, Start on the left with a list menu.
+    "win10": _CLEAR + _KICKOFF_LIST + """
+var p = new Panel; p.location = "bottom"; p.height = Math.round(gridUnit * 2.6);
+var k = startMenu(p);
+p.addWidget("org.kde.plasma.icontasks");
+p.addWidget("org.kde.plasma.marginsseparator");
+p.addWidget("org.kde.plasma.systemtray");
+p.addWidget("org.kde.plasma.digitalclock");
+p.addWidget("org.kde.plasma.showdesktop");
+""",
+    # Windows 11: centered Start button + task icons, Start opens a grid of pinned apps.
+    "win11": _CLEAR + _KICKOFF_GRID + """
+var p = new Panel; p.location = "bottom"; p.height = Math.round(gridUnit * 2.8);
+p.addWidget("org.kde.plasma.panelspacer");
+var k = startMenu(p);
+""" + _PINS + """
+var t = p.addWidget("org.kde.plasma.icontasks");
+t.currentConfigGroup = ["General"]; t.writeConfig("iconSpacing", 2);
+p.addWidget("org.kde.plasma.panelspacer");
+p.addWidget("org.kde.plasma.systemtray");
+p.addWidget("org.kde.plasma.digitalclock");
+p.addWidget("org.kde.plasma.showdesktop");
+""",
+    # macOS / OS X: top bar with menu + global app menu + tray + clock, bottom centered dock.
+    "mac": _CLEAR + _KICKOFF_GRID + """
+var top = new Panel; top.location = "top"; top.height = Math.round(gridUnit * 1.6);
+var k = startMenu(top);
+top.addWidget("org.kde.plasma.appmenu");
+top.addWidget("org.kde.plasma.panelspacer");
+top.addWidget("org.kde.plasma.systemtray");
+top.addWidget("org.kde.plasma.digitalclock");
+var dock = new Panel; dock.location = "bottom"; dock.height = Math.round(gridUnit * 3.4);
+try { dock.lengthMode = "fit"; } catch (e) {}
+try { dock.alignment = "center"; } catch (e) {}
+try { dock.floating = true; } catch (e) {}
+try { dock.hiding = "dodgewindows"; } catch (e) {}
+var t = dock.addWidget("org.kde.plasma.icontasks");
+t.currentConfigGroup = ["General"];
+t.writeConfig("launchers", "applications:org.kde.dolphin.desktop,applications:google-chrome.desktop,applications:org.kde.konsole.desktop,applications:cyberdeck-control-panel.desktop,applications:org.kde.discover.desktop");
+""",
+}
+NAMES = {"win10": "Windows 10 style", "win11": "Windows 11 style", "mac": "macOS style"}
+
+
+def qdbus():
+    for q in ("qdbus6", "qdbus-qt6", "qdbus"):
+        if shutil.which(q):
+            return q
+    return None
+
+
+def backup_layout():
+    if not os.path.exists(APPLETS):
+        return None
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dst = os.path.join(BACKUP_DIR, "appletsrc-" + stamp)
+    shutil.copy2(APPLETS, dst)
+    return dst
+
+
+def oldest_backup():
+    if not os.path.isdir(BACKUP_DIR):
+        return None
+    files = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith("appletsrc-"))
+    return os.path.join(BACKUP_DIR, files[0]) if files else None
+
+
+def kwrite(group, key, value, file="kdeglobals"):
+    kw = shutil.which("kwriteconfig6") or shutil.which("kwriteconfig5")
+    if kw:
+        subprocess.run([kw, "--file", file, "--group", group, "--key", key, value])
+
+
+def apply_layout(kind):
+    q = qdbus()
+    if not q:
+        return False, "qdbus6 is missing, so the desktop could not be changed."
+    backup_layout()
+    r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell",
+                        "org.kde.PlasmaShell.evaluateScript", LAYOUTS[kind]],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        return False, r.stderr.strip() or "Plasma did not accept the layout."
+    # Windows and Mac habit: double-click opens files and folders.
+    kwrite("KDE", "SingleClick", "false")
+    if kind == "mac":
+        kwrite("org.kde.kdecoration2", "ButtonsOnLeft", "XIA", "kwinrc")
+        kwrite("org.kde.kdecoration2", "ButtonsOnRight", "", "kwinrc")
+    else:
+        kwrite("org.kde.kdecoration2", "ButtonsOnLeft", "M", "kwinrc")
+        kwrite("org.kde.kdecoration2", "ButtonsOnRight", "IAX", "kwinrc")
+    q2 = qdbus()
+    subprocess.run([q2, "org.kde.KWin", "/KWin", "reconfigure"], capture_output=True)
+    return True, NAMES[kind] + " is on. Your old desktop is saved; Undo puts it back."
+
+
+def undo_layout():
+    b = oldest_backup()
+    if not b:
+        return False, "There is no saved desktop to put back yet."
+    shutil.copy2(b, APPLETS)
+    kwrite("org.kde.kdecoration2", "ButtonsOnLeft", "M", "kwinrc")
+    kwrite("org.kde.kdecoration2", "ButtonsOnRight", "IAX", "kwinrc")
+    subprocess.run(["systemctl", "--user", "restart", "plasma-plasmashell.service"])
+    return True, "Your original desktop is back."
+
+
+def mark_done(on):
+    if on:
+        os.makedirs(os.path.dirname(DONE), exist_ok=True)
+        with open(DONE, "w") as f:
+            f.write(datetime.datetime.now().isoformat() + "\n")
+    elif os.path.exists(DONE):
+        os.remove(DONE)
+
+
+class Picker(AppWindow):
+    def __init__(self):
+        super().__init__("Pick My OS", "preferences-desktop-theme-global",
+                         "<p><b>Make Cyberdeck OS feel like home.</b> Pick the desktop style you are used to: "
+                         "Windows 10, Windows 11 or macOS. Every change is saved first, so <b>Undo</b> always "
+                         "puts your original desktop back.</p><p>The <b>Your apps</b> page shows the Cyberdeck OS "
+                         "app for each Windows program you know, with a button to open it.</p>")
+        self.add_page("Desktop style", "preferences-desktop-theme", self._styles())
+        self.add_page("Your apps", "applications-other", self._apps())
+
+    def _styles(self):
+        sc, v = page("Choose your desktop style",
+                     "One click changes the taskbar, the Start menu and the window buttons. Undo restores "
+                     "your desktop exactly as it was.")
+        v.addWidget(card("Windows 11 style",
+                         "Centered Start button and taskbar icons. Start opens a grid of pinned apps "
+                         "with the full app list one click away.",
+                         [("Use Windows 11 style", lambda: self._apply("win11"), True)], "computer"))
+        v.addWidget(card("Windows 10 style",
+                         "Start button at the bottom left, full-width taskbar, clock and tray at the right.",
+                         [("Use Windows 10 style", lambda: self._apply("win10"), False)], "computer-laptop"))
+        v.addWidget(card("macOS style",
+                         "Top bar with the app menu, tray and clock; a centered dock at the bottom; "
+                         "window buttons on the left.",
+                         [("Use macOS style", lambda: self._apply("mac"), False)], "preferences-desktop-display"))
+        v.addWidget(card("Undo",
+                         "Put back the desktop you had before the first style change.",
+                         [("Undo", self._undo, False)], "edit-undo"))
+        row = QHBoxLayout()
+        self.dont = QCheckBox("Don't show this window again at login")
+        self.dont.setChecked(os.path.exists(DONE))
+        self.dont.toggled.connect(mark_done)
+        row.addWidget(self.dont)
+        row.addStretch(1)
+        done = QPushButton("Done")
+        done.setObjectName("primary")
+        done.clicked.connect(self.close)
+        row.addWidget(done)
+        v.addLayout(row)
+        v.addStretch(1)
+        return sc
+
+    def _apps(self):
+        sc, v = page("Your Windows apps on Cyberdeck OS",
+                     "Double-click a row to open the app. Windows .exe programs run with Wine and Android "
+                     ".apk apps run with Waydroid: just double-click the file in Dolphin.")
+        t = QTableWidget(len(APP_MAP), 2)
+        t.setHorizontalHeaderLabels(["On Windows", "On Cyberdeck OS"])
+        t.verticalHeader().setVisible(False)
+        t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        for i, (win, lin, _cmd) in enumerate(APP_MAP):
+            t.setItem(i, 0, QTableWidgetItem(win))
+            t.setItem(i, 1, QTableWidgetItem(lin))
+        t.cellDoubleClicked.connect(lambda r, _c: launch(cyberdeck_chrome_command() if APP_MAP[r][2] == "cyberdeck-chrome" else APP_MAP[r][2]))
+        t.setMinimumHeight(560)
+        v.addWidget(t)
+        return sc
+
+    def _apply(self, kind):
+        ok, msg = apply_layout(kind)
+        (QMessageBox.information if ok else QMessageBox.warning)(self, "Desktop style", msg)
+
+    def _undo(self):
+        ok, msg = undo_layout()
+        (QMessageBox.information if ok else QMessageBox.warning)(self, "Undo", msg)
+
+
+if __name__ == "__main__":
+    if "--autostart" in sys.argv:
+        if os.path.exists(DONE) or "boot=live" in open("/proc/cmdline").read():
+            sys.exit(0)
+    if "--self-test" in sys.argv:
+        assert set(LAYOUTS) == {"win10", "win11", "mac"}
+        print("ok")
+        sys.exit(0)
+    sys.exit(run(Picker))

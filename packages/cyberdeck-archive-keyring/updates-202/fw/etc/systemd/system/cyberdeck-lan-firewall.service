@@ -1,0 +1,12 @@
+[Unit]
+Description=Limit Nomad ports to the local network
+# After the desktop is up, so dockerd is not on the path to graphical login.
+After=ufw.service graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/cyberdeck-lan-firewall
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

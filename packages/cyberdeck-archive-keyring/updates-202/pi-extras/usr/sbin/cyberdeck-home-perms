@@ -1,0 +1,45 @@
+#!/bin/sh
+# RC2: no folder in a person's home is left owned by root.
+# RC1.x left ~/.local/share/applications owned by root (on the Cyberdeck and the Rig), so menu
+# edits failed. This runs at boot and after Install Extras / the upgrade. It only touches
+# root-owned entries under the XDG folders the desktop writes to, and never follows symlinks.
+set -eu
+CYBERDECK_HOME_ROOT=${CYBERDECK_HOME_ROOT:-}
+
+fix_home() {
+	home=$1
+	uid=$2
+	gid=$3
+	[ -d "${home}" ] || return 0
+	[ ! -L "${home}" ] || return 0
+	for rel in .local .local/share .local/share/applications .local/state .config .cache .local/share/cyberdeck; do
+		p="${home}/${rel}"
+		[ -e "${p}" ] || continue
+		[ ! -L "${p}" ] || continue
+		if [ "$(stat -c %u "${p}")" = 0 ]; then
+			chown -h "${uid}:${gid}" "${p}"
+			echo "fixed owner of ${p}"
+		fi
+	done
+	# Everything root-owned inside the menu folder (desktop files written by root).
+	for rel in .local/share/applications .local/share/cyberdeck; do
+		p="${home}/${rel}"
+		[ -d "${p}" ] && [ ! -L "${p}" ] || continue
+		find "${p}" -xdev -user 0 -exec chown -h "${uid}:${gid}" {} + 2>/dev/null || true
+	done
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+	grep -q 'chown -h' "$0"
+	grep -q '.local/share/applications' "$0"
+	echo "home-perms self-test passed"
+	exit 0
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Run as root (it runs at boot)." >&2
+	exit 1
+fi
+getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $6 ":" $3 ":" $4 }' | while IFS=: read -r home uid gid; do
+	fix_home "${CYBERDECK_HOME_ROOT}${home}" "${uid}" "${gid}"
+done

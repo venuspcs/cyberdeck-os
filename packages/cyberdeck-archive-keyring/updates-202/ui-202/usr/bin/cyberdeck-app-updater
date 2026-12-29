@@ -1,0 +1,254 @@
+#!/usr/bin/python3
+"""Updates for AIME, CyberShield, CyberNAS and Cyberdeck Password Manager (Cyberdeck OS 2.0).
+
+Checks the official GitHub releases (venuspcs/aime, venuspcs/cybershield, venuspcs/cybernas), downloads
+the x86_64 package, checks it against the release's SHA256SUMS and installs it. Nothing installs
+without a matching checksum. Every step is printed.
+
+  cyberdeck-app-updater --status     one line per app (installed / latest)   [cached, no network]
+  cyberdeck-app-updater --check      ask GitHub now and print what is new
+  cyberdeck-app-updater --install    download, verify and install every update (verbose)
+  cyberdeck-app-updater --gui        check, then ask (kdialog) and install in a terminal window
+  cyberdeck-app-updater --notify     quiet daily check: a desktop notification only when something is new
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+CACHE = os.path.expanduser("~/.cache/cyberdeck/app-updates.json")
+APPS = [
+    {"name": "AIME", "repo": "venuspcs/aime", "kind": "flatpak", "id": "io.github.venuspcs.AIME",
+     "asset": r"^AIME-([0-9.]+)-x86_64\.flatpak$"},
+    {"name": "CyberShield", "repo": "venuspcs/cybershield", "kind": "flatpak", "id": "io.github.venuspcs.CyberShield",
+     "asset": r"^CyberShield-([0-9.]+)-x86_64\.flatpak$"},
+    {"name": "CyberNAS", "repo": "venuspcs/cybernas", "kind": "cybernas", "id": "cybernas",
+     "asset": r"^CyberNAS-([0-9.]+)-linux-x86_64\.tar\.gz$"},
+    {"name": "Cyberdeck Password Manager", "repo": "venuspcs/cyberdeck-password-manager", "kind": "pm",
+     "id": "org.cyberdeck.PasswordManager", "deb": "cyberdeck-password-manager",
+     "assets": {"x86_64": "org.cyberdeck.PasswordManager.flatpak",
+                "aarch64": "org.cyberdeck.PasswordManager-aarch64.flatpak"},
+     "debs": {"x86_64": r"^cyberdeck-password-manager_([0-9.]+)_amd64\.deb$",
+              "aarch64": r"^cyberdeck-password-manager_([0-9.]+)_arm64\.deb$"}},
+]
+
+
+def machine_arch():
+    m = os.uname().machine.lower()
+    return "aarch64" if m in ("aarch64", "arm64") else "x86_64"
+
+
+def pm_installed_version(app):
+    """Installed version from the Flatpak, or from the Debian package. None when it is not installed."""
+    if shutil.which("flatpak"):
+        r = subprocess.run(["flatpak", "info", app["id"]], capture_output=True, text=True)
+        if r.returncode == 0:
+            m = re.search(r"^\s*Version:\s*(\S+)", r.stdout, re.M)
+            return m.group(1) if m else "installed"
+    if shutil.which("dpkg-query"):
+        r = subprocess.run(["dpkg-query", "-W", "-f=${Status} ${Version}", app["deb"]], capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.startswith("install ok installed"):
+            return r.stdout.split()[-1].split("-")[0]
+    return None
+
+
+def pm_latest(app):
+    req = urllib.request.Request("https://api.github.com/repos/%s/releases/latest" % app["repo"],
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "cyberdeck-app-updater"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        rel = json.load(r)
+    arch = machine_arch()
+    use_deb = not shutil.which("flatpak")
+    want = app["debs"][arch] if use_deb else app["assets"][arch]
+    asset = sums = None
+    for a in rel.get("assets", []):
+        if (re.match(want, a["name"]) if use_deb else a["name"] == want):
+            asset = a
+        if a["name"] in ("SHA256SUMS.txt", "SHA256SUMS"):
+            sums = sums or a
+    return {"version": rel.get("tag_name", "").lstrip("v"), "asset": asset and asset["browser_download_url"],
+            "file": asset and asset["name"], "sums": sums and sums["browser_download_url"],
+            "format": "deb" if use_deb else "flatpak"}
+
+
+def vtuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "0"))
+
+
+def installed_version(app):
+    if app["kind"] == "pm":
+        return pm_installed_version(app)
+    if app["kind"] == "flatpak":
+        if not shutil.which("flatpak"):
+            return None
+        r = subprocess.run(["flatpak", "info", app["id"]], capture_output=True, text=True)
+        m = re.search(r"^\s*Version:\s*(\S+)", r.stdout, re.M)
+        return m.group(1) if m else (None if r.returncode else "installed")
+    for base in (os.path.expanduser("~/.local/share/cybernas-app/app"), "/opt/cybernas"):
+        init = os.path.join(base, "cybernas", "__init__.py")
+        if not os.path.exists(init):
+            init = os.path.join(base, "__init__.py")
+        try:
+            m = re.search(r"__version__\s*=\s*['\"]([^'\"]+)", open(init).read())
+            if m:
+                return m.group(1)
+        except OSError:
+            pass
+    src = sorted(d for d in os.listdir("/usr/share/cybernas") if d.startswith("CyberNAS-")) if os.path.isdir("/usr/share/cybernas") else []
+    if src:
+        m = re.search(r"CyberNAS-([0-9.]+)-", src[-1])
+        return (m.group(1) + " (built in)") if m else None
+    return None
+
+
+def latest(app):
+    req = urllib.request.Request("https://api.github.com/repos/%s/releases/latest" % app["repo"],
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "cyberdeck-app-updater"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        rel = json.load(r)
+    asset = sums = None
+    for a in rel.get("assets", []):
+        if re.match(app["asset"], a["name"]):
+            asset = a
+        if a["name"] in ("SHA256SUMS.txt", "SHA256SUMS"):
+            sums = sums or a
+    ver = re.match(app["asset"], asset["name"]).group(1) if asset else rel.get("tag_name", "").lstrip("v")
+    return {"version": ver, "asset": asset and asset["browser_download_url"], "file": asset and asset["name"],
+            "sums": sums and sums["browser_download_url"]}
+
+
+def check(verbose=True):
+    res = {}
+    for app in APPS:
+        inst = installed_version(app)
+        try:
+            lt = pm_latest(app) if app["kind"] == "pm" else latest(app)
+        except Exception as e:
+            lt = {"version": None, "error": str(e)}
+        new = bool(lt.get("version") and lt.get("asset") and (not inst or vtuple(lt["version"]) > vtuple(inst.split()[0])))
+        res[app["name"]] = {"installed": inst, "latest": lt.get("version"), "update": new, "info": lt}
+        if verbose:
+            print("%-12s installed: %-18s latest: %-10s %s" % (app["name"], inst or "not installed", lt.get("version") or "?",
+                                                               "UPDATE AVAILABLE" if new else ("error: " + lt["error"] if lt.get("error") else "up to date")))
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    with open(CACHE, "w") as f:
+        json.dump({"time": time.time(), "apps": res}, f)
+    return res
+
+
+def download(url, dest):
+    print("  downloading", url)
+    req = urllib.request.Request(url, headers={"User-Agent": "cyberdeck-app-updater"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+def install(res):
+    todo = [a for a in APPS if res[a["name"]]["update"]]
+    if not todo:
+        print("Everything is up to date.")
+        return 0
+    rc = 0
+    for app in todo:
+        info = res[app["name"]]["info"]
+        print("\n== %s %s ==" % (app["name"], info["version"]))
+        tmp = tempfile.mkdtemp()
+        try:
+            pkg = os.path.join(tmp, info["file"])
+            download(info["asset"], pkg)
+            if not info.get("sums"):
+                print("  ERROR: the release has no SHA256SUMS, so it is NOT installed."); rc = 1; continue
+            sp = os.path.join(tmp, "SHA256SUMS")
+            download(info["sums"], sp)
+            want = None
+            for line in open(sp):
+                parts = line.split()
+                if len(parts) >= 2 and parts[-1].lstrip("*") == info["file"]:
+                    want = parts[0].lower()
+            got = hashlib.sha256(open(pkg, "rb").read()).hexdigest()
+            print("  sha256", got)
+            if want != got:
+                print("  ERROR: checksum does not match the release, so it is NOT installed."); rc = 1; continue
+            print("  checksum OK")
+            if app["kind"] == "pm" and info.get("format") == "deb":
+                elevate = [] if os.geteuid() == 0 else ["pkexec"]
+                cmd = elevate + ["apt-get", "install", "-y", pkg]
+                print("  running:", " ".join(cmd))
+                r = subprocess.run(cmd, env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"))
+            elif app["kind"] in ("flatpak", "pm"):
+                where = "--system" if subprocess.run(["flatpak", "info", "--system", app["id"]], capture_output=True).returncode == 0 else "--user"
+                cmd = ["flatpak", "install", where, "-y", "--noninteractive", "--bundle", pkg]
+                print("  running:", " ".join(cmd))
+                r = subprocess.run(cmd)
+                if r.returncode == 0 and where == "--system":
+                    if subprocess.run(["flatpak", "info", "--user", app["id"]], capture_output=True).returncode == 0:
+                        subprocess.run(["flatpak", "uninstall", "--user", "-y", "--noninteractive", app["id"]], capture_output=True)
+            else:
+                subprocess.run(["tar", "xzf", pkg, "-C", tmp], check=True)
+                d = [x for x in os.listdir(tmp) if x.startswith("CyberNAS-") and os.path.isdir(os.path.join(tmp, x))][0]
+                print("  running: install.sh")
+                r = subprocess.run(["sh", "./install.sh"], cwd=os.path.join(tmp, d))
+            print("  DONE" if r.returncode == 0 else "  ERROR (exit %d)" % r.returncode)
+            rc |= r.returncode != 0
+        except Exception as e:
+            print("  ERROR:", e); rc = 1
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print("\nAll done." if rc == 0 else "\nFinished with errors (see above).")
+    return rc
+
+
+def status():
+    try:
+        d = json.load(open(CACHE))
+        when = time.strftime("%b %-d %-I:%M %p", time.localtime(d["time"]))
+        lines = ["Last checked %s:" % when]
+        for k, v in d["apps"].items():
+            lines.append("  %s %s%s" % (k, v["installed"] or "not installed", ("  ->  %s available" % v["latest"]) if v["update"] else "  (up to date)"))
+        print("\n".join(lines))
+    except Exception:
+        print("Not checked yet. Press 'Check for AIME / CyberShield / CyberNAS / Password Manager updates'.")
+
+
+def main():
+    a = sys.argv[1:] or ["--check"]
+    if "--status" in a:
+        return status()
+    if "--install" in a:
+        return install(check())
+    if "--notify" in a:
+        try:
+            res = check(verbose=False)
+        except Exception:
+            return 0
+        new = ["%s %s" % (k, v["latest"]) for k, v in res.items() if v["update"]]
+        if new and shutil.which("notify-send"):
+            subprocess.run(["notify-send", "-i", "system-software-update", "App updates available",
+                            ", ".join(new) + ". Open Control Panel > Updates."])
+        return 0
+    if "--gui" in a:
+        res = check()
+        new = ["%s %s -> %s" % (k, v["installed"] or "none", v["latest"]) for k, v in res.items() if v["update"]]
+        kd = shutil.which("kdialog")
+        if not new:
+            if kd: subprocess.run([kd, "--title", "Updates", "--msgbox", "AIME, CyberShield, CyberNAS and Cyberdeck Password Manager are up to date."])
+            return 0
+        if kd and subprocess.run([kd, "--title", "Updates", "--yesno", "Updates available:\n\n" + "\n".join(new) + "\n\nInstall now?"]).returncode != 0:
+            return 0
+        if shutil.which("konsole"):
+            subprocess.Popen(["konsole", "--hold", "-e", sys.argv[0], "--install"])
+        else:
+            return install(res)
+        return 0
+    check()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main() or 0)

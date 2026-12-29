@@ -1,0 +1,215 @@
+#!/bin/sh
+# cyberdeck-chrome-flatpak - Cyberdeck OS 2.0.2 helper shared by the Chrome installer,
+# Install Extras and the keyring update. Makes Flatpak Google Chrome (com.google.Chrome)
+# count as "Chrome is installed", gives it access to the home folder and /media, and
+# points the google-chrome.desktop launcher (taskbar pins) at Flatpak Chrome.
+#
+# Usage (as root):
+#   cyberdeck-chrome-flatpak --installed        exit 0 when Flatpak Chrome is installed
+#   cyberdeck-chrome-flatpak --apply            overrides + launcher redirect + user cleanup
+#   cyberdeck-chrome-flatpak --apply-user HOME  per-user part (run as that user at login)
+#   cyberdeck-chrome-flatpak --remove           undo what --apply added (package removal)
+set -u
+
+APP=com.google.Chrome
+FLATPAK_BIN=${CYBERDECK_FLATPAK_BIN:-/usr/bin/flatpak}
+NATIVE=/usr/bin/google-chrome-stable
+SYS_DESKTOP=/usr/share/applications/google-chrome.desktop
+MARKER_DIR=/var/lib/cyberdeck
+MARKER="${MARKER_DIR}/chrome-flatpak-desktop-created"
+AUTOSTART=/etc/xdg/autostart/cyberdeck-chrome-flatpak.desktop
+TAG='X-Cyberdeck-Chrome-Flatpak=true'
+
+fp() { "${FLATPAK_BIN}" "$@"; }
+
+flatpak_chrome_installed() {
+	command -v "${FLATPAK_BIN}" >/dev/null 2>&1 || [ -x "${FLATPAK_BIN}" ] || return 1
+	fp info --system "${APP}" >/dev/null 2>&1 && return 0
+	# Per-user installs (Discover can install for one user only).
+	for d in /home/*/.local/share/flatpak/app/"${APP}" /root/.local/share/flatpak/app/"${APP}"; do
+		[ -d "${d}" ] && return 0
+	done
+	return 1
+}
+
+ensure_user_desktop() {
+	# Pi 5 (arm64) has no cyberdeck-chrome-install and no native google-chrome.desktop.
+	# Give the user a google-chrome.desktop that runs Flatpak Chrome so pins resolve.
+	_h=$1
+	[ -e "${SYS_DESKTOP}" ] && return 0
+	_f="${_h}/.local/share/applications/google-chrome.desktop"
+	[ -e "${_f}" ] && return 0
+	mkdir -p "${_h}/.local/share/applications"
+	write_desktop "${_f}" false
+}
+
+user_homes() {
+	getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 { print $6 }' | sort -u
+}
+
+write_desktop() {
+	# $1 = path, $2 = NoDisplay true/false
+	cat > "$1" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Google Chrome
+GenericName=Web Browser
+Comment=Access the Internet (Flatpak)
+Exec=/usr/bin/flatpak run --branch=stable --command=chrome ${APP} %U
+Icon=${APP}
+Terminal=false
+StartupNotify=true
+StartupWMClass=google-chrome
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+NoDisplay=$2
+${TAG}
+EOF
+	chmod 0644 "$1"
+}
+
+is_ours() { [ -f "$1" ] && grep -q "^${TAG}$" "$1"; }
+
+apply_overrides() {
+	fp info --system "${APP}" >/dev/null 2>&1 && \
+		fp override --system --filesystem=home --filesystem=/media "${APP}" >/dev/null 2>&1 || true
+	for h in $(user_homes); do
+		u=$(stat -c %U "${h}" 2>/dev/null) || continue
+		if runuser -u "${u}" -- "${FLATPAK_BIN}" info --user "${APP}" >/dev/null 2>&1; then
+			runuser -u "${u}" -- "${FLATPAK_BIN}" override --user --filesystem=home --filesystem=/media "${APP}" >/dev/null 2>&1 || true
+		fi
+	done
+}
+
+apply_system_desktop() {
+	if [ -e "${SYS_DESKTOP}" ] && ! is_ours "${SYS_DESKTOP}"; then
+		# Native Chrome owns this file; leave it alone.
+		return 0
+	fi
+	if [ ! -e "${SYS_DESKTOP}" ]; then
+		mkdir -p "${MARKER_DIR}"
+		: > "${MARKER}"
+	fi
+	write_desktop "${SYS_DESKTOP}" false
+}
+
+refresh_user_cache() {
+	# $1 = user name. KDE rebuilds its launcher cache by itself when a desktop file
+	# changes; this just asks for it right away when kbuildsycoca6 is available.
+	command -v kbuildsycoca6 >/dev/null 2>&1 || return 0
+	if [ "$(id -u)" = 0 ]; then
+		runuser -u "$1" -- env HOME="$(getent passwd "$1" | cut -d: -f6)" kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+	else
+		kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+	fi
+}
+
+fix_user_override() {
+	# $1 = home. Replace a bare Hidden=true google-chrome.desktop (which hides the launcher from
+	# KDE completely, so pins break) with a NoDisplay=true override that runs Flatpak Chrome.
+	_h=$1
+	_f="${_h}/.local/share/applications/google-chrome.desktop"
+	[ -f "${_f}" ] || return 0
+	# Never follow a symlink planted in a user's folder while running as root.
+	[ -L "${_f}" ] && return 0
+	if [ "$(id -u)" = 0 ]; then
+		_hu=$(stat -c %u "${_h}" 2>/dev/null)
+		[ "$(stat -c %u "${_f}")" = "${_hu}" ] || return 0
+	fi
+	if grep -qi '^Hidden=true' "${_f}" && ! is_ours "${_f}"; then
+		_owner=$(stat -c %U "${_f}")
+		_tmp=$(mktemp "${_h}/.local/share/applications/.cyberdeck-chrome.XXXXXX") || return 0
+		write_desktop "${_tmp}" true
+		chown --reference="${_f}" "${_tmp}" 2>/dev/null || true
+		mv -f "${_tmp}" "${_f}"
+		refresh_user_cache "${_owner}"
+	elif is_ours "${_f}" && grep -qi '^Hidden=true' "${_f}"; then
+		sed -i 's/^Hidden=true/NoDisplay=true/I' "${_f}"
+	fi
+}
+
+install_boot_service() {
+	# Re-applies the system part on every boot, so Flatpak Chrome installed after the
+	# update still gets the overrides and the launcher redirect.
+	[ -d "${CYBERDECK_SYSTEMD_DIR:-/etc/systemd/system}" ] || return 0
+	SD=${CYBERDECK_SYSTEMD_DIR:-/etc/systemd/system}
+	mkdir -p "${SD}/multi-user.target.wants"
+	cat > "${SD}/cyberdeck-chrome-flatpak.service" <<EOF
+[Unit]
+Description=Cyberdeck OS: Flatpak Google Chrome access and launcher redirect
+After=local-fs.target
+ConditionPathExists=/usr/lib/cyberdeck/cyberdeck-chrome-flatpak
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/cyberdeck/cyberdeck-chrome-flatpak --apply
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	chmod 0644 "${SD}/cyberdeck-chrome-flatpak.service"
+	ln -sf ../cyberdeck-chrome-flatpak.service "${SD}/multi-user.target.wants/cyberdeck-chrome-flatpak.service"
+}
+
+install_autostart() {
+	mkdir -p /etc/xdg/autostart
+	cat > "${AUTOSTART}" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Cyberdeck Flatpak Chrome launcher check
+Exec=/usr/lib/cyberdeck/cyberdeck-chrome-flatpak --apply-user
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=1
+EOF
+	chmod 0644 "${AUTOSTART}"
+	# Also callable per user without root.
+}
+
+case "${1:-}" in
+	--installed)
+		flatpak_chrome_installed
+		exit $?
+		;;
+	--apply)
+		[ "$(id -u)" = 0 ] || exit 0
+		flatpak_chrome_installed || exit 0
+		apply_overrides
+		apply_system_desktop
+		for h in $(user_homes); do fix_user_override "${h}"; done
+		install_autostart
+		if command -v update-desktop-database >/dev/null 2>&1; then
+			update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+		fi
+		;;
+	--apply-user)
+		# Runs as the desktop user at login (autostart). Only touches that user's files.
+		flatpak_chrome_installed || exit 0
+		"${FLATPAK_BIN}" override --user --filesystem=home --filesystem=/media "${APP}" >/dev/null 2>&1 || true
+		fix_user_override "${HOME}"
+		ensure_user_desktop "${HOME}"
+		;;
+	--enable-boot-service)
+		[ "$(id -u)" = 0 ] || exit 0
+		install_boot_service
+		;;
+	--remove)
+		[ "$(id -u)" = 0 ] || exit 0
+		if [ -f "${MARKER}" ] && is_ours "${SYS_DESKTOP}"; then
+			rm -f "${SYS_DESKTOP}" "${MARKER}"
+		fi
+		rm -f "${AUTOSTART}"
+		rm -f /etc/systemd/system/multi-user.target.wants/cyberdeck-chrome-flatpak.service /etc/systemd/system/cyberdeck-chrome-flatpak.service
+		for h in $(user_homes); do
+			_f="${h}/.local/share/applications/google-chrome.desktop"
+			if is_ours "${_f}"; then rm -f "${_f}"; fi
+		done
+		rm -f /usr/bin/cyberdeck-chrome-flatpak
+		;;
+	*)
+		echo "usage: $0 --installed | --apply | --apply-user | --remove" >&2
+		exit 2
+		;;
+esac
+exit 0

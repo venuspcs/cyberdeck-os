@@ -1,0 +1,138 @@
+#!/usr/bin/python3
+"""Cyberdeck OS 2.0.2 Welcome Center (replaces plasma-welcome).
+Introduces AIME, CyberShield, Cyberdeck Password Manager, CyberNAS, Cyberdeck App Store,
+VM Manager, Windows and Android apps, Control Panel, Install Extras and desktop styles."""
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/cyberdeck")
+from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton  # noqa: E402
+from cyberdeck_app import AppWindow, card, launch, page, run, version  # noqa: E402
+from cyberdeck_donate import WHY_FREE_URL, donate_box, open_url  # noqa: E402
+
+CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+NOSHOW = os.path.join(CONFIG, "cyberdeck", "welcome-center.hide")
+AIME = "flatpak run --command=aime-launch io.github.venuspcs.AIME"
+SHIELD = "flatpak run --command=cybershield io.github.venuspcs.CyberShield"
+LIVE = "boot=live" in open("/proc/cmdline").read()
+
+
+class Welcome(AppWindow):
+    def __init__(self):
+        live = ("<p><b>You are on the Live USB.</b> The user is <b>cyberdeck</b> and the password is "
+                "<b>cyberdeck</b>. Double-click <b>Install Cyberdeck OS</b> on the desktop to install it.</p>"
+                if LIVE else "")
+        super().__init__("Welcome to Cyberdeck OS " + version(), "start-here-kde",
+                         "<p><b>Welcome to Cyberdeck OS %s</b>, the independent, privacy-first desktop built "
+                         "for anyone who wants a computer that keeps working when the internet does not.</p>%s"
+                         "<p>Use the pages on the left to meet AIME the offline AI super-agent, CyberShield, "
+                         "CyberNAS, the Cyberdeck App Store and everything else that is built in.</p>"
+                         % (version(), live), size=(1040, 720))
+        self.add_page("AIME", "im-user", self._aime())
+        self.add_page("Security", "security-high", self._security())
+        self.add_page("Files and NAS", "network-server", self._nas())
+        self.add_page("Windows and Android apps", "wine", self._apps())
+        self.add_page("Virtual machines", "computer", self._vm())
+        self.add_page("Make it yours", "preferences-system", self._setup())
+        self.add_page("Why it's free", "help-about", self._why_free())
+        row = QHBoxLayout()
+        self.show_cb = QCheckBox("Show Welcome Center at login")
+        self.show_cb.setChecked(not os.path.exists(NOSHOW))
+        self.show_cb.toggled.connect(self._toggle)
+        self.statusBar().addWidget(self.show_cb)
+
+    def _toggle(self, on):
+        if on and os.path.exists(NOSHOW):
+            os.remove(NOSHOW)
+        elif not on:
+            os.makedirs(os.path.dirname(NOSHOW), exist_ok=True)
+            open(NOSHOW, "w").close()
+
+    def _aime(self):
+        sc, v = page("AIME, the offline AI super-agent",
+                     "Chat, write, summarize, search your own files and get answers with no internet and no "
+                     "account. Everything stays on this computer.")
+        v.addWidget(card("Open AIME", "Start AIME and talk to it like you would a person.",
+                         [("Open AIME", lambda: launch(AIME), True)], "im-user"))
+        v.addWidget(card("AIME mode", "Boot straight into AIME from the boot menu (\"Boot straight to AIME\"), "
+                         "or switch AIME mode on in Control Panel.",
+                         [("Control Panel", lambda: launch("cyberdeck-control-panel"), False)], "system-run"))
+        v.addStretch(1)
+        return sc
+
+    def _security(self):
+        sc, v = page("Security and Privacy", "Firewall, link guard, virus scanning and password management.")
+        v.addWidget(card("CyberShield", "Check your protection, block bad links and lock down the network.",
+                         [("Open CyberShield", lambda: launch(SHIELD), True)], "security-high"))
+        v.addWidget(card("Cyberdeck Password Manager", "Encrypted offline password vault. Install or update it from Control Panel > Updates or the Cyberdeck App Store.",
+                         [("Check Updates", lambda: launch(["cyberdeck-app-updater", "--gui"]), False)], "dialog-password"))
+        v.addWidget(card("ClamUI virus scanner", "Scan files and USB drives for viruses.",
+                         [("Open ClamUI", lambda: launch("flatpak run io.github.linx_systems.ClamUI"), False)],
+                         "security-medium"))
+        v.addStretch(1)
+        return sc
+
+    def _nas(self):
+        sc, v = page("CyberNAS", "Share files, photos and media with every device on your network.")
+        v.addWidget(card("CyberNAS", "Turn this computer into a simple home NAS with a web dashboard.",
+                         [("Open CyberNAS", lambda: launch("cybernas-open"), True)], "network-server"))
+        v.addWidget(card("Files", "Dolphin is the file manager. Network shares show under Network.",
+                         [("Open Files", lambda: launch("dolphin"), False)], "system-file-manager"))
+        v.addStretch(1)
+        return sc
+
+    def _apps(self):
+        sc, v = page("Windows and Android apps",
+                     "Cyberdeck OS runs many Windows programs and Android apps right on the desktop.")
+        v.addWidget(card("Windows programs (.exe)", "Double-click any .exe file in Dolphin and it runs with "
+                         "Wine 10 (32-bit and 64-bit).",
+                         [("Open Downloads", lambda: launch(["dolphin", os.path.expanduser("~/Downloads")]), True)],
+                         "wine"))
+        v.addWidget(card("Android apps (.apk)", "Double-click any .apk file and Waydroid installs and opens it. "
+                         "The Android system is already on the computer, so it works offline.",
+                         [("Open Waydroid", lambda: launch("waydroid show-full-ui"), False)], "phone"))
+        v.addStretch(1)
+        return sc
+
+    def _vm(self):
+        sc, v = page("Virtual machines", "Run other operating systems inside a window with QEMU/KVM.")
+        v.addWidget(card("VM Manager", "Create and run virtual machines without touching the command line.",
+                         [("Open VM Manager", lambda: launch("cyberdeck-vm-manager"), True)], "computer"))
+        v.addStretch(1)
+        return sc
+
+    def _setup(self):
+        sc, v = page("Make it yours", "Settings, more apps and updates.")
+        v.addWidget(card("Cyberdeck App Store", "Browse and install Cyberdeck apps, Flatpaks and system packages.",
+                         [("Open App Store", lambda: launch("cyberdeck-app-store"), True)],
+                         "system-software-install"))
+        v.addWidget(card("Control Panel", "Every setting in one place, in plain words.",
+                         [("Open Control Panel", lambda: launch("cyberdeck-control-panel"), False)],
+                         "preferences-system"))
+        v.addWidget(card("Cyberdeck Screen Saver", "Pick a Windows-style screensaver and idle timer.",
+                         [("Open Screen Saver", lambda: launch("cyberdeck-screensaver"), False)],
+                         "preferences-desktop-screensaver"))
+        v.addWidget(card("Install Extras", "Add more apps: office, gaming, ham radio, maps and more.",
+                         [("Install Extras", lambda: launch("cyberdeck-extras-gui"), False)],
+                         "system-software-install"))
+        v.addWidget(card("Cyberdeck OS Manual", "Read the complete Cyberdeck OS 2.0.2 guide.",
+                         [("Open Manual", lambda: launch(["xdg-open", "/usr/share/doc/cyberdeck-os/Cyberdeck-OS-Manual.pdf"]), False)], "help-contents"))
+        v.addWidget(card("Software", "Browse and update apps.",
+                         [("Open Software", lambda: launch("plasma-discover"), False)], "plasmadiscover"))
+        v.addStretch(1)
+        return sc
+
+    def _why_free(self):
+        sc, v = page("Why Cyberdeck OS is free", "Free and open source software built for everyone.")
+        v.addWidget(donate_box(None, "Cyberdeck OS"))
+        b = QPushButton("Why it's free")
+        b.clicked.connect(lambda: open_url(WHY_FREE_URL))
+        v.addWidget(b)
+        v.addStretch(1)
+        return sc
+
+
+if __name__ == "__main__":
+    if "--autostart" in sys.argv and os.path.exists(NOSHOW):
+        sys.exit(0)
+    sys.exit(run(Welcome))
