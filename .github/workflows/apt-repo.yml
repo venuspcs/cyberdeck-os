@@ -14,6 +14,7 @@ on:
       - "packages/cyberdeck-archive-keyring/**"
       - "packages/cyberdeck-nas/**"
       - "packages/nvidia-update/**"
+      - "packages/cyberdeck-password-manager/**"
       - "scripts/apt-repo.sh"
       - "scripts/apt-repo-verify.sh"
       - "docs/apt-repo.md"

@@ -53,6 +53,7 @@ sh "${REPO}/packages/cyberdeck-nas/build-deb.sh" "${debs}"
 sh "${REPO}/packages/nvidia-update/build-deb.sh" "${work}/nvidia" >/dev/null
 cp "${work}"/nvidia/*.deb "${debs}/"
 sh "${REPO}/packages/cybershield/build-deb.sh" "${debs}"
+sh "${REPO}/packages/cyberdeck-password-manager/build-deb.sh" "${debs}"
 
 # 2. Lay out the pool.
 rm -rf "${OUT}/apt"

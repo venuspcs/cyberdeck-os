@@ -191,6 +191,8 @@ Cyberdeck OS 2.0 ships pre-configured with our signed APT repository for both `a
 
 Updates arrive automatically through KDE Discover / Software or `sudo apt update && sudo apt upgrade`.
 
+The repository also carries **Cyberdeck Password Manager 1.0.0**, the free, offline password manager for Linux. It installs with `sudo apt update && sudo apt install cyberdeck-password-manager`, and it is also on the [Cyberdeck Password Manager releases page](https://github.com/venuspcs/cyberdeck-password-manager/releases/tag/v1.0.0) as Flatpak and `.deb` downloads for x86_64 and ARM64.
+
 ---
 
 ## Repository Layout

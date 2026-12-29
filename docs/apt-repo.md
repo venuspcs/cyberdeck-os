@@ -19,6 +19,7 @@ Cyberdeck OS's own packages ship from a signed apt repository on GitHub Pages, s
 | `cyberdeck-archive-keyring` | The public key and `/etc/apt/sources.list.d/cyberdeck.sources` |
 | `cyberdeck-nas` | Local disk dashboard |
 | `cyberdeck-nvidia-update` | In-place NVIDIA 595 driver updater (untested on hardware) |
+| `cyberdeck-password-manager` | Cyberdeck Password Manager 1.0.0, the free offline password manager for Linux (`amd64` and `arm64`) |
 
 ## Add the repository
 
