@@ -25,17 +25,17 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 | Windows 11 Theme & Light/Dark Mode | [02:26](https://youtu.be/j5BixHKhTME?t=146) |
 | Curated App Categories Tour | [03:19](https://youtu.be/j5BixHKhTME?t=199) |
 | CyberShield 1.4.1 Security Suite | [04:21](https://youtu.be/j5BixHKhTME?t=261) |
-| AIME 3.2.1 - The Offline AI Super-Agent | [05:27](https://youtu.be/j5BixHKhTME?t=327) |
-| CyberNAS 1.0.0 - Home NAS & Media Server | [06:53](https://youtu.be/j5BixHKhTME?t=413) |
+| AIME - The Offline AI Super-Agent | [05:27](https://youtu.be/j5BixHKhTME?t=327) |
+| CyberNAS - Home NAS & Media Server | [06:53](https://youtu.be/j5BixHKhTME?t=413) |
 | Outro & Free Downloads (veteranprepper.org) | [07:58](https://youtu.be/j5BixHKhTME?t=478) |
 
 ---
 
 ## What's in Cyberdeck OS 2.0
 
-- **AIME 3.2.1 — the offline AI super-agent** — local AI chat, coding, vision, offline ZIM library browsing, offline maps, local image generation, bots, Team, and linked machines (pre-installed on Full, with live boot-straight-to-AIME mode; one-click install on Lite & Pi 5).
+- **AIME 3.1.0 — the offline AI super-agent** — local AI chat, coding, vision, offline ZIM library browsing, offline maps, local image generation, bots, Team, and linked machines (pre-installed on Full, Raspberry Pi 5, and WSL2, with live boot-straight-to-AIME mode; one-click install on Lite).
 - **CyberShield 1.4.0** — real-time security, firewall, and threat protection with Light and Dark theme support.
-- **CyberNAS 1.1.0** — built-in NAS and home server management with Light and Dark themes.
+- **CyberNAS 1.0.0** — built-in NAS and home server management with Light and Dark themes.
 - **Cyberdeck Screen Saver** — built-in screen saver suite and System Settings launcher.
 - **Install Extras** — curated app catalog with one-click **Install Everything**, live search, **Grok Bot Desktop**, **Google Chrome**, ham/SDR tools, media tools, and dozens of field-ready apps.
 - **Pick My OS** — switch your desktop layout to Windows 10, Windows 11, macOS, or classic KDE Plasma in one click.
@@ -46,16 +46,18 @@ Cyberdeck OS is a free, open-source, security-first Linux desktop built on Debia
 - **Field-Ready Desktop** — Night Vision (red-only screen filter), Sunlight high-contrast mode, Day/Night theme switching, offline GRUB installer, and the complete **Cyberdeck OS 2.0 Manual** (PDF, ODT, HTML) right on the desktop.
 - **Signed APT Repository (`amd64` and `arm64`)** — pre-configured out of the box for incremental updates through Software / Discover.
 
+Cyberdeck OS 2.0 includes AIME 3.1.0 and CyberNAS 1.0.0 in the AMD64 Full, Raspberry Pi 5 ARM64, and WSL2 editions; neither app comes preinstalled in AMD64 Lite. [CyberNAS 1.1.0](https://github.com/venuspcs/cybernas/releases/tag/v1.1.0) and [AIME 3.5.0](https://github.com/venuspcs/aime/releases/tag/v3.5.0) are available as separate updates.
+
 ---
 
 ## Choose Your Edition
 
 | Edition | Architecture | Size | Best For |
 | --- | --- | --- | --- |
-| **AMD64 Full** | x86-64 PCs, laptops, rugged tablets, desktops | 8.90 GiB (`.iso`) | Ready-to-roll main desktop or fully loaded cyberdeck with AIME 3.2.1, ham/SDR tools, Windows & Android app support pre-installed |
+| **AMD64 Full** | x86-64 PCs, laptops, rugged tablets, desktops | 8.90 GiB (`.iso`) | Ready-to-roll main desktop or fully loaded cyberdeck with AIME 3.1.0, ham/SDR tools, Windows & Android app support pre-installed |
 | **AMD64 Lite** | x86-64 PCs, older laptops, quick tests | 2.40 GiB (`.iso`) | Smaller download — not stripped down; its **Install Extras** offers everything Full has |
 | **Raspberry Pi 5 ARM64** | Raspberry Pi 5 (microSD / USB SSD) | 2.53 GiB (`.img.xz`) | Portable ARM64 cyberdeck and field-ready node with auto-expanding root partition and first-boot setup |
-| **WSL2 Edition (Windows 10/11)** | Windows 10/11 PCs with WSL2 (x86-64) | 1.4 GiB (`.wsl`, single file) or ~173 KB Windows installer (`.exe`) | Run Cyberdeck OS 2.0 inside Windows with no USB stick, repartitioning, or dual boot — AIME 3.2.1, CyberShield 1.4.1, CyberNAS 1.1.0, and the signed APT repo included |
+| **WSL2 Edition (Windows 10/11)** | Windows 10/11 PCs with WSL2 (x86-64) | 1.4 GiB (`.wsl`, single file) or ~173 KB Windows installer (`.exe`) | Run Cyberdeck OS 2.0 inside Windows with no USB stick, repartitioning, or dual boot — AIME 3.1.0, CyberShield 1.4.1, CyberNAS 1.0.0, and the signed APT repo included |
 
 ---
 
