@@ -1,3 +1,13 @@
+## Version 2.0.2 (v2.0.2) — 2026-12-29
+
+All four editions (**AMD64 Full**, **AMD64 Lite**, **Raspberry Pi 5 ARM64**, and **WSL2 Edition**) plus the signed APT repository (`cyberdeck-archive-keyring 2026.12.29` for `amd64` and `arm64`).
+
+- **Cyberdeck App Store 1.1.0** preinstalled with the signed Cyberdeck catalog (including Cyberdeck Password Manager 1.0.0).
+- **Cyberdeck Password Manager 1.0.0 in Update Manager**: `cyberdeck-app-updater` and Control Panel > Updates now check, verify (SHA-256), and install/update Cyberdeck Password Manager alongside AIME, CyberShield, and CyberNAS.
+- **Updated Bundled Apps**: AIME 3.5.0 (Full, Pi 5, WSL2; clean `--system` Flatpak upgrade removes stale `--user` duplicates), CyberShield 1.5.0 (AMD64 Full & WSL2; 1.4.1 on Pi 5), CyberNAS 1.1.0 (Full, Pi 5, WSL2). Lite continues to preinstall neither AIME nor CyberNAS.
+- **Bug Fixes**: restores `/usr/sbin/cyberdeck-lan-firewall` so Docker starts on Full; adds `cyberdeck-extras-install`, ARM64 recipes, and Debian `pkexec` on Raspberry Pi 5; waits for APT/dpkg locks at first boot; prevents duplicate native Chrome beside Flatpak `com.google.Chrome`, keeps user default browser, grants home/`/media` access, and fixes KDE taskbar pins; points AIME links at `venuspcs/aime` latest.
+- **Why It's Free UI**: replaces Donate/Contribute elements in OS apps with a short sentence and small bottom-right "Why it's free" button linking `https://www.veteranprepper.org/p/why-its-free.html`.
+
 ## AIME 3.0.0 (2026-12-14)
 
 Public AIME 3.0: offline chat and coding, Library with full ZIM browsing, linked computers (x86_64 + ARM64), offline maps, local images, bots and Team. Flatpaks: AIME-3.0.0-x86_64.flatpak and AIME-3.0.0-aarch64.flatpak.
