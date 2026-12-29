@@ -4,17 +4,17 @@ name: Cyberdeck apt repo
 # under apt/. GitHub Pages serves that branch at
 # https://venuspcs.github.io/cyberdeck-os/apt
 # The private key is the CYBERDECK_APT_SIGNING_KEY secret. Without it the
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
       - "scripts/apt-repo.sh"
       - "scripts/apt-repo-verify.sh"
       - "docs/apt-repo.md"
@@ -43,9 +43,9 @@ jobs:
         run: |
           set -eu
           if [ -z "${CYBERDECK_APT_SIGNING_KEY}" ]; then
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
-yberdeck-password-manager/**/a       - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
+      - "packages/cyberdeck-app-store/**"
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
